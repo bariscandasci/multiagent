@@ -16,4 +16,8 @@ class AgentState(TypedDict, total=False):
     reason: str
     tools_used: list[str]
     project_slug: str
+    session_id: str
+    dialogue: str
+    task_package: str
+    plan: dict
     trace: list

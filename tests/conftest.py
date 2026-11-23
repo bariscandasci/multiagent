@@ -39,6 +39,9 @@ def offline_llm(monkeypatch, tmp_path):
     knowledge = tmp_path / "bilgi_bankasi"
     knowledge.mkdir()
     monkeypatch.setattr("tools.knowledge.INDEX_PATH", knowledge / "index.json")
+    sessions = tmp_path / "oturumlar"
+    sessions.mkdir()
+    monkeypatch.setattr("memory.conversations.SESSIONS_DIR", sessions)
     from memory.session import reset_orchestrator
 
     reset_orchestrator()

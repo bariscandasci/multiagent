@@ -1,4 +1,4 @@
-"""Süreç içi oturum belleği. Kalıcı depo bu MVP'de yoktur."""
+"""Süreç içi grafik belleği ve diske yazılan konuşma geçmişi."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from langchain_core.messages import AIMessage, HumanMessage
 from langgraph.checkpoint.memory import MemorySaver
 
 from agents.graph import build_graph
+from memory.conversations import append_message, set_pending_plan
 
 logger = logging.getLogger(__name__)
 
@@ -38,31 +39,44 @@ class Orchestrator:
 
     def ask(self, message: str, session_id: str | None = None) -> dict:
         thread_id = clean_session_id(session_id)
+        append_message(thread_id, "user", message)
         try:
             result = self.graph.invoke(
-                {"messages": [HumanMessage(content=message)]},
+                {"messages": [HumanMessage(content=message)], "session_id": thread_id},
                 config={"configurable": {"thread_id": thread_id}},
             )
         except Exception as exc:
             logger.exception("Grafik çalıştırılamadı: %s", exc.__class__.__name__)
+            answer = "İstek işlenirken bir hata oluştu. Lütfen yeniden deneyin."
+            append_message(thread_id, "assistant", answer, dialogue="chat")
             return {
                 "session_id": thread_id,
                 "department": "supervisor",
                 "route": "general",
                 "reason": "error",
                 "mode": "mock",
+                "dialogue": "chat",
+                "plan": None,
                 "tools_used": [],
-                "answer": "İstek işlenirken bir hata oluştu. Lütfen yeniden deneyin.",
+                "answer": answer,
                 "trace": [],
             }
+        dialogue = result.get("dialogue") or "execute"
+        plan = result.get("plan")
+        answer = latest_answer(result.get("messages") or [])
+        append_message(thread_id, "assistant", answer, dialogue=dialogue, plan=plan)
+        if dialogue == "execute" and result.get("reason") == "approved":
+            set_pending_plan(thread_id, None)
         return {
             "session_id": thread_id,
             "department": result.get("department") or "supervisor",
             "route": result.get("route") or "general",
             "reason": result.get("reason") or "",
             "mode": result.get("mode") or "mock",
+            "dialogue": dialogue,
+            "plan": plan,
             "tools_used": list(result.get("tools_used") or []),
-            "answer": latest_answer(result.get("messages") or []),
+            "answer": answer,
             "trace": [step for step in (result.get("trace") or []) if isinstance(step, dict)],
         }
 

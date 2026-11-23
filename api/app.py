@@ -47,8 +47,12 @@ from api.schemas import (
     ProjectDetail,
     ProjectSummary,
     ReportSections,
+    SessionDocument,
+    SessionMessage,
+    SessionSummary,
 )
 from config import admin_credentials, get_settings
+from memory.conversations import clean_session_id, list_sessions, load_session
 from memory.session import Orchestrator, get_orchestrator
 
 APP_VERSION = "1.0.0"
@@ -320,6 +324,40 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     @app.get("/api/agents", response_model=list[AgentInfo], tags=["sistem"])
     def agents() -> list[AgentInfo]:
         return [AgentInfo(**agent) for agent in AGENTS]
+
+    def _session_document(session_id: str) -> SessionDocument:
+        payload = load_session(session_id)
+        messages: list[SessionMessage] = []
+        for item in payload.get("messages") or []:
+            plan = item.get("plan")
+            messages.append(
+                SessionMessage(
+                    role=str(item.get("role") or ""),
+                    text=str(item.get("text") or ""),
+                    created_at=str(item.get("created_at") or ""),
+                    dialogue=str(item.get("dialogue") or ""),
+                    plan=plan if isinstance(plan, dict) else None,
+                )
+            )
+        pending = payload.get("pending_plan")
+        return SessionDocument(
+            id=str(payload.get("id") or session_id),
+            title=str(payload.get("title") or "Yeni sohbet"),
+            updated_at=str(payload.get("updated_at") or ""),
+            pending_plan=pending if isinstance(pending, dict) else None,
+            messages=messages,
+        )
+
+    @app.get("/api/sessions", response_model=list[SessionSummary], tags=["sohbet"])
+    def read_sessions() -> list[SessionSummary]:
+        return [SessionSummary(**row) for row in list_sessions()]
+
+    @app.get("/api/sessions/{session_id}", response_model=SessionDocument, tags=["sohbet"])
+    def read_session(session_id: str) -> SessionDocument:
+        cleaned = clean_session_id(session_id)
+        if not cleaned:
+            raise HTTPException(status_code=404, detail="Oturum bulunamadı.")
+        return _session_document(cleaned)
 
     @app.post("/api/chat", response_model=ChatResponse, tags=["sohbet"])
     def chat(payload: ChatRequest) -> ChatResponse:

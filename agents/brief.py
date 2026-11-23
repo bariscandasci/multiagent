@@ -8,6 +8,7 @@ import time
 from langchain_core.messages import AIMessage
 
 from agents.context import agent_temperature, compose_prompt
+from agents.dialogue import consistency_note, effort_appendix, market_reference, quote_from_effort
 from agents.finance_agent import SYSTEM_PROMPT as FINANCE_PROMPT
 from agents.finance_agent import plan_finance_calls
 from agents.market_agent import SYSTEM_PROMPT as MARKET_PROMPT
@@ -21,7 +22,7 @@ from agents.state import AgentState
 from config import describe_llm_error, get_settings
 from tools.analysis import build_market_section, build_rnd_section
 from tools.common import COMPANY, DISCLAIMER
-from tools.finance_tools import FINANCE_TOOLS, get_monthly_expenses, simulate_project_budget
+from tools.finance_tools import FINANCE_TOOLS
 from tools.github_tools import GITHUB_TOOLS
 
 logger = logging.getLogger(__name__)
@@ -47,22 +48,6 @@ def _llm_section(
     return answer, used, "mock"
 
 
-def _offline_finance(slug: str) -> tuple[str, list[str]]:
-    project = slug.replace("__", "/") if slug else "yeni iş"
-    expenses = str(get_monthly_expenses.invoke({}))
-    budget = str(
-        simulate_project_budget.invoke(
-            {
-                "project": project,
-                "monthly_price": 0,
-                "extra_monthly_cost": 0,
-                "note": "depo incelemesi",
-            }
-        )
-    )
-    return f"{expenses}\n\n{budget}", ["get_monthly_expenses", "simulate_project_budget"]
-
-
 def _with_handoff(base: str, handoff: str) -> str:
     if not handoff.strip():
         return base
@@ -77,41 +62,40 @@ def brief_node(state: AgentState) -> dict:
     messages = list(state.get("messages") or [])
     query = last_user_text(messages)
     slug = str(state.get("project_slug") or "")
-    focus = f"Kayıt slug: {slug}. Önce read_project ile bu kaydı oku." if slug else ""
+    package = str(state.get("task_package") or "").strip()
+    focus = package
+    if slug:
+        focus = (focus + "\n" if focus else "") + f"Kayıt slug: {slug}. Önce read_project ile bu kaydı oku."
     carried: list[str] = []
-    market_started = time.perf_counter()
-    announce("market", "Operasyon & Pazar")
-    market_text, market_tools, market_mode = _llm_section(
-        compose_prompt("market", MARKET_PROMPT, _with_handoff(focus, ""), query),
-        GITHUB_TOOLS,
-        messages,
-        plan_market_calls,
-        agent_temperature("market"),
-    )
-    if market_mode == "mock":
-        market_text = build_market_section(slug)
-        market_tools = ["read_project"]
-    publish_section("market", market_text)
-    market_step = observe("market", "Operasyon & Pazar", market_tools, market_started)
-    carried.append(market_text)
     rnd_started = time.perf_counter()
     announce("rnd", "Teknik Ar-Ge")
+    rnd_focus = _with_handoff(
+        focus + ("\n" if focus else "") + "Mimari katmanları, adam-gün eforunu ve altyapı maliyetini yaz. Ölçülmemiş süreyi varsayım diye işaretle.",
+        "",
+    )
     rnd_text, rnd_tools, rnd_mode = _llm_section(
-        compose_prompt("rnd", RND_PROMPT, _with_handoff(focus, compact_handoff("\n\n".join(carried))), query),
+        compose_prompt("rnd", RND_PROMPT, rnd_focus, query),
         GITHUB_TOOLS,
         messages,
         plan_rnd_calls,
         agent_temperature("rnd"),
     )
     if rnd_mode == "mock":
-        rnd_text = build_rnd_section(slug)
+        rnd_text = f"{build_rnd_section(slug)}\n\n{effort_appendix()}"
         rnd_tools = ["read_project"]
     publish_section("rnd", rnd_text)
     rnd_step = observe("rnd", "Teknik Ar-Ge", rnd_tools, rnd_started)
     carried.append(rnd_text)
-    finance_focus = f"Simülasyonu {slug} için çalıştır." if slug else ""
     finance_started = time.perf_counter()
     announce("finance", "Muhasebe")
+    finance_focus = (
+        "Ar-Ge çıktısındaki adam-gün ve altyapı kalemlerini kullan. "
+        "Canlı defterdeki sabit gideri ayrıca yaz. Minimum brüt kâr marjı %35. "
+        "KDV hariç net fiyat ile %20 KDV dahil tutarı aynı tabloda göster. Peşinat %40, teslimat %60. "
+        "KDV'yi maliyete ekleme."
+    )
+    if slug:
+        finance_focus += f" Simülasyonu {slug} için çalıştır."
     finance_text, finance_tools, finance_mode = _llm_section(
         compose_prompt(
             "finance",
@@ -125,24 +109,49 @@ def brief_node(state: AgentState) -> dict:
         agent_temperature("finance"),
     )
     if finance_mode == "mock":
-        finance_text, finance_tools = _offline_finance(slug)
+        finance_text, finance_tools = quote_from_effort(rnd_text, slug)
     publish_section("finance", finance_text)
     finance_step = observe("finance", "Muhasebe", finance_tools, finance_started)
+    carried.append(finance_text)
+    market_started = time.perf_counter()
+    announce("market", "Operasyon & Pazar")
+    market_focus = (
+        "Ar-Ge teslim süresini ve finansın KDV hariç / KDV dahil fiyatını teklifte aynen kullan. "
+        "Bu değerlerin dışında fiyat veya süre uydurma."
+    )
+    market_text, market_tools, market_mode = _llm_section(
+        compose_prompt(
+            "market",
+            MARKET_PROMPT,
+            _with_handoff(f"{focus}\n{market_focus}".strip(), compact_handoff("\n\n".join(carried))),
+            query,
+        ),
+        GITHUB_TOOLS,
+        messages,
+        plan_market_calls,
+        agent_temperature("market"),
+    )
+    if market_mode == "mock":
+        market_text = f"{build_market_section(slug)}\n\n{market_reference(rnd_text, finance_text)}"
+        market_tools = ["read_project"]
+    publish_section("market", market_text)
+    market_step = observe("market", "Operasyon & Pazar", market_tools, market_started)
     modes = {market_mode, rnd_mode, finance_mode}
     report = "\n\n".join(
         [
             f"{COMPANY} — Yönetici Raporu",
             f"Proje kaydı: {slug or 'son kayıt'}",
-            "## Pazar ve satış",
-            market_text,
+            consistency_note(rnd_text, finance_text),
             "## Teknik Ar-Ge",
             rnd_text,
             "## Maliyet ve kâr",
             finance_text,
+            "## Pazar ve satış",
+            market_text,
             DISCLAIMER,
         ]
     )
-    tools = ["fetch_github_repo", *market_tools, *rnd_tools, *finance_tools]
+    tools = ["fetch_github_repo", *rnd_tools, *finance_tools, *market_tools]
     prior = [item for item in (state.get("trace") or []) if isinstance(item, dict)]
     return {
         "messages": [AIMessage(content=report, name="supervisor")],
@@ -151,5 +160,5 @@ def brief_node(state: AgentState) -> dict:
         "mode": "llm" if modes == {"llm"} else "mock",
         "tools_used": tools,
         "project_slug": slug,
-        "trace": prior + [market_step, rnd_step, finance_step],
+        "trace": prior + [rnd_step, finance_step, market_step],
     }

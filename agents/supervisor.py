@@ -13,8 +13,10 @@ from pydantic import BaseModel, Field
 
 from agents.catalog import AGENTS
 from agents.context import agent_temperature, compose_prompt
+from agents.dialogue import build_task_package, draft_chat, is_approval
 from agents.progress import announce, observe
 from agents.runtime import last_user_text
+from memory.conversations import load_session
 from agents.state import AgentState
 from config import bind_agent_model, describe_llm_error, get_settings
 from tools.common import contains_term, fold
@@ -265,26 +267,64 @@ def supervisor_node(state: AgentState) -> dict:
                 "route": "general",
                 "reason": "github_error",
                 "mode": "mock",
+                "dialogue": "chat",
+                "plan": None,
                 "tools_used": ["fetch_github_repo"],
                 "trace": [step],
             }
         return {
             "route": "brief",
             "reason": "github",
+            "dialogue": "execute",
+            "plan": None,
             "project_slug": _slug_from_fetch(outcome),
             "department": "brief",
             "trace": [step],
         }
-    decision = decide_route(query, previous)
-    step = observe("supervisor", "Yönetici", [], started)
-    update: dict = {"route": decision.route, "reason": decision.reason, "trace": [step]}
-    if decision.route == "general":
-        update.update(
-            {
-                "messages": [AIMessage(content=general_reply(decision.reason), name="supervisor")],
-                "department": "supervisor",
-                "mode": decision.mode,
-                "tools_used": [],
+    session = load_session(str(state.get("session_id") or ""))
+    if is_approval(query):
+        step = observe("supervisor", "Yönetici", [], started)
+        if session.get("pending_plan"):
+            return {
+                "route": "brief",
+                "reason": "approved",
+                "dialogue": "execute",
+                "plan": None,
+                "task_package": build_task_package(session, query),
+                "department": "brief",
+                "trace": [step],
             }
-        )
-    return update
+        reply, plan, chat_mode = draft_chat(query, session, "approval_missing")
+        return {
+            "messages": [AIMessage(content=reply, name="supervisor")],
+            "department": "supervisor",
+            "route": "general",
+            "reason": "approval_missing",
+            "mode": chat_mode,
+            "dialogue": "chat",
+            "plan": plan,
+            "tools_used": [],
+            "trace": [step],
+        }
+    decision = heuristic_route(query, previous)
+    step = observe("supervisor", "Yönetici", [], started)
+    if decision.route in DEPARTMENTS and decision.reason in {"keyword", "follow_up", "github"}:
+        return {
+            "route": decision.route,
+            "reason": decision.reason,
+            "dialogue": "execute",
+            "plan": None,
+            "trace": [step],
+        }
+    reply, plan, chat_mode = draft_chat(query, session, decision.reason)
+    return {
+        "messages": [AIMessage(content=reply, name="supervisor")],
+        "department": "supervisor",
+        "route": "general",
+        "reason": decision.reason,
+        "mode": chat_mode,
+        "dialogue": "chat",
+        "plan": plan,
+        "tools_used": [],
+        "trace": [step],
+    }

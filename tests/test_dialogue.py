@@ -1,0 +1,156 @@
+"""Konuşma, onay ve zincirleme departman aktarımı."""
+
+from fastapi.testclient import TestClient
+
+from agents.dialogue import CHAT_DIRECTIVE, CHAT_TEMPERATURE, SupervisorTurn
+from api.app import create_app
+from memory.conversations import load_session
+from memory.session import Orchestrator
+
+BANNED = ("Anladığım niyet", "Netleştirmem gereken noktalar", "İcra Planı")
+
+
+def _client() -> TestClient:
+    return TestClient(create_app(Orchestrator()))
+
+
+def _scripted_chat(monkeypatch, decide):
+    seen = {}
+
+    class Model:
+        def invoke(self, messages):
+            seen["messages"] = messages
+            reply, show = decide(messages[-1].content)
+            return SupervisorTurn(reply=reply, show_plan_button=show)
+
+    def bind(settings, temperature, schema=None):
+        seen["temperature"] = temperature
+        seen["schema"] = schema
+        seen["configured"] = settings.configured
+        return Model()
+
+    monkeypatch.setattr("agents.dialogue.bind_agent_model", bind)
+    monkeypatch.setattr("agents.dialogue.get_settings", lambda: type("Settings", (), {"configured": True})())
+    return seen
+
+
+def test_smalltalk_and_ideas_stay_buttonless(monkeypatch):
+    def decide(text):
+        folded = text.casefold()
+        if "nasılsın" in folded:
+            return "İyiyim Barış, sen nasılsın? Bugün masaya ne koyalım?", False
+        return "Anlat bakayım, kim için ve hangi derdi çözüyor?", False
+
+    seen = _scripted_chat(monkeypatch, decide)
+    with _client() as client:
+        hello = client.post("/api/chat", json={"message": "nasılsın", "session_id": "hal-1"})
+        idea = client.post(
+            "/api/chat",
+            json={"message": "aklımda yeni bir proje fikri var", "session_id": "hal-1"},
+        )
+    assert hello.status_code == 200
+    assert idea.status_code == 200
+    assert hello.json()["plan"] is None
+    assert idea.json()["plan"] is None
+    assert hello.json()["mode"] == "llm"
+    assert "İyiyim Barış" in hello.json()["answer"]
+    assert "Anlat bakayım" in idea.json()["answer"]
+    for body in (hello.json(), idea.json()):
+        assert body["dialogue"] == "chat"
+        assert body["tools_used"] == []
+        for phrase in BANNED:
+            assert phrase not in body["answer"]
+    assert seen["temperature"] == CHAT_TEMPERATURE == 0.6
+    assert seen["schema"] is SupervisorTurn
+    assert "sağ kolu" in seen["messages"][0].content
+    assert CHAT_DIRECTIVE.split(".")[0] in seen["messages"][0].content
+    assert seen["messages"][1].content == "nasılsın"
+    assert "aklımda yeni bir proje fikri var" == seen["messages"][-1].content
+
+
+def test_clear_job_shows_the_plan_button(monkeypatch):
+    _scripted_chat(
+        monkeypatch,
+        lambda text: ("Belediye talep masası için ekibi çalıştırabilirim.", True),
+    )
+    with _client() as client:
+        response = client.post(
+            "/api/chat",
+            json={
+                "message": "Ankara belediyesi için talep masası teklifini hazırla",
+                "session_id": "net-1",
+            },
+        )
+        stored = client.get("/api/sessions/net-1")
+    body = response.json()
+    assert body["dialogue"] == "chat"
+    assert body["plan"]["steps"][0]["department"] == "rnd"
+    assert body["answer"] == "Belediye talep masası için ekibi çalıştırabilirim."
+    for phrase in BANNED:
+        assert phrase not in body["answer"]
+    assert stored.json()["pending_plan"]["title"] == "İcra Planı"
+    assert load_session("net-1")["pending_plan"]["goal"].startswith("Ankara")
+
+
+def test_direct_order_still_runs_finance_without_a_plan():
+    with _client() as client:
+        response = client.post(
+            "/api/chat",
+            json={"message": "Aylık sabit giderleri çıkar", "session_id": "emir-1"},
+        )
+    body = response.json()
+    assert body["dialogue"] == "execute"
+    assert body["department"] == "finance"
+    assert body["plan"] is None
+    assert "get_monthly_expenses" in body["tools_used"]
+
+
+def test_approval_runs_the_chain_in_order_and_shares_numbers(monkeypatch):
+    _scripted_chat(monkeypatch, lambda text: ("Belediye işi net, ekibi çıkarabilirim.", True))
+    with _client() as client:
+        client.post(
+            "/api/chat",
+            json={
+                "message": "Belediye için yapay zeka otomasyonu teklifini birlikte düşünelim",
+                "session_id": "zincir-1",
+            },
+        )
+        response = client.post(
+            "/api/chat",
+            json={"message": "Onayla ve Departmanları Çalıştır", "session_id": "zincir-1"},
+        )
+    body = response.json()
+    assert body["dialogue"] == "execute"
+    assert body["reason"] == "approved"
+    assert body["department"] == "brief"
+    assert [step["id"] for step in body["trace"]] == ["supervisor", "rnd", "finance", "market"]
+    assert "14 adam-gün" in body["sections"]["rnd"]
+    assert "%35" in body["sections"]["finance"]
+    assert "KDV (%20)" in body["sections"]["finance"]
+    assert "Peşinat (%40" in body["sections"]["finance"]
+    assert "45.000 TL" in body["sections"]["finance"]
+    assert "3 hafta" in body["sections"]["market"]
+    assert "KDV hariç net fiyat" in body["sections"]["market"]
+    assert "Tutarlılık kontrolü" in body["sections"]["executive"]
+    assert "14 adam-gün" in body["sections"]["executive"]
+    assert load_session("zincir-1")["pending_plan"] is None
+
+
+def test_sessions_stay_isolated_and_the_page_has_the_chat_controls():
+    with _client() as client:
+        client.post("/api/chat", json={"message": "Merhaba", "session_id": "oturum-a"})
+        client.post(
+            "/api/chat",
+            json={"message": "Belediye için veri analizi teklifini konuşalım", "session_id": "oturum-b"},
+        )
+        listing = client.get("/api/sessions")
+        page = client.get("/")
+    ids = {row["id"] for row in listing.json()}
+    assert {"oturum-a", "oturum-b"} <= ids
+    assert load_session("oturum-a")["pending_plan"] is None
+    assert load_session("oturum-b")["pending_plan"] is None
+    assert "Anladığım niyet" not in load_session("oturum-b")["messages"][-1]["text"]
+    assert 'id="chat-log"' in page.text
+    assert 'id="new-session"' in page.text
+    assert "Onayla ve Departmanları Çalıştır" in page.text
+    assert "Yeni sohbet" in page.text

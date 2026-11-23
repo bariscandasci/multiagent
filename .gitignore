@@ -13,4 +13,5 @@ backups/
 data/*.json
 data/**/*.json
 data/bilgi_bankasi/
+data/oturumlar/
 projeler/*.pdf

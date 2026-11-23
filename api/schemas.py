@@ -33,16 +33,53 @@ class TraceStep(BaseModel):
     status: str = "done"
 
 
+class PlanStep(BaseModel):
+    department: str
+    label: str
+    task: str
+
+
+class ExecutionPlan(BaseModel):
+    title: str = "İcra Planı"
+    goal: str = ""
+    steps: list[PlanStep] = Field(default_factory=list)
+
+
 class ChatResponse(BaseModel):
     session_id: str
     department: str
     route: str
     reason: str
     mode: str
+    dialogue: str = "execute"
+    plan: ExecutionPlan | None = None
     tools_used: list[str]
     answer: str
     sections: ReportSections
     trace: list[TraceStep] = Field(default_factory=list)
+
+
+class SessionSummary(BaseModel):
+    id: str
+    title: str
+    updated_at: str = ""
+    message_count: int = 0
+
+
+class SessionMessage(BaseModel):
+    role: str
+    text: str = ""
+    created_at: str = ""
+    dialogue: str = ""
+    plan: ExecutionPlan | None = None
+
+
+class SessionDocument(BaseModel):
+    id: str
+    title: str = "Yeni sohbet"
+    updated_at: str = ""
+    pending_plan: ExecutionPlan | None = None
+    messages: list[SessionMessage] = Field(default_factory=list)
 
 
 class AgentInfo(BaseModel):

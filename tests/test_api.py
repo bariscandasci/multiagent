@@ -53,7 +53,8 @@ def test_home_is_the_command_center():
     assert response.status_code == 200
     assert "Çoklu Ajan Komuta Merkezi" in response.text
     assert "AI Command Center" in response.text
-    assert "Ajanları Çalıştır" in response.text
+    assert ">Gönder</button>" in response.text
+    assert "Enter: Gönder • Shift+Enter: Yeni satır" in response.text
     assert "Ajan Eğitimi" in response.text
     assert "Kurumsal Doküman" in response.text
     assert "/api/knowledge/upload" in response.text
