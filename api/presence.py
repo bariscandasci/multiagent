@@ -26,6 +26,18 @@ MENTIONS = (
 YOUTUBE_ID = re.compile(r"^[A-Za-z0-9_-]{6,16}$")
 ROOM_X = (-5.55, 5.55)
 ROOM_Z = (-4.35, 4.25)
+SPAWN_POINTS = (
+    (-2.6, 3.15),
+    (0.2, 3.15),
+    (2.8, 3.15),
+    (-3.5, 1.45),
+    (-1.15, 1.45),
+    (1.35, 1.45),
+    (3.5, 1.45),
+    (-2.3, -0.35),
+    (0.35, -0.35),
+    (2.6, -0.35),
+)
 MAX_PEERS = 12
 MAX_MESSAGES = 100
 
@@ -86,6 +98,19 @@ def _seconds(value: Any) -> int:
     except (TypeError, ValueError):
         return 0
     return max(0, min(number, 86_400))
+
+
+def _spawn_for(key: str, taken: set[tuple[float, float]]) -> tuple[float, float]:
+    text = key or "peer"
+    total = 0
+    for char in text:
+        total = (total * 33 + ord(char)) & 0xFFFFFFFF
+    start = total % len(SPAWN_POINTS)
+    for step in range(len(SPAWN_POINTS)):
+        point = SPAWN_POINTS[(start + step) % len(SPAWN_POINTS)]
+        if point not in taken:
+            return point
+    return SPAWN_POINTS[start]
 
 
 def _clamp(value: Any, bounds: tuple[float, float], fallback: float) -> float:
@@ -221,15 +246,16 @@ class PresenceHub:
         if len(self.peers) >= MAX_PEERS:
             return "", "", False
         peer_id = f"p{self._n}"
-        slot = len(self.peers) % 4
+        taken = {(round(peer["x"], 2), round(peer["z"], 2)) for peer in self.peers.values()}
+        spawn_x, spawn_z = _spawn_for(user_key or name, taken)
         self.peers[peer_id] = {
             "user_id": user_id,
             "user_key": user_key,
             "name": name,
             "title": title,
             "status": status,
-            "x": round(-1.4 + slot * 0.85, 3),
-            "z": 3.15,
+            "x": spawn_x,
+            "z": spawn_z,
             "yaw": 3.1416,
             "sitting": False,
             "speaking": False,

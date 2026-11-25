@@ -101,6 +101,13 @@ const held = { f: false, b: false, l: false, r: false };
 const raycaster = new THREE.Raycaster();
 const pointer = new THREE.Vector2();
 const ROOM = { minX: -5.55, maxX: 5.55, minZ: -4.35, maxZ: 4.25 };
+const SPAWN_POINTS = [
+  [-2.6, 3.15], [0.2, 3.15], [2.8, 3.15],
+  [-3.5, 1.45], [-1.15, 1.45], [1.35, 1.45], [3.5, 1.45],
+  [-2.3, -0.35], [0.35, -0.35], [2.6, -0.35],
+];
+const HEAD_LIFT = new THREE.Vector3(0, 2.35, 0);
+let placedOnce = false;
 
 function canvasTexture(width, height, draw) {
   const canvas = document.createElement("canvas");
@@ -552,6 +559,29 @@ function syncOfficeScene() {
   paintScreen();
 }
 
+function spawnIndex(key) {
+  const text = String(key || "self");
+  let hash = 0;
+  for (let index = 0; index < text.length; index += 1) hash = (hash * 33 + text.charCodeAt(index)) >>> 0;
+  return hash % SPAWN_POINTS.length;
+}
+
+function selfSpawnKey() {
+  const who = window.officeIdentity || {};
+  return who.username || who.userId || who.name || "self";
+}
+
+function freeSpawn(key) {
+  const start = spawnIndex(key);
+  for (let step = 0; step < SPAWN_POINTS.length; step += 1) {
+    const point = SPAWN_POINTS[(start + step) % SPAWN_POINTS.length];
+    const spot = clampRoom(point[0], point[1]);
+    if (!hitsBlock(spot.x, spot.z)) return spot;
+  }
+  const fallback = SPAWN_POINTS[start];
+  return clampRoom(fallback[0], fallback[1]);
+}
+
 function clampRoom(x, z) {
   return {
     x: Math.min(ROOM.maxX, Math.max(ROOM.minX, x)),
@@ -697,6 +727,7 @@ function toggleSit() {
 }
 
 function walkTo(point) {
+  if (pose === "sit" || ownSeatId) standUp();
   releaseOwnSeat();
   const spot = clampRoom(point.x, point.z);
   travel = { x: spot.x, z: spot.z, meet: null, seat: null };
@@ -832,8 +863,10 @@ function updateFounder(time, reduced, dt) {
   const keyMove = !typing && (held.f || held.b || held.l || held.r);
   let moving = false;
   if (keyMove) {
+    if (pose === "sit" || ownSeatId) standUp();
     travel = null;
     pose = "walk";
+    founder.position.y = 0;
     const forward = new THREE.Vector3();
     camera.getWorldDirection(forward);
     forward.y = 0;
@@ -1000,8 +1033,10 @@ window.addEventListener("keydown", (event) => {
 
 function buildFounder() {
   founder = makeFounder();
-  founder.position.set(0.2, 0, 3.45);
+  const spot = freeSpawn(selfSpawnKey());
+  founder.position.set(spot.x, 0, spot.z);
   founder.rotation.y = Math.PI;
+  pose = "stand";
   scene.add(founder);
   const badge = document.createElement("span");
   badge.className = "role-tag founder-tag";
@@ -1125,10 +1160,9 @@ function stopShare() {
 }
 
 function syncMediaPointer() {
-  const live = screenMode === "youtube";
   if (css3d) css3d.domElement.style.pointerEvents = "none";
   if (youtubeObject) youtubeObject.element.style.pointerEvents = "none";
-  if (youtubeFrame) youtubeFrame.style.pointerEvents = live ? "auto" : "none";
+  if (youtubeFrame) youtubeFrame.style.pointerEvents = "none";
 }
 
 function clearYoutube() {
@@ -1570,38 +1604,33 @@ function frame(now) {
   if (css3d) css3d.render(scene, camera);
   renderer.render(scene, camera);
   labels.render(scene, camera);
-  settleLabels();
+  pinLabels();
 }
 
-function boxesOverlap(a, b) {
-  return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
-}
-
-function settleLabels() {
-  if (!camera || !trackedLabels.length) return;
-  const ranked = trackedLabels.map((item) => {
-    item.object3d.getWorldPosition(labelPoint);
-    return { element: item.element, dist: camera.position.distanceTo(labelPoint) };
-  }).sort((a, b) => a.dist - b.dist);
-  const placed = [];
-  ranked.forEach((item) => {
+function pinLabels() {
+  const host = document.getElementById("office-floor");
+  if (!camera || !host || !trackedLabels.length) return;
+  const width = host.clientWidth;
+  const height = host.clientHeight;
+  if (!width || !height) return;
+  trackedLabels.forEach((item) => {
+    const group = item.object3d;
     const el = item.element;
-    const scale = Math.min(1, Math.max(0.7, 6.8 / Math.max(item.dist, 0.8)));
-    el.style.scale = scale.toFixed(3);
-    el.style.zIndex = String(24 + Math.round(scale * 20));
-    el.style.translate = "0px 0px";
-    const rect = el.getBoundingClientRect();
-    let lift = 0;
-    let box = { left: rect.left - 3, right: rect.right + 3, top: rect.top - 3, bottom: rect.bottom + 3 };
-    for (let attempt = 0; attempt < 5; attempt += 1) {
-      const hit = placed.find((other) => boxesOverlap(box, other));
-      if (!hit) break;
-      const bump = Math.min(28, hit.bottom - box.top + 8);
-      lift += bump;
-      box = { left: box.left, right: box.right, top: box.top - bump, bottom: box.bottom - bump };
+    if (!group || !el) return;
+    labelPoint.copy(group.position).add(HEAD_LIFT);
+    if (group.parent) group.parent.localToWorld(labelPoint);
+    labelPoint.project(camera);
+    const bubble = el.querySelector(".avatar-bubble");
+    if (labelPoint.z > 1) {
+      el.style.display = "none";
+      if (bubble) bubble.style.display = "none";
+      return;
     }
-    el.style.translate = lift ? "0px " + Math.round(-Math.min(lift, 72)) + "px" : "0px 0px";
-    placed.push(box);
+    el.style.display = "";
+    if (bubble) bubble.style.display = "";
+    const x = (labelPoint.x * 0.5 + 0.5) * width;
+    const y = (-labelPoint.y * 0.5 + 0.5) * height;
+    el.style.transform = "translate(-50%, -100%) translate(" + x.toFixed(2) + "px, " + y.toFixed(2) + "px)";
   });
 }
 
@@ -1722,13 +1751,24 @@ window.setOfficeIdentity = (name, title) => {
 };
 window.placeOfficeSelf = (peer) => {
   if (!founder || !peer) return;
-  const x = Number(peer.x);
-  const z = Number(peer.z);
-  if (Number.isFinite(x) && Number.isFinite(z)) founder.position.set(x, 0, z);
+  let x = Number(peer.x);
+  let z = Number(peer.z);
+  if (!Number.isFinite(x) || !Number.isFinite(z) || hitsBlock(x, z)) {
+    const spot = freeSpawn(peer.userId || peer.id || selfSpawnKey());
+    x = spot.x;
+    z = spot.z;
+  }
+  founder.position.set(x, 0, z);
   const yaw = Number(peer.yaw);
   if (Number.isFinite(yaw)) founder.rotation.y = yaw;
   founder.userData.userId = peer.userId || "";
   founder.userData.peerId = peer.id || "";
+  if (!placedOnce || peer.sitting !== true) {
+    pose = "stand";
+    releaseOwnSeat();
+    founder.position.y = 0;
+    placedOnce = true;
+  }
   if (peer.name) window.setOfficeIdentity(peer.name, peer.title || "");
 };
 window.syncOfficeDevices = (state) => {
