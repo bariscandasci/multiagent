@@ -609,6 +609,7 @@
     if (!box) return;
     box.appendChild(line(item));
     box.scrollTop = box.scrollHeight;
+    if (window.showOfficeChatBubble) window.showOfficeChatBubble(item);
   }
 
   function say(target, text, agent, agentName) {

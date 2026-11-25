@@ -77,7 +77,13 @@ let lamps = {};
 let people = {};
 let glide = null;
 let orbFlight = null;
-let azimuthLock = null;
+let pipDismissed = false;
+const screenFrustum = new THREE.Frustum();
+const screenProj = new THREE.Matrix4();
+const screenNormal = new THREE.Vector3();
+const screenPoint = new THREE.Vector3();
+const screenToCamera = new THREE.Vector3();
+const screenQuat = new THREE.Quaternion();
 let floor;
 let founder;
 let ripple;
@@ -782,21 +788,31 @@ function updateFounder(time, reduced, dt) {
   }
 }
 
+function lockRoomCamera() {
+  if (!controls) return;
+  controls.minDistance = 4.5;
+  controls.maxDistance = 17.5;
+  controls.minPolarAngle = 0.25;
+  controls.maxPolarAngle = Math.PI / 2.25;
+  controls.minAzimuthAngle = -Math.PI * 0.42;
+  controls.maxAzimuthAngle = Math.PI * 0.42;
+}
+
+function clampCameraTarget() {
+  if (!controls) return;
+  const target = controls.target;
+  const x = Math.min(5, Math.max(-5, target.x));
+  const y = Math.min(3, Math.max(0.5, target.y));
+  const z = Math.min(5, Math.max(-5, target.z));
+  if (x !== target.x || y !== target.y || z !== target.z) target.set(x, y, z);
+}
+
 function setOfficeFollow(on) {
   followFounder = Boolean(on);
   const button = document.getElementById("office-follow");
   if (button) button.setAttribute("aria-pressed", followFounder ? "true" : "false");
-  if (!controls) return;
-  if (followFounder) {
-    glide = null;
-    controls.minAzimuthAngle = -Infinity;
-    controls.maxAzimuthAngle = Infinity;
-    controls.minDistance = 3.2;
-  } else if (azimuthLock !== null) {
-    controls.minAzimuthAngle = azimuthLock - 1.05;
-    controls.maxAzimuthAngle = azimuthLock + 1.05;
-    controls.minDistance = 5.2;
-  }
+  if (followFounder) glide = null;
+  lockRoomCamera();
 }
 
 function handleHits(hits) {
@@ -886,7 +902,7 @@ function buildFounder() {
   badge.className = "role-tag founder-tag";
   badge.textContent = "Barış (Kurucu)";
   const who = window.officeIdentity;
-  if (who && who.name) badge.textContent = who.name + " (" + (who.title || "Kurucu") + ")";
+  setBadgeName(badge, who && who.name ? who.name + " (" + (who.title || "Kurucu") + ")" : "Barış (Kurucu)");
   const label = new CSS2DObject(badge);
   label.position.set(0, 1.85, 0);
   founder.add(label);
@@ -943,12 +959,9 @@ function faceScreen() {
   founder.rotation.y = Math.atan2(dx, dz);
 }
 
-function relaxView(minDistance) {
+function relaxView() {
   setOfficeFollow(false);
-  if (!controls) return;
-  controls.minAzimuthAngle = -Infinity;
-  controls.maxAzimuthAngle = Infinity;
-  controls.minDistance = minDistance;
+  lockRoomCamera();
 }
 
 function focusMeeting() {
@@ -1227,6 +1240,153 @@ function buildYoutubeLayer(host, canvas) {
   scene.add(youtubeObject);
 }
 
+function screenFacesCamera() {
+  if (!screenMesh || !camera) return false;
+  screenMesh.getWorldQuaternion(screenQuat);
+  screenNormal.set(0, 0, 1).applyQuaternion(screenQuat);
+  screenMesh.getWorldPosition(screenPoint);
+  screenToCamera.subVectors(camera.position, screenPoint);
+  return screenNormal.dot(screenToCamera) > 0.2;
+}
+
+function screenInFrame() {
+  if (!screenMesh || !camera || !screenFacesCamera()) return false;
+  camera.updateMatrixWorld();
+  screenProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+  screenFrustum.setFromProjectionMatrix(screenProj);
+  if (!screenFrustum.intersectsObject(screenMesh)) return false;
+  screenMesh.getWorldPosition(screenPoint);
+  screenPoint.project(camera);
+  return screenPoint.z >= -1 && screenPoint.z <= 1 && Math.abs(screenPoint.x) < 0.82 && Math.abs(screenPoint.y) < 0.82;
+}
+
+function ensureScreenPip(host) {
+  if (!host || document.getElementById("screen-pip")) return;
+  const pip = document.createElement("aside");
+  pip.id = "screen-pip";
+  pip.className = "screen-pip hidden";
+  pip.setAttribute("aria-label", "Kadraj dışı yayın");
+  const frameBox = document.createElement("div");
+  frameBox.className = "screen-pip-frame";
+  const iframe = document.createElement("iframe");
+  iframe.id = "screen-pip-youtube";
+  iframe.title = "YouTube yayını";
+  iframe.allow = "autoplay; encrypted-media";
+  const video = document.createElement("video");
+  video.id = "screen-pip-share";
+  video.autoplay = true;
+  video.muted = true;
+  video.playsInline = true;
+  frameBox.append(iframe, video);
+  const actions = document.createElement("div");
+  actions.className = "screen-pip-actions";
+  const focus = document.createElement("button");
+  focus.type = "button";
+  focus.id = "screen-pip-focus";
+  focus.textContent = "Odaya Odaklan";
+  const close = document.createElement("button");
+  close.type = "button";
+  close.id = "screen-pip-close";
+  close.textContent = "Kapat";
+  actions.append(focus, close);
+  pip.append(frameBox, actions);
+  host.appendChild(pip);
+  focus.addEventListener("click", () => focusMeeting());
+  close.addEventListener("click", () => {
+    pipDismissed = true;
+    pip.classList.add("hidden");
+  });
+}
+
+function syncPipMedia() {
+  const iframe = document.getElementById("screen-pip-youtube");
+  const video = document.getElementById("screen-pip-share");
+  if (!iframe || !video) return;
+  if (screenMode === "youtube" && currentVideoId) {
+    const next = "https://www.youtube.com/embed/" + encodeURIComponent(currentVideoId) + "?autoplay=1&mute=1&rel=0";
+    if (iframe.dataset.video !== currentVideoId) {
+      iframe.src = next;
+      iframe.dataset.video = currentVideoId;
+    }
+    iframe.hidden = false;
+    video.hidden = true;
+    return;
+  }
+  iframe.hidden = true;
+  video.hidden = false;
+  const stream = shareStream || (shareVideo && shareVideo.srcObject);
+  if (stream && video.srcObject !== stream) {
+    video.srcObject = stream;
+    video.play().catch(() => {});
+  }
+}
+
+function updateScreenPip() {
+  const pip = document.getElementById("screen-pip");
+  if (!pip) return;
+  const active = screenMode === "youtube" || screenMode === "share";
+  if (!active) {
+    pipDismissed = false;
+    pip.classList.add("hidden");
+    return;
+  }
+  if (screenInFrame()) {
+    pipDismissed = false;
+    pip.classList.add("hidden");
+    return;
+  }
+  if (pipDismissed) {
+    pip.classList.add("hidden");
+    return;
+  }
+  syncPipMedia();
+  pip.classList.remove("hidden");
+}
+
+function speakerLabel(item) {
+  const name = String((item && item.name) || "").trim();
+  const id = item && item.id;
+  const who = window.officeIdentity || {};
+  const selfName = String(who.name || "").trim();
+  if (!item.agent && founderLabel && (name === selfName || (id && founder && founder.userData && founder.userData.peerId === id))) return founderLabel;
+  for (const entry of remotes.values()) {
+    const goal = entry.goal || {};
+    if ((id && goal.id === id) || (name && goal.name === name)) return entry.badge;
+  }
+  const folded = name.toLocaleLowerCase("tr");
+  const rooms = document.querySelectorAll("#office-floor .office-room");
+  for (const room of rooms) {
+    const role = String(room.dataset.role || "").toLocaleLowerCase("tr");
+    const title = String(room.dataset.title || "").toLocaleLowerCase("tr");
+    if (folded && (role.includes(folded) || folded.includes(role) || title.includes(folded))) return room.querySelector(".role-tag");
+  }
+  if (!item.agent && founderLabel && name && selfName && name === selfName) return founderLabel;
+  return null;
+}
+
+function showOfficeChatBubble(item) {
+  const host = speakerLabel(item || {});
+  if (!host) return;
+  const raw = String(item.text || "").replace(/\s+/g, " ").trim();
+  if (!raw) return;
+  host.style.position = "relative";
+  let bubble = host.querySelector(":scope > .avatar-bubble");
+  if (!bubble) {
+    bubble = document.createElement("span");
+    bubble.className = "avatar-bubble";
+    host.appendChild(bubble);
+  }
+  bubble.textContent = raw.length > 140 ? raw.slice(0, 139) + "…" : raw;
+  bubble.classList.remove("is-out");
+  clearTimeout(bubble._hide);
+  clearTimeout(bubble._drop);
+  bubble._hide = setTimeout(() => {
+    bubble.classList.add("is-out");
+    bubble._drop = setTimeout(() => bubble.remove(), 480);
+  }, 6000);
+}
+window.showOfficeChatBubble = showOfficeChatBubble;
+
 function frame(now) {
   requestAnimationFrame(frame);
   const view = document.getElementById("view-office");
@@ -1275,7 +1435,10 @@ function frame(now) {
   updateFounder(time, reduced, dt);
   stepRemotes(time, reduced, dt);
   lastFrame = now;
+  clampCameraTarget();
   controls.update();
+  clampCameraTarget();
+  updateScreenPip();
   if (css3d) css3d.render(scene, camera);
   renderer.render(scene, camera);
   labels.render(scene, camera);
@@ -1374,14 +1537,10 @@ async function bootOffice() {
   controls.target.copy(HOME.target);
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
-  controls.minDistance = 5.2;
-  controls.maxDistance = 22;
-  controls.minPolarAngle = 0.42;
-  controls.maxPolarAngle = 1.18;
+  lockRoomCamera();
+  clampCameraTarget();
   controls.update();
-  azimuthLock = controls.getAzimuthalAngle();
-  controls.minAzimuthAngle = azimuthLock - 1.05;
-  controls.maxAzimuthAngle = azimuthLock + 1.05;
+  ensureScreenPip(host);
   resize();
   if (typeof ResizeObserver !== "undefined") {
     const observer = new ResizeObserver(() => resize());
@@ -1437,6 +1596,7 @@ window.placeOfficeSelf = (peer) => {
   const yaw = Number(peer.yaw);
   if (Number.isFinite(yaw)) founder.rotation.y = yaw;
   founder.userData.userId = peer.userId || "";
+  founder.userData.peerId = peer.id || "";
   if (peer.name) window.setOfficeIdentity(peer.name, peer.title || "");
 };
 window.syncOfficeDevices = (state) => {
@@ -1489,17 +1649,34 @@ window.officeShowRemoteStream = async (stream) => {
 
 let localMuted = false;
 
+function setBadgeName(badge, text) {
+  if (!badge) return;
+  let name = badge.querySelector(":scope > .badge-name");
+  if (!name) {
+    name = document.createElement("span");
+    name.className = "badge-name";
+    badge.insertBefore(name, badge.firstChild);
+  }
+  if (name.textContent !== text) name.textContent = text;
+  [...badge.childNodes].forEach((node) => {
+    if (node.nodeType === Node.TEXT_NODE) node.remove();
+  });
+}
+
 function paintLocalBadge() {
   if (!founderLabel) return;
   const who = window.officeIdentity;
-  if (who && who.name) founderLabel.textContent = who.name + " (" + (who.title || "Kurucu") + ")";
+  if (who && who.name) setBadgeName(founderLabel, who.name + " (" + (who.title || "Kurucu") + ")");
   founderLabel.classList.toggle("is-speaking", Boolean(window.officeSpeaking) && !localMuted);
-  if (localMuted) {
-    const mark = document.createElement("span");
+  let mark = founderLabel.querySelector(":scope > .mute-mark");
+  if (localMuted && !mark) {
+    mark = document.createElement("span");
     mark.className = "mute-mark";
     mark.textContent = "🔇";
     mark.title = "Mikrofon Kapalı";
     founderLabel.appendChild(mark);
+  } else if (!localMuted && mark) {
+    mark.remove();
   }
 }
 
@@ -1544,7 +1721,7 @@ function poseRemote(group, mode, time) {
 function ensureRemote(peer) {
   let entry = remotes.get(peer.id);
   if (entry) {
-    entry.badge.textContent = peer.name + (peer.title ? " (" + peer.title + ")" : "");
+    setBadgeName(entry.badge, peer.name + (peer.title ? " (" + peer.title + ")" : ""));
     entry.badge.classList.toggle("is-speaking", Boolean(peer.speaking));
     return entry;
   }
@@ -1560,7 +1737,7 @@ function ensureRemote(peer) {
   scene.add(group);
   const badge = document.createElement("span");
   badge.className = "role-tag";
-  badge.textContent = peer.name + (peer.title ? " (" + peer.title + ")" : "");
+  setBadgeName(badge, peer.name + (peer.title ? " (" + peer.title + ")" : ""));
   const label = new CSS2DObject(badge);
   label.position.set(0, 1.85, 0);
   group.add(label);
