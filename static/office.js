@@ -1040,6 +1040,7 @@ function showBoard(message) {
   applyScreenMap(screenTexture, true);
   paintScreen();
   if (message) screenNote(message);
+  if (typeof window.paintStageMedia === "function") window.paintStageMedia({ mode: "board" });
   if (!applyingRemote && typeof window.onOfficeMedia === "function") {
     window.onOfficeMedia({ action: "screen_media", mode: "default" });
   }
@@ -1095,6 +1096,7 @@ async function startScreenShare() {
     faceScreen();
     focusMeeting();
     screenNote("Ekran paylaşımı duvarda. Paylaşımı durdurunca pano geri gelir.");
+    if (typeof window.paintStageMedia === "function") window.paintStageMedia({ mode: "share" });
     mediaOwner = true;
     if (typeof window.onOfficeShare === "function") window.onOfficeShare(stream);
     announceMedia({ mode: "share", youtubeId: "" });
@@ -1151,6 +1153,7 @@ function showWallYoutube(input, startAt) {
       timestamp: start,
     });
   }
+  if (typeof window.paintStageMedia === "function") window.paintStageMedia({ mode: "youtube", video_id: id, timestamp: start });
 }
 
 function setWallMedia(payload) {
@@ -1477,6 +1480,7 @@ window.officeShowRemoteStream = async (stream) => {
     applyScreenMap(shareTexture, true);
     syncMediaPointer();
     screenNote("Paylaşılan ekran duvarda.");
+    if (typeof window.paintStageMedia === "function") window.paintStageMedia({ mode: "share" });
   } finally {
     applyingRemote = false;
     mediaOwner = false;

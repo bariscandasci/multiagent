@@ -17,8 +17,9 @@ def _lock(monkeypatch):
     monkeypatch.setenv("TEAM_INVITE_CODE", "BCD-2026")
 
 
-def test_login_page_and_install_files_stay_public(monkeypatch):
+def test_login_page_and_install_files_stay_public(monkeypatch, tmp_path):
     _lock(monkeypatch)
+    monkeypatch.setattr("api.app.installer_file", lambda: tmp_path / "missing.exe")
     with _client() as client:
         page = client.get("/giris")
         manifest = client.get("/manifest.json")
@@ -26,6 +27,8 @@ def test_login_page_and_install_files_stay_public(monkeypatch):
         icon = client.get("/icon-192.png")
         logo = client.get("/static/bcd-logo.jpeg")
         browser = client.get("/", headers={"accept": "text/html"})
+        missing = client.get("/download/windows")
+        info = client.get("/api/download/info")
     assert page.status_code == 200
     assert "Ekibe Katıl" in page.text
     assert "Giriş" in page.text
@@ -47,6 +50,29 @@ def test_login_page_and_install_files_stay_public(monkeypatch):
     assert browser.status_code == 401
     assert "www-authenticate" not in browser.headers
     assert "Ekibe Katıl" in browser.text
+    assert 'href="/download/windows"' in page.text
+    assert "Windows Uygulamasını İndir (.exe)" in page.text
+    assert missing.status_code == 404
+    assert "henüz derlenmedi" in missing.json()["detail"]
+    assert info.status_code == 200
+    assert info.json()["available"] is False
+    assert info.json()["filename"] == "BCD-Ofis-Setup.exe"
+
+
+def test_windows_installer_downloads_when_it_exists(monkeypatch, tmp_path):
+    payload = b"MZ-bcd-ofis"
+    installer = tmp_path / "BCD-Ofis-Setup.exe"
+    installer.write_bytes(payload)
+    monkeypatch.setattr("api.app.installer_file", lambda: installer)
+    with _client() as client:
+        info = client.get("/api/download/info")
+        download = client.get("/download/windows")
+    assert info.status_code == 200
+    assert info.json()["available"] is True
+    assert info.json()["bytes"] == len(payload)
+    assert download.status_code == 200
+    assert download.content == payload
+    assert "BCD-Ofis-Setup.exe" in download.headers["content-disposition"]
 
 
 def test_wrong_invite_is_rejected_and_password_is_hashed(monkeypatch):

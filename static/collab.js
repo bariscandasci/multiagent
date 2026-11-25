@@ -105,7 +105,18 @@
     if (status) status.value = next.status || "online";
     if (dot) dot.dataset.status = next.status || "online";
     const label = document.getElementById("employee-label");
-    if (label) label.textContent = next.name + " — " + (STATUS_WORD[next.status] || "Çevrimiçi");
+    if (label) {
+      label.replaceChildren();
+      const name = document.createElement("strong");
+      name.className = "user-name";
+      name.textContent = next.name;
+      const state = document.createElement("span");
+      state.className = "user-status";
+      state.textContent = STATUS_WORD[next.status] || "Çevrimiçi";
+      label.append(name, state);
+    }
+    const stageName = document.getElementById("stage-name");
+    if (stageName) stageName.textContent = next.name;
     paintRoster();
   }
 
@@ -269,6 +280,18 @@
     const label = document.createElement("span");
     label.textContent = name + (mark === "👑" ? " 👑" : "");
     item.append(avatar, label);
+    if (arguments.length > 3 && arguments[3]) {
+      const devices = arguments[3];
+      const mic = document.createElement("span");
+      mic.className = "roster-badge" + (devices.muted ? " is-muted" : "");
+      mic.textContent = "🎤";
+      mic.title = devices.muted ? "Mikrofon Kapalı" : "Mikrofon Açık";
+      const ear = document.createElement("span");
+      ear.className = "roster-badge" + (devices.deaf ? " is-muted" : "");
+      ear.textContent = "🎧";
+      ear.title = devices.deaf ? "Kulaklık Kapalı" : "Kulaklık Açık";
+      item.append(mic, ear);
+    }
     if (mark === "BOT") {
       const tag = document.createElement("span");
       tag.className = "bot-tag";
@@ -302,8 +325,16 @@
     });
     const heard = uniquePeople(voiced);
     if (voice) {
+      const track = localStream && localStream.getAudioTracks()[0];
+      const selfMuted = Boolean(voiceOn && track && !track.enabled);
       voice.replaceChildren();
-      heard.forEach((person) => voice.appendChild(personRow(person.name, "")));
+      heard.forEach((person) => {
+        const mine = sameAccount(person) || person.id === selfId;
+        voice.appendChild(personRow(person.name, "", false, {
+          muted: mine ? selfMuted : Boolean(person.muted),
+          deaf: mine ? deaf : Boolean(person.deaf)
+        }));
+      });
     }
     if (members) {
       members.replaceChildren();
@@ -615,8 +646,12 @@
     if (welcome) welcome.textContent = "#" + channel + " kanalına hoş geldiniz";
     const input = document.getElementById("channel-text");
     if (input) input.placeholder = "#" + channel + " kanalına mesaj gönder";
-    if (window.showView) window.showView("channels");
-    paintChannelNav();
+    if (voiceOn) {
+      document.body.classList.add("chat-open");
+      paintChannelNav();
+    } else if (window.showView) window.showView("channels");
+    else paintChannelNav();
+    if (!voiceOn) paintChannelNav();
     fetch("/api/channels", { credentials: "same-origin" })
       .then((response) => response.ok ? response.json() : null)
       .then((body) => { if (body) paintChannels(body.channels || {}); })
@@ -633,14 +668,20 @@
   }
 
   async function joinVoice() {
+    if (voiceOn) {
+      if (window.showView) window.showView("voice");
+      return;
+    }
     if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       note("Sesli görüşme için localhost veya Tailscale HTTPS/Serve adresi gerekir.");
+      if (window.showView) window.showView("voice");
       return;
     }
     try {
       localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
     } catch (error) {
       note("Mikrofon izni verilmedi.");
+      if (window.showView) window.showView("voice");
       return;
     }
     voiceOn = true;
@@ -654,7 +695,8 @@
     paintVoiceStrip();
     paintRoster();
     note("Sesli odadasınız.");
-    if (window.showView) window.showView("office");
+    document.body.classList.add("voice-on");
+    if (window.showView) window.showView("voice");
   }
 
   function leaveVoice() {
@@ -673,7 +715,9 @@
     paintVoiceStrip();
     paintRoster();
     note("Sesli odadan ayrıldınız.");
-    if (document.body.classList.contains("room-live") && window.showView) window.showView("voice");
+    document.body.classList.remove("voice-on");
+    if (window.releaseOfficeMedia) window.releaseOfficeMedia();
+    if (window.showView) window.showView("voice");
   }
 
   async function toggleMic() {
@@ -701,8 +745,12 @@
   function paintDevices() {
     const track = localStream && localStream.getAudioTracks()[0];
     const micMuted = Boolean(voiceOn && track && !track.enabled);
-    ["room-mic", "meet-mic"].forEach((id) => paintAudio(document.getElementById(id), micMuted, "Mikrofon Açık", "Mikrofon Kapalı"));
-    ["dock-deafen", "meet-deafen", "voice-speaker"].forEach((id) => paintAudio(document.getElementById(id), deaf, "Kulaklık Açık", "Kulaklık Kapalı"));
+    ["room-mic", "meet-mic", "stage-mic"].forEach((id) => paintAudio(document.getElementById(id), micMuted, "Mikrofon Açık", "Mikrofon Kapalı"));
+    ["dock-deafen", "meet-deafen", "stage-deafen"].forEach((id) => paintAudio(document.getElementById(id), deaf, "Kulaklık Açık", "Kulaklık Kapalı"));
+    const chipMic = document.getElementById("chip-mic");
+    const chipDeaf = document.getElementById("chip-deaf");
+    if (chipMic) chipMic.classList.toggle("is-muted", micMuted);
+    if (chipDeaf) chipDeaf.classList.toggle("is-muted", deaf);
     if (window.syncOfficeDevices) window.syncOfficeDevices({ muted: micMuted });
   }
 
@@ -723,6 +771,11 @@
       localStream.removeTrack(existing);
       const preview = document.getElementById("camera-preview");
       if (preview) preview.remove();
+      document.getElementById("stage-card") && document.getElementById("stage-card").classList.remove("has-camera");
+      ["voice-camera", "stage-camera", "meet-camera"].forEach((id) => {
+        const button = document.getElementById(id);
+        if (button) button.classList.remove("is-on");
+      });
       return;
     }
     let video;
@@ -737,15 +790,22 @@
     localStream.addTrack(track);
     pcs.forEach((pc) => pc.addTrack(track, localStream));
     let preview = document.getElementById("camera-preview");
+    const host = document.getElementById("stage-card") || document.body;
     if (!preview) {
       preview = document.createElement("video");
       preview.id = "camera-preview";
       preview.autoplay = true;
       preview.muted = true;
       preview.playsInline = true;
-      preview.style.cssText = "position:fixed;right:1rem;bottom:6.5rem;z-index:41;width:160px;border-radius:12px;";
-      document.body.appendChild(preview);
+      preview.className = host.id === "stage-card" ? "stage-cam" : "";
+      if (!preview.className) preview.style.cssText = "position:fixed;right:1rem;bottom:6.5rem;z-index:41;width:160px;border-radius:12px;";
+      host.appendChild(preview);
     }
+    host.classList.add("has-camera");
+    ["voice-camera", "stage-camera", "meet-camera"].forEach((id) => {
+      const button = document.getElementById(id);
+      if (button) button.classList.add("is-on");
+    });
     preview.srcObject = new MediaStream([track]);
   }
 
@@ -831,8 +891,27 @@
   }
 
   async function shareScreen() {
-    if (window.officeStartShare) await window.officeStartShare();
+    if (window.openScreenPanel) window.openScreenPanel();
+    else if (window.officeStartShare) await window.officeStartShare();
   }
+
+  window.replaceOfficeMic = (stream) => {
+    const track = stream && stream.getAudioTracks()[0];
+    if (!track) return;
+    if (!localStream) localStream = new MediaStream();
+    localStream.getAudioTracks().forEach((old) => {
+      old.stop();
+      localStream.removeTrack(old);
+    });
+    localStream.addTrack(track);
+    pcs.forEach((pc) => {
+      const sender = pc.getSenders().find((item) => item.track && item.track.kind === "audio");
+      if (sender) sender.replaceTrack(track);
+      else pc.addTrack(track, localStream);
+    });
+    paintDevices();
+  };
+  window.joinVoice = joinVoice;
 
   async function attachShare(stream) {
     shareStream = stream;
@@ -869,6 +948,8 @@
       if (next !== speaking) {
         speaking = next;
         window.officeSpeaking = next;
+        const activity = document.getElementById("voice-activity");
+        if (activity) activity.classList.toggle("is-live", next);
         if (window.paintOfficeBadge) window.paintOfficeBadge();
       }
       analyserTick = window.requestAnimationFrame(tick);
@@ -953,7 +1034,11 @@
   document.getElementById("room-mic").addEventListener("click", toggleMic);
   document.getElementById("room-share").addEventListener("click", shareScreen);
   document.getElementById("room-3d").addEventListener("click", () => {
-    if (window.showView) window.showView("office");
+    if (!window.showView) return;
+    const office = document.getElementById("view-office");
+    const open = office && !office.classList.contains("hidden");
+    window.showView(open ? "voice" : "office");
+    document.getElementById("room-3d").classList.toggle("is-on", !open);
   });
 
   const inviteForm = document.getElementById("invite-form");

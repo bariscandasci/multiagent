@@ -76,6 +76,8 @@ def test_home_is_the_command_center():
     assert "Çoklu Ajan Komuta Merkezi" in response.text
     assert 'href="/manifest.json?v=20261125"' in response.text
     assert 'src="/static/bcd-logo.jpeg"' in response.text
+    assert 'href="/download/windows"' in response.text
+    assert "Windows Uygulamasını İndir (.exe)" in response.text
     assert "object-fit: cover" in response.text
     assert 'navigator.serviceWorker.register("/sw.js")' in response.text
     assert "AI Command Center" in response.text
@@ -108,7 +110,7 @@ def test_virtual_office_tab_is_on_the_home_page():
     assert "Kamerayı Sıfırla" in page
     assert "Sunum Ekranı" in page
     assert 'id="screen-panel"' in page
-    assert 'src="/office.js?v=20261125-2"' in page
+    assert 'src="/office.js?v=20261125-3"' in page
     assert "YÖNETİM" in page
     assert "FİNANS &amp; MUHASEBE" in page
     assert 'credentials: "same-origin"' in page

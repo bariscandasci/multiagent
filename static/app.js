@@ -1,0 +1,203 @@
+(function () {
+  function pop(id, anchor) {
+    const panel = document.getElementById(id);
+    if (!panel) return;
+    const open = panel.classList.contains("hidden");
+    document.querySelectorAll(".float-pop").forEach((node) => node.classList.add("hidden"));
+    if (!open) return;
+    panel.classList.remove("hidden");
+    const rect = anchor.getBoundingClientRect();
+    const left = Math.min(rect.left, window.innerWidth - 300);
+    panel.style.left = Math.max(8, left) + "px";
+    panel.style.top = Math.min(rect.bottom + 8, window.innerHeight - 220) + "px";
+  }
+
+  function toggleChat() {
+    const view = document.body.dataset.view || "";
+    if (view === "voice" || view === "office") {
+      document.body.classList.toggle("chat-open");
+      return;
+    }
+    if (window.showView) window.showView("channels");
+  }
+
+  window.paintStageMedia = function (payload) {
+    const card = document.getElementById("stage-card");
+    if (!card) return;
+    const mode = payload && payload.mode;
+    const id = payload && (payload.video_id || payload.youtubeId || payload.id);
+    let frame = document.getElementById("stage-youtube");
+    if (mode === "youtube" && id) {
+      if (!frame) {
+        frame = document.createElement("iframe");
+        frame.id = "stage-youtube";
+        frame.title = "YouTube";
+        frame.allow = "autoplay; encrypted-media";
+        card.appendChild(frame);
+      }
+      const start = Math.max(0, Math.floor(Number(payload.timestamp || payload.start) || 0));
+      const next = "https://www.youtube.com/embed/" + encodeURIComponent(id) + "?autoplay=1&mute=1&rel=0" + (start ? "&start=" + start : "");
+      if (frame.src !== next) frame.src = next;
+      card.classList.add("has-media");
+      card.classList.remove("has-share");
+      return;
+    }
+    if (frame) frame.remove();
+    card.classList.remove("has-media");
+    card.classList.toggle("has-share", mode === "share");
+    let label = document.getElementById("stage-share-label");
+    if (mode === "share") {
+      if (!label) {
+        label = document.createElement("p");
+        label.id = "stage-share-label";
+        label.className = "stage-share-label";
+        label.textContent = "Ekran paylaşılıyor";
+        card.appendChild(label);
+      }
+    } else if (label) {
+      label.remove();
+    }
+  };
+
+  const chat = document.getElementById("chat-toggle");
+  if (chat) chat.addEventListener("click", toggleChat);
+  document.addEventListener("keydown", (event) => {
+    if (event.ctrlKey && event.shiftKey && (event.key === "V" || event.key === "v")) {
+      event.preventDefault();
+      toggleChat();
+    }
+  });
+
+  const members = document.getElementById("nav-members");
+  if (members) {
+    members.addEventListener("click", () => {
+      document.body.classList.toggle("members-off");
+    });
+  }
+
+  const add = document.getElementById("rail-add");
+  if (add) add.addEventListener("click", () => pop("add-pop", add));
+  const help = document.getElementById("rail-help");
+  if (help) help.addEventListener("click", () => pop("help-pop", help));
+  const rank = document.getElementById("week-rank");
+  if (rank) {
+    rank.addEventListener("click", () => {
+      const list = document.getElementById("rank-list");
+      if (list) {
+        list.replaceChildren();
+        document.querySelectorAll("#member-list li, #voice-roster li").forEach((row) => {
+          const item = document.createElement("li");
+          item.textContent = row.innerText.replace(/\s+/g, " ").trim();
+          if (item.textContent) list.appendChild(item);
+        });
+        if (!list.children.length) {
+          const item = document.createElement("li");
+          item.textContent = "Bu hafta henüz sıralama yok.";
+          list.appendChild(item);
+        }
+      }
+      pop("rank-pop", rank);
+    });
+  }
+  document.querySelectorAll("[data-jump]").forEach((button) => {
+    button.addEventListener("click", () => {
+      document.getElementById("add-pop").classList.add("hidden");
+      if (window.openChannel) window.openChannel(button.dataset.jump);
+    });
+  });
+
+  const sound = document.getElementById("sound-open");
+  if (sound) sound.addEventListener("click", () => {
+    pop("sound-panel", sound);
+    fillDevices();
+  });
+
+  async function fillDevices() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    fillSelect("audio-input", devices.filter((item) => item.kind === "audioinput"));
+    fillSelect("audio-output", devices.filter((item) => item.kind === "audiooutput"));
+  }
+
+  function fillSelect(id, devices) {
+    const select = document.getElementById(id);
+    if (!select || select.dataset.ready === "1") return;
+    devices.forEach((device, index) => {
+      const option = document.createElement("option");
+      option.value = device.deviceId;
+      option.textContent = device.label || ("Aygıt " + (index + 1));
+      select.appendChild(option);
+    });
+    select.dataset.ready = "1";
+  }
+
+  const input = document.getElementById("audio-input");
+  if (input) {
+    input.addEventListener("change", async () => {
+      if (!input.value || !navigator.mediaDevices) return;
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: input.value } }, video: false });
+        if (window.replaceOfficeMic) window.replaceOfficeMic(stream);
+      } catch (error) {
+        const note = document.getElementById("room-note");
+        if (note) note.textContent = "Mikrofon seçilemedi.";
+      }
+    });
+  }
+  const output = document.getElementById("audio-output");
+  if (output) {
+    output.addEventListener("change", () => {
+      document.querySelectorAll("audio").forEach((node) => {
+        if (typeof node.setSinkId === "function") node.setSinkId(output.value).catch(() => {});
+      });
+    });
+  }
+  const effect = document.getElementById("sound-effect");
+  if (effect) {
+    effect.addEventListener("click", () => {
+      const context = new AudioContext();
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      oscillator.frequency.value = 880;
+      gain.gain.value = 0.04;
+      oscillator.connect(gain);
+      gain.connect(context.destination);
+      oscillator.start();
+      oscillator.stop(context.currentTime + 0.12);
+    });
+  }
+
+  ["stage-mic", "stage-deafen", "stage-camera", "stage-share", "stage-3d", "stage-leave"].forEach((id) => {
+    const button = document.getElementById(id);
+    if (!button) return;
+    const target = {
+      "stage-mic": "room-mic",
+      "stage-deafen": "dock-deafen",
+      "stage-camera": "voice-camera",
+      "stage-share": "room-share",
+      "stage-3d": "room-3d",
+      "stage-leave": "room-leave"
+    }[id];
+    button.addEventListener("click", () => {
+      const source = document.getElementById(target);
+      if (source) source.click();
+    });
+  });
+
+  const expand = document.getElementById("stage-expand");
+  if (expand) expand.addEventListener("click", () => document.body.classList.toggle("stage-wide"));
+  const full = document.getElementById("stage-full");
+  if (full) {
+    full.addEventListener("click", () => {
+      const card = document.getElementById("stage-card") || document.getElementById("office-floor");
+      if (!card) return;
+      if (document.fullscreenElement) document.exitFullscreen();
+      else card.requestFullscreen().catch(() => {});
+    });
+  }
+
+  document.addEventListener("click", (event) => {
+    if (event.target.closest(".float-pop") || event.target.closest("#sound-open, #rail-add, #rail-help, #week-rank")) return;
+    document.querySelectorAll(".float-pop").forEach((node) => node.classList.add("hidden"));
+  });
+})();

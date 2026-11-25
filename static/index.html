@@ -61,7 +61,8 @@
     .voice-strip strong { display: block; font-size: 0.72rem; }
     .voice-strip span { display: block; font-size: 0.68rem; color: #23a55a; }
     .voice-icons, .user-row { display: flex; align-items: center; gap: 0.15rem; }
-    .user-row { padding: 0.35rem 0.45rem 0.5rem; }
+    .user-row { padding: 0.35rem 0.45rem 0.35rem; }
+    .desktop-download { display: block; margin: 0.15rem 0.55rem 0.55rem; border-radius: 8px; background: #5865f2; color: #fff; text-align: center; text-decoration: none; font-size: 0.72rem; font-weight: 700; padding: 0.45rem 0.4rem; }
     .user-row p { margin: 0; flex: 1; min-width: 0; font-size: 0.72rem; line-height: 1.25; }
     .dock-icon, .voice-icons button, #room-3d, #room-leave, #room-share { width: 30px; height: 30px; flex: none; border: 0; border-radius: 4px; background: transparent; color: #b5bac1; font-size: 14px; }
     .dock-icon:hover, .voice-icons button:hover, #room-leave:hover { background: rgba(255,255,255,0.08); color: #fff; }
@@ -231,8 +232,9 @@
       .iso-bob, .iso-arm, .iso-screen, .role-dot { animation: none !important; }
     }
   </style>
+  <link rel="stylesheet" href="/style.css?v=20261125-4">
 </head>
-<body data-mode="team">
+<body data-mode="team" class="members-off">
   <div class="app">
     <div class="shell">
       <nav class="rail" aria-label="Çalışma modları">
@@ -241,6 +243,8 @@
         <button id="mode-command" class="rail-btn" type="button" data-mode="command" title="AI Departmanları" aria-label="AI Departmanları"><i data-lucide="bot" class="h-5 w-5"></i></button>
         <button id="mode-finance" class="rail-btn" type="button" data-mode="finance" title="Canlı Finans Defteri" aria-label="Canlı Finans Defteri"><i data-lucide="wallet" class="h-5 w-5"></i></button>
         <button id="mode-repos" class="rail-btn" type="button" data-mode="repos" title="Kayıtlı Projeler" aria-label="Kayıtlı Projeler"><i data-lucide="folder-git-2" class="h-5 w-5"></i></button>
+        <button id="rail-add" class="rail-btn" type="button" title="Yeni Kanal" aria-label="Yeni Kanal"><i data-lucide="plus" class="h-5 w-5"></i></button>
+        <button id="rail-help" class="rail-btn" type="button" title="Yardım ve indirme" aria-label="Yardım ve indirme"><i data-lucide="circle-help" class="h-5 w-5"></i></button>
       </nav>
       <aside class="channels">
         <header class="channel-brand">
@@ -254,6 +258,9 @@
         </header>
         <div class="channel-scroll">
           <div id="pane-team">
+            <button id="goal-level" class="goal" type="button"><span>Hedef: Seviye 1</span><span class="goal-bar" aria-hidden="true"><span></span></span></button>
+            <button id="week-rank" class="nav-btn goal-link" type="button">Sıralama · Bu hafta</button>
+            <button id="nav-members" class="nav-btn" type="button">Üyeler</button>
             <p class="side-kicker">Metin Kanalları</p>
             <button id="nav-genel" class="nav-btn is-on" type="button" data-channel-nav="genel"><span class="ch">#</span> genel</button>
             <button id="nav-projeler" class="nav-btn" type="button" data-channel-nav="projeler"><span class="ch">#</span> projeler</button>
@@ -292,26 +299,37 @@
           </div>
         </div>
         <footer class="user-dock">
-          <div id="voice-strip" class="voice-strip hidden">
-            <div>
-              <strong>Sesli sohbette</strong>
-              <span>Genel / BCD TECHNOLOGIES</span>
+          <div id="voice-strip" class="voice-strip voice-card hidden">
+            <div class="voice-card-top">
+              <span class="voice-signal" aria-hidden="true"><i data-lucide="wifi" class="h-4 w-4"></i></span>
+              <div>
+                <strong>Sesli sohbette</strong>
+                <span>Genel / BCD TECHNOLOGIES</span>
+              </div>
+              <div class="voice-icons">
+                <button id="voice-activity" type="button" aria-label="Ses aktivitesi" title="Ses aktivitesi"><i data-lucide="activity" class="h-4 w-4"></i></button>
+                <button id="voice-speaker" class="sr-only" type="button" aria-label="Hoparlör">Hoparlör</button>
+                <button id="room-leave" type="button" aria-label="Görüşmeyi Sonlandır" title="Görüşmeyi Sonlandır"><i data-lucide="phone-off" class="h-4 w-4"></i></button>
+              </div>
             </div>
-            <div class="voice-icons">
-              <button id="voice-speaker" type="button" aria-label="Hoparlör">🔊</button>
-              <button id="voice-camera" type="button" aria-label="Kamera">📷</button>
-              <button id="room-share" type="button" aria-label="Ekran Paylaşımı">🖥</button>
-              <button id="room-3d" type="button">3D Oda</button>
-              <button id="room-leave" type="button" aria-label="Bağlantıyı Kes">⏻</button>
+            <div class="voice-actions">
+              <button id="sound-open" class="tip-btn" type="button" data-tip="Ses paneli" aria-label="Ses paneli"><i data-lucide="volume-2" class="h-4 w-4"></i></button>
+              <button id="voice-camera" class="tip-btn" type="button" data-tip="Kamerayı aç" aria-label="Kamerayı aç"><i data-lucide="video" class="h-4 w-4"></i></button>
+              <button id="room-share" class="tip-btn" type="button" data-tip="Ekranınızı paylaşın" aria-label="Ekranınızı paylaşın"><i data-lucide="monitor" class="h-4 w-4"></i></button>
+              <button id="room-3d" class="tip-btn" type="button" data-tip="3D oda" title="3D oda"><i data-lucide="box" class="h-4 w-4"></i>3D Oda</button>
             </div>
           </div>
           <div class="user-row">
-            <span id="employee-dot" class="status-dot" data-status="online"></span>
-            <p id="employee-label">Barış Can Daşcı — Çevrimiçi</p>
-            <button id="room-mic" class="dock-icon" type="button" aria-label="Mikrofon">🎤</button>
-            <button id="dock-deafen" class="dock-icon" type="button" aria-label="Kulaklık">🎧</button>
-            <button id="profile-open" class="dock-icon" type="button" aria-label="Ayarlar">⚙</button>
+            <span class="user-avatar">
+              <img class="user-photo" src="/static/bcd-logo.jpeg" alt="">
+              <span id="employee-dot" class="status-dot" data-status="online"></span>
+            </span>
+            <p id="employee-label"><strong class="user-name">Barış Can Daşcı</strong><span class="user-status">Çevrimiçi</span></p>
+            <button id="room-mic" class="dock-icon" type="button" aria-label="Mikrofon Sustur"><i data-lucide="mic" class="h-4 w-4"></i></button>
+            <button id="dock-deafen" class="dock-icon" type="button" aria-label="Kulaklık Kapat"><i data-lucide="headphones" class="h-4 w-4"></i></button>
+            <button id="profile-open" class="dock-icon" type="button" aria-label="Ayarlar"><i data-lucide="settings" class="h-4 w-4"></i></button>
           </div>
+          <a class="desktop-download" href="/download/windows">Windows Uygulamasını İndir (.exe)</a>
         </footer>
       </aside>
 
@@ -519,25 +537,6 @@
                 </form>
                 <button id="agent-card-directive" class="agent-card-side" type="button">Direktif</button>
               </aside>
-              <aside id="screen-panel" class="screen-panel hidden" aria-label="Toplantı Ekranı Kontrol Paneli">
-                <div class="screen-panel-head">
-                  <div>
-                    <p class="screen-panel-kicker">TOPLANTI EKRANI</p>
-                    <h3>Kontrol Paneli</h3>
-                  </div>
-                  <button id="screen-panel-close" class="agent-card-close" type="button" aria-label="Sunum panelini kapat">×</button>
-                </div>
-                <p id="screen-panel-note" class="screen-panel-note" role="status"></p>
-                <button id="screen-share" class="screen-action" type="button"><strong>Ekran Paylaşımı Başlat</strong><span>Seçtiğiniz ekran, pencere veya sekme duvara yansır.</span></button>
-                <form id="screen-youtube" class="screen-youtube">
-                  <input id="screen-youtube-url" type="text" placeholder="YouTube bağlantısı" aria-label="YouTube bağlantısı" autocomplete="off">
-                  <button id="screen-youtube-go" type="submit">YouTube Videosu Yansıt</button>
-                  <button id="screen-cinema" type="button">Sinema Odak Modu</button>
-                </form>
-                <button id="screen-media-stop" class="screen-stop" type="button">✕ Videoyu / Yayını Kapat</button>
-                <button id="screen-meeting" class="screen-quiet" type="button">Toplantı Açısı</button>
-                <button id="screen-board" class="screen-action" type="button"><strong>Varsayılan Durum Panosu</strong><span>Yayını kapatır; saat ve ajan durumu geri gelir.</span></button>
-              </aside>
               <aside id="room-chat" class="room-chat" aria-label="Oda sohbeti">
                 <p class="screen-panel-kicker">Oda sohbeti</p>
                 <div id="room-log" class="room-log"></div>
@@ -576,12 +575,45 @@
           </div>
         </section>
 
-        <section id="view-voice" class="voice-lobby hidden">
-          <div>
-            <div class="voice-orb" aria-hidden="true"><i data-lucide="volume-2" class="h-8 w-8"></i></div>
-            <h2 class="text-2xl font-semibold text-white">Genel</h2>
-            <p class="mt-1 text-sm text-zinc-400">Genel Toplantı Odası</p>
-            <button id="room-join" type="button">Sesli kanala katıl</button>
+        <section id="view-voice" class="voice-stage hidden">
+          <header class="stage-bar">
+            <h2 class="flex items-center gap-2 text-base font-semibold text-white"><i data-lucide="volume-2" class="h-4 w-4"></i> Genel</h2>
+            <div class="stage-tools">
+              <button type="button" aria-label="Bildirimler"><i data-lucide="bell" class="h-4 w-4"></i></button>
+              <button type="button" aria-label="Sabitle"><i data-lucide="pin" class="h-4 w-4"></i></button>
+              <button id="stage-members" type="button" aria-label="Üye listesi"><i data-lucide="users" class="h-4 w-4"></i></button>
+              <p class="sr-only">Genel Toplantı Odası</p>
+            </div>
+          </header>
+          <div class="stage-frame">
+            <div id="stage-card" class="stage-card">
+              <img class="stage-mark" src="/static/bcd-logo.jpeg" alt="BCD TECHNOLOGIES">
+              <div id="stage-self" class="stage-chip">
+                <span id="stage-name">Barış Can Daşcı</span>
+                <span class="chip-icons">
+                  <i id="chip-mic" data-lucide="mic"></i>
+                  <i id="chip-deaf" data-lucide="headphones"></i>
+                  <i id="chip-screen" data-lucide="monitor"></i>
+                </span>
+              </div>
+            </div>
+            <button id="room-join" class="stage-join" type="button">Sesli kanala katıl</button>
+            <button id="chat-toggle" class="chat-fab" type="button" aria-label="Sohbeti göster">
+              <span class="tip">Sohbeti göster <kbd>CTRL</kbd><kbd>SHIFT</kbd><kbd>V</kbd></span>
+              <i data-lucide="message-circle" class="h-5 w-5"></i>
+            </button>
+            <div id="stage-pill" class="stage-pill">
+              <button id="stage-mic" type="button" aria-label="Mikrofon"><i data-lucide="mic" class="h-4 w-4"></i></button>
+              <button id="stage-deafen" type="button" aria-label="Kulaklık"><i data-lucide="headphones" class="h-4 w-4"></i></button>
+              <button id="stage-camera" type="button" aria-label="Kamerayı aç"><i data-lucide="video" class="h-4 w-4"></i></button>
+              <button id="stage-share" type="button" aria-label="Ekranınızı paylaşın"><i data-lucide="monitor" class="h-4 w-4"></i></button>
+              <button id="stage-3d" type="button" aria-label="3D Oda"><i data-lucide="box" class="h-4 w-4"></i></button>
+              <button id="stage-leave" class="hangup" type="button" aria-label="Görüşmeyi Sonlandır"><i data-lucide="phone-off" class="h-4 w-4"></i></button>
+            </div>
+            <div class="stage-zoom">
+              <button id="stage-expand" type="button" aria-label="Sahneyi genişlet"><i data-lucide="maximize-2" class="h-4 w-4"></i></button>
+              <button id="stage-full" type="button" aria-label="Tam ekran"><i data-lucide="expand" class="h-4 w-4"></i></button>
+            </div>
           </div>
         </section>
 
@@ -669,6 +701,45 @@
     </div>
   </div>
 
+  <aside id="screen-panel" class="screen-panel hidden" aria-label="Toplantı Ekranı Kontrol Paneli">
+    <div class="screen-panel-head">
+      <div>
+        <p class="screen-panel-kicker">TOPLANTI EKRANI</p>
+        <h3>Kontrol Paneli</h3>
+      </div>
+      <button id="screen-panel-close" class="agent-card-close" type="button" aria-label="Sunum panelini kapat">×</button>
+    </div>
+    <p id="screen-panel-note" class="screen-panel-note" role="status"></p>
+    <button id="screen-share" class="screen-action" type="button"><strong>Ekran Paylaşımı Başlat</strong><span>Seçtiğiniz ekran, pencere veya sekme duvara yansır.</span></button>
+    <form id="screen-youtube" class="screen-youtube">
+      <input id="screen-youtube-url" type="text" placeholder="YouTube bağlantısı" aria-label="YouTube bağlantısı" autocomplete="off">
+      <button id="screen-youtube-go" type="submit">YouTube Videosu Yansıt</button>
+      <button id="screen-cinema" type="button">Sinema Odak Modu</button>
+    </form>
+    <button id="screen-media-stop" class="screen-stop" type="button">✕ Videoyu / Yayını Kapat</button>
+    <button id="screen-meeting" class="screen-quiet" type="button">Toplantı Açısı</button>
+    <button id="screen-board" class="screen-action" type="button"><strong>Varsayılan Durum Panosu</strong><span>Yayını kapatır; saat ve ajan durumu geri gelir.</span></button>
+  </aside>
+  <div id="sound-panel" class="float-pop hidden" role="dialog" aria-label="Ses paneli">
+    <p>Ses paneli</p>
+    <label>Mikrofon<select id="audio-input" aria-label="Mikrofon"></select></label>
+    <label>Hoparlör<select id="audio-output" aria-label="Hoparlör"></select></label>
+    <button id="sound-effect" type="button">Kısa ses efekti</button>
+  </div>
+  <div id="add-pop" class="float-pop hidden">
+    <p>Yeni kanal</p>
+    <button type="button" data-jump="genel"># genel</button>
+    <button type="button" data-jump="projeler"># projeler</button>
+  </div>
+  <div id="help-pop" class="float-pop hidden">
+    <p>Sohbet çekmecesi Ctrl+Shift+V ile açılır. 3D oda küp simgesindedir.</p>
+    <a href="/download/windows">Windows Uygulamasını İndir (.exe)</a>
+  </div>
+  <div id="rank-pop" class="float-pop hidden">
+    <p>Sıralama · Bu hafta</p>
+    <ol id="rank-list"></ol>
+  </div>
+
   <div id="profile-modal" class="hidden fixed inset-0 z-30 grid place-items-center bg-black/60 p-4">
     <div class="w-full max-w-4xl space-y-3">
       <div id="settings-tabs" role="tablist">
@@ -699,6 +770,7 @@
         <p id="team-note"></p>
         <div id="team-admin"></div>
       </div>
+      <a class="desktop-download" href="/download/windows">Windows Uygulamasını İndir (.exe)</a>
       <button id="logout-button" class="hidden" type="button">Çıkış</button>
     </div>
   </div>
@@ -1523,6 +1595,7 @@
         : (name === "channels" || name === "office" || name === "voice") ? "team"
         : "command");
       document.body.dataset.mode = mode;
+      document.body.dataset.view = name;
       document.body.classList.toggle("room-live", name === "office");
       ["team", "command", "finance", "repos"].forEach((key) => {
         const pane = document.getElementById("pane-" + key);
@@ -1548,7 +1621,8 @@
       if (name === "crm") loadCrm();
       if (name === "finance") loadLedger();
       if (name === "office" && window.mountOffice) window.mountOffice();
-      if (name !== "office" && window.releaseOfficeMedia) window.releaseOfficeMedia();
+      if (name !== "office" && name !== "voice" && window.releaseOfficeMedia) window.releaseOfficeMedia();
+      if (name !== "voice" && name !== "office") document.body.classList.remove("chat-open");
     }
     window.showView = showView;
 
@@ -1738,7 +1812,12 @@
     document.getElementById("office-exit").addEventListener("click", leaveOfficeView);
     document.getElementById("meet-exit").addEventListener("click", leaveOfficeView);
     document.getElementById("nav-command").addEventListener("click", () => showView("command"));
-    document.getElementById("nav-office").addEventListener("click", () => showView("voice"));
+    document.getElementById("nav-office").addEventListener("click", () => {
+      if (window.joinVoice) window.joinVoice();
+      else showView("voice");
+    });
+    const stageMembers = document.getElementById("stage-members");
+    if (stageMembers) stageMembers.addEventListener("click", () => document.body.classList.toggle("members-off"));
     document.getElementById("nav-crm").addEventListener("click", () => showView("crm"));
     document.getElementById("nav-studio").addEventListener("click", () => showView("studio"));
     document.getElementById("nav-finance").addEventListener("click", () => showView("finance"));
@@ -1832,6 +1911,7 @@
     });
     function openScreenPanel() {
       document.getElementById("screen-panel").classList.remove("hidden");
+      if (window.mountOffice) window.mountOffice();
     }
     window.openScreenPanel = openScreenPanel;
     document.getElementById("office-screen").addEventListener("click", openScreenPanel);
@@ -2261,7 +2341,8 @@
     loadProjects();
     loadLedger();
   </script>
-  <script src="/collab.js?v=20261125-2"></script>
-  <script type="module" src="/office.js?v=20261125-2"></script>
+  <script src="/collab.js?v=20261125-3"></script>
+  <script type="module" src="/office.js?v=20261125-3"></script>
+  <script src="/app.js?v=20261125-3"></script>
 </body>
 </html>

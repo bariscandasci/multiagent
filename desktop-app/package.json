@@ -1,0 +1,48 @@
+{
+  "name": "bcd-ofis",
+  "version": "1.0.0",
+  "private": true,
+  "description": "BCD TECHNOLOGIES sanal ofis masaüstü istemcisi",
+  "author": "BCD TECHNOLOGIES",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "node prepare-windows.js && electron-builder --win nsis --x64 --config.directories.output=%LOCALAPPDATA%\\bcd-ofis-build && node stage-installer.js"
+  },
+  "build": {
+    "appId": "com.bcdtechnologies.ofis",
+    "productName": "BCD Ofis",
+    "artifactName": "BCD-Ofis-Setup.${ext}",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "main.js",
+      "icon.ico",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ],
+      "icon": "icon.ico"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "BCD Ofis",
+      "installerIcon": "icon.ico",
+      "uninstallerIcon": "icon.ico"
+    }
+  },
+  "devDependencies": {
+    "electron": "33.4.11",
+    "electron-builder": "25.1.8"
+  }
+}

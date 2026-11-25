@@ -23,6 +23,7 @@
     input { width: 100%; border: 1px solid rgba(255,255,255,0.08); background: #1c1d24; color: white; border-radius: 8px; padding: 0.65rem 0.7rem; font: inherit; }
     button.submit { border: 0; border-radius: 8px; background: #5865f2; color: white; padding: 0.7rem; font: inherit; font-weight: 600; cursor: pointer; }
     .note { min-height: 1.2rem; margin: 0.6rem 0 0; color: #faa61a; font-size: 0.82rem; }
+    .download { display: block; margin-top: 0.85rem; border-radius: 8px; background: #5865f2; color: white; text-align: center; text-decoration: none; font-weight: 700; padding: 0.7rem; }
     .hidden { display: none; }
   </style>
 </head>
@@ -55,6 +56,7 @@
       <button class="submit" type="submit">Hesap oluştur</button>
     </form>
     <p id="auth-note" class="note" role="status"></p>
+    <a class="download" href="/download/windows">Windows Uygulamasını İndir (.exe)</a>
   </main>
   <script>
     const note = document.getElementById("auth-note");

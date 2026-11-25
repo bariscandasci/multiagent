@@ -86,6 +86,8 @@ PUBLIC_PATHS = {
     "/api/auth/login",
     "/api/auth/register",
     "/api/auth/me",
+    "/download/windows",
+    "/api/download/info",
 }
 ROBOTS_TXT = "User-agent: *\nDisallow: /\n"
 from tools.analysis import build_market_section, build_rnd_section
@@ -107,11 +109,19 @@ INDEX = ROOT / "static" / "index.html"
 GIRIS = ROOT / "static" / "giris.html"
 OFFICE_JS = ROOT / "static" / "office.js"
 COLLAB_JS = ROOT / "static" / "collab.js"
+STYLE_CSS = ROOT / "static" / "style.css"
+APP_JS = ROOT / "static" / "app.js"
 MANIFEST = ROOT / "static" / "manifest.json"
 SERVICE_WORKER = ROOT / "static" / "sw.js"
 ICON_192 = ROOT / "static" / "icon-192.png"
 ICON_512 = ROOT / "static" / "icon-512.png"
 LOGO = ROOT / "static" / "bcd-logo.jpeg"
+INSTALLER_NAME = "BCD-Ofis-Setup.exe"
+INSTALLER = ROOT / "static" / "downloads" / INSTALLER_NAME
+
+
+def installer_file() -> Path:
+    return INSTALLER
 
 
 def _sections_for(answer: str, department: str) -> ReportSections:
@@ -430,6 +440,14 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     def collab_script() -> FileResponse:
         return FileResponse(COLLAB_JS, media_type="text/javascript", headers={"Cache-Control": "no-cache"})
 
+    @app.get("/style.css", include_in_schema=False)
+    def office_style() -> FileResponse:
+        return FileResponse(STYLE_CSS, media_type="text/css", headers={"Cache-Control": "no-cache"})
+
+    @app.get("/app.js", include_in_schema=False)
+    def office_client() -> FileResponse:
+        return FileResponse(APP_JS, media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
     @app.get("/giris", include_in_schema=False)
     def giris() -> FileResponse:
         return FileResponse(GIRIS, media_type="text/html", headers={"Cache-Control": "no-cache"})
@@ -454,6 +472,32 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     @app.get("/static/bcd-logo.jpeg", include_in_schema=False)
     def company_logo() -> FileResponse:
         return FileResponse(LOGO, media_type="image/jpeg", headers={"Cache-Control": "no-cache"})
+
+    @app.get("/api/download/info", tags=["sistem"])
+    def download_info() -> dict:
+        path = installer_file()
+        ready = path.is_file()
+        return {
+            "available": ready,
+            "filename": INSTALLER_NAME,
+            "bytes": path.stat().st_size if ready else 0,
+            "url": "/download/windows",
+            "detail": "" if ready else "Windows kurulum dosyası henüz derlenmedi.",
+        }
+
+    @app.get("/download/windows", include_in_schema=False)
+    def download_windows():
+        path = installer_file()
+        if not path.is_file():
+            return JSONResponse(
+                status_code=404,
+                content={
+                    "available": False,
+                    "filename": INSTALLER_NAME,
+                    "detail": "Windows kurulum dosyası henüz derlenmedi. desktop-app klasöründe npm run dist çalıştırın.",
+                },
+            )
+        return FileResponse(path, media_type="application/octet-stream", filename=INSTALLER_NAME)
 
     @app.post("/api/auth/login", tags=["kimlik"])
     def auth_login(body: LoginBody, request: Request) -> JSONResponse:

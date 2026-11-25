@@ -15,3 +15,5 @@ data/**/*.json
 data/bilgi_bankasi/
 data/oturumlar/
 projeler/*.pdf
+desktop-app/node_modules/
+static/downloads/
