@@ -24,6 +24,7 @@ def test_login_page_and_install_files_stay_public(monkeypatch):
         manifest = client.get("/manifest.json")
         worker = client.get("/sw.js")
         icon = client.get("/icon-192.png")
+        logo = client.get("/static/bcd-logo.jpeg")
         browser = client.get("/", headers={"accept": "text/html"})
     assert page.status_code == 200
     assert "Ekibe Katıl" in page.text
@@ -33,6 +34,7 @@ def test_login_page_and_install_files_stay_public(monkeypatch):
     assert body["name"] == "BCD TECHNOLOGIES — Sanal Ofis"
     assert body["short_name"] == "BCD Ofis"
     assert body["display"] == "standalone"
+    assert body["display_override"] == ["window-controls-overlay", "standalone"]
     assert body["start_url"] == "/"
     assert body["scope"] == "/"
     assert body["theme_color"] == "#1e1f22"
@@ -40,6 +42,8 @@ def test_login_page_and_install_files_stay_public(monkeypatch):
     assert "fetch" in worker.text
     assert icon.status_code == 200
     assert icon.headers["content-type"].startswith("image/png")
+    assert logo.status_code == 200
+    assert logo.headers["content-type"].startswith("image/jpeg")
     assert browser.status_code == 401
     assert "www-authenticate" not in browser.headers
     assert "Ekibe Katıl" in browser.text
@@ -99,7 +103,11 @@ def test_session_cookie_opens_the_page_and_the_office_socket(monkeypatch):
             welcome = socket.receive_json()
     assert token
     assert page.status_code == 200
+    assert page.headers.get("location") is None
     assert "AI Command Center" in page.text
+    assert 'src="/static/bcd-logo.jpeg"' in page.text
+    assert "border-radius: 12px" in page.text
+    assert "object-fit: cover" in page.text
     assert me.json()["role"] == "employee"
     assert me.json()["name"] == "Deniz Yılmaz"
     names = [person["name"] for person in directory.json()["people"]]

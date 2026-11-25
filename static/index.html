@@ -47,7 +47,7 @@
     .shell { position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: 64px 240px minmax(0, 1fr); background: #1c1d24; }
     body[data-mode="team"] .shell { grid-template-columns: 64px 240px minmax(0, 1fr) 240px; }
     .rail { display: flex; flex-direction: column; align-items: center; gap: 0.45rem; padding: 0.7rem 0; background: #111216; }
-    .rail-logo { width: 42px; height: 42px; border-radius: 0.95rem; background: #5865f2; color: white; display: grid; place-items: center; font-weight: 700; font-size: 1.15rem; }
+    .rail-logo { width: 42px; height: 42px; border-radius: 12px; object-fit: cover; display: block; }
     .rail-btn { width: 42px; height: 42px; border: 0; border-radius: 0.95rem; background: #17181e; color: #dbdee1; display: grid; place-items: center; }
     .rail-btn.is-on, .rail-btn:hover { background: #5865f2; color: white; border-radius: 0.85rem; }
     .channels, .members { display: flex; flex-direction: column; min-height: 0; background: #17181e; }
@@ -236,7 +236,7 @@
   <div class="app">
     <div class="shell">
       <nav class="rail" aria-label="Çalışma modları">
-        <span class="rail-logo" aria-label="BCD TECHNOLOGIES">m</span>
+        <img class="rail-logo" src="/static/bcd-logo.jpeg" alt="BCD TECHNOLOGIES">
         <button id="mode-team" class="rail-btn is-on" type="button" data-mode="team" title="Ekip ve Sunucu" aria-label="Ekip ve Sunucu"><i data-lucide="messages-square" class="h-5 w-5"></i></button>
         <button id="mode-command" class="rail-btn" type="button" data-mode="command" title="AI Departmanları" aria-label="AI Departmanları"><i data-lucide="bot" class="h-5 w-5"></i></button>
         <button id="mode-finance" class="rail-btn" type="button" data-mode="finance" title="Canlı Finans Defteri" aria-label="Canlı Finans Defteri"><i data-lucide="wallet" class="h-5 w-5"></i></button>

@@ -7,5 +7,10 @@ self.addEventListener("activate", (event) => {
 });
 
 self.addEventListener("fetch", (event) => {
-  event.respondWith(fetch(event.request));
+  const request = event.request;
+  if (request.mode === "navigate") {
+    event.respondWith(fetch(request, { credentials: "same-origin", redirect: "follow" }));
+    return;
+  }
+  event.respondWith(fetch(request));
 });

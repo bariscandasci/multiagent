@@ -75,6 +75,8 @@ def test_home_is_the_command_center():
     assert response.status_code == 200
     assert "Çoklu Ajan Komuta Merkezi" in response.text
     assert 'href="/manifest.json?v=20261125"' in response.text
+    assert 'src="/static/bcd-logo.jpeg"' in response.text
+    assert "object-fit: cover" in response.text
     assert 'navigator.serviceWorker.register("/sw.js")' in response.text
     assert "AI Command Center" in response.text
     assert ">Gönder</button>" in response.text

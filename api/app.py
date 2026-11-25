@@ -81,6 +81,8 @@ PUBLIC_PATHS = {
     "/sw.js",
     "/icon-192.png",
     "/icon-512.png",
+    "/bcd-logo.jpeg",
+    "/static/bcd-logo.jpeg",
     "/api/auth/login",
     "/api/auth/register",
     "/api/auth/me",
@@ -109,6 +111,7 @@ MANIFEST = ROOT / "static" / "manifest.json"
 SERVICE_WORKER = ROOT / "static" / "sw.js"
 ICON_192 = ROOT / "static" / "icon-192.png"
 ICON_512 = ROOT / "static" / "icon-512.png"
+LOGO = ROOT / "static" / "bcd-logo.jpeg"
 
 
 def _sections_for(answer: str, department: str) -> ReportSections:
@@ -446,6 +449,11 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     @app.get("/icon-512.png", include_in_schema=False)
     def icon_512() -> FileResponse:
         return FileResponse(ICON_512, media_type="image/png")
+
+    @app.get("/bcd-logo.jpeg", include_in_schema=False)
+    @app.get("/static/bcd-logo.jpeg", include_in_schema=False)
+    def company_logo() -> FileResponse:
+        return FileResponse(LOGO, media_type="image/jpeg", headers={"Cache-Control": "no-cache"})
 
     @app.post("/api/auth/login", tags=["kimlik"])
     def auth_login(body: LoginBody, request: Request) -> JSONResponse:
