@@ -231,7 +231,8 @@
       return;
     }
     if (payload.type === "screen_sync") {
-      absorbScreen(payload.office_screen_state);
+      if (typeof window.officeSyncScreen === "function") window.officeSyncScreen(payload.office_screen_state);
+      else absorbScreen(payload.office_screen_state);
       return;
     }
     if (payload.type === "screen_media" || payload.type === "media_update" || payload.action === "screen_media" || payload.type === "media" || payload.type === "youtube" || payload.type === "media_sync") {
@@ -390,6 +391,7 @@
     if (logout) logout.classList.toggle("hidden", !(me && me.authenticated));
     const founder = !!(me && me.role === "founder");
     meRole = founder ? "founder" : (me && me.role) || "";
+    window.officeRole = meRole;
     if (tab) tab.classList.toggle("hidden", !founder);
     if (!founder) {
       const box = document.getElementById("founder-tools");
@@ -1031,6 +1033,9 @@
     if (roomMedia) applyRoomMedia(roomMedia);
   };
   window.onOfficePose = (pose) => send(Object.assign({ type: "pose" }, pose));
+  window.onOfficeControl = (payload) => {
+    if (socket && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(payload));
+  };
   window.onOfficeMedia = (payload) => publishScreen(payload);
   window.rememberOfficeChannel = rememberChannel;
   window.publishOfficeScreen = publishScreen;
@@ -1171,6 +1176,7 @@
         const current = profile();
         accountUser = me.username || "";
         meRole = me.role || "";
+        window.officeRole = meRole;
         saveProfile({ name: me.name, title: me.title, status: current.status || "online", username: accountUser });
         paintFounder(me);
       }

@@ -144,7 +144,16 @@ body.room-live #meet-exit { display: none; }
 @keyframes bubble-out { to { opacity: 0; transform: translate(-50%, calc(-100% - 40px)); } }
 .screen-pip { pointer-events: none; }
 .screen-pip-frame, .screen-pip-frame iframe, .screen-pip-frame video { pointer-events: none; }
-.screen-pip button { pointer-events: auto; }
+.screen-pip button,
+.screen-pip-volume,
+.screen-pip-volume input { pointer-events: auto; }
+.wall-lock {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: transparent;
+  pointer-events: none;
+}
 .side-kicker { display: flex; align-items: center; justify-content: space-between; }
 .channel-add { border: 0; background: transparent; color: inherit; font: inherit; font-weight: 700; cursor: pointer; padding: 0 0.2rem; }
 .screen-pip {
@@ -155,6 +164,9 @@ body.room-live #meet-exit { display: none; }
 .screen-pip-frame { width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 12px; background: #000; position: relative; }
 .screen-pip-frame iframe, .screen-pip-frame video { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; object-fit: cover; background: #000; }
 .screen-pip-actions { display: flex; gap: 0.35rem; }
+.screen-pip-volume { display: flex; align-items: center; gap: 0.4rem; padding: 0.35rem 0 0; }
+.screen-pip-volume button { border: 0; border-radius: 8px; background: #2b2d31; color: #fff; font-size: 0.72rem; font-weight: 700; padding: 0.3rem 0.45rem; cursor: pointer; }
+.screen-pip-volume input { width: 92px; }
 .screen-pip-actions button { flex: 1; border: 0; border-radius: 8px; background: #2b2d31; color: #fff; font: inherit; font-size: 0.75rem; font-weight: 700; padding: 0.4rem 0.3rem; cursor: pointer; }
 #screen-pip-focus { background: #1e66f5; }
 .stage-zoom { position: absolute; right: 1rem; bottom: 1.15rem; display: flex; gap: 0.35rem; z-index: 5; }

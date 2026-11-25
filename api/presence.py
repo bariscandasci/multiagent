@@ -82,6 +82,22 @@ def _board_event() -> dict[str, Any]:
     return event
 
 
+def live_position(media: dict[str, Any], now: float | None = None) -> float:
+    """Oynatılıyorsa son güncellemeden beri geçen süreyi ekler; durakta konumu sabit tutar."""
+    current = time.time() if now is None else float(now)
+    try:
+        base = float(media.get("position_sec") or 0)
+    except (TypeError, ValueError):
+        base = 0.0
+    try:
+        updated = float(media.get("updated_at") or current)
+    except (TypeError, ValueError):
+        updated = current
+    if media.get("is_playing"):
+        return max(0.0, base + (current - updated))
+    return max(0.0, base)
+
+
 def playback_offset(started_at: float, now: float | None = None) -> int:
     """Yayının başlangıç anından bu yana geçen tam saniye."""
     try:
@@ -205,11 +221,16 @@ class PresenceHub:
 
     def media_view(self) -> dict[str, Any]:
         view = dict(self.media)
-        view["is_playing"] = bool(view.get("playing"))
-        if view.get("mode") == "youtube" and view.get("playing"):
-            started = float(view.get("started_at") or time.time())
-            view["started_at"] = started
-            view["timestamp"] = playback_offset(started)
+        view["is_playing"] = bool(view.get("is_playing") if "is_playing" in view else view.get("playing"))
+        if view.get("mode") == "youtube":
+            live = live_position(self.media)
+            view["type"] = "youtube"
+            view["position_sec"] = live
+            view["playing"] = view["is_playing"]
+            if view["is_playing"] and self.media.get("started_at"):
+                view["timestamp"] = playback_offset(float(self.media["started_at"]))
+            else:
+                view["timestamp"] = int(live)
         return view
 
     def snapshot(self) -> dict[str, Any]:
@@ -341,6 +362,8 @@ class PresenceHub:
             return {"type": "peer", "peer": self.peer_view(peer_id)}
         if kind == "ping":
             return {"type": "screen_sync", "office_screen_state": self.media_view(), "_direct": True}
+        if kind == "screen_control":
+            return self._screen_control(peer_id, payload)
         if kind == "chat":
             return self._chat(peer_id, payload)
         if payload.get("action") == "screen_media" or kind in {"media", "youtube", "media_sync", "screen_media", "media_update"}:
@@ -432,7 +455,9 @@ class PresenceHub:
                 url = "https://www.youtube.com/watch?v=" + youtube_id
             title = _label(payload.get("title"), 120) or "YouTube"
             started_at = time.time() - stamp
+            host_id, host_name = self._host_identity(peer_id)
             self.media = {
+                "type": "youtube",
                 "mode": "youtube",
                 "youtubeId": youtube_id,
                 "video_id": youtube_id,
@@ -441,7 +466,11 @@ class PresenceHub:
                 "playing": True,
                 "is_playing": True,
                 "timestamp": stamp,
+                "position_sec": float(stamp),
+                "updated_at": time.time(),
                 "started_at": started_at,
+                "host_id": host_id,
+                "host_name": host_name,
                 "from": peer_id,
             }
             return {
@@ -454,7 +483,11 @@ class PresenceHub:
                 "playing": True,
                 "is_playing": True,
                 "timestamp": stamp,
+                "position_sec": float(stamp),
+                "updated_at": self.media["updated_at"],
                 "started_at": started_at,
+                "host_id": host_id,
+                "host_name": host_name,
                 "from": peer_id,
             }
         if mode == "share":
@@ -479,6 +512,45 @@ class PresenceHub:
             }
         self.media = _blank_media()
         return _board_event()
+
+    def _host_identity(self, peer_id: str) -> tuple[str, str]:
+        peer = self.peers.get(peer_id) or {}
+        host_id = str(peer.get("user_id") or peer_id)
+        return host_id, str(peer.get("name") or "")
+
+    def _controls_screen(self, peer_id: str) -> bool:
+        peer = self.peers.get(peer_id) or {}
+        if str(peer.get("role") or "") in {"founder", "admin"}:
+            return True
+        host = str(self.media.get("host_id") or "")
+        user_id = str(peer.get("user_id") or "")
+        return bool(host) and (host == peer_id or (user_id and host == user_id))
+
+    def _screen_control(self, peer_id: str, payload: dict[str, Any]) -> dict[str, Any] | None:
+        if self.media.get("mode") != "youtube":
+            return None
+        if not self._controls_screen(peer_id):
+            return None
+        action = str(payload.get("action") or "")
+        if action not in {"play", "pause", "seek"}:
+            return None
+        try:
+            current = float(payload.get("current_time") if payload.get("current_time") is not None else 0)
+        except (TypeError, ValueError):
+            current = 0.0
+        current = max(0.0, min(current, 86_400.0))
+        now = time.time()
+        self.media["position_sec"] = current
+        self.media["updated_at"] = now
+        self.media["timestamp"] = int(current)
+        self.media["started_at"] = now - current
+        if action == "pause":
+            self.media["is_playing"] = False
+            self.media["playing"] = False
+        elif action == "play":
+            self.media["is_playing"] = True
+            self.media["playing"] = True
+        return {"type": "screen_sync", "action": action, "office_screen_state": self.media_view()}
 
     def publish_screen(self, payload: dict[str, Any]) -> dict[str, Any] | None:
         """HTTP yedeği: açık bir soket olmasa da oda ekranını günceller."""
@@ -560,6 +632,8 @@ async def serve_office(websocket: WebSocket) -> None:
             await websocket.close(code=1008)
             return
         hub.attach(conn_id, peer_id, websocket)
+        if account and peer_id in hub.peers:
+            hub.peers[peer_id]["role"] = str(account.get("role") or "")
         await websocket.send_json(hub.welcome(peer_id))
         if created:
             await hub.broadcast({"type": "peer", "peer": hub.peer_view(peer_id)}, skip=peer_id)

@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 
 from api.app import create_app
 from api.db import init_db, list_users, save_message
-from api.presence import get_hub, playback_offset
+from api.presence import get_hub, live_position, playback_offset
 from config import ROOT
 
 
@@ -95,6 +95,39 @@ def test_youtube_start_offset_uses_started_at():
     assert share["type"] == "screen_media"
     assert share["mode"] == "share"
     assert hub.media_view()["mode"] == "share"
+
+
+def test_only_the_host_can_pause_and_resume_the_shared_video():
+    hub = get_hub()
+    hub.reset()
+    host, _, created = hub.admit({"type": "hello", "name": "Ada"}, user_id="ada", user_key="ada")
+    guest, _, _ = hub.admit({"type": "hello", "name": "Deniz"}, user_id="deniz", user_key="deniz")
+    assert created and host and guest
+    started = hub.apply(host, {"type": "youtube", "video_id": "jNQXAC9IVRw", "playing": True, "timestamp": 10})
+    assert started["type"] == "screen_media"
+    assert hub.media["type"] == "youtube"
+    assert hub.media["host_id"] == "ada"
+    assert hub.media["host_name"] == "Ada"
+    denied = hub.apply(guest, {"type": "screen_control", "action": "pause", "current_time": 11})
+    assert denied is None
+    assert hub.media["is_playing"] is True
+    paused = hub.apply(host, {"type": "screen_control", "action": "pause", "current_time": 15.5})
+    assert paused["type"] == "screen_sync"
+    assert hub.media["is_playing"] is False
+    assert abs(hub.media["position_sec"] - 15.5) < 0.01
+    frozen = live_position(hub.media, now=hub.media["updated_at"] + 40)
+    assert abs(frozen - 15.5) < 0.01
+    assert abs(hub.media_view()["position_sec"] - 15.5) < 0.01
+    resumed = hub.apply(host, {"type": "screen_control", "action": "play", "current_time": 15.5})
+    assert resumed["type"] == "screen_sync"
+    assert resumed["office_screen_state"]["is_playing"] is True
+    later = live_position(hub.media, now=hub.media["updated_at"] + 8)
+    assert later >= 23
+    hub.peers[guest]["role"] = "founder"
+    admin = hub.apply(guest, {"type": "screen_control", "action": "pause", "current_time": later})
+    assert admin["type"] == "screen_sync"
+    assert hub.media["is_playing"] is False
+    assert abs(hub.media["position_sec"] - later) < 0.01
 
 
 def test_desktop_version_reads_package_json():

@@ -56,6 +56,14 @@ let screenMesh;
 let css3d;
 let youtubeObject;
 let youtubeFrame;
+let wallPlayer = null;
+let pipPlayer = null;
+let wallMount = null;
+let isRemoteSync = false;
+let roomScreen = null;
+let ytApiPromise = null;
+let playerToken = 0;
+let controlTimer = 0;
 let shareStream = null;
 let shareVideo = null;
 let shareTexture = null;
@@ -1162,13 +1170,23 @@ function stopShare() {
 function syncMediaPointer() {
   if (css3d) css3d.domElement.style.pointerEvents = "none";
   if (youtubeObject) youtubeObject.element.style.pointerEvents = "none";
-  if (youtubeFrame) youtubeFrame.style.pointerEvents = "none";
+  paintHostChrome();
 }
 
 function clearYoutube() {
   currentVideoId = "";
   window.officeWallVideoId = "";
-  if (youtubeFrame) {
+  playerToken += 1;
+  roomScreen = null;
+  if (wallPlayer && wallPlayer.destroy) {
+    try { wallPlayer.destroy(); } catch (error) { /* oynatıcı kapanmış */ }
+  }
+  wallPlayer = null;
+  if (pipPlayer && pipPlayer.destroy) {
+    try { pipPlayer.destroy(); } catch (error) { /* oynatıcı kapanmış */ }
+  }
+  pipPlayer = null;
+  if (youtubeFrame && youtubeFrame.tagName === "IFRAME") {
     youtubeFrame.src = "about:blank";
     youtubeFrame.style.pointerEvents = "none";
   }
@@ -1273,40 +1291,227 @@ function youtubeEmbed(id, offset) {
   return "https://www.youtube.com/embed/" + encodeURIComponent(id) + "?" + query;
 }
 
-function showWallYoutube(input, startAt) {
+function loadYoutubeApi() {
+  if (window.YT && window.YT.Player) return Promise.resolve();
+  if (ytApiPromise) return ytApiPromise;
+  ytApiPromise = new Promise((resolve) => {
+    const previous = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = () => {
+      if (typeof previous === "function") previous();
+      resolve();
+    };
+    const script = document.createElement("script");
+    script.src = "https://www.youtube.com/iframe_api";
+    document.head.appendChild(script);
+  });
+  return ytApiPromise;
+}
+
+let anchorSec = 0;
+let anchorAt = 0;
+let anchorPlaying = false;
+
+function noteAnchor(seconds, playing) {
+  anchorSec = Math.max(0, Number(seconds) || 0);
+  anchorAt = Date.now();
+  anchorPlaying = Boolean(playing);
+}
+
+function expectedTime() {
+  if (!anchorPlaying) return anchorSec;
+  return anchorSec + (Date.now() - anchorAt) / 1000;
+}
+
+function livePosition(payload) {
+  if (!payload) return 0;
+  const base = Number(payload.position_sec);
+  if (Number.isFinite(base)) return Math.max(0, base);
+  return mediaOffset(payload);
+}
+
+function isWallHost(state) {
+  const screen = state || roomScreen || {};
+  if (window.officeRole === "founder" || window.officeRole === "admin") return true;
+  const host = String(screen.host_id || "");
+  const meId = founder && founder.userData ? String(founder.userData.peerId || "") : "";
+  const meUser = window.officeIdentity ? String(window.officeIdentity.userId || window.officeIdentity.username || "") : "";
+  if (host && (host === meId || (meUser && host === meUser))) return true;
+  return Boolean(mediaOwner && !host);
+}
+
+function reportControl(action, time) {
+  if (isRemoteSync || !isWallHost()) return;
+  if (typeof window.onOfficeControl !== "function") return;
+  window.onOfficeControl({
+    type: "screen_control",
+    action: action,
+    current_time: Math.max(0, Number(time) || 0),
+  });
+}
+
+function onWallState(event) {
+  if (isRemoteSync || !isWallHost() || !event) return;
+  const player = event.target;
+  const time = player && player.getCurrentTime ? player.getCurrentTime() : 0;
+  if (event.data === window.YT.PlayerState.PAUSED) {
+    noteAnchor(time, false);
+    window.clearTimeout(controlTimer);
+    controlTimer = window.setTimeout(() => reportControl("pause", time), 320);
+    return;
+  }
+  if (event.data === window.YT.PlayerState.PLAYING) {
+    window.clearTimeout(controlTimer);
+    const action = Math.abs(time - expectedTime()) > 1.5 ? "seek" : "play";
+    noteAnchor(time, true);
+    reportControl(action, time);
+  }
+}
+
+function applyPlayer(player, seconds, playing) {
+  if (!player || !player.seekTo) return;
+  const current = player.getCurrentTime ? player.getCurrentTime() : seconds;
+  if (Math.abs(current - seconds) > 1.2) player.seekTo(Math.max(0, seconds), true);
+  const state = player.getPlayerState ? player.getPlayerState() : -1;
+  const states = window.YT && window.YT.PlayerState;
+  if (playing && states && state !== states.PLAYING) player.playVideo();
+  if (!playing && states && state !== states.PAUSED && state !== states.CUED) player.pauseVideo();
+}
+
+function syncPlayers(screen) {
+  roomScreen = screen || roomScreen;
+  const seconds = livePosition(roomScreen);
+  const playing = Boolean(roomScreen && (roomScreen.is_playing || roomScreen.playing));
+  noteAnchor(seconds, playing);
+  isRemoteSync = true;
+  try {
+    applyPlayer(wallPlayer, seconds, playing);
+    applyPlayer(pipPlayer, seconds, playing);
+    paintHostChrome();
+  } finally {
+    window.setTimeout(() => { isRemoteSync = false; }, 500);
+  }
+}
+
+function paintHostChrome() {
+  const host = isWallHost(roomScreen);
+  const lock = document.getElementById("wall-lock");
+  if (lock) lock.hidden = host;
+  const frame = wallPlayer && wallPlayer.getIframe ? wallPlayer.getIframe() : youtubeFrame;
+  if (frame) frame.style.pointerEvents = host ? "auto" : "none";
+  youtubeFrame = frame || youtubeFrame;
+}
+
+function setLocalVolume(amount, muted) {
+  [wallPlayer, pipPlayer].forEach((player) => {
+    if (!player || !player.setVolume) return;
+    if (muted) player.mute();
+    else {
+      player.unMute();
+      player.setVolume(Math.max(0, Math.min(100, amount)));
+    }
+  });
+}
+
+function ensureSlot(parent, id) {
+  let slot = document.getElementById(id);
+  if (!slot && parent) {
+    slot = document.createElement("div");
+    slot.id = id;
+    slot.style.width = "100%";
+    slot.style.height = "100%";
+    parent.appendChild(slot);
+  }
+  return slot;
+}
+
+function createPlayer(elementId, videoId, start, host, report) {
+  const player = new window.YT.Player(elementId, {
+    videoId: videoId,
+    host: "https://www.youtube.com",
+    playerVars: {
+      autoplay: 1,
+      mute: 1,
+      rel: 0,
+      start: Math.max(0, Math.floor(start || 0)),
+      controls: host ? 1 : 0,
+      disablekb: host ? 0 : 1,
+      modestbranding: 1,
+      playsinline: 1,
+    },
+    events: {
+      onReady: (event) => {
+        event.target.mute();
+        noteAnchor(start, true);
+        event.target.seekTo(Math.max(0, start || 0), true);
+        event.target.playVideo();
+        paintHostChrome();
+      },
+      onStateChange: report ? onWallState : undefined,
+    },
+  });
+  return player;
+}
+
+function showWallYoutube(input, startAt, state) {
   const raw = String(input || "").trim();
   const id = youtubeId(raw) || (/^[A-Za-z0-9_-]{6,16}$/.test(raw) ? raw : "");
   if (!id) {
     screenNote("YouTube bağlantısı okunamadı. watch, youtu.be, shorts veya embed linki yapıştırın.");
     return;
   }
-  if (!youtubeFrame || !screenMesh) {
+  if (!wallMount || !screenMesh) {
     queuedMedia = { type: "screen_media", mode: "youtube", video_id: id, url: raw, timestamp: startAt || 0 };
     screenNote("Duvar ekranı henüz hazır değil.");
     return;
   }
-  if (!applyingRemote && currentVideoId === id && Date.now() - lastWallAt < 500) return;
-  const start = Math.max(0, Math.floor(Number(startAt) || 0));
+  if (!applyingRemote && currentVideoId === id && wallPlayer && Date.now() - lastWallAt < 500) return;
+  const start = Math.max(0, Number(startAt) || 0);
+  if (state) roomScreen = state;
+  else if (!applyingRemote) {
+    roomScreen = {
+      type: "youtube",
+      mode: "youtube",
+      video_id: id,
+      host_id: (founder && founder.userData && (founder.userData.userId || founder.userData.peerId)) || "",
+      is_playing: true,
+      position_sec: start,
+      updated_at: Date.now() / 1000,
+    };
+  }
   stopShare();
   screenMode = "youtube";
   currentVideoId = id;
   currentVideoStart = start;
   window.officeWallVideoId = id;
   applyScreenMap(screenTexture, false);
-  youtubeFrame.src = youtubeEmbed(id, start);
-  youtubeFrame.style.display = "block";
-  youtubeFrame.style.visibility = "visible";
-  youtubeFrame.style.opacity = "1";
-  youtubeFrame.style.zIndex = "2";
   youtubeObject.visible = true;
   youtubeObject.element.style.display = "block";
   youtubeObject.element.style.visibility = "visible";
   youtubeObject.element.style.zIndex = "2";
   if (css3d) css3d.domElement.style.display = "block";
+  const token = ++playerToken;
+  const host = isWallHost(roomScreen);
+  loadYoutubeApi().then(() => {
+    if (token !== playerToken || !window.YT || !window.YT.Player) return;
+    if (wallPlayer && wallPlayer.destroy) {
+      try { wallPlayer.destroy(); } catch (error) { /* yenileniyor */ }
+    }
+    if (pipPlayer && pipPlayer.destroy) {
+      try { pipPlayer.destroy(); } catch (error) { /* yenileniyor */ }
+    }
+    ensureSlot(wallMount, "wall-youtube");
+    const pipBox = document.querySelector(".screen-pip-frame");
+    ensureSlot(pipBox, "screen-pip-youtube");
+    isRemoteSync = true;
+    wallPlayer = createPlayer("wall-youtube", id, start, host, true);
+    pipPlayer = createPlayer("screen-pip-youtube", id, start, false, false);
+    window.setTimeout(() => { isRemoteSync = false; }, 800);
+    paintHostChrome();
+  }).catch(() => screenNote("YouTube oynatıcısı yüklenemedi."));
   syncMediaPointer();
   faceScreen();
   focusMeeting();
-  screenNote("Video duvarda. Sinema Odak Modu ekranın karşısına alır.");
+  screenNote(host ? "Videoyu siz yönetiyorsunuz. Duraklatma ve sarma odadaki herkese gider." : "Yayın sahibi oynatıyor. Ses düzeyini yerelde açabilirsiniz.");
   if (!applyingRemote) {
     lastWallAt = Date.now();
     mediaOwner = true;
@@ -1319,21 +1524,26 @@ function showWallYoutube(input, startAt) {
       url: /^https?:\/\//i.test(raw) ? raw : "https://www.youtube.com/watch?v=" + id,
       title: "YouTube",
       playing: true,
-      timestamp: start,
+      timestamp: Math.floor(start),
     });
   }
-  if (typeof window.paintStageMedia === "function") window.paintStageMedia({ mode: "youtube", video_id: id, timestamp: start });
+  if (typeof window.paintStageMedia === "function") window.paintStageMedia({ mode: "youtube", video_id: id, timestamp: Math.floor(start) });
 }
 
 function setWallMedia(payload) {
   if (!payload) return;
   const video = payload.video_id || payload.youtubeId || youtubeId(payload.url);
-  const closing = payload.mode === "board" || payload.mode === "default" || payload.playing === false;
+  const closing = payload.mode === "board" || payload.mode === "default" || (payload.playing === false && !video);
   const playing = !closing && Boolean(video) && (
     payload.mode === "youtube" || payload.type === "youtube" || payload.type === "screen_media" || payload.type === "media_update" || payload.action === "screen_media"
   );
   if (playing) {
-    showWallYoutube(video, mediaOffset(payload));
+    roomScreen = payload;
+    if (currentVideoId === video && wallPlayer) {
+      syncPlayers(payload);
+      return;
+    }
+    showWallYoutube(video, livePosition(payload), payload);
     return;
   }
   if (payload.mode === "share") {
@@ -1356,20 +1566,19 @@ function buildYoutubeLayer(host, canvas) {
   css3d.domElement.style.pointerEvents = "none";
   host.insertBefore(css3d.domElement, canvas);
   const mount = document.createElement("div");
+  wallMount = mount;
   mount.style.width = "1024px";
   mount.style.height = "570px";
   mount.style.overflow = "hidden";
   mount.style.background = "#0c1428";
   mount.style.pointerEvents = "none";
   mount.style.position = "relative";
-  youtubeFrame = document.createElement("iframe");
-  youtubeFrame.title = "Toplantı ekranı videosu";
-  youtubeFrame.style.width = "100%";
-  youtubeFrame.style.height = "100%";
-  youtubeFrame.style.border = "0";
-  youtubeFrame.style.pointerEvents = "none";
-  youtubeFrame.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
-  youtubeFrame.referrerPolicy = "strict-origin-when-cross-origin";
+  ensureSlot(mount, "wall-youtube");
+  const lock = document.createElement("div");
+  lock.id = "wall-lock";
+  lock.className = "wall-lock";
+  lock.hidden = true;
+  mount.appendChild(lock);
   const wallStop = document.createElement("button");
   wallStop.id = "wall-media-stop";
   wallStop.type = "button";
@@ -1391,7 +1600,6 @@ function buildYoutubeLayer(host, canvas) {
     event.stopPropagation();
     showBoard("Durum panosu açık.");
   });
-  mount.appendChild(youtubeFrame);
   mount.appendChild(wallStop);
   youtubeObject = new CSS3DObject(mount);
   youtubeObject.position.set(-5.96, 2.15, -0.15);
@@ -1429,10 +1637,23 @@ function ensureScreenPip(host) {
   pip.setAttribute("aria-label", "Kadraj dışı yayın");
   const frameBox = document.createElement("div");
   frameBox.className = "screen-pip-frame";
-  const iframe = document.createElement("iframe");
+  const iframe = document.createElement("div");
   iframe.id = "screen-pip-youtube";
   iframe.title = "YouTube yayını";
-  iframe.allow = "autoplay; encrypted-media";
+  const volume = document.createElement("div");
+  volume.className = "screen-pip-volume";
+  const mute = document.createElement("button");
+  mute.type = "button";
+  mute.id = "screen-pip-mute";
+  mute.textContent = "Sesi Aç";
+  const slider = document.createElement("input");
+  slider.type = "range";
+  slider.id = "screen-pip-volume";
+  slider.min = "0";
+  slider.max = "100";
+  slider.value = "80";
+  slider.setAttribute("aria-label", "Yerel ses");
+  volume.append(mute, slider);
   const video = document.createElement("video");
   video.id = "screen-pip-share";
   video.autoplay = true;
@@ -1450,8 +1671,19 @@ function ensureScreenPip(host) {
   close.id = "screen-pip-close";
   close.textContent = "Kapat";
   actions.append(focus, close);
-  pip.append(frameBox, actions);
+  pip.append(frameBox, volume, actions);
   host.appendChild(pip);
+  let muted = true;
+  mute.addEventListener("click", () => {
+    muted = !muted;
+    mute.textContent = muted ? "Sesi Aç" : "Sesi Kapat";
+    setLocalVolume(Number(slider.value) || 0, muted);
+  });
+  slider.addEventListener("input", () => {
+    muted = Number(slider.value) === 0;
+    mute.textContent = muted ? "Sesi Aç" : "Sesi Kapat";
+    setLocalVolume(Number(slider.value) || 0, muted);
+  });
   focus.addEventListener("click", () => focusMeeting());
   close.addEventListener("click", () => {
     pipDismissed = true;
@@ -1464,12 +1696,6 @@ function syncPipMedia() {
   const video = document.getElementById("screen-pip-share");
   if (!iframe || !video) return;
   if (screenMode === "youtube" && currentVideoId) {
-    const next = youtubeEmbed(currentVideoId, currentVideoStart);
-    const token = currentVideoId + ":" + currentVideoStart;
-    if (iframe.dataset.video !== token) {
-      iframe.src = next;
-      iframe.dataset.video = token;
-    }
     iframe.hidden = false;
     video.hidden = true;
     return;
@@ -1734,8 +1960,21 @@ window.officeCinema = focusCinema;
 window.officeMeeting = focusMeeting;
 window.officeYoutubeId = youtubeId;
 window.releaseOfficeMedia = () => {
-  if (screenMode !== "board" || shareStream || (youtubeFrame && youtubeFrame.src && !youtubeFrame.src.endsWith("about:blank"))) {
+  if (screenMode !== "board" || shareStream || currentVideoId) {
     showBoard("Durum panosu açık.");
+  }
+};
+window.officeSyncScreen = (screen) => {
+  if (!screen) return;
+  if (!wallMount || !screenMesh) {
+    queuedMedia = screen;
+    return;
+  }
+  applyingRemote = true;
+  try {
+    setWallMedia(screen);
+  } finally {
+    applyingRemote = false;
   }
 };
 window.syncOfficePeers = (peers) => {
@@ -1778,7 +2017,7 @@ window.syncOfficeDevices = (state) => {
 window.paintOfficeBadge = paintLocalBadge;
 window.officeApplyMedia = (payload) => {
   if (!payload) return;
-  if (!youtubeFrame || !screenMesh) {
+  if (!wallMount || !screenMesh) {
     queuedMedia = payload;
     return;
   }
