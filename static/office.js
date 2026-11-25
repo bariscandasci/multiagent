@@ -69,6 +69,7 @@ let applyingRemote = false;
 let mediaOwner = false;
 let queuedMedia = null;
 let currentVideoId = "";
+let currentVideoStart = 0;
 let lastWallAt = 0;
 let poseStamp = 0;
 const REMOTE_COLORS = [0x2563eb, 0x0f766e, 0xb45309, 0x7c3aed, 0xbe123c];
@@ -93,6 +94,9 @@ let followFounder = false;
 let lastFrame = 0;
 const obstacles = [];
 const seats = [];
+const SEAT_POSITIONS = [];
+let ownSeatId = "";
+const SIT_Y = -0.18;
 const held = { f: false, b: false, l: false, r: false };
 const raycaster = new THREE.Raycaster();
 const pointer = new THREE.Vector2();
@@ -604,10 +608,100 @@ function ownerOf(object) {
   return null;
 }
 
+function indexSeats() {
+  SEAT_POSITIONS.length = 0;
+  seats.forEach((group, index) => {
+    group.updateWorldMatrix(true, false);
+    const sit = new THREE.Vector3();
+    group.getWorldPosition(sit);
+    const forward = new THREE.Vector3(0, 0, 1).applyQuaternion(group.getWorldQuaternion(new THREE.Quaternion()));
+    const yaw = Math.atan2(forward.x, forward.z);
+    const record = { id: "seat-" + index, x: sit.x, z: sit.z, yaw, occupiedBy: "" };
+    SEAT_POSITIONS.push(record);
+    group.userData.seatId = record.id;
+  });
+}
+
+function closestSeat(x, z) {
+  let best = null;
+  let bestDist = Infinity;
+  SEAT_POSITIONS.forEach((seat) => {
+    const dist = Math.hypot(seat.x - x, seat.z - z);
+    if (dist < bestDist) {
+      best = seat;
+      bestDist = dist;
+    }
+  });
+  return best;
+}
+
+function syncSeatOwners() {
+  const taken = new Map();
+  if ((pose === "sit" || (travel && travel.seat)) && ownSeatId) taken.set(ownSeatId, "self");
+  remotes.forEach((entry) => {
+    const goal = entry.goal || {};
+    if (!(goal.sitting || goal.state === "sit")) return;
+    const seat = closestSeat(goal.x || 0, goal.z || 0);
+    if (seat && !taken.has(seat.id)) taken.set(seat.id, goal.id || "remote");
+  });
+  SEAT_POSITIONS.forEach((seat) => {
+    seat.occupiedBy = taken.get(seat.id) || "";
+  });
+}
+
+function nearestEmptySeat() {
+  if (!founder) return null;
+  let best = null;
+  let bestDist = Infinity;
+  SEAT_POSITIONS.forEach((seat) => {
+    if (seat.occupiedBy && seat.occupiedBy !== "self") return;
+    const dist = Math.hypot(seat.x - founder.position.x, seat.z - founder.position.z);
+    if (dist < bestDist) {
+      best = seat;
+      bestDist = dist;
+    }
+  });
+  return best;
+}
+
+function releaseOwnSeat() {
+  ownSeatId = "";
+  SEAT_POSITIONS.forEach((seat) => {
+    if (seat.occupiedBy === "self") seat.occupiedBy = "";
+  });
+}
+
+function standUp() {
+  releaseOwnSeat();
+  travel = null;
+  pose = "stand";
+  if (founder) founder.position.y = 0;
+}
+
+function toggleSit() {
+  if (!founder || !officeVisible()) return;
+  if (!SEAT_POSITIONS.length) indexSeats();
+  if (pose === "sit" || (travel && travel.seat)) {
+    standUp();
+    return;
+  }
+  syncSeatOwners();
+  const seat = nearestEmptySeat();
+  if (!seat) return;
+  ownSeatId = seat.id;
+  seat.occupiedBy = "self";
+  const spot = clampRoom(seat.x + Math.sin(seat.yaw) * 0.05, seat.z + Math.cos(seat.yaw) * 0.05);
+  travel = { x: spot.x, z: spot.z, meet: null, seat: { x: seat.x, z: seat.z, yaw: seat.yaw } };
+  pose = "walk";
+  showRipple(spot.x, spot.z);
+}
+
 function walkTo(point) {
+  releaseOwnSeat();
   const spot = clampRoom(point.x, point.z);
   travel = { x: spot.x, z: spot.z, meet: null, seat: null };
   pose = "walk";
+  if (founder) founder.position.y = 0;
   showRipple(spot.x, spot.z);
 }
 
@@ -618,6 +712,8 @@ function sitOn(group) {
   group.getWorldPosition(sit);
   forward.applyQuaternion(group.getWorldQuaternion(new THREE.Quaternion()));
   const yaw = Math.atan2(forward.x, forward.z);
+  if (!SEAT_POSITIONS.length) indexSeats();
+  ownSeatId = group.userData.seatId || "";
   const spot = clampRoom(sit.x + Math.sin(yaw) * 0.72, sit.z + Math.cos(yaw) * 0.72);
   travel = {
     x: spot.x,
@@ -655,6 +751,7 @@ function meetOfficeAgent(agentId) {
   for (let step = 0; step < 8 && hitsBlock(spot.x, spot.z); step += 1) {
     spot = clampRoom(spot.x + dir.x * 0.18, spot.z + dir.z * 0.18);
   }
+  releaseOwnSeat();
   travel = { x: spot.x, z: spot.z, meet: agentId, seat: null };
   pose = "walk";
   showRipple(spot.x, spot.z);
@@ -688,7 +785,7 @@ function poseFounder(time, moving) {
       arm.rotation.x = 0.4;
       arm.rotation.z = index ? -0.25 : 0.25;
     });
-    founder.position.y = 0;
+    founder.position.y = SIT_Y;
     return;
   }
   if (moving) {
@@ -871,6 +968,14 @@ function keyFlag(code) {
 }
 
 window.addEventListener("keydown", (event) => {
+  if (event.code === "KeyE" && !event.repeat && officeVisible()) {
+    const typing = event.target && event.target.tagName;
+    if (typing !== "INPUT" && typing !== "TEXTAREA" && typing !== "SELECT" && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      event.preventDefault();
+      toggleSit();
+      return;
+    }
+  }
   const flag = keyFlag(event.code);
   if (!flag || !officeVisible()) return;
   const tag = event.target && event.target.tagName;
@@ -1118,6 +1223,22 @@ async function startScreenShare() {
   }
 }
 
+const YOUTUBE_EMBED_QUERY = "autoplay=1&mute=1&rel=0";
+
+function mediaOffset(payload) {
+  const started = Number(payload && payload.started_at);
+  if (Number.isFinite(started) && started > 1000000000) {
+    return Math.max(0, Math.floor(Date.now() / 1000 - started));
+  }
+  return Math.max(0, Math.floor(Number(payload && payload.timestamp) || 0));
+}
+
+function youtubeEmbed(id, offset) {
+  const start = Math.max(0, Math.floor(Number(offset) || 0));
+  const query = YOUTUBE_EMBED_QUERY.replace("rel=0", "start=" + start + "&rel=0");
+  return "https://www.youtube.com/embed/" + encodeURIComponent(id) + "?" + query;
+}
+
 function showWallYoutube(input, startAt) {
   const raw = String(input || "").trim();
   const id = youtubeId(raw) || (/^[A-Za-z0-9_-]{6,16}$/.test(raw) ? raw : "");
@@ -1135,9 +1256,10 @@ function showWallYoutube(input, startAt) {
   stopShare();
   screenMode = "youtube";
   currentVideoId = id;
+  currentVideoStart = start;
   window.officeWallVideoId = id;
   applyScreenMap(screenTexture, false);
-  youtubeFrame.src = "https://www.youtube.com/embed/" + encodeURIComponent(id) + "?autoplay=1&mute=1&rel=0" + (start ? "&start=" + start : "");
+  youtubeFrame.src = youtubeEmbed(id, start);
   youtubeFrame.style.display = "block";
   youtubeFrame.style.visibility = "visible";
   youtubeFrame.style.opacity = "1";
@@ -1177,11 +1299,16 @@ function setWallMedia(payload) {
     payload.mode === "youtube" || payload.type === "youtube" || payload.type === "screen_media" || payload.type === "media_update" || payload.action === "screen_media"
   );
   if (playing) {
-    showWallYoutube(video, payload.timestamp);
+    showWallYoutube(video, mediaOffset(payload));
+    return;
+  }
+  if (payload.mode === "share") {
+    screenMode = "share";
+    screenNote("Ekran paylaşımı odadaki herkesin duvarında.");
+    if (typeof window.paintStageMedia === "function") window.paintStageMedia({ mode: "share" });
     return;
   }
   if (closing) showBoard("");
-  else if (payload.mode === "share") screenNote("Bir çalışma arkadaşı ekran paylaşıyor.");
 }
 
 function playYoutube(input, startAt) {
@@ -1303,10 +1430,11 @@ function syncPipMedia() {
   const video = document.getElementById("screen-pip-share");
   if (!iframe || !video) return;
   if (screenMode === "youtube" && currentVideoId) {
-    const next = "https://www.youtube.com/embed/" + encodeURIComponent(currentVideoId) + "?autoplay=1&mute=1&rel=0";
-    if (iframe.dataset.video !== currentVideoId) {
+    const next = youtubeEmbed(currentVideoId, currentVideoStart);
+    const token = currentVideoId + ":" + currentVideoStart;
+    if (iframe.dataset.video !== token) {
       iframe.src = next;
-      iframe.dataset.video = currentVideoId;
+      iframe.dataset.video = token;
     }
     iframe.hidden = false;
     video.hidden = true;
@@ -1520,6 +1648,7 @@ async function bootOffice() {
   buildWallScreen();
   buildStations();
   buildFounder();
+  indexSeats();
   buildYoutubeLayer(host, canvas);
   bindOfficeInput(canvas);
   orb = new THREE.Mesh(
@@ -1558,6 +1687,9 @@ async function bootOffice() {
   requestAnimationFrame(frame);
 }
 
+window.toggleOfficeSit = toggleSit;
+const sitButton = document.getElementById("office-sit");
+if (sitButton) sitButton.addEventListener("click", () => toggleSit());
 window.mountOffice = mountOffice;
 window.focusOffice = focusOffice;
 window.flyOfficeOrb = flyOfficeOrb;
@@ -1792,6 +1924,7 @@ function renderRemotes() {
 }
 
 function stepRemotes(time, reduced, dt) {
+  if (SEAT_POSITIONS.length) syncSeatOwners();
   remotes.forEach((entry) => {
     const goal = entry.goal || {};
     const group = entry.group;
@@ -1805,10 +1938,12 @@ function stepRemotes(time, reduced, dt) {
       group.position.z += (dz / dist) * step;
       group.rotation.y = dampAngle(group.rotation.y, Math.atan2(dx, dz), 0.25);
       poseRemote(group, "walk", time);
+      group.position.y = 0;
       return;
     }
     group.position.x = goal.x || group.position.x;
     group.position.z = goal.z || group.position.z;
+    group.position.y = remoteState === "sit" ? SIT_Y : 0;
     group.rotation.y = dampAngle(group.rotation.y, Number(goal.yaw) || group.rotation.y, reduced ? 1 : 0.2);
     poseRemote(group, remoteState === "sit" ? "sit" : "idle", time);
   });

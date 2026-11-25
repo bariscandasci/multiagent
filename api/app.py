@@ -68,7 +68,7 @@ from api.schemas import (
     SessionMessage,
     SessionSummary,
 )
-from config import admin_credentials, get_settings
+from config import ROOT, admin_credentials, get_settings
 from memory.conversations import clean_session_id, list_sessions, load_session
 from memory.session import Orchestrator, get_orchestrator
 
@@ -88,6 +88,7 @@ PUBLIC_PATHS = {
     "/api/auth/me",
     "/download/windows",
     "/api/download/info",
+    "/api/desktop/version",
 }
 ROBOTS_TXT = "User-agent: *\nDisallow: /\n"
 from tools.analysis import build_market_section, build_rnd_section
@@ -366,6 +367,11 @@ class InviteBody(BaseModel):
     code: str = Field(min_length=1, max_length=40)
 
 
+class ChannelBody(BaseModel):
+    name: str = Field(min_length=1, max_length=40)
+    kind: str = "text"
+
+
 class ScreenBody(BaseModel):
     type: str = "screen_media"
     action: str = ""
@@ -423,6 +429,10 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     app.add_middleware(RobotsTagMiddleware)
     app.add_middleware(ForwardedProxyMiddleware)
     runner = orchestrator or get_orchestrator()
+    try:
+        get_hub().load_persisted()
+    except Exception:
+        pass
 
     @app.get("/robots.txt", include_in_schema=False)
     def robots() -> PlainTextResponse:
@@ -569,6 +579,35 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     @app.get("/api/channels", tags=["ofis"])
     def channels() -> dict:
         return get_hub().snapshot()
+
+    @app.post("/api/channels", tags=["ofis"])
+    async def create_channel(body: ChannelBody) -> dict:
+        from api.db import create_channel as store_channel
+
+        try:
+            row = store_channel(body.name, body.kind)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except FileExistsError as exc:
+            raise HTTPException(status_code=409, detail="Bu kanal zaten var.") from exc
+        if row["kind"] == "text":
+            get_hub().ensure_text_channel(row["name"])
+        await get_hub().broadcast({"type": "channel", "channel": row})
+        return row
+
+    @app.get("/api/desktop/version", tags=["sistem"])
+    def desktop_version() -> dict:
+        package = ROOT / "desktop-app" / "package.json"
+        version = "0.0.0"
+        try:
+            version = str(json.loads(package.read_text(encoding="utf-8")).get("version") or version)
+        except (OSError, json.JSONDecodeError):
+            version = "0.0.0"
+        return {
+            "version": version,
+            "download_url": "/download/windows",
+            "release_notes": "BCD Ofis masaüstü istemcisinin yeni kurulumu hazır.",
+        }
 
     @app.get("/api/office/screen", tags=["ofis"])
     def office_screen_state() -> dict:

@@ -148,6 +148,7 @@
     .office-exit { top: 0.75rem; left: 0.75rem; display: none; }
     body.room-live .office-exit { display: inline-flex; }
     body.room-live .meet-bar .meet-exit { width: auto; padding: 0 0.85rem; background: #da373c; font-size: 0.75rem; font-weight: 650; }
+    body.room-live .meet-bar .meet-sit { width: auto; padding: 0 0.85rem; border-radius: 999px; font-size: 0.75rem; font-weight: 700; white-space: nowrap; }
     #room-mic.is-live, #meet-mic.is-live, #dock-deafen.is-live, #meet-deafen.is-live, #voice-speaker.is-live { background: #23a55a; color: #fff; }
     #room-mic.is-muted, #meet-mic.is-muted, #dock-deafen.is-muted, #meet-deafen.is-muted, #voice-speaker.is-muted { background: #da373c; color: #fff; position: relative; }
     #room-mic.is-muted::after, #meet-mic.is-muted::after, #dock-deafen.is-muted::after, #meet-deafen.is-muted::after, #voice-speaker.is-muted::after { content: ""; position: absolute; left: 18%; right: 18%; top: 50%; height: 2px; background: #fff; transform: rotate(-32deg); }
@@ -232,7 +233,7 @@
       .iso-bob, .iso-arm, .iso-screen, .role-dot { animation: none !important; }
     }
   </style>
-  <link rel="stylesheet" href="/style.css?v=20261125-5">
+  <link rel="stylesheet" href="/style.css?v=20261125-6">
 </head>
 <body data-mode="team" class="members-off">
   <div class="app">
@@ -261,10 +262,10 @@
             <button id="goal-level" class="goal" type="button"><span>Hedef: Seviye 1</span><span class="goal-bar" aria-hidden="true"><span></span></span></button>
             <button id="week-rank" class="nav-btn goal-link" type="button">Sıralama · Bu hafta</button>
             <button id="nav-members" class="nav-btn" type="button">Üyeler</button>
-            <p class="side-kicker">Metin Kanalları</p>
+            <p class="side-kicker">Metin Kanalları <button class="channel-add" type="button" data-channel-kind="text" aria-label="Metin kanalı ekle">+</button></p>
             <button id="nav-genel" class="nav-btn is-on" type="button" data-channel-nav="genel"><span class="ch">#</span> genel</button>
             <button id="nav-projeler" class="nav-btn" type="button" data-channel-nav="projeler"><span class="ch">#</span> projeler</button>
-            <p class="side-kicker">Sesli Kanallar</p>
+            <p class="side-kicker">Sesli Kanallar <button class="channel-add" type="button" data-channel-kind="voice" aria-label="Sesli kanal ekle">+</button></p>
             <button id="nav-office" class="nav-btn" type="button"><span class="ch">🔊</span> Genel <span id="room-count" class="ml-auto text-[11px] text-zinc-500">1</span></button>
             <p class="sr-only">Genel Toplantı Odası</p>
             <ul id="voice-roster" class="voice-roster"></ul>
@@ -560,6 +561,7 @@
               <button id="meet-3d" type="button" aria-label="3D Oda">▣</button>
               <button id="meet-wall" type="button" aria-label="YouTube ve sunum duvarı">▶</button>
               <button id="meet-exit" class="meet-exit" type="button">3D Odadan Çık</button>
+              <button id="office-sit" class="meet-sit" type="button">Otur / Kalk (E)</button>
               <button id="meet-leave" class="meet-leave" type="button" aria-label="Odadan ayrıl">⏻</button>
             </div>
             <form id="office-task" class="iso-dock">
@@ -725,6 +727,25 @@
     <label>Mikrofon<select id="audio-input" aria-label="Mikrofon"></select></label>
     <label>Hoparlör<select id="audio-output" aria-label="Hoparlör"></select></label>
     <button id="sound-effect" type="button">Kısa ses efekti</button>
+  </div>
+  <div id="channel-modal" class="hidden fixed inset-0 z-40 grid place-items-center bg-black/60 p-4">
+    <form id="channel-form" class="w-full max-w-sm space-y-3 rounded-2xl bg-[#1e1f22] p-4 text-white">
+      <h2 class="text-base font-semibold">Yeni Kanal Oluştur</h2>
+      <label class="block text-sm">Kanal Adı
+        <input id="channel-name" name="name" required maxlength="40" class="mt-1 w-full rounded-lg bg-[#121316] px-3 py-2" autocomplete="off">
+      </label>
+      <label class="block text-sm">Tür
+        <select id="channel-kind" name="kind" class="mt-1 w-full rounded-lg bg-[#121316] px-3 py-2">
+          <option value="text">Metin Kanalı</option>
+          <option value="voice">Sesli Kanal</option>
+        </select>
+      </label>
+      <p id="channel-error" class="text-sm text-red-300" role="status"></p>
+      <div class="flex justify-end gap-2">
+        <button id="channel-cancel" type="button" class="rounded-xl bg-[#2b2d31] px-4 py-2 text-sm">Vazgeç</button>
+        <button type="submit" class="rounded-xl bg-[#5865f2] px-4 py-2 text-sm font-semibold">Oluştur</button>
+      </div>
+    </form>
   </div>
   <div id="add-pop" class="float-pop hidden">
     <p>Yeni kanal</p>
@@ -2341,8 +2362,8 @@
     loadProjects();
     loadLedger();
   </script>
-  <script src="/collab.js?v=20261125-5"></script>
-  <script type="module" src="/office.js?v=20261125-5"></script>
-  <script src="/app.js?v=20261125-3"></script>
+  <script src="/collab.js?v=20261125-6"></script>
+  <script type="module" src="/office.js?v=20261125-6"></script>
+  <script src="/app.js?v=20261125-6"></script>
 </body>
 </html>

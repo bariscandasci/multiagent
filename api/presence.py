@@ -27,7 +27,7 @@ YOUTUBE_ID = re.compile(r"^[A-Za-z0-9_-]{6,16}$")
 ROOM_X = (-5.55, 5.55)
 ROOM_Z = (-4.35, 4.25)
 MAX_PEERS = 12
-MAX_MESSAGES = 80
+MAX_MESSAGES = 100
 
 
 def _now() -> str:
@@ -70,6 +70,16 @@ def _board_event() -> dict[str, Any]:
     return event
 
 
+def playback_offset(started_at: float, now: float | None = None) -> int:
+    """Yayının başlangıç anından bu yana geçen tam saniye."""
+    try:
+        started = float(started_at)
+    except (TypeError, ValueError):
+        return 0
+    current = time.time() if now is None else float(now)
+    return max(0, int(current - started))
+
+
 def _seconds(value: Any) -> int:
     try:
         number = int(float(value))
@@ -99,6 +109,35 @@ class PresenceHub:
         self.office_screen_state: dict[str, Any] = _blank_media()
         self._n = 0
 
+    def load_persisted(self) -> None:
+        from api.db import channel_state
+
+        catalog, stored = channel_state()
+        channels = {name: [] for name in CHANNELS}
+        for item in catalog:
+            if item.get("kind") == "text" and item.get("name"):
+                channels.setdefault(str(item["name"]), [])
+        for name, rows in stored.items():
+            channels.setdefault(name, [])
+            channels[name] = list(rows[-MAX_MESSAGES:])
+        self.channels = channels
+
+    def ensure_text_channel(self, name: str) -> None:
+        if name and name not in self.channels:
+            self.channels[name] = []
+
+    def catalog_view(self) -> list[dict[str, str]]:
+        try:
+            from api.db import list_channels
+
+            return list_channels()
+        except Exception:
+            return [
+                {"name": "genel", "label": "genel", "kind": "text"},
+                {"name": "projeler", "label": "projeler", "kind": "text"},
+                {"name": "room", "label": "Genel", "kind": "voice"},
+            ]
+
     @property
     def media(self) -> dict[str, Any]:
         return self.office_screen_state
@@ -113,10 +152,13 @@ class PresenceHub:
         self.conn_peer.clear()
         self.peer_conns.clear()
         self.user_peer.clear()
-        for rows in self.channels.values():
-            rows.clear()
+        self.channels = {name: [] for name in CHANNELS}
         self.media = _blank_media()
         self._n = 0
+        try:
+            self.load_persisted()
+        except Exception:
+            pass
 
     def peer_view(self, peer_id: str) -> dict[str, Any]:
         peer = self.peers[peer_id]
@@ -137,16 +179,19 @@ class PresenceHub:
         }
 
     def media_view(self) -> dict[str, Any]:
-        view = {key: value for key, value in self.media.items() if key != "started_at"}
+        view = dict(self.media)
+        view["is_playing"] = bool(view.get("playing"))
         if view.get("mode") == "youtube" and view.get("playing"):
-            started = float(self.media.get("started_at") or time.time())
-            view["timestamp"] = max(0, int(time.time() - started))
+            started = float(view.get("started_at") or time.time())
+            view["started_at"] = started
+            view["timestamp"] = playback_offset(started)
         return view
 
     def snapshot(self) -> dict[str, Any]:
         return {
             "peers": [self.peer_view(peer_id) for peer_id in self.peers],
             "channels": {name: list(rows) for name, rows in self.channels.items()},
+            "catalog": self.catalog_view(),
             "media": self.media_view(),
         }
 
@@ -229,6 +274,7 @@ class PresenceHub:
             "self": self.peer_view(peer_id),
             "peers": [self.peer_view(item) for item in self.peers if item != peer_id],
             "channels": {name: list(rows) for name, rows in self.channels.items()},
+            "catalog": self.catalog_view(),
             "media": screen,
             "office_screen_state": screen,
         }
@@ -316,6 +362,12 @@ class PresenceHub:
         rows = self.channels[channel]
         rows.append(item)
         del rows[:-MAX_MESSAGES]
+        try:
+            from api.db import save_message
+
+            save_message(item)
+        except Exception:
+            pass
         return {"type": "chat", **item}
 
     def _media(self, peer_id: str, payload: dict[str, Any]) -> dict[str, Any] | None:
@@ -353,6 +405,7 @@ class PresenceHub:
             if not url.startswith("https://"):
                 url = "https://www.youtube.com/watch?v=" + youtube_id
             title = _label(payload.get("title"), 120) or "YouTube"
+            started_at = time.time() - stamp
             self.media = {
                 "mode": "youtube",
                 "youtubeId": youtube_id,
@@ -360,8 +413,9 @@ class PresenceHub:
                 "url": url,
                 "title": title,
                 "playing": True,
+                "is_playing": True,
                 "timestamp": stamp,
-                "started_at": time.time() - stamp,
+                "started_at": started_at,
                 "from": peer_id,
             }
             return {
@@ -372,7 +426,29 @@ class PresenceHub:
                 "youtubeId": youtube_id,
                 "title": title,
                 "playing": True,
+                "is_playing": True,
                 "timestamp": stamp,
+                "started_at": started_at,
+                "from": peer_id,
+            }
+        if mode == "share":
+            self.media = {
+                "mode": "share",
+                "youtubeId": "",
+                "video_id": "",
+                "url": "",
+                "title": "",
+                "playing": True,
+                "is_playing": True,
+                "timestamp": 0,
+                "from": peer_id,
+            }
+            return {
+                "type": "screen_media",
+                "action": "screen_media",
+                "mode": "share",
+                "playing": True,
+                "is_playing": True,
                 "from": peer_id,
             }
         self.media = _blank_media()

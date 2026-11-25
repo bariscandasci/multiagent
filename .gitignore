@@ -11,6 +11,8 @@ build/
 *.egg-info/
 backups/
 data/*.json
+data/*.db
+data/*.db-*
 data/**/*.json
 data/bilgi_bankasi/
 data/oturumlar/

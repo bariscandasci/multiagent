@@ -45,6 +45,7 @@ def offline_llm(monkeypatch, tmp_path):
     sessions = tmp_path / "oturumlar"
     sessions.mkdir()
     monkeypatch.setattr("memory.conversations.SESSIONS_DIR", sessions)
+    monkeypatch.setattr("api.db.DB_PATH", tmp_path / "bcd_ofis.db")
     from memory.session import reset_orchestrator
     from api.presence import reset_hub
 

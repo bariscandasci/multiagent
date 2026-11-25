@@ -75,8 +75,57 @@
     });
   }
 
+  function openChannelModal(kind) {
+    const modal = document.getElementById("channel-modal");
+    const select = document.getElementById("channel-kind");
+    const error = document.getElementById("channel-error");
+    if (select && kind) select.value = kind;
+    if (error) error.textContent = "";
+    if (modal) modal.classList.remove("hidden");
+    const input = document.getElementById("channel-name");
+    if (input) input.focus();
+  }
+
   const add = document.getElementById("rail-add");
-  if (add) add.addEventListener("click", () => pop("add-pop", add));
+  if (add) add.addEventListener("click", () => openChannelModal("text"));
+  document.querySelectorAll("[data-channel-kind]").forEach((button) => {
+    button.addEventListener("click", () => openChannelModal(button.dataset.channelKind || "text"));
+  });
+  const channelCancel = document.getElementById("channel-cancel");
+  if (channelCancel) {
+    channelCancel.addEventListener("click", () => {
+      document.getElementById("channel-modal").classList.add("hidden");
+    });
+  }
+  const channelForm = document.getElementById("channel-form");
+  if (channelForm) {
+    channelForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const error = document.getElementById("channel-error");
+      const name = document.getElementById("channel-name").value;
+      const kind = document.getElementById("channel-kind").value;
+      try {
+        const response = await fetch("/api/channels", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ name, kind }),
+        });
+        const body = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          if (error) error.textContent = body.detail || "Kanal oluşturulamadı.";
+          return;
+        }
+        document.getElementById("channel-name").value = "";
+        document.getElementById("channel-modal").classList.add("hidden");
+        if (window.rememberOfficeChannel) window.rememberOfficeChannel(body);
+        if (body.kind === "voice" && window.joinVoice) window.joinVoice();
+        else if (window.openChannel) window.openChannel(body.name);
+      } catch (failure) {
+        if (error) error.textContent = "Kanal oluşturulamadı.";
+      }
+    });
+  }
   const help = document.getElementById("rail-help");
   if (help) help.addEventListener("click", () => pop("help-pop", help));
   const rank = document.getElementById("week-rank");

@@ -44,12 +44,10 @@
   }
 
   function publishScreen(payload) {
-    const message = Object.assign({ action: "screen_media" }, payload || {});
+    const message = Object.assign({ action: "screen_media", type: "screen_media" }, payload || {});
     if (message.mode === "default" || message.mode === "board") {
       message.mode = "default";
-      message.type = "screen_media";
     } else if (message.mode !== "share") {
-      message.type = "screen_media";
       message.mode = message.mode || "youtube";
     }
     localMediaAt = Date.now();
@@ -188,12 +186,12 @@
       (payload.peers || []).forEach((peer) => peers.set(peer.id, peer));
       publishPeers();
       paintChannels(payload.channels || {});
+      paintCatalog(payload.catalog || []);
+      if (shareStream) attachShare(shareStream);
       selfPose = payload.self || null;
       if (selfPose && window.placeOfficeSelf) window.placeOfficeSelf(selfPose);
-      const screen = payload.office_screen_state && payload.office_screen_state.mode === "youtube"
-        ? payload.office_screen_state
-        : payload.media;
-      if (screen && screen.mode === "youtube" && (screen.video_id || screen.youtubeId)) applyRoomMedia(screen);
+      const screen = payload.office_screen_state || payload.media;
+      if (screen && (screen.mode === "youtube" || screen.mode === "share")) applyRoomMedia(screen);
       if (voiceOn) (payload.peers || []).forEach((peer) => maybeOffer(peer));
       refreshDirectory();
       refreshTeam();
@@ -204,6 +202,11 @@
       peers.set(payload.peer.id, Object.assign(peers.get(payload.peer.id) || {}, payload.peer));
       publishPeers();
       if (voiceOn) maybeOffer(payload.peer);
+      if (shareStream) attachShare(shareStream);
+      return;
+    }
+    if (payload.type === "channel" && payload.channel) {
+      rememberChannel(payload.channel);
       return;
     }
     if (payload.type === "pose") {
@@ -529,6 +532,60 @@
       delete box.dataset.day;
       list.forEach(appendChannelLine);
     });
+    if (channel !== "genel" && channel !== "projeler" && channel !== "room") {
+      const box = document.getElementById("channel-log");
+      const list = channels[channel] || [];
+      if (box) {
+        box.replaceChildren();
+        delete box.dataset.day;
+        list.forEach(appendChannelLine);
+      }
+    }
+  }
+
+  const catalog = [];
+
+  function paintCatalog(items) {
+    catalog.length = 0;
+    (items || []).forEach((item) => catalog.push(item));
+    const host = document.getElementById("pane-team");
+    if (!host) return;
+    host.querySelectorAll("[data-extra-channel]").forEach((node) => node.remove());
+    const textAnchor = document.getElementById("nav-projeler");
+    const voiceAnchor = document.getElementById("nav-office");
+    let textCursor = textAnchor;
+    let voiceCursor = voiceAnchor;
+    catalog.forEach((item) => {
+      if (!item || item.name === "genel" || item.name === "projeler" || item.name === "room") return;
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "nav-btn";
+      button.dataset.extraChannel = item.name;
+      if (item.kind === "voice") {
+        button.innerHTML = "<span class=\"ch\">🔊</span> " + (item.label || item.name);
+        button.addEventListener("click", () => { if (window.joinVoice) window.joinVoice(); });
+        if (voiceCursor) {
+          voiceCursor.insertAdjacentElement("afterend", button);
+          voiceCursor = button;
+        }
+      } else {
+        button.dataset.channelNav = item.name;
+        button.innerHTML = "<span class=\"ch\">#</span> " + (item.label || item.name);
+        button.addEventListener("click", () => openChannel(item.name));
+        if (textCursor) {
+          textCursor.insertAdjacentElement("afterend", button);
+          textCursor = button;
+        }
+      }
+    });
+    paintChannelNav();
+  }
+
+  function rememberChannel(item) {
+    if (!item || !item.name) return;
+    const next = catalog.filter((row) => row.name !== item.name);
+    next.push(item);
+    paintCatalog(next);
   }
 
   function dayLabel(value) {
@@ -640,7 +697,8 @@
   }
 
   function openChannel(name) {
-    channel = name === "projeler" ? "projeler" : "genel";
+    const asked = String(name || "genel");
+    channel = /^[a-z0-9][a-z0-9-]{0,31}$/.test(asked) ? asked : "genel";
     const title = document.getElementById("channel-title");
     if (title) title.textContent = "# " + channel;
     const welcome = document.getElementById("channel-welcome");
@@ -655,7 +713,11 @@
     if (!voiceOn) paintChannelNav();
     fetch("/api/channels", { credentials: "same-origin" })
       .then((response) => response.ok ? response.json() : null)
-      .then((body) => { if (body) paintChannels(body.channels || {}); })
+      .then((body) => {
+        if (!body) return;
+        paintChannels(body.channels || {});
+        if (body.catalog) paintCatalog(body.catalog);
+      })
       .catch(() => {});
   }
 
@@ -833,6 +895,9 @@
       const stream = event.streams[0] || new MediaStream([event.track]);
       if (event.track.kind === "video") {
         if (window.officeShowRemoteStream) window.officeShowRemoteStream(stream);
+        event.track.addEventListener("ended", () => {
+          if (window.officeApplyMedia) window.officeApplyMedia({ mode: "default", playing: false });
+        });
         return;
       }
       let audio = document.getElementById("voice-" + id);
@@ -916,9 +981,11 @@
 
   async function attachShare(stream) {
     shareStream = stream;
-    const video = stream.getVideoTracks()[0];
+    const video = stream && stream.getVideoTracks()[0];
     if (!video) return;
-    for (const [id, pc] of pcs) {
+    for (const id of peers.keys()) {
+      if (!id || id === selfId) continue;
+      const pc = await ensurePc(id);
       const sender = pc.getSenders().find((item) => item.track && item.track.kind === "video");
       if (sender) await sender.replaceTrack(video);
       else pc.addTrack(video, stream);
@@ -965,6 +1032,7 @@
   };
   window.onOfficePose = (pose) => send(Object.assign({ type: "pose" }, pose));
   window.onOfficeMedia = (payload) => publishScreen(payload);
+  window.rememberOfficeChannel = rememberChannel;
   window.publishOfficeScreen = publishScreen;
   window.setInterval(() => {
     if (socket && socket.readyState === WebSocket.OPEN) {

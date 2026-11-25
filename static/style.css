@@ -98,16 +98,22 @@ main.stage { position: relative; }
 body.room-live #meet-exit { display: none; }
 .role-tag { position: relative; }
 .avatar-bubble {
-  position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%);
+  position: absolute; left: 50%; top: 0; transform: translate(-50%, calc(-100% - 34px));
   max-width: 220px; padding: 0.4rem 0.65rem; border-radius: 14px; background: rgba(255,255,255,0.9);
   color: #18181b; font-size: 12px; font-weight: 600; line-height: 1.35; text-align: left;
   white-space: normal; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical;
   backdrop-filter: blur(12px); box-shadow: 0 10px 24px rgba(0,0,0,0.28); pointer-events: none;
   animation: bubble-in 0.22s ease;
 }
+.avatar-bubble::after {
+  content: ""; position: absolute; left: 50%; bottom: -7px; margin-left: -6px;
+  border-width: 7px 6px 0; border-style: solid; border-color: rgba(255,255,255,0.9) transparent transparent;
+}
 .avatar-bubble.is-out { animation: bubble-out 0.45s ease forwards; }
-@keyframes bubble-in { from { opacity: 0; transform: translateX(-50%) translateY(6px); } to { opacity: 1; transform: translateX(-50%) translateY(0); } }
-@keyframes bubble-out { to { opacity: 0; transform: translateX(-50%) translateY(-8px); } }
+@keyframes bubble-in { from { opacity: 0; transform: translate(-50%, calc(-100% - 22px)); } to { opacity: 1; transform: translate(-50%, calc(-100% - 34px)); } }
+@keyframes bubble-out { to { opacity: 0; transform: translate(-50%, calc(-100% - 48px)); } }
+.side-kicker { display: flex; align-items: center; justify-content: space-between; }
+.channel-add { border: 0; background: transparent; color: inherit; font: inherit; font-weight: 700; cursor: pointer; padding: 0 0.2rem; }
 .screen-pip {
   position: absolute; top: 64px; left: 20px; z-index: 12; width: 320px; display: flex; flex-direction: column; gap: 0.4rem;
   padding: 0.45rem; border-radius: 16px; background: #121316; border: 1px solid rgba(255,255,255,0.12);
