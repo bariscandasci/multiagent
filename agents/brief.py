@@ -42,7 +42,7 @@ def _llm_section(
         except Exception as exc:
             logger.warning("LLM bölümü başarısız, kayıtlara düşüldü: %s", describe_llm_error(exc))
         else:
-            if used and answer.strip():
+            if answer.strip():
                 return answer, used, "llm"
     answer, used = render_mock(COMPANY, messages, tools, plan_calls)
     return answer, used, "mock"
@@ -92,7 +92,9 @@ def brief_node(state: AgentState) -> dict:
         "Ar-Ge çıktısındaki adam-gün ve altyapı kalemlerini kullan. "
         "Canlı defterdeki sabit gideri ayrıca yaz. Minimum brüt kâr marjı %35. "
         "KDV hariç net fiyat ile %20 KDV dahil tutarı aynı tabloda göster. Peşinat %40, teslimat %60. "
-        "KDV'yi maliyete ekleme."
+        "KDV'yi maliyete ekleme. "
+        "Kurumsal referansta bu işe uyan paket tarifesi ve sözleşme şartı varsa fiyat ve şartlar oradan gelir; "
+        "defter simülasyonundaki 0 TL paket fiyatının yerine yazılmaz."
     )
     if slug:
         finance_focus += f" Simülasyonu {slug} için çalıştır."
@@ -117,6 +119,7 @@ def brief_node(state: AgentState) -> dict:
     announce("market", "Operasyon & Pazar")
     market_focus = (
         "Ar-Ge teslim süresini ve finansın KDV hariç / KDV dahil fiyatını teklifte aynen kullan. "
+        "Kurumsal referanstaki sözleşme şartlarını (KDV, peşinat, teslimat, geçerlilik) teklife yaz. "
         "Bu değerlerin dışında fiyat veya süre uydurma."
     )
     market_text, market_tools, market_mode = _llm_section(

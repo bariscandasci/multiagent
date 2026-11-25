@@ -74,6 +74,7 @@ from tools.knowledge import KnowledgeError, add_document, delete_document, list_
 
 ROOT = Path(__file__).resolve().parents[1]
 INDEX = ROOT / "static" / "index.html"
+OFFICE_JS = ROOT / "static" / "office.js"
 
 
 def _sections_for(answer: str, department: str) -> ReportSections:
@@ -115,11 +116,16 @@ def _ledger(message: str = "") -> LedgerResponse:
 
 
 def _summary(record: dict) -> ProjectSummary:
+    aciklama = str(record.get("aciklama") or "").strip()
+    is_ozeti = str(record.get("is_ozeti") or "").strip()
+    description = is_ozeti or aciklama or str(record.get("description") or "").strip()
     return ProjectSummary(
         slug=str(record.get("slug") or ""),
         owner=str(record.get("owner") or ""),
         repo=str(record.get("repo") or ""),
-        description=str(record.get("description") or ""),
+        description=description,
+        aciklama=aciklama,
+        is_ozeti=is_ozeti,
         url=str(record.get("url") or ""),
         fetched_at=str(record.get("fetched_at") or ""),
     )
@@ -308,6 +314,10 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     @app.get("/", include_in_schema=False)
     def home() -> FileResponse:
         return FileResponse(INDEX, headers={"Cache-Control": "no-cache"})
+
+    @app.get("/office.js", include_in_schema=False)
+    def office_scene() -> FileResponse:
+        return FileResponse(OFFICE_JS, media_type="text/javascript", headers={"Cache-Control": "no-cache"})
 
     @app.get("/api/health", response_model=HealthResponse, tags=["sistem"])
     def health() -> HealthResponse:

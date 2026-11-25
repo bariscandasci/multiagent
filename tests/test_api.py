@@ -47,6 +47,22 @@ def test_health_reports_the_bcd_agents():
     assert [agent["id"] for agent in body["agents"]] == ["supervisor", "market", "finance", "rnd"]
 
 
+def test_office_scene_script_is_served():
+    with _client() as client:
+        response = client.get("/office.js")
+    assert response.status_code == 200
+    assert "OrbitControls" in response.text
+    assert "PCFSoftShadowMap" in response.text
+    assert "BCD TECHNOLOGIES" in response.text
+    assert "Raycaster" in response.text
+    assert "Barış (Kurucu)" in response.text
+    assert "getDisplayMedia" in response.text
+    assert "VideoTexture" in response.text
+    assert "youtube-nocookie.com/embed/" in response.text
+    assert "CSS3DRenderer" in response.text
+    assert "Ekran paylaşımı için localhost veya Tailscale HTTPS/Serve adresi gerekir" in response.text
+
+
 def test_home_is_the_command_center():
     with _client() as client:
         response = client.get("/")
@@ -55,6 +71,7 @@ def test_home_is_the_command_center():
     assert "AI Command Center" in response.text
     assert ">Gönder</button>" in response.text
     assert "Enter: Gönder • Shift+Enter: Yeni satır" in response.text
+    assert "project.aciklama || project.is_ozeti || project.description" in response.text
     assert "Ajan Eğitimi" in response.text
     assert "Kurumsal Doküman" in response.text
     assert "/api/knowledge/upload" in response.text
@@ -77,6 +94,11 @@ def test_virtual_office_tab_is_on_the_home_page():
     assert "Maliyet hesaplanıyor..." in page
     assert "4 DEPARTMAN" in page
     assert "Ekibine bir görev ver..." in page
+    assert 'id="office-canvas"' in page
+    assert "Kamerayı Sıfırla" in page
+    assert "Sunum Ekranı" in page
+    assert 'id="screen-panel"' in page
+    assert 'src="/office.js"' in page
     assert "YÖNETİM" in page
     assert "FİNANS &amp; MUHASEBE" in page
     assert 'credentials: "same-origin"' in page
@@ -139,6 +161,8 @@ def test_project_list_and_saved_analysis():
         missing = client.get("/api/projects/yok")
     assert listing.status_code == 200
     assert listing.json()[0]["repo"] == "ankaras"
+    assert listing.json()[0]["description"] == "Belediye hizmet masası"
+    assert listing.json()[0]["is_ozeti"] == ""
     assert detail.status_code == 200
     body = detail.json()
     assert "Kamu ve yerel yönetimler" in body["sections"]["market"]

@@ -12,6 +12,14 @@
   <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.2/dist/purify.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
   <script>
     tailwind.config = {
       theme: {
@@ -44,51 +52,65 @@
     .node.skipped { opacity: 0.45; }
     .live-dot { display: inline-block; width: 0.45rem; height: 0.45rem; margin-right: 0.35rem; border-radius: 999px; background: #e8c99a; animation: pulse 1.2s ease-in-out infinite; }
     @keyframes pulse { 50% { opacity: 0.35; } }
-    .iso-shell { container: office / inline-size; min-width: 0; overflow: hidden; border-radius: 1.25rem; border: 1px solid rgba(255,255,255,0.08); background: radial-gradient(120% 80% at 50% 0%, #241c16 0%, #09090b 58%); padding: 1rem 1rem 0.75rem; }
+    .iso-shell { container: office / inline-size; min-width: 0; overflow: hidden; border-radius: 1.25rem; border: 1px solid rgba(255,255,255,0.08); background: radial-gradient(120% 90% at 50% 12%, #181224 0%, #0d0b14 72%); padding: 1rem 1rem 0.75rem; }
+    .iso-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-width: 0; }
+    .iso-title { flex: none; min-width: 0; }
     .iso-kicker { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.22em; color: #e8c99a; }
-    .iso-capsules { display: flex; flex-wrap: wrap; gap: 0.45rem; }
-    .iso-capsule { display: inline-flex; align-items: center; gap: 0.4rem; max-width: 100%; border-radius: 999px; border: 1px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.07); padding: 0.38rem 0.75rem; color: #fafafa; font-size: 0.75rem; backdrop-filter: blur(14px); }
+    .iso-toolbar { display: flex; align-items: center; justify-content: flex-end; gap: 0.4rem; min-width: 0; flex: 1; overflow-x: auto; scrollbar-width: thin; }
+    .iso-capsules { display: flex; flex-wrap: nowrap; align-items: center; gap: 0.3rem; }
+    .iso-tools { padding-left: 0.4rem; border-left: 1px solid rgba(255,255,255,0.14); }
+    .iso-capsule { display: inline-flex; align-items: center; gap: 0.32rem; flex: none; white-space: nowrap; border-radius: 999px; border: 1px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.07); padding: 0.28rem 0.58rem; color: #fafafa; font-size: 0.68rem; line-height: 1.1; backdrop-filter: blur(14px); }
     .iso-capsule.running { border-color: var(--room, #e8c99a); box-shadow: 0 0 18px color-mix(in srgb, var(--room) 55%, transparent); }
     .iso-dot, .role-dot { width: 0.48rem; height: 0.48rem; flex: none; border-radius: 999px; background: var(--room, #e8c99a); }
-    .iso-canvas { container-type: inline-size; position: relative; width: 100%; aspect-ratio: 1000 / 620; margin-top: 0.75rem; overflow: hidden; }
-    .iso-svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-    .iso-glow { fill: var(--room, #e8c99a); opacity: 0; transition: opacity 0.25s ease; }
-    .iso-glow.running { opacity: 0.38; }
-    .iso-actor.skipped { opacity: 0.45; }
-    .iso-bob { transform-box: fill-box; transform-origin: center bottom; }
-    .iso-actor.idle .iso-bob, .iso-actor.done .iso-bob, .iso-actor.skipped .iso-bob { animation: iso-bob 2.8s ease-in-out infinite; }
-    .iso-actor.running .iso-bob { animation: iso-type 0.34s ease-in-out infinite; }
-    .iso-actor.running .iso-arm { animation: office-keys 0.16s linear infinite; }
-    .iso-actor.running .iso-screen { fill: var(--ink, #e8c99a); animation: pulse 0.9s ease-in-out infinite; }
-    .office-room { position: absolute; border: 0; background: transparent; padding: 0; color: inherit; pointer-events: none; }
+    .iso-canvas { position: relative; width: 100%; height: min(72vh, 760px); min-height: 520px; margin-top: 0.75rem; overflow: hidden; border-radius: 1.1rem; background: radial-gradient(120% 90% at 50% 18%, #181224 0%, #0d0b14 70%); }
+    #office-canvas { display: block; width: 100%; height: 100%; }
+    .office-room { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 0.2rem; width: max-content; max-width: 230px; pointer-events: auto; }
     .office-room button { font: inherit; cursor: pointer; }
-    .room-hit { position: absolute; inset: 0; pointer-events: auto; border: 0; background: transparent; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+    .room-hit { display: none; }
     .dept-sign, .role-tag, .office-bubble, .office-check { pointer-events: auto; }
-    .dept-sign { position: absolute; left: 50%; top: 78%; transform: translate(-50%, -50%); max-width: 78%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 0.3rem; border: 1px solid #000; background: #1a120e; color: #f6efe6; padding: 0.12rem 0.4rem; font-size: clamp(8px, 1.45cqi, 11px); font-weight: 700; letter-spacing: 0.04em; }
-    .role-tag { position: absolute; left: 50%; top: 44%; transform: translate(-50%, -50%); display: inline-flex; align-items: center; gap: 0.28rem; max-width: 90%; overflow: hidden; border: 0; border-radius: 999px; background: #fff; color: #18181b; padding: 0.12rem 0.48rem; font-size: clamp(8px, 1.6cqi, 12px); font-weight: 600; white-space: nowrap; box-shadow: 0 6px 16px rgba(0,0,0,0.22); }
-    .room-supervisor .dept-sign { top: 14%; }
-    .room-market .dept-sign, .room-rnd .dept-sign { left: 50%; top: 68%; }
-    .room-finance .dept-sign { top: 86%; }
-    .room-market .role-tag, .room-rnd .role-tag { left: 50%; top: 30%; }
+    .dept-sign { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); border: 0; }
+    .role-tag { display: inline-flex; align-items: center; gap: 0.22rem; border: 0; border-radius: 999px; background: rgba(255,255,255,0.94); color: #18181b; padding: 0.08rem 0.38rem; font-size: 10px; font-weight: 600; line-height: 1.15; white-space: nowrap; box-shadow: 0 8px 18px rgba(0,0,0,0.28); transform-origin: center bottom; }
     .office-room.running .role-tag { box-shadow: 0 0 0 2px var(--room, #e8c99a), 0 0 16px var(--room, #e8c99a); }
     .office-room.running .role-dot { animation: pulse 1s ease-in-out infinite; }
-    .office-bubble { position: absolute; left: 50%; top: 8%; transform: translate(-50%, -50%); max-width: 88%; border-radius: 0.75rem; background: #fafafa; color: #18181b; font-size: clamp(8px, 1.5cqi, 12px); line-height: 1.25; padding: 0.22rem 0.42rem; white-space: nowrap; }
-    .office-check { position: absolute; left: 72%; top: 58%; width: 1.25rem; height: 1.25rem; display: grid; place-items: center; border-radius: 999px; background: #34d399; color: #052e16; font-size: 0.75rem; font-weight: 700; }
+    .office-bubble { border-radius: 0.75rem; background: #fafafa; color: #18181b; font-size: 11px; line-height: 1.25; padding: 0.18rem 0.4rem; white-space: nowrap; }
+    .office-check { width: 1.15rem; height: 1.15rem; display: grid; place-items: center; border-radius: 999px; background: #34d399; color: #052e16; font-size: 0.75rem; font-weight: 700; }
     .office-packet { position: absolute; z-index: 5; min-width: 2.6rem; padding: 0.2rem 0.35rem; border-radius: 0.4rem; background: #e8c99a; color: #18181b; font-size: 0.65rem; font-weight: 700; text-align: center; pointer-events: none; }
     .iso-dock { position: sticky; bottom: 0; z-index: 4; display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; padding: 0.6rem; border-radius: 1rem; border: 1px solid rgba(255,255,255,0.12); background: rgba(9,9,11,0.9); backdrop-filter: blur(16px); }
     .iso-dock input, .iso-dock select { min-width: 0; max-width: 100%; border-radius: 0.8rem; border: 1px solid rgba(255,255,255,0.12); background: rgba(0,0,0,0.35); color: #fafafa; padding: 0.55rem 0.75rem; font-size: 0.875rem; }
     .iso-dock input { flex: 1 1 12rem; }
     .iso-dock select { flex: 1 1 11rem; }
     .iso-dock button { flex: 0 0 auto; }
-    @keyframes iso-bob { 50% { transform: translateY(-3px); } }
-    @keyframes iso-type { 50% { transform: translateY(1px); } }
-    @keyframes office-keys { 50% { transform: translateY(2px) scaleX(0.92); } }
-    @container office (max-width: 560px) {
-      .iso-canvas { aspect-ratio: auto; overflow: visible; }
-      .iso-svg { position: relative; width: 100%; height: auto; }
-      .office-room { position: static !important; left: auto !important; top: auto !important; width: auto !important; height: auto !important; display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; margin-top: 0.45rem; pointer-events: auto; }
-      .room-hit { display: none; }
-      .role-tag, .dept-sign, .office-bubble, .office-check { position: static; transform: none; max-width: 100%; }
+    .iso-capsule[aria-pressed="true"] { border-color: #e8c99a; color: #f3ddb0; }
+    .founder-tag { background: #1a140e; color: #f3ddb0; border: 1px solid #e8c99a; }
+    .agent-card { position: absolute; right: 0.75rem; bottom: 0.75rem; z-index: 8; width: min(22rem, calc(100% - 1.5rem)); max-height: min(26rem, 72%); display: flex; flex-direction: column; gap: 0.45rem; padding: 0.85rem; border-radius: 1rem; border: 1px solid rgba(232,201,154,0.45); background: rgba(16,12,22,0.94); box-shadow: 0 18px 40px rgba(0,0,0,0.45); pointer-events: auto; }
+    .agent-card-head, .agent-card-form { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+    .agent-card-kicker { font-size: 0.65rem; letter-spacing: 0.16em; text-transform: uppercase; color: #e8c99a; }
+    .agent-card h3 { margin: 0.1rem 0 0; font-size: 0.95rem; }
+    .agent-card-status { margin: 0; font-size: 0.78rem; color: #d6d3d1; }
+    .agent-card-label { margin: 0.15rem 0 0; font-size: 0.65rem; letter-spacing: 0.14em; text-transform: uppercase; color: #a8a29e; }
+    .agent-card-report, .agent-card-thread { overflow: auto; border-radius: 0.7rem; background: rgba(0,0,0,0.28); padding: 0.45rem 0.55rem; font-size: 0.78rem; line-height: 1.45; color: #e7e5e4; }
+    .agent-card-report { max-height: 4.6rem; }
+    .agent-card-thread { max-height: 7.2rem; display: flex; flex-direction: column; gap: 0.35rem; }
+    .agent-card-thread p { margin: 0; }
+    .agent-card-thread .me { color: #f3ddb0; }
+    .agent-card-form input { flex: 1; min-width: 0; border-radius: 0.7rem; border: 1px solid rgba(255,255,255,0.12); background: rgba(0,0,0,0.35); color: #fafafa; padding: 0.45rem 0.6rem; font-size: 0.8rem; }
+    .agent-card-form button, .agent-card-side { border: 0; border-radius: 0.7rem; background: #e8c99a; color: #18181b; font-size: 0.75rem; font-weight: 700; padding: 0.45rem 0.65rem; }
+    .agent-card-side { background: transparent; color: #e8c99a; border: 1px solid rgba(232,201,154,0.4); }
+    .agent-card-close { border: 0; background: transparent; color: #e7e5e4; font-size: 1.1rem; line-height: 1; padding: 0.15rem 0.35rem; }
+    .screen-panel { position: absolute; left: 0.75rem; top: 0.75rem; z-index: 8; width: min(22rem, calc(100% - 1.5rem)); display: flex; flex-direction: column; gap: 0.45rem; padding: 0.85rem; border-radius: 1rem; border: 1px solid rgba(232,201,154,0.4); background: rgba(16,12,22,0.72); backdrop-filter: blur(16px); box-shadow: 0 18px 40px rgba(0,0,0,0.4); pointer-events: auto; }
+    .screen-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+    .screen-panel-kicker { margin: 0; font-size: 0.65rem; letter-spacing: 0.16em; text-transform: uppercase; color: #e8c99a; }
+    .screen-panel h3 { margin: 0.1rem 0 0; font-size: 0.95rem; }
+    .screen-panel-note { min-height: 1.1rem; margin: 0; font-size: 0.75rem; color: #f3ddb0; }
+    .screen-action, .screen-quiet { width: 100%; border-radius: 0.75rem; border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.06); color: #fafafa; padding: 0.55rem 0.7rem; text-align: left; font-size: 0.8rem; }
+    .screen-action strong, .screen-quiet { color: #f3ddb0; }
+    .screen-action span { display: block; margin-top: 0.15rem; color: #d6d3d1; font-size: 0.72rem; font-weight: 400; }
+    .screen-youtube { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+    .screen-youtube input { flex: 1 1 100%; min-width: 0; border-radius: 0.7rem; border: 1px solid rgba(255,255,255,0.12); background: rgba(0,0,0,0.35); color: #fafafa; padding: 0.45rem 0.6rem; font-size: 0.8rem; }
+    .screen-youtube button, .screen-quiet { flex: 1 1 auto; border-radius: 0.7rem; border: 1px solid rgba(232,201,154,0.35); background: transparent; color: #f3ddb0; font-size: 0.75rem; font-weight: 700; padding: 0.45rem 0.55rem; }
+    .screen-youtube button[type="submit"] { background: #e8c99a; color: #18181b; border-color: transparent; }
+    @media (max-width: 720px) {
+      .iso-canvas { height: 68vh; min-height: 420px; }
     }
     @media (max-width: 1100px) { .shell { grid-template-columns: 1fr; } }
     @media (prefers-reduced-motion: reduce) {
@@ -274,133 +296,96 @@
 
         <section id="view-office" class="hidden">
           <div class="iso-shell">
-            <div class="flex flex-wrap items-end justify-between gap-3">
-              <div>
+            <div class="iso-head">
+              <div class="iso-title">
                 <p class="iso-kicker">4 DEPARTMAN</p>
                 <h2 class="mt-1 text-base font-semibold">Canlı Sanal Ofis</h2>
               </div>
-              <div class="iso-capsules" aria-label="Departman özetleri">
-                <button class="iso-capsule" type="button" data-agent="supervisor" style="--room:#e8c99a"><span class="iso-dot"></span>Yönetim</button>
-                <button class="iso-capsule" type="button" data-agent="market" style="--room:#7dd3fc"><span class="iso-dot"></span>Operasyon &amp; Pazar</button>
-                <button class="iso-capsule" type="button" data-agent="rnd" style="--room:#c4b5fd"><span class="iso-dot"></span>Teknoloji &amp; Ar-Ge</button>
-                <button class="iso-capsule" type="button" data-agent="finance" style="--room:#86efac"><span class="iso-dot"></span>Finans &amp; Muhasebe</button>
+              <div class="iso-toolbar">
+                <div class="iso-capsules" aria-label="Departman özetleri">
+                  <button class="iso-capsule" type="button" data-agent="supervisor" style="--room:#e8c99a"><span class="iso-dot"></span>Yönetim</button>
+                  <button class="iso-capsule" type="button" data-agent="market" style="--room:#7dd3fc"><span class="iso-dot"></span>Operasyon &amp; Pazar</button>
+                  <button class="iso-capsule" type="button" data-agent="rnd" style="--room:#c4b5fd"><span class="iso-dot"></span>Teknoloji &amp; Ar-Ge</button>
+                  <button class="iso-capsule" type="button" data-agent="finance" style="--room:#86efac"><span class="iso-dot"></span>Finans &amp; Muhasebe</button>
+                </div>
+                <div class="iso-capsules iso-tools" aria-label="Sahne araçları">
+                  <button id="office-reset" class="iso-capsule" type="button">Kamerayı Sıfırla</button>
+                  <button id="office-follow" class="iso-capsule" type="button" aria-pressed="false">Barış'ı İzle</button>
+                  <button id="office-screen" class="iso-capsule" type="button">Sunum Ekranı</button>
+                </div>
               </div>
             </div>
             <div id="office-floor" class="iso-canvas">
-              <svg class="iso-svg" viewBox="0 0 1000 620" role="img" aria-label="BCD TECHNOLOGIES izometrik ofis katı">
-                <defs>
-                  <linearGradient id="wall-face" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0" stop-color="#5a4638"/>
-                    <stop offset="1" stop-color="#2a211b"/>
-                  </linearGradient>
-                  <linearGradient id="glass-face" x1="0" y1="0" x2="1" y2="1">
-                    <stop offset="0" stop-color="#ffffff" stop-opacity="0.34"/>
-                    <stop offset="0.45" stop-color="#d7f1ff" stop-opacity="0.14"/>
-                    <stop offset="1" stop-color="#ffffff" stop-opacity="0.05"/>
-                  </linearGradient>
-                </defs>
-                <ellipse cx="500" cy="470" rx="360" ry="78" fill="#000" opacity="0.35"/>
-                <polygon points="500,88 840,260 840,370 500,198" fill="url(#wall-face)" stroke="#111" stroke-width="3"/>
-                <g transform="translate(668 168) rotate(27)">
-                  <rect x="-138" y="-15" width="276" height="30" rx="3" fill="#140e0b" stroke="#000" stroke-width="1.5"/>
-                  <text x="0" y="5" text-anchor="middle" fill="#f6efe6" font-size="13" font-family="Inter, Segoe UI, sans-serif" font-weight="700" letter-spacing="2.2">BCD TECHNOLOGIES</text>
-                </g>
-                <polygon points="500,198 670,284 330,284" fill="#efd0a4" stroke="#1a120e" stroke-width="2"/>
-                <polygon points="670,284 500,370 330,284" fill="#d7b07a" stroke="#1a120e" stroke-width="2"/>
-                <polygon points="670,284 840,370 500,370" fill="#e7c496" stroke="#1a120e" stroke-width="2"/>
-                <polygon points="840,370 670,456 500,370" fill="#cda56e" stroke="#1a120e" stroke-width="2"/>
-                <polygon points="330,284 500,370 160,370" fill="#e2bc8c" stroke="#1a120e" stroke-width="2"/>
-                <polygon points="500,370 330,456 160,370" fill="#c89a64" stroke="#1a120e" stroke-width="2"/>
-                <polygon points="500,370 670,456 330,456" fill="#f0d2a8" stroke="#1a120e" stroke-width="2"/>
-                <polygon points="670,456 500,542 330,456" fill="#d8b27e" stroke="#1a120e" stroke-width="2"/>
-                <polygon class="iso-glow" data-agent="supervisor" points="500,198 670,284 500,370 330,284" style="--room:#e8c99a"/>
-                <polygon class="iso-glow" data-agent="market" points="670,284 840,370 670,456 500,370" style="--room:#7dd3fc"/>
-                <polygon class="iso-glow" data-agent="rnd" points="330,284 500,370 330,456 160,370" style="--room:#c4b5fd"/>
-                <polygon class="iso-glow" data-agent="finance" points="500,370 670,456 500,542 330,456" style="--room:#86efac"/>
-                <polygon points="670,284 330,456 330,378 670,206" fill="url(#glass-face)" stroke="#111" stroke-width="2.4"/>
-                <polygon points="330,284 670,456 670,378 330,206" fill="url(#glass-face)" stroke="#111" stroke-width="2.4"/>
-                <g class="iso-actor idle" data-agent="supervisor" style="--ink:#e8c99a" transform="translate(500 292)">
-                  <path d="M-46 18 L22 48 L-6 62 L-74 32 Z" fill="#5c3a26" stroke="#1a120e" stroke-width="1.4"/>
-                  <path d="M-36 22 L10 42 L-6 52 L-52 32 Z" fill="#8a5a38"/>
-                  <path d="M-18 -2 L16 14 L12 30 L-22 14 Z" fill="#111" stroke="#000"/>
-                  <path class="iso-screen" d="M-14 2 L12 14 L9 26 L-17 14 Z" fill="#0b1220"/>
-                  <path d="M-8 8 L10 16 L6 24 L-12 16 Z" fill="#3a2a22"/>
-                  <g class="iso-bob">
-                    <path class="iso-body" d="M-12 -6 L8 4 L5 20 L-15 10 Z" fill="#e8c99a"/>
-                    <circle cx="-3" cy="-16" r="8" fill="#f3c7a6"/>
-                    <path class="iso-arm" d="M-18 2 L12 16" stroke="#f3c7a6" stroke-width="4" stroke-linecap="round"/>
-                  </g>
-                </g>
-                <g class="iso-actor idle" data-agent="market" style="--ink:#7dd3fc" transform="translate(678 378)">
-                  <path d="M-46 18 L22 48 L-6 62 L-74 32 Z" fill="#5c3a26" stroke="#1a120e" stroke-width="1.4"/>
-                  <path d="M-36 22 L10 42 L-6 52 L-52 32 Z" fill="#8a5a38"/>
-                  <path d="M-18 -2 L16 14 L12 30 L-22 14 Z" fill="#111" stroke="#000"/>
-                  <path class="iso-screen" d="M-14 2 L12 14 L9 26 L-17 14 Z" fill="#0b1220"/>
-                  <path d="M-8 8 L10 16 L6 24 L-12 16 Z" fill="#3a2a22"/>
-                  <g class="iso-bob">
-                    <path class="iso-body" d="M-12 -6 L8 4 L5 20 L-15 10 Z" fill="#7dd3fc"/>
-                    <circle cx="-3" cy="-16" r="8" fill="#f3c7a6"/>
-                    <path class="iso-arm" d="M-18 2 L12 16" stroke="#f3c7a6" stroke-width="4" stroke-linecap="round"/>
-                  </g>
-                </g>
-                <g class="iso-actor idle" data-agent="rnd" style="--ink:#c4b5fd" transform="translate(338 378)">
-                  <path d="M-46 18 L22 48 L-6 62 L-74 32 Z" fill="#5c3a26" stroke="#1a120e" stroke-width="1.4"/>
-                  <path d="M-36 22 L10 42 L-6 52 L-52 32 Z" fill="#8a5a38"/>
-                  <path d="M-18 -2 L16 14 L12 30 L-22 14 Z" fill="#111" stroke="#000"/>
-                  <path class="iso-screen" d="M-14 2 L12 14 L9 26 L-17 14 Z" fill="#0b1220"/>
-                  <path d="M-8 8 L10 16 L6 24 L-12 16 Z" fill="#3a2a22"/>
-                  <g class="iso-bob">
-                    <path class="iso-body" d="M-12 -6 L8 4 L5 20 L-15 10 Z" fill="#c4b5fd"/>
-                    <circle cx="-3" cy="-16" r="8" fill="#f3c7a6"/>
-                    <path class="iso-arm" d="M-18 2 L12 16" stroke="#f3c7a6" stroke-width="4" stroke-linecap="round"/>
-                  </g>
-                </g>
-                <g class="iso-actor idle" data-agent="finance" style="--ink:#86efac" transform="translate(508 464)">
-                  <path d="M-46 18 L22 48 L-6 62 L-74 32 Z" fill="#5c3a26" stroke="#1a120e" stroke-width="1.4"/>
-                  <path d="M-36 22 L10 42 L-6 52 L-52 32 Z" fill="#8a5a38"/>
-                  <path d="M-18 -2 L16 14 L12 30 L-22 14 Z" fill="#111" stroke="#000"/>
-                  <path class="iso-screen" d="M-14 2 L12 14 L9 26 L-17 14 Z" fill="#0b1220"/>
-                  <path d="M-8 8 L10 16 L6 24 L-12 16 Z" fill="#3a2a22"/>
-                  <g class="iso-bob">
-                    <path class="iso-body" d="M-12 -6 L8 4 L5 20 L-15 10 Z" fill="#86efac"/>
-                    <circle cx="-3" cy="-16" r="8" fill="#f3c7a6"/>
-                    <path class="iso-arm" d="M-18 2 L12 16" stroke="#f3c7a6" stroke-width="4" stroke-linecap="round"/>
-                  </g>
-                </g>
-              </svg>
-              <div class="office-room room-supervisor idle" data-agent="supervisor" data-panel="executive" data-title="Yönetim Odası" data-role="Sistem Yönetici" style="left:33%;top:31.9%;width:34%;height:27.7%;--room:#e8c99a">
+              <canvas id="office-canvas" aria-label="BCD TECHNOLOGIES üç boyutlu diorama ofisi"></canvas>
+              <div class="office-room room-supervisor idle" data-agent="supervisor" data-panel="executive" data-title="Yönetim Odası" data-role="Sistem Yönetici" style="--room:#e8c99a">
                 <button class="room-hit" type="button" aria-label="Yönetim Odası"></button>
-                <button class="role-tag" type="button"><span class="role-dot"></span>Sistem Yönetici</button>
+                <button class="role-tag" type="button"><span class="role-dot"></span>Sistem Yönetici<span data-status> — Hazır</span></button>
                 <button class="dept-sign" type="button">YÖNETİM</button>
                 <span class="office-bubble hidden" data-bubble>Analiz ediliyor...</span>
                 <span class="office-check hidden" data-check aria-label="Tamamlandı">✓</span>
                 <span class="sr-only" data-badge>Hazır</span>
               </div>
-              <div class="office-room room-market idle" data-agent="market" data-panel="market" data-title="Operasyon &amp; Pazar" data-role="Satış &amp; CRM" style="left:50%;top:45.8%;width:34%;height:27.7%;--room:#7dd3fc">
+              <div class="office-room room-market idle" data-agent="market" data-panel="market" data-title="Operasyon &amp; Pazar" data-role="Satış &amp; CRM" style="--room:#7dd3fc">
                 <button class="room-hit" type="button" aria-label="Operasyon ve Pazar"></button>
-                <button class="role-tag" type="button"><span class="role-dot"></span>Satış &amp; CRM</button>
+                <button class="role-tag" type="button"><span class="role-dot"></span>Satış &amp; CRM<span data-status> — Hazır</span></button>
                 <button class="dept-sign" type="button">OPERASYON &amp; PAZAR</button>
                 <span class="office-bubble hidden" data-bubble>Pazar okunuyor...</span>
                 <span class="office-check hidden" data-check aria-label="Tamamlandı">✓</span>
                 <span class="sr-only" data-badge>Hazır</span>
               </div>
-              <div class="office-room room-rnd idle" data-agent="rnd" data-panel="rnd" data-title="Teknik Ar-Ge Lab" data-role="Yazılım Mimarı" style="left:16%;top:45.8%;width:34%;height:27.7%;--room:#c4b5fd">
+              <div class="office-room room-rnd idle" data-agent="rnd" data-panel="rnd" data-title="Teknik Ar-Ge Lab" data-role="Yazılım Mimarı" style="--room:#c4b5fd">
                 <button class="room-hit" type="button" aria-label="Teknik Ar-Ge Lab"></button>
-                <button class="role-tag" type="button"><span class="role-dot"></span>Yazılım Mimarı</button>
+                <button class="role-tag" type="button"><span class="role-dot"></span>Yazılım Mimarı<span data-status> — Hazır</span></button>
                 <button class="dept-sign" type="button">TEKNOLOJİ &amp; AR-GE</button>
                 <span class="office-bubble hidden" data-bubble>Mimari inceleniyor...</span>
                 <span class="office-check hidden" data-check aria-label="Tamamlandı">✓</span>
                 <span class="sr-only" data-badge>Hazır</span>
               </div>
-              <div class="office-room room-finance idle" data-agent="finance" data-panel="finance" data-title="Muhasebe &amp; Finans" data-role="Muhasebeci" style="left:33%;top:59.7%;width:34%;height:27.7%;--room:#86efac">
+              <div class="office-room room-finance idle" data-agent="finance" data-panel="finance" data-title="Muhasebe &amp; Finans" data-role="Muhasebeci" style="--room:#86efac">
                 <button class="room-hit" type="button" aria-label="Muhasebe ve Finans"></button>
-                <button class="role-tag" type="button"><span class="role-dot"></span>Muhasebeci</button>
+                <button class="role-tag" type="button"><span class="role-dot"></span>Muhasebeci<span data-status> — Hazır</span></button>
                 <button class="dept-sign" type="button">FİNANS &amp; MUHASEBE</button>
                 <span class="office-bubble hidden" data-bubble>Maliyet hesaplanıyor...</span>
                 <span class="office-check hidden" data-check aria-label="Tamamlandı">✓</span>
                 <span class="sr-only" data-badge>Hazır</span>
               </div>
               <span id="office-packet" class="office-packet hidden">Belge</span>
+              <aside id="agent-card" class="agent-card hidden" aria-live="polite">
+                <div class="agent-card-head">
+                  <div>
+                    <p id="agent-card-kicker" class="agent-card-kicker">Ajan etkileşim</p>
+                    <h3 id="agent-card-title">Ajan</h3>
+                  </div>
+                  <button id="agent-card-close" class="agent-card-close" type="button" aria-label="Etkileşim kartını kapat">×</button>
+                </div>
+                <p id="agent-card-status" class="agent-card-status">Hazır</p>
+                <p class="agent-card-label">Son rapor</p>
+                <div id="agent-card-report" class="agent-card-report">Henüz rapor yok.</div>
+                <div id="agent-card-thread" class="agent-card-thread"></div>
+                <form id="agent-card-form" class="agent-card-form">
+                  <input id="agent-card-input" type="text" placeholder="Mesaj veya görev..." aria-label="Ajana mesaj veya görev" autocomplete="off">
+                  <button id="agent-card-send" type="submit">Gönder</button>
+                </form>
+                <button id="agent-card-directive" class="agent-card-side" type="button">Direktif</button>
+              </aside>
+              <aside id="screen-panel" class="screen-panel hidden" aria-label="Toplantı Ekranı Kontrol Paneli">
+                <div class="screen-panel-head">
+                  <div>
+                    <p class="screen-panel-kicker">Toplantı ekranı</p>
+                    <h3>Kontrol Paneli</h3>
+                  </div>
+                  <button id="screen-panel-close" class="agent-card-close" type="button" aria-label="Sunum panelini kapat">×</button>
+                </div>
+                <p id="screen-panel-note" class="screen-panel-note" role="status"></p>
+                <button id="screen-share" class="screen-action" type="button"><strong>Ekran Paylaşımı Başlat</strong><span>Seçtiğiniz ekran, pencere veya sekme duvara yansır.</span></button>
+                <form id="screen-youtube" class="screen-youtube">
+                  <input id="screen-youtube-url" type="text" placeholder="YouTube bağlantısı" aria-label="YouTube bağlantısı" autocomplete="off">
+                  <button type="submit">YouTube Videosu Yansıt</button>
+                  <button id="screen-cinema" type="button">Sinema Odak Modu</button>
+                </form>
+                <button id="screen-meeting" class="screen-quiet" type="button">Toplantı Açısı</button>
+                <button id="screen-board" class="screen-action" type="button"><strong>Varsayılan Durum Panosu</strong><span>Yayını kapatır; saat ve ajan durumu geri gelir.</span></button>
+              </aside>
             </div>
             <form id="office-task" class="iso-dock">
               <input id="office-task-text" type="text" placeholder="Ekibine bir görev ver..." aria-label="Ekibine bir görev ver..." required>
@@ -698,12 +683,31 @@
         node.classList.add(status);
         const badge = node.querySelector("[data-badge]");
         if (badge) badge.textContent = labels[status] || "Hazır";
+        const statusEl = node.querySelector("[data-status]");
+        if (statusEl) {
+          const live = { supervisor: "Yönlendiriyor", rnd: "Analiz Ediyor", market: "Görüşüyor", finance: "Hesaplıyor" };
+          const word = status === "running" ? (live[node.dataset.agent] || "Çalışıyor") : (labels[status] || "Hazır");
+          statusEl.textContent = " — " + word;
+        }
         node.querySelector("[data-bubble]")?.classList.toggle("hidden", status !== "running");
         node.querySelector("[data-check]")?.classList.toggle("hidden", status !== "done");
       });
+      if (window.syncOfficeScene) window.syncOfficeScene();
+      if (meetAgentId) refreshAgentCard();
     }
 
+    function officeSnapshot() {
+      const running = NODES.filter((node) => flow[node.id].status === "running");
+      return {
+        statuses: Object.fromEntries(NODES.map((node) => [node.id, flow[node.id].status])),
+        active: running.length ? running[0].label : "Beklemede",
+        count: running.length
+      };
+    }
+    window.officeSnapshot = officeSnapshot;
+
     function playHandoff(fromId, toId) {
+      if (window.flyOfficeOrb) window.flyOfficeOrb(fromId, toId);
       const floor = document.getElementById("office-floor");
       const from = floor.querySelector('[data-agent="' + fromId + '"]');
       const to = floor.querySelector('[data-agent="' + toId + '"]');
@@ -836,7 +840,7 @@
         name.textContent = project.owner + "/" + project.repo;
         const about = document.createElement("span");
         about.className = "mt-1 block text-xs text-zinc-500";
-        about.textContent = project.description || "Açıklama yok";
+        about.textContent = project.aciklama || project.is_ozeti || project.description || "Açıklama yok";
         button.append(name, about);
         button.addEventListener("click", () => openProject(project.slug));
         box.appendChild(button);
@@ -1003,7 +1007,8 @@
       if (isRunning) return;
       isRunning = true;
       const keepOffice = Boolean(options && options.keepOffice);
-      const buttons = [document.getElementById("run"), document.getElementById("office-run")].filter(Boolean);
+      const buttons = [document.getElementById("run"), document.getElementById("office-run"), document.getElementById("agent-card-send")].filter(Boolean);
+      const onDone = options && options.onDone;
       buttons.forEach((button) => { button.disabled = true; });
       const repo = message.match(/github\.com\/([\w.-]+\/[\w.-]+)/i);
       if (repo) currentProject = repo[1];
@@ -1015,9 +1020,11 @@
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ message, session_id: sessionId })
         });
+        if (!response.ok || !response.body) throw new Error("Akış koptu");
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
         let buffer = "";
+        try {
         while (true) {
           const chunk = await reader.read();
           if (chunk.done) break;
@@ -1027,7 +1034,12 @@
           blocks.forEach((block) => {
             const line = block.split("\n").find((item) => item.startsWith("data:"));
             if (!line) return;
-            const event = JSON.parse(line.slice(5).trim());
+            let event;
+            try {
+              event = JSON.parse(line.slice(5).trim());
+            } catch (error) {
+              return;
+            }
             if (event.phase === "agent" && flow[event.id]) {
               const running = event.status === "running";
               if (running && officeFocus && officeFocus !== event.id) playHandoff(officeFocus, event.id);
@@ -1065,13 +1077,18 @@
               });
               renderPipeline();
               updateProgress();
+              if (onDone) onDone(event);
             }
           });
+        }
+        } finally {
+          try { await reader.cancel(); } catch (error) { /* akış zaten kapandı */ }
         }
       } catch (error) {
         document.getElementById("flow-note").textContent = "İstek tamamlanamadı";
         sections.executive = "Komut çalıştırılamadı.";
         showPanel();
+        if (onDone) onDone({ answer: "İstek tamamlanamadı." });
       } finally {
         isRunning = false;
         buttons.forEach((button) => { button.disabled = false; });
@@ -1226,6 +1243,8 @@
       document.getElementById("nav-studio").className = name === "studio" ? on : off;
       if (name === "studio") loadStudio();
       if (name === "crm") loadCrm();
+      if (name === "office" && window.mountOffice) window.mountOffice();
+      if (name !== "office" && window.releaseOfficeMedia) window.releaseOfficeMedia();
     }
 
     const KNOWLEDGE_LABELS = {
@@ -1374,10 +1393,147 @@
     document.getElementById("nav-office").addEventListener("click", () => showView("office"));
     document.getElementById("nav-crm").addEventListener("click", () => showView("crm"));
     document.getElementById("nav-studio").addEventListener("click", () => showView("studio"));
+    const MEET_LEADS = {
+      market: "Pazar, satış ve müşteri: ",
+      rnd: "Teknik, mimari ve Ar-Ge: ",
+      finance: "Finans, gider ve maliyet: "
+    };
+    let meetAgentId = null;
+    const meetThreads = {};
+
+    function agentStatusWord(agentId) {
+      const status = (flow[agentId] && flow[agentId].status) || "idle";
+      const live = { supervisor: "Yönlendiriyor", rnd: "Analiz Ediyor", market: "Görüşüyor", finance: "Hesaplıyor" };
+      const labels = { idle: "Hazır", running: "Çalışıyor", done: "Tamamlandı", skipped: "Atlandı" };
+      return status === "running" ? (live[agentId] || "Çalışıyor") : (labels[status] || "Hazır");
+    }
+
+    function plainText(text, limit) {
+      const clean = String(text || "").replace(/[#>*_`]/g, " ").replace(/\s+/g, " ").trim();
+      if (!clean) return "";
+      return clean.length > limit ? clean.slice(0, limit - 1) + "…" : clean;
+    }
+
+    function renderMeetThread() {
+      const box = document.getElementById("agent-card-thread");
+      box.replaceChildren();
+      (meetThreads[meetAgentId] || []).forEach((line) => {
+        const row = document.createElement("p");
+        row.className = line.role === "user" ? "me" : "";
+        row.textContent = (line.role === "user" ? "Barış: " : "Ajan: ") + line.text;
+        box.appendChild(row);
+      });
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function refreshAgentCard() {
+      if (!meetAgentId) return;
+      const room = document.querySelector('#office-floor .office-room[data-agent="' + meetAgentId + '"]');
+      document.getElementById("agent-card-title").textContent = room ? room.dataset.role : meetAgentId;
+      document.getElementById("agent-card-kicker").textContent = room ? room.dataset.title : "Ajan etkileşim";
+      document.getElementById("agent-card-status").textContent = "Durum: " + agentStatusWord(meetAgentId);
+      const panel = room ? room.dataset.panel : "";
+      document.getElementById("agent-card-report").textContent = plainText(sections[panel], 360) || "Henüz rapor yok.";
+    }
+
+    function rememberMeet(agentId, role, text, pending) {
+      const list = meetThreads[agentId] || (meetThreads[agentId] = []);
+      const last = list[list.length - 1];
+      if (pending) {
+        if (last && last.pending) last.text = text;
+        else list.push({ role, text, pending: true });
+      } else if (last && last.pending && last.role === role) {
+        last.text = text;
+        last.pending = false;
+      } else {
+        list.push({ role, text });
+      }
+      if (list.length > 12) list.splice(0, list.length - 12);
+      if (agentId === meetAgentId) renderMeetThread();
+    }
+
+    function openAgentCard(agentId) {
+      const room = document.querySelector('#office-floor .office-room[data-agent="' + agentId + '"]');
+      if (!room) return;
+      meetAgentId = agentId;
+      document.getElementById("agent-card").classList.remove("hidden");
+      refreshAgentCard();
+      renderMeetThread();
+      if (window.meetOfficeAgent) window.meetOfficeAgent(agentId);
+    }
+    window.openAgentCard = openAgentCard;
+
     document.getElementById("view-office").addEventListener("click", (event) => {
+      if (event.target.closest("#agent-card") || event.target.closest("#screen-panel") || event.target.closest("#office-task")) return;
       const trigger = event.target.closest("[data-agent]");
-      if (!trigger || trigger.closest("#office-task")) return;
-      openOffice(trigger.dataset.agent);
+      if (!trigger) return;
+      if (trigger.classList.contains("iso-capsule")) {
+        if (window.focusOffice) window.focusOffice(trigger.dataset.agent);
+        return;
+      }
+      openAgentCard(trigger.dataset.agent);
+    });
+    document.getElementById("office-reset").addEventListener("click", () => {
+      if (window.focusOffice) window.focusOffice("home");
+    });
+    document.getElementById("office-follow").addEventListener("click", () => {
+      const button = document.getElementById("office-follow");
+      const next = button.getAttribute("aria-pressed") !== "true";
+      if (window.setOfficeFollow) window.setOfficeFollow(next);
+    });
+    function openScreenPanel() {
+      document.getElementById("screen-panel").classList.remove("hidden");
+    }
+    window.openScreenPanel = openScreenPanel;
+    document.getElementById("office-screen").addEventListener("click", openScreenPanel);
+    document.getElementById("screen-panel-close").addEventListener("click", () => {
+      document.getElementById("screen-panel").classList.add("hidden");
+    });
+    document.getElementById("screen-share").addEventListener("click", () => {
+      if (window.officeStartShare) window.officeStartShare();
+    });
+    document.getElementById("screen-youtube").addEventListener("submit", (event) => {
+      event.preventDefault();
+      if (window.officePlayYoutube) window.officePlayYoutube(document.getElementById("screen-youtube-url").value);
+    });
+    document.getElementById("screen-cinema").addEventListener("click", () => {
+      if (window.officeCinema) window.officeCinema();
+    });
+    document.getElementById("screen-meeting").addEventListener("click", () => {
+      if (window.officeMeeting) window.officeMeeting();
+    });
+    document.getElementById("screen-board").addEventListener("click", () => {
+      if (window.officeScreenBoard) window.officeScreenBoard();
+    });
+    document.getElementById("agent-card-close").addEventListener("click", () => {
+      document.getElementById("agent-card").classList.add("hidden");
+      meetAgentId = null;
+    });
+    document.getElementById("agent-card-directive").addEventListener("click", () => {
+      if (meetAgentId) openOffice(meetAgentId);
+    });
+    document.getElementById("agent-card-form").addEventListener("submit", (event) => {
+      event.preventDefault();
+      if (isRunning || !meetAgentId) return;
+      const field = document.getElementById("agent-card-input");
+      const text = field.value.trim();
+      if (!text) return;
+      const agentId = meetAgentId;
+      const message = (MEET_LEADS[agentId] || "") + text;
+      field.value = "";
+      rememberMeet(agentId, "user", text, false);
+      rememberMeet(agentId, "agent", "Yanıt hazırlanıyor...", true);
+      appendBubble("user", message, null);
+      runCommand(message, {
+        keepOffice: true,
+        onDone(done) {
+          const room = document.querySelector('#office-floor .office-room[data-agent="' + agentId + '"]');
+          const panel = room ? room.dataset.panel : "";
+          const reply = plainText(done.answer || (done.sections && (done.sections[panel] || done.sections.executive)) || "", 700) || "Yanıt alındı.";
+          rememberMeet(agentId, "agent", reply, false);
+          if (meetAgentId === agentId) refreshAgentCard();
+        }
+      });
     });
     document.getElementById("office-task").addEventListener("submit", (event) => {
       event.preventDefault();
@@ -1745,5 +1901,6 @@
     loadProjects();
     loadLedger();
   </script>
+  <script type="module" src="/office.js"></script>
 </body>
 </html>

@@ -15,8 +15,8 @@ ROOT = Path(__file__).resolve().parent
 
 OPENAI_DEFAULT_BASE_URL = "https://api.openai.com/v1"
 GEMINI_DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
-GEMINI_DEFAULT_MODEL = "gemini-3.8-flash"
-# 3.8 Flash ücretsiz katmanı 5 istek/dakika. Paylaşılan tavan bunun altında kalır.
+GEMINI_DEFAULT_MODEL = "gemini-2.5-flash-lite"
+# Paylaşılan tavan, ücretsiz katmanın dakikalık limitinin altında kalır.
 DEFAULT_RPM = 4.0
 DEFAULT_FALLBACK_RPM = 15.0
 # 3.7 Flash istekleri 3.8'e yönlendiği için aynı kotayı yer. Lite ayrı kovadadır.

@@ -212,7 +212,19 @@ def format_project(record: dict) -> str:
             f"{COMPANY} proje kaydı",
             f"slug: {record.get('slug')}",
             f"Depo: {record.get('url')}",
-            f"Açıklama: {record.get('description') or 'yok'}",
+            f"Açıklama: {record.get('aciklama') or record.get('is_ozeti') or record.get('description') or 'yok'}",
+            *([f"İş özeti: {record.get('is_ozeti')}"] if str(record.get("is_ozeti") or "").strip() else []),
+            *([f"Hedef kitle: {record.get('hedef_kitle')}"] if str(record.get("hedef_kitle") or "").strip() else []),
+            *(
+                ["Temel özellikler: " + "; ".join(str(item) for item in record.get("temel_ozellikler") or [])]
+                if record.get("temel_ozellikler")
+                else []
+            ),
+            *(
+                [f"Ticari konum: {record.get('ticari_konumlandirma')}"]
+                if str(record.get("ticari_konumlandirma") or "").strip()
+                else []
+            ),
             f"Dal: {record.get('default_branch')} | Dil: {languages}",
             "",
             "README:",
@@ -242,6 +254,9 @@ def fetch_github_repo(repo_url: str) -> str:
         record = download_repo(owner, repo)
     except GithubError as exc:
         return f"Hata: {exc}"
+    from tools.github_repo import enrich_record
+
+    record = enrich_record(record)
     path = save_project(record)
     return format_project(record) + f"\n\nDosya: {path.as_posix()}"
 

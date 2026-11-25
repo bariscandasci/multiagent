@@ -1,0 +1,1275 @@
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { CSS2DObject, CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer.js";
+import { CSS3DObject, CSS3DRenderer } from "three/addons/renderers/CSS3DRenderer.js";
+
+const HOME = {
+  position: new THREE.Vector3(1.6, 7.4, 12.2),
+  target: new THREE.Vector3(-0.15, 1.2, -0.35),
+};
+
+const STATIONS = {
+  supervisor: {
+    at: new THREE.Vector3(0, 0, 0.85),
+    yaw: 0.4,
+    rug: 0x6a4630,
+    cloth: 0xe8c99a,
+    look: new THREE.Vector3(0, 1.05, 0.85),
+    camera: new THREE.Vector3(3.5, 2.9, 4.4),
+  },
+  rnd: {
+    at: new THREE.Vector3(-3.55, 0, -2.45),
+    yaw: Math.PI,
+    rug: 0x3a3158,
+    cloth: 0xc4b5fd,
+    look: new THREE.Vector3(-3.55, 1.05, -2.45),
+    camera: new THREE.Vector3(-1.1, 2.7, 0.7),
+  },
+  market: {
+    at: new THREE.Vector3(3.35, 0, -1.45),
+    yaw: -0.6,
+    rug: 0x1c4d56,
+    cloth: 0x7dd3fc,
+    look: new THREE.Vector3(3.35, 1.05, -1.45),
+    camera: new THREE.Vector3(5.5, 2.7, 1.5),
+  },
+  finance: {
+    at: new THREE.Vector3(2.35, 0, 2.55),
+    yaw: 0.8,
+    rug: 0x3e4a30,
+    cloth: 0x86efac,
+    look: new THREE.Vector3(2.35, 1.05, 2.55),
+    camera: new THREE.Vector3(4.7, 2.6, 5.3),
+  },
+};
+
+let booting = null;
+let renderer;
+let labels;
+let scene;
+let camera;
+let controls;
+let orb;
+let screenTexture;
+let screenCanvas;
+let screenMesh;
+let css3d;
+let youtubeObject;
+let youtubeFrame;
+let shareStream = null;
+let shareVideo = null;
+let shareTexture = null;
+let screenMode = "board";
+const trackedLabels = [];
+const labelPoint = new THREE.Vector3();
+const SHARE_GUIDE = "Ekran paylaşımı için localhost veya Tailscale HTTPS/Serve adresi gerekir; YouTube linki burada doğrudan çalışır.";
+let lamps = {};
+let people = {};
+let glide = null;
+let orbFlight = null;
+let azimuthLock = null;
+let floor;
+let founder;
+let ripple;
+let travel = null;
+let pose = "stand";
+let followFounder = false;
+let lastFrame = 0;
+const obstacles = [];
+const seats = [];
+const held = { f: false, b: false, l: false, r: false };
+const raycaster = new THREE.Raycaster();
+const pointer = new THREE.Vector2();
+const ROOM = { minX: -5.55, maxX: 5.55, minZ: -4.35, maxZ: 4.25 };
+
+function canvasTexture(width, height, draw) {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  draw(canvas.getContext("2d"), width, height);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  return texture;
+}
+
+function woodTexture() {
+  return canvasTexture(512, 512, (ctx, width, height) => {
+    ctx.fillStyle = "#7a4e2c";
+    ctx.fillRect(0, 0, width, height);
+    for (let row = 0; row < 8; row += 1) {
+      const y = row * 64;
+      ctx.fillStyle = row % 2 ? "#8d5b34" : "#623c22";
+      ctx.fillRect(0, y, width, 60);
+      ctx.strokeStyle = "rgba(28, 14, 6, 0.55)";
+      ctx.strokeRect(0.5, y + 0.5, width - 1, 59);
+      for (let line = 0; line < 5; line += 1) {
+        ctx.strokeStyle = `rgba(40, 18, 8, ${0.15 + (line % 3) * 0.08})`;
+        ctx.beginPath();
+        ctx.moveTo(0, y + 10 + line * 10);
+        ctx.bezierCurveTo(120, y + 6 + line * 11, 280, y + 18 + line * 8, 512, y + 8 + line * 10);
+        ctx.stroke();
+      }
+    }
+  });
+}
+
+function nightTexture() {
+  return canvasTexture(768, 384, (ctx, width, height) => {
+    const sky = ctx.createLinearGradient(0, 0, 0, height);
+    sky.addColorStop(0, "#141a3a");
+    sky.addColorStop(0.55, "#24325d");
+    sky.addColorStop(1, "#0c101c");
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, width, height);
+    ctx.fillStyle = "rgba(255,255,255,0.85)";
+    for (let i = 0; i < 70; i += 1) {
+      const x = (i * 97) % width;
+      const y = (i * 53) % (height * 0.55);
+      ctx.fillRect(x, y, i % 5 === 0 ? 2 : 1, i % 5 === 0 ? 2 : 1);
+    }
+    const towers = [40, 110, 190, 280, 360, 470, 560, 650];
+    towers.forEach((x, index) => {
+      const h = 90 + (index % 4) * 38;
+      ctx.fillStyle = "#070910";
+      ctx.fillRect(x, height - h, 54 + (index % 3) * 10, h);
+      ctx.fillStyle = index % 2 ? "#f0d48a" : "#d7e4ff";
+      for (let row = height - h + 10; row < height - 8; row += 14) {
+        for (let col = x + 8; col < x + 48; col += 12) {
+          if ((row + col) % 28 !== 0) ctx.fillRect(col, row, 4, 6);
+        }
+      }
+    });
+  });
+}
+
+function signTexture() {
+  return canvasTexture(1024, 160, (ctx, width, height) => {
+    ctx.clearRect(0, 0, width, height);
+    ctx.fillStyle = "#1a120c";
+    ctx.fillRect(0, 0, width, height);
+    ctx.strokeStyle = "#e8c99a";
+    ctx.lineWidth = 6;
+    ctx.strokeRect(8, 8, width - 16, height - 16);
+    ctx.fillStyle = "#f3ddb0";
+    ctx.font = "700 64px Inter, Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("BCD TECHNOLOGIES", width / 2, height / 2 + 2);
+  });
+}
+
+function makeScreenCanvas() {
+  screenCanvas = document.createElement("canvas");
+  screenCanvas.width = 1024;
+  screenCanvas.height = 576;
+  paintScreen();
+  screenTexture = new THREE.CanvasTexture(screenCanvas);
+  screenTexture.colorSpace = THREE.SRGBColorSpace;
+  return screenTexture;
+}
+
+function paintScreen() {
+  if (!screenCanvas) return;
+  const ctx = screenCanvas.getContext("2d");
+  const snapshot = window.officeSnapshot ? window.officeSnapshot() : { active: "Beklemede", count: 0 };
+  const clock = new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
+  ctx.fillStyle = "#0c1428";
+  ctx.fillRect(0, 0, 1024, 576);
+  ctx.strokeStyle = "#e8c99a";
+  ctx.lineWidth = 10;
+  ctx.strokeRect(16, 16, 992, 544);
+  ctx.fillStyle = "#8ea0c8";
+  ctx.font = "500 28px Inter, Segoe UI, sans-serif";
+  ctx.fillText("BCD TECHNOLOGIES", 56, 78);
+  ctx.fillStyle = "#f6efe6";
+  ctx.font = "700 92px JetBrains Mono, monospace";
+  ctx.fillText(clock, 56, 200);
+  ctx.fillStyle = "#c4b5fd";
+  ctx.font = "600 34px Inter, Segoe UI, sans-serif";
+  ctx.fillText("Aktif görev", 56, 290);
+  ctx.fillStyle = "#fafafa";
+  ctx.font = "600 42px Inter, Segoe UI, sans-serif";
+  ctx.fillText(snapshot.active || "Beklemede", 56, 350);
+  ctx.fillStyle = "#86efac";
+  ctx.font = "600 34px Inter, Segoe UI, sans-serif";
+  ctx.fillText("Çalışan ajan", 56, 440);
+  ctx.fillStyle = "#fafafa";
+  ctx.font = "700 54px JetBrains Mono, monospace";
+  ctx.fillText(String(snapshot.count || 0), 56, 510);
+  if (screenTexture) screenTexture.needsUpdate = true;
+}
+
+function standard(color, extra = {}) {
+  return new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.72, metalness: 0.05 }, extra));
+}
+
+function addMesh(parent, geometry, material, x, y, z, shadow = true) {
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = shadow;
+  mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+function makePerson(color) {
+  const group = new THREE.Group();
+  const skin = standard(0xf0c2a0, { roughness: 0.58 });
+  const cloth = standard(color, { roughness: 0.5 });
+  const dark = standard(0x2a241f, { roughness: 0.8 });
+  const torso = addMesh(group, new THREE.CapsuleGeometry(0.2, 0.26, 4, 12), cloth, 0, 0.78, 0);
+  torso.name = "torso";
+  addMesh(group, new THREE.SphereGeometry(0.15, 22, 16), skin, 0, 1.16, 0.02);
+  const hair = addMesh(group, new THREE.SphereGeometry(0.158, 18, 14), dark, 0, 1.24, -0.01);
+  hair.scale.set(1.02, 0.62, 1.05);
+  const arm = new THREE.CapsuleGeometry(0.045, 0.2, 3, 8);
+  const left = addMesh(group, arm, cloth, -0.24, 0.82, 0.12);
+  left.rotation.set(0.9, 0, 0.7);
+  const right = addMesh(group, arm, cloth, 0.24, 0.82, 0.12);
+  right.rotation.set(0.9, 0, -0.7);
+  const leg = new THREE.CapsuleGeometry(0.065, 0.18, 3, 8);
+  const legMat = standard(0x2c3140, { roughness: 0.78 });
+  const legL = addMesh(group, leg, legMat, -0.1, 0.46, 0.16);
+  legL.rotation.x = Math.PI / 2.15;
+  const legR = addMesh(group, leg, legMat, 0.1, 0.46, 0.16);
+  legR.rotation.x = Math.PI / 2.15;
+  group.userData.arms = [left, right];
+  return group;
+}
+
+function makeFounder() {
+  const group = new THREE.Group();
+  const skin = standard(0xf0c2a0, { roughness: 0.58 });
+  const jacket = standard(0x14110e, { roughness: 0.42, metalness: 0.22 });
+  const gold = standard(0xe8c99a, { roughness: 0.32, metalness: 0.62, emissive: 0xe8c99a, emissiveIntensity: 0.22 });
+  const dark = standard(0x1a120e, { roughness: 0.8 });
+  addMesh(group, new THREE.CapsuleGeometry(0.2, 0.32, 4, 12), jacket, 0, 1.05, 0);
+  addMesh(group, new THREE.BoxGeometry(0.08, 0.36, 0.045), gold, 0, 1.06, 0.16, false);
+  addMesh(group, new THREE.BoxGeometry(0.16, 0.05, 0.08), gold, -0.2, 1.28, 0, false);
+  addMesh(group, new THREE.BoxGeometry(0.16, 0.05, 0.08), gold, 0.2, 1.28, 0, false);
+  addMesh(group, new THREE.SphereGeometry(0.15, 22, 16), skin, 0, 1.42, 0.02);
+  const hair = addMesh(group, new THREE.SphereGeometry(0.158, 18, 14), dark, 0, 1.5, -0.01);
+  hair.scale.set(1.02, 0.62, 1.05);
+  const arm = new THREE.CapsuleGeometry(0.045, 0.22, 3, 8);
+  const left = addMesh(group, arm, jacket, -0.28, 1.02, 0.02);
+  const right = addMesh(group, arm, jacket, 0.28, 1.02, 0.02);
+  left.rotation.z = 0.28;
+  right.rotation.z = -0.28;
+  const leg = new THREE.CapsuleGeometry(0.065, 0.22, 3, 8);
+  const legMat = standard(0x1c140e, { roughness: 0.78 });
+  const legL = addMesh(group, leg, legMat, -0.1, 0.5, 0);
+  const legR = addMesh(group, leg, legMat, 0.1, 0.5, 0);
+  group.userData.arms = [left, right];
+  group.userData.legs = [legL, legR];
+  group.userData.kind = "founder";
+  return group;
+}
+
+function makeChair(parent, x, z, yaw) {
+  const seat = standard(0x3a2418, { roughness: 0.62 });
+  const group = new THREE.Group();
+  group.position.set(x, 0, z);
+  group.rotation.y = yaw;
+  addMesh(group, new THREE.BoxGeometry(0.52, 0.08, 0.52), seat, 0, 0.46, 0);
+  addMesh(group, new THREE.BoxGeometry(0.52, 0.42, 0.08), seat, 0, 0.72, -0.22);
+  const leg = new THREE.BoxGeometry(0.05, 0.42, 0.05);
+  [[-0.2, -0.2], [0.2, -0.2], [-0.2, 0.2], [0.2, 0.2]].forEach(([lx, lz]) => {
+    addMesh(group, leg, standard(0x1a120e), lx, 0.21, lz);
+  });
+  parent.add(group);
+  return group;
+}
+
+function markSeat(group) {
+  group.userData.kind = "seat";
+  seats.push(group);
+  return group;
+}
+
+function makePlant(parent, x, z) {
+  const pot = addMesh(parent, new THREE.CylinderGeometry(0.16, 0.13, 0.22, 16), standard(0xc47a45, { roughness: 0.55 }), x, 0.11, z);
+  pot.castShadow = true;
+  const leaf = standard(0x3e8f55, { roughness: 0.6 });
+  addMesh(parent, new THREE.SphereGeometry(0.22, 16, 12), leaf, x, 0.42, z);
+  addMesh(parent, new THREE.SphereGeometry(0.16, 14, 10), leaf, x + 0.12, 0.58, z + 0.04);
+  addMesh(parent, new THREE.SphereGeometry(0.14, 14, 10), leaf, x - 0.1, 0.56, z - 0.05);
+}
+
+function buildShell() {
+  const wood = woodTexture();
+  wood.wrapS = THREE.RepeatWrapping;
+  wood.wrapT = THREE.RepeatWrapping;
+  wood.repeat.set(4, 3);
+  const floorMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(12.6, 10.2),
+    new THREE.MeshStandardMaterial({ map: wood, roughness: 0.78, metalness: 0.02 }),
+  );
+  floorMesh.rotation.x = -Math.PI / 2;
+  floorMesh.receiveShadow = true;
+  floorMesh.userData.kind = "floor";
+  floor = floorMesh;
+  scene.add(floorMesh);
+
+  const wall = standard(0x221c2c, { roughness: 0.9, metalness: 0.02 });
+  addMesh(scene, new THREE.BoxGeometry(12.6, 4.2, 0.16), wall, 0, 2.1, -5.08, false).castShadow = false;
+  addMesh(scene, new THREE.BoxGeometry(0.16, 4.2, 10.2), wall, -6.22, 2.1, 0, false).castShadow = false;
+  const right = standard(0x1b1724, { roughness: 0.88 });
+  addMesh(scene, new THREE.BoxGeometry(0.16, 0.7, 10.2), right, 6.22, 0.35, 0, false);
+  addMesh(scene, new THREE.BoxGeometry(0.16, 0.7, 10.2), right, 6.22, 3.75, 0, false);
+  addMesh(scene, new THREE.BoxGeometry(0.16, 2.4, 1.3), right, 6.22, 2.15, -3.9, false);
+  addMesh(scene, new THREE.BoxGeometry(0.16, 2.4, 1.3), right, 6.22, 2.15, 3.9, false);
+
+  const night = nightTexture();
+  const windowMesh = addMesh(
+    scene,
+    new THREE.PlaneGeometry(5.2, 2.35),
+    new THREE.MeshBasicMaterial({ map: night, toneMapped: false }),
+    6.02,
+    2.15,
+    0,
+    false,
+  );
+  windowMesh.rotation.y = -Math.PI / 2;
+  const frame = standard(0xe8c99a, { roughness: 0.4, metalness: 0.35, emissive: 0x5a4630, emissiveIntensity: 0.2 });
+  addMesh(scene, new THREE.BoxGeometry(0.08, 0.06, 5.3), frame, 6.08, 3.35, 0, false);
+  addMesh(scene, new THREE.BoxGeometry(0.08, 0.06, 5.3), frame, 6.08, 0.95, 0, false);
+
+  const signMap = signTexture();
+  const sign = addMesh(
+    scene,
+    new THREE.PlaneGeometry(3.8, 0.58),
+    new THREE.MeshStandardMaterial({ map: signMap, emissive: 0xe8c99a, emissiveMap: signMap, emissiveIntensity: 0.85, roughness: 0.35 }),
+    0.2,
+    3.25,
+    -4.96,
+    false,
+  );
+  sign.castShadow = false;
+  const signLight = new THREE.PointLight(0xe8c99a, 2.4, 7, 1.4);
+  signLight.position.set(0.2, 3.1, -4.2);
+  scene.add(signLight);
+  const moon = new THREE.PointLight(0x9eb6ff, 1.6, 11, 1.6);
+  moon.position.set(5.2, 2.4, 0);
+  scene.add(moon);
+
+  makePlant(scene, -4.6, -4.45);
+  makePlant(scene, 4.5, -4.45);
+  makePlant(scene, -5.5, 3.6);
+}
+
+function makeRug(parent, radius, color) {
+  const rug = new THREE.Mesh(
+    new THREE.CircleGeometry(radius, 40),
+    standard(color, { roughness: 0.92 }),
+  );
+  rug.rotation.x = -Math.PI / 2;
+  rug.position.y = 0.012;
+  rug.receiveShadow = true;
+  parent.add(rug);
+}
+
+function makeLamp(parent, x, z, color) {
+  const pole = standard(0x2a241c, { metalness: 0.4, roughness: 0.4 });
+  addMesh(parent, new THREE.CylinderGeometry(0.03, 0.04, 1.55, 10), pole, x, 0.78, z);
+  const shade = addMesh(
+    parent,
+    new THREE.ConeGeometry(0.18, 0.22, 16, 1, true),
+    standard(color, { emissive: color, emissiveIntensity: 0.7, roughness: 0.35, side: THREE.DoubleSide }),
+    x,
+    1.62,
+    z,
+    false,
+  );
+  const light = new THREE.SpotLight(0xffc27a, 2.4, 6.5, 0.62, 0.7, 1);
+  light.position.set(x, 1.7, z);
+  light.target.position.set(x, 0.4, z + 0.2);
+  light.castShadow = true;
+  light.shadow.mapSize.set(512, 512);
+  light.shadow.bias = -0.002;
+  parent.add(light, light.target);
+  return { light, shade };
+}
+
+function buildStations() {
+  Object.entries(STATIONS).forEach(([id, station]) => {
+    const group = new THREE.Group();
+    group.position.copy(station.at);
+    makeRug(group, id === "supervisor" ? 1.55 : 1.25, station.rug);
+    if (id === "supervisor") {
+      addMesh(group, new THREE.CylinderGeometry(0.42, 0.42, 0.28, 24), standard(0x4a3022, { roughness: 0.55 }), 0.15, 0.28, 0.35);
+      makeChair(group, -0.15, -0.15, station.yaw);
+      markSeat(makeChair(group, 0.85, 0.55, station.yaw + Math.PI));
+      markSeat(makeChair(group, -1.05, 0.35, station.yaw + 0.9));
+    } else if (id === "rnd") {
+      const desk = standard(0x2c2a38, { roughness: 0.45, metalness: 0.2 });
+      addMesh(group, new THREE.BoxGeometry(1.7, 0.08, 0.72), desk, 0, 0.74, -0.55);
+      const screenMat = standard(0x101828, { emissive: 0x9aa7ff, emissiveIntensity: 0.45, roughness: 0.3 });
+      const left = addMesh(group, new THREE.BoxGeometry(0.52, 0.34, 0.04), screenMat, -0.34, 1.05, -0.82);
+      const right = addMesh(group, new THREE.BoxGeometry(0.52, 0.34, 0.04), screenMat, 0.34, 1.05, -0.82);
+      group.userData.screens = [left, right];
+      addMesh(group, new THREE.BoxGeometry(0.38, 1.15, 0.28), standard(0x1b1e28, { metalness: 0.35, roughness: 0.4 }), 1.25, 0.58, -0.5);
+      addMesh(group, new THREE.BoxGeometry(0.22, 0.06, 0.02), standard(0x86efac, { emissive: 0x86efac, emissiveIntensity: 0.8 }), 1.25, 0.95, -0.35, false);
+      makeChair(group, 0, 0.05, station.yaw);
+    } else if (id === "market") {
+      addMesh(group, new THREE.BoxGeometry(1.45, 0.08, 0.7), standard(0x14606c, { roughness: 0.42, metalness: 0.15 }), 0.15, 0.74, -0.15);
+      addMesh(group, new THREE.BoxGeometry(1.5, 0.04, 0.76), standard(0xe8c99a, { metalness: 0.45, roughness: 0.32, emissive: 0x6a5430, emissiveIntensity: 0.15 }), 0.15, 0.8, -0.15);
+      makeChair(group, -0.15, 0.35, station.yaw);
+    } else {
+      addMesh(group, new THREE.BoxGeometry(1.35, 0.08, 0.68), standard(0x8a5a32, { roughness: 0.5 }), 0.1, 0.74, -0.35);
+      const monitor = addMesh(group, new THREE.BoxGeometry(0.62, 0.38, 0.04), standard(0x1a140e, { emissive: 0xffb15a, emissiveIntensity: 0.4 }), 0.1, 1.08, -0.62);
+      group.userData.screens = [monitor];
+      makeChair(group, 0, 0.15, station.yaw);
+    }
+    const person = makePerson(station.cloth);
+    person.position.set(id === "supervisor" ? -0.15 : 0, 0, id === "supervisor" ? -0.15 : 0.05);
+    person.rotation.y = station.yaw;
+    person.userData.kind = "agent";
+    person.userData.agent = id;
+    group.add(person);
+    const lamp = makeLamp(group, id === "market" ? 1.15 : -1.05, 0.85, station.cloth);
+    scene.add(group);
+    people[id] = person;
+    lamps[id] = lamp;
+    obstacles.push({
+      x: station.at.x + person.position.x,
+      z: station.at.z + person.position.z,
+      r: 0.42,
+    });
+    if (id === "supervisor") {
+      obstacles.push({ x: station.at.x + 0.15, z: station.at.z + 0.35, r: 0.55 });
+      obstacles.push({ x: station.at.x + 0.85, z: station.at.z + 0.55, r: 0.34 });
+      obstacles.push({ x: station.at.x - 1.05, z: station.at.z + 0.35, r: 0.34 });
+    } else if (id === "rnd") {
+      obstacles.push({ x: station.at.x, z: station.at.z - 0.55, r: 0.9 });
+      obstacles.push({ x: station.at.x + 1.25, z: station.at.z - 0.5, r: 0.4 });
+    } else if (id === "market") {
+      obstacles.push({ x: station.at.x + 0.15, z: station.at.z - 0.15, r: 0.8 });
+    } else {
+      obstacles.push({ x: station.at.x + 0.1, z: station.at.z - 0.35, r: 0.75 });
+    }
+    obstacles.push({ x: station.at.x + (id === "market" ? 1.15 : -1.05), z: station.at.z + 0.85, r: 0.2 });
+    const room = document.querySelector('#office-floor .office-room[data-agent="' + id + '"]');
+    if (room) {
+      const label = new CSS2DObject(room);
+      label.position.set(0, 1.85, 0);
+      person.add(label);
+      trackedLabels.push({ element: room, object3d: person });
+    }
+  });
+}
+
+function buildWallScreen() {
+  const panel = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.5, 1.95),
+    new THREE.MeshBasicMaterial({ map: makeScreenCanvas(), toneMapped: false }),
+  );
+  panel.position.set(-6.02, 2.15, -0.15);
+  panel.rotation.y = Math.PI / 2;
+  panel.userData.kind = "screen";
+  screenMesh = panel;
+  scene.add(panel);
+  const bezel = standard(0xe8c99a, { emissive: 0xe8c99a, emissiveIntensity: 0.35, metalness: 0.4, roughness: 0.35 });
+  addMesh(scene, new THREE.BoxGeometry(0.06, 2.15, 3.7), bezel, -6.12, 2.15, -0.15, false);
+  const glow = new THREE.PointLight(0x9eb0ff, 1.1, 6, 1.5);
+  glow.position.set(-5.4, 2.15, -0.15);
+  scene.add(glow);
+}
+
+function resize() {
+  const host = document.getElementById("office-floor");
+  if (!host || !renderer || !camera) return;
+  const width = Math.max(host.clientWidth, 1);
+  const height = Math.max(host.clientHeight, 1);
+  camera.aspect = width / height;
+  camera.updateProjectionMatrix();
+  renderer.setSize(width, height, false);
+  labels.setSize(width, height);
+  if (css3d) css3d.setSize(width, height);
+}
+
+function animateCamera(position, target) {
+  glide = {
+    from: camera.position.clone(),
+    to: position.clone(),
+    fromTarget: controls.target.clone(),
+    toTarget: target.clone(),
+    t: 0,
+  };
+}
+
+function focusOffice(id) {
+  if (!camera) return;
+  setOfficeFollow(false);
+  if (id === "home" || !STATIONS[id]) {
+    animateCamera(HOME.position, HOME.target);
+    return;
+  }
+  animateCamera(STATIONS[id].camera, STATIONS[id].look);
+}
+
+function flyOfficeOrb(fromId, toId) {
+  const from = STATIONS[fromId];
+  const to = STATIONS[toId];
+  if (!from || !to || !orb) return;
+  orb.visible = true;
+  orbFlight = {
+    a: from.at.clone().setY(1.35),
+    b: to.at.clone().setY(1.35),
+    t: 0,
+  };
+}
+
+function syncOfficeScene() {
+  const snapshot = window.officeSnapshot ? window.officeSnapshot() : { statuses: {} };
+  Object.entries(lamps).forEach(([id, lamp]) => {
+    const running = snapshot.statuses && snapshot.statuses[id] === "running";
+    const goal = running ? 8.5 : 2.3;
+    lamp.light.intensity += (goal - lamp.light.intensity) * 0.18;
+    lamp.shade.material.emissiveIntensity = running ? 1.5 : 0.55;
+  });
+  paintScreen();
+}
+
+function clampRoom(x, z) {
+  return {
+    x: Math.min(ROOM.maxX, Math.max(ROOM.minX, x)),
+    z: Math.min(ROOM.maxZ, Math.max(ROOM.minZ, z)),
+  };
+}
+
+function hitsBlock(x, z) {
+  return obstacles.some((item) => {
+    const dx = x - item.x;
+    const dz = z - item.z;
+    const reach = item.r + 0.22;
+    return dx * dx + dz * dz < reach * reach;
+  });
+}
+
+function tryStep(x, z, nx, nz) {
+  const next = clampRoom(nx, nz);
+  if (!hitsBlock(next.x, next.z)) return next;
+  const slideX = clampRoom(nx, z);
+  if (!hitsBlock(slideX.x, slideX.z)) return slideX;
+  const slideZ = clampRoom(x, nz);
+  if (!hitsBlock(slideZ.x, slideZ.z)) return slideZ;
+  return null;
+}
+
+function dampAngle(current, target, amount) {
+  let delta = target - current;
+  while (delta > Math.PI) delta -= Math.PI * 2;
+  while (delta < -Math.PI) delta += Math.PI * 2;
+  return current + delta * amount;
+}
+
+function showRipple(x, z) {
+  if (!ripple) return;
+  ripple.visible = true;
+  ripple.position.set(x, 0.035, z);
+  ripple.userData.life = 0;
+}
+
+function ownerOf(object) {
+  let node = object;
+  while (node) {
+    if (node.userData && node.userData.kind) return node;
+    node = node.parent;
+  }
+  return null;
+}
+
+function walkTo(point) {
+  const spot = clampRoom(point.x, point.z);
+  travel = { x: spot.x, z: spot.z, meet: null, seat: null };
+  pose = "walk";
+  showRipple(spot.x, spot.z);
+}
+
+function sitOn(group) {
+  const sit = new THREE.Vector3();
+  const forward = new THREE.Vector3(0, 0, 1);
+  group.updateWorldMatrix(true, false);
+  group.getWorldPosition(sit);
+  forward.applyQuaternion(group.getWorldQuaternion(new THREE.Quaternion()));
+  const yaw = Math.atan2(forward.x, forward.z);
+  const spot = clampRoom(sit.x + Math.sin(yaw) * 0.72, sit.z + Math.cos(yaw) * 0.72);
+  travel = {
+    x: spot.x,
+    z: spot.z,
+    meet: null,
+    seat: { x: sit.x, z: sit.z, yaw },
+  };
+  pose = "walk";
+  showRipple(travel.x, travel.z);
+}
+
+function frameMeeting(agentId, stand) {
+  const agentPos = new THREE.Vector3();
+  people[agentId].getWorldPosition(agentPos);
+  const mid = stand.clone().lerp(agentPos, 0.5);
+  mid.y = 1.15;
+  const cam = mid.clone();
+  cam.x += 1.8;
+  cam.y = 2.7;
+  cam.z += 2.6;
+  animateCamera(cam, mid);
+}
+
+function meetOfficeAgent(agentId) {
+  const person = people[agentId];
+  if (!person || !founder) return;
+  setOfficeFollow(false);
+  const agentPos = new THREE.Vector3();
+  person.getWorldPosition(agentPos);
+  const dir = new THREE.Vector3(0, 0, 0.6).sub(agentPos);
+  dir.y = 0;
+  if (dir.length() < 0.2) dir.set(0, 0, 1);
+  dir.normalize();
+  let spot = clampRoom(agentPos.x + dir.x * 1.05, agentPos.z + dir.z * 1.05);
+  for (let step = 0; step < 8 && hitsBlock(spot.x, spot.z); step += 1) {
+    spot = clampRoom(spot.x + dir.x * 0.18, spot.z + dir.z * 0.18);
+  }
+  travel = { x: spot.x, z: spot.z, meet: agentId, seat: null };
+  pose = "walk";
+  showRipple(spot.x, spot.z);
+  frameMeeting(agentId, new THREE.Vector3(spot.x, 0, spot.z));
+}
+
+function finishTravel() {
+  const job = travel;
+  travel = null;
+  if (!founder || !job) return;
+  if (job.seat) {
+    founder.position.set(job.seat.x, 0, job.seat.z);
+    founder.rotation.y = job.seat.yaw;
+    pose = "sit";
+    return;
+  }
+  if (job.meet && people[job.meet]) {
+    const face = new THREE.Vector3();
+    people[job.meet].getWorldPosition(face);
+    founder.rotation.y = Math.atan2(face.x - founder.position.x, face.z - founder.position.z);
+  }
+  pose = "stand";
+}
+
+function poseFounder(time, moving) {
+  const arms = founder.userData.arms;
+  const legs = founder.userData.legs;
+  if (pose === "sit") {
+    legs.forEach((leg) => { leg.rotation.x = 1.25; });
+    arms.forEach((arm, index) => {
+      arm.rotation.x = 0.4;
+      arm.rotation.z = index ? -0.25 : 0.25;
+    });
+    founder.position.y = 0;
+    return;
+  }
+  if (moving) {
+    const swing = Math.sin(time * 9) * 0.7;
+    legs[0].rotation.x = swing;
+    legs[1].rotation.x = -swing;
+    arms[0].rotation.x = -swing * 0.75;
+    arms[1].rotation.x = swing * 0.75;
+    founder.position.y = Math.abs(Math.sin(time * 9)) * 0.03;
+    return;
+  }
+  legs.forEach((leg) => { leg.rotation.x = 0.08; });
+  arms.forEach((arm, index) => {
+    arm.rotation.x = 0.1;
+    arm.rotation.z = index ? -0.28 : 0.28;
+  });
+  founder.position.y = 0;
+}
+
+function moveFounder(dx, dz, dt) {
+  const length = Math.hypot(dx, dz) || 1;
+  const step = Math.min(1.85 * dt, Math.hypot(dx, dz));
+  const nx = founder.position.x + (dx / length) * step;
+  const nz = founder.position.z + (dz / length) * step;
+  const next = tryStep(founder.position.x, founder.position.z, nx, nz);
+  if (!next) return 0;
+  const moved = Math.hypot(next.x - founder.position.x, next.z - founder.position.z);
+  if (moved > 0.0001) {
+    founder.rotation.y = dampAngle(founder.rotation.y, Math.atan2(next.x - founder.position.x, next.z - founder.position.z), 0.28);
+    founder.position.x = next.x;
+    founder.position.z = next.z;
+  }
+  return moved;
+}
+
+function officeVisible() {
+  const view = document.getElementById("view-office");
+  return Boolean(view && !view.classList.contains("hidden"));
+}
+
+function updateFounder(time, reduced, dt) {
+  if (!founder || !officeVisible()) return;
+  const typing = document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+  const keyMove = !typing && (held.f || held.b || held.l || held.r);
+  let moving = false;
+  if (keyMove) {
+    travel = null;
+    pose = "walk";
+    const forward = new THREE.Vector3();
+    camera.getWorldDirection(forward);
+    forward.y = 0;
+    if (forward.lengthSq() < 0.0001) forward.set(0, 0, -1);
+    forward.normalize();
+    const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+    const wish = new THREE.Vector3();
+    if (held.f) wish.add(forward);
+    if (held.b) wish.sub(forward);
+    if (held.r) wish.add(right);
+    if (held.l) wish.sub(right);
+    if (wish.lengthSq() > 0) {
+      moving = moveFounder(wish.x, wish.z, reduced ? 0.35 : dt) > 0.0001;
+    }
+  } else if (travel) {
+    const dx = travel.x - founder.position.x;
+    const dz = travel.z - founder.position.z;
+    const dist = Math.hypot(dx, dz);
+    if (reduced || dist < 0.12) {
+      finishTravel();
+    } else {
+      const moved = moveFounder(dx, dz, dt);
+      moving = moved > 0.0001;
+      const left = Math.hypot(travel.x - founder.position.x, travel.z - founder.position.z);
+      if (!moving) {
+        if ((travel.seat && left < 0.9) || left < 0.45) finishTravel();
+        else {
+          travel = null;
+          pose = "stand";
+        }
+      }
+    }
+  }
+  if (ripple && ripple.visible) {
+    ripple.userData.life += reduced ? 1 : dt;
+    const life = ripple.userData.life;
+    ripple.scale.setScalar(1 + life * 2.4);
+    ripple.material.opacity = Math.max(0, 0.9 - life * 1.4);
+    if (life > 0.7) ripple.visible = false;
+  }
+  poseFounder(time, moving);
+  if (followFounder && !glide) {
+    const focus = founder.position.clone();
+    focus.y = 1.2;
+    const back = new THREE.Vector3(-Math.sin(founder.rotation.y) * 3.6, 2.6, -Math.cos(founder.rotation.y) * 3.6);
+    camera.position.lerp(focus.clone().add(back), reduced ? 1 : 0.12);
+    controls.target.lerp(focus, reduced ? 1 : 0.18);
+  }
+}
+
+function setOfficeFollow(on) {
+  followFounder = Boolean(on);
+  const button = document.getElementById("office-follow");
+  if (button) button.setAttribute("aria-pressed", followFounder ? "true" : "false");
+  if (!controls) return;
+  if (followFounder) {
+    glide = null;
+    controls.minAzimuthAngle = -Infinity;
+    controls.maxAzimuthAngle = Infinity;
+    controls.minDistance = 3.2;
+  } else if (azimuthLock !== null) {
+    controls.minAzimuthAngle = azimuthLock - 1.05;
+    controls.maxAzimuthAngle = azimuthLock + 1.05;
+    controls.minDistance = 5.2;
+  }
+}
+
+function handleHits(hits) {
+  let floorHit = null;
+  for (const hit of hits) {
+    const owner = ownerOf(hit.object);
+    if (!owner) continue;
+    if (owner.userData.kind === "founder") continue;
+    if (owner.userData.kind === "agent") {
+      if (window.openAgentCard) window.openAgentCard(owner.userData.agent);
+      else meetOfficeAgent(owner.userData.agent);
+      return;
+    }
+    if (owner.userData.kind === "seat") {
+      sitOn(owner);
+      return;
+    }
+    if (owner.userData.kind === "screen") {
+      if (window.openScreenPanel) window.openScreenPanel();
+      return;
+    }
+    if (owner.userData.kind === "floor" && !floorHit) floorHit = hit;
+  }
+  if (floorHit) walkTo(floorHit.point);
+}
+
+function bindOfficeInput(canvas) {
+  let down = null;
+  canvas.addEventListener("pointerdown", (event) => {
+    down = { x: event.clientX, y: event.clientY };
+  });
+  canvas.addEventListener("pointerup", (event) => {
+    if (!down || !camera) return;
+    const dx = event.clientX - down.x;
+    const dy = event.clientY - down.y;
+    down = null;
+    if (dx * dx + dy * dy > 36) {
+      if (followFounder) setOfficeFollow(false);
+      return;
+    }
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(pointer, camera);
+    handleHits(raycaster.intersectObjects(scene.children, true));
+  });
+}
+
+function keyFlag(code) {
+  if (code === "KeyW" || code === "ArrowUp") return "f";
+  if (code === "KeyS" || code === "ArrowDown") return "b";
+  if (code === "KeyA" || code === "ArrowLeft") return "l";
+  if (code === "KeyD" || code === "ArrowRight") return "r";
+  return "";
+}
+
+window.addEventListener("keydown", (event) => {
+  const flag = keyFlag(event.code);
+  if (!flag || !officeVisible()) return;
+  const tag = event.target && event.target.tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+  held[flag] = true;
+  event.preventDefault();
+});
+window.addEventListener("keyup", (event) => {
+  const flag = keyFlag(event.code);
+  if (flag) held[flag] = false;
+});
+
+function buildFounder() {
+  founder = makeFounder();
+  founder.position.set(0.2, 0, 3.45);
+  founder.rotation.y = Math.PI;
+  scene.add(founder);
+  const badge = document.createElement("span");
+  badge.className = "role-tag founder-tag";
+  badge.textContent = "Barış (Kurucu)";
+  const label = new CSS2DObject(badge);
+  label.position.set(0, 1.85, 0);
+  founder.add(label);
+  trackedLabels.push({ element: badge, object3d: founder });
+  ripple = new THREE.Mesh(
+    new THREE.RingGeometry(0.16, 0.28, 40),
+    new THREE.MeshBasicMaterial({ color: 0xe8c99a, transparent: true, opacity: 0.9, side: THREE.DoubleSide, toneMapped: false }),
+  );
+  ripple.rotation.x = -Math.PI / 2;
+  ripple.visible = false;
+  scene.add(ripple);
+  const guest = markSeat(makeChair(scene, -2.15, 2.35, 0.35));
+  obstacles.push({ x: guest.position.x, z: guest.position.z, r: 0.34 });
+  obstacles.push({ x: -4.6, z: -4.45, r: 0.28 }, { x: 4.5, z: -4.45, r: 0.28 }, { x: -5.5, z: 3.6, r: 0.28 });
+}
+
+function screenNote(text) {
+  const note = document.getElementById("screen-panel-note");
+  if (note) note.textContent = text || "";
+}
+
+function youtubeId(input) {
+  const text = String(input || "").trim();
+  if (!text) return "";
+  const clean = (value) => {
+    const id = String(value || "").split(/[?&#/]/)[0];
+    return /^[A-Za-z0-9_-]{6,}$/.test(id) ? id : "";
+  };
+  try {
+    const url = new URL(text, "https://www.youtube.com");
+    const host = url.hostname.replace(/^www\./, "");
+    if (host === "youtu.be") return clean(url.pathname.slice(1));
+    if (host.endsWith("youtube.com") || host.endsWith("youtube-nocookie.com")) {
+      const watch = url.searchParams.get("v");
+      if (watch) return clean(watch);
+      const parts = url.pathname.split("/").filter(Boolean);
+      const marker = parts.findIndex((part) => part === "embed" || part === "shorts" || part === "live");
+      if (marker >= 0) return clean(parts[marker + 1]);
+    }
+  } catch (error) {
+    const match = text.match(/(?:v=|youtu\.be\/|shorts\/|embed\/)([A-Za-z0-9_-]{6,})/);
+    return match ? clean(match[1]) : "";
+  }
+  return "";
+}
+
+function faceScreen() {
+  if (!founder || !screenMesh) return;
+  travel = null;
+  pose = "stand";
+  const dx = screenMesh.position.x - founder.position.x;
+  const dz = screenMesh.position.z - founder.position.z;
+  founder.rotation.y = Math.atan2(dx, dz);
+}
+
+function relaxView(minDistance) {
+  setOfficeFollow(false);
+  if (!controls) return;
+  controls.minAzimuthAngle = -Infinity;
+  controls.maxAzimuthAngle = Infinity;
+  controls.minDistance = minDistance;
+}
+
+function focusMeeting() {
+  if (!camera || !controls) return;
+  relaxView(4.2);
+  animateCamera(new THREE.Vector3(1.35, 3.15, 4.8), new THREE.Vector3(-2.6, 1.65, 0.15));
+}
+
+function focusCinema() {
+  if (!camera || !controls || !screenMesh) return;
+  relaxView(2.2);
+  const look = screenMesh.position.clone();
+  look.y = 2.15;
+  animateCamera(new THREE.Vector3(-2.35, 2.2, -0.15), look);
+}
+
+function applyScreenMap(map, solid) {
+  if (!screenMesh) return;
+  const material = screenMesh.material;
+  material.map = map;
+  material.opacity = solid ? 1 : 0;
+  material.transparent = !solid;
+  material.depthWrite = solid;
+  material.needsUpdate = true;
+}
+
+function stopShare() {
+  if (shareStream) {
+    shareStream.getTracks().forEach((track) => track.stop());
+    shareStream = null;
+  }
+  if (shareVideo) {
+    shareVideo.pause();
+    shareVideo.srcObject = null;
+    shareVideo.removeAttribute("src");
+    shareVideo.load();
+  }
+  if (shareTexture) {
+    shareTexture.dispose();
+    shareTexture = null;
+  }
+}
+
+function syncMediaPointer() {
+  const live = screenMode === "youtube";
+  if (css3d) css3d.domElement.style.pointerEvents = "none";
+  if (youtubeObject) youtubeObject.element.style.pointerEvents = "none";
+  if (youtubeFrame) youtubeFrame.style.pointerEvents = live ? "auto" : "none";
+}
+
+function clearYoutube() {
+  if (youtubeFrame) {
+    youtubeFrame.src = "about:blank";
+    youtubeFrame.style.pointerEvents = "none";
+  }
+  if (youtubeObject) {
+    youtubeObject.visible = false;
+    youtubeObject.element.style.pointerEvents = "none";
+  }
+  syncMediaPointer();
+}
+
+function showBoard(message) {
+  screenMode = "board";
+  stopShare();
+  clearYoutube();
+  applyScreenMap(screenTexture, true);
+  paintScreen();
+  if (message) screenNote(message);
+}
+
+function shareFailure(error) {
+  const name = error && error.name;
+  if (!window.isSecureContext || name === "SecurityError") {
+    return SHARE_GUIDE;
+  }
+  if (name === "NotAllowedError") return "Ekran paylaşımı izni verilmedi.";
+  if (name === "NotFoundError" || name === "AbortError") return "Paylaşılacak ekran seçilmedi.";
+  if (name === "NotSupportedError") return "Bu tarayıcı ekran paylaşımını desteklemiyor.";
+  return "Ekran paylaşımı başlatılamadı.";
+}
+
+async function startScreenShare() {
+  if (!screenMesh) return;
+  if (!window.isSecureContext) {
+    screenNote(SHARE_GUIDE);
+    return;
+  }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+    screenNote("Bu tarayıcı ekran paylaşımını desteklemiyor.");
+    return;
+  }
+  try {
+    const stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: false });
+    stopShare();
+    clearYoutube();
+    shareStream = stream;
+    if (!shareVideo) {
+      shareVideo = document.createElement("video");
+      shareVideo.autoplay = true;
+      shareVideo.muted = true;
+      shareVideo.playsInline = true;
+      shareVideo.style.display = "none";
+      document.body.appendChild(shareVideo);
+    }
+    shareVideo.srcObject = stream;
+    await shareVideo.play();
+    shareTexture = new THREE.VideoTexture(shareVideo);
+    shareTexture.colorSpace = THREE.SRGBColorSpace;
+    screenMode = "share";
+    applyScreenMap(shareTexture, true);
+    syncMediaPointer();
+    const track = stream.getVideoTracks()[0];
+    if (track) {
+      track.addEventListener("ended", () => {
+        if (screenMode === "share") showBoard("Ekran paylaşımı durdu. Durum panosu açık.");
+      });
+    }
+    faceScreen();
+    focusMeeting();
+    screenNote("Ekran paylaşımı duvarda. Paylaşımı durdurunca pano geri gelir.");
+  } catch (error) {
+    screenNote(shareFailure(error));
+  }
+}
+
+function playYoutube(input) {
+  const id = youtubeId(input);
+  if (!id) {
+    screenNote("YouTube bağlantısı okunamadı. watch, youtu.be, shorts veya embed linki yapıştırın.");
+    return;
+  }
+  if (!youtubeFrame || !screenMesh) {
+    screenNote("Duvar ekranı henüz hazır değil.");
+    return;
+  }
+  stopShare();
+  screenMode = "youtube";
+  applyScreenMap(screenTexture, false);
+  youtubeFrame.src = "https://www.youtube-nocookie.com/embed/" + encodeURIComponent(id) + "?autoplay=1&rel=0";
+  youtubeObject.visible = true;
+  syncMediaPointer();
+  faceScreen();
+  focusMeeting();
+  screenNote("Video duvarda. Sinema Odak Modu ekranın karşısına alır.");
+}
+
+function buildYoutubeLayer(host, canvas) {
+  css3d = new CSS3DRenderer();
+  css3d.domElement.style.position = "absolute";
+  css3d.domElement.style.inset = "0";
+  css3d.domElement.style.pointerEvents = "none";
+  host.insertBefore(css3d.domElement, canvas);
+  const mount = document.createElement("div");
+  mount.style.width = "1024px";
+  mount.style.height = "570px";
+  mount.style.overflow = "hidden";
+  mount.style.background = "#0c1428";
+  mount.style.pointerEvents = "none";
+  youtubeFrame = document.createElement("iframe");
+  youtubeFrame.title = "Toplantı ekranı videosu";
+  youtubeFrame.style.width = "100%";
+  youtubeFrame.style.height = "100%";
+  youtubeFrame.style.border = "0";
+  youtubeFrame.style.pointerEvents = "none";
+  youtubeFrame.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
+  youtubeFrame.referrerPolicy = "strict-origin-when-cross-origin";
+  mount.appendChild(youtubeFrame);
+  youtubeObject = new CSS3DObject(mount);
+  youtubeObject.position.set(-5.96, 2.15, -0.15);
+  youtubeObject.rotation.y = Math.PI / 2;
+  youtubeObject.scale.setScalar(3.5 / 1024);
+  youtubeObject.visible = false;
+  scene.add(youtubeObject);
+}
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  const view = document.getElementById("view-office");
+  if (!view || view.classList.contains("hidden")) return;
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const time = now * 0.001;
+  if (glide) {
+    glide.t = Math.min(1, glide.t + (reduced ? 1 : 0.04));
+    const eased = glide.t * glide.t * (3 - 2 * glide.t);
+    camera.position.lerpVectors(glide.from, glide.to, eased);
+    controls.target.lerpVectors(glide.fromTarget, glide.toTarget, eased);
+    if (glide.t >= 1) glide = null;
+  }
+  if (orb && orbFlight) {
+    orbFlight.t = Math.min(1, orbFlight.t + (reduced ? 1 : 0.018));
+    const t = orbFlight.t;
+    const mid = orbFlight.a.clone().lerp(orbFlight.b, 0.5);
+    mid.y += 1.7;
+    orb.position.set(0, 0, 0);
+    orb.position.addScaledVector(orbFlight.a, (1 - t) * (1 - t));
+    orb.position.addScaledVector(mid, 2 * (1 - t) * t);
+    orb.position.addScaledVector(orbFlight.b, t * t);
+    if (t >= 1) {
+      orb.visible = false;
+      orbFlight = null;
+    }
+  }
+  Object.entries(people).forEach(([id, person], index) => {
+    const running = window.officeSnapshot && window.officeSnapshot().statuses[id] === "running";
+    const base = id === "supervisor" ? -0.15 : 0.05;
+    if (!reduced) {
+      person.position.y = Math.sin(time * (running ? 6 : 1.6) + index) * (running ? 0.012 : 0.03);
+      person.userData.arms.forEach((arm, armIndex) => {
+        arm.rotation.x = 0.9 + (running ? Math.sin(time * 10 + armIndex) * 0.25 : 0);
+      });
+    } else {
+      person.position.y = 0;
+    }
+    person.position.z = base;
+  });
+  if (!screenCanvas.dataset.second || Number(screenCanvas.dataset.second) !== Math.floor(now / 1000)) {
+    screenCanvas.dataset.second = String(Math.floor(now / 1000));
+    paintScreen();
+  }
+  updateFounder(time, reduced, Math.min(0.05, lastFrame ? (now - lastFrame) / 1000 : 0.016));
+  lastFrame = now;
+  controls.update();
+  if (css3d) css3d.render(scene, camera);
+  renderer.render(scene, camera);
+  labels.render(scene, camera);
+  settleLabels();
+}
+
+function boxesOverlap(a, b) {
+  return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+}
+
+function settleLabels() {
+  if (!camera || !trackedLabels.length) return;
+  const ranked = trackedLabels.map((item) => {
+    item.object3d.getWorldPosition(labelPoint);
+    return { element: item.element, dist: camera.position.distanceTo(labelPoint) };
+  }).sort((a, b) => a.dist - b.dist);
+  const placed = [];
+  ranked.forEach((item) => {
+    const el = item.element;
+    const scale = Math.min(1, Math.max(0.7, 6.8 / Math.max(item.dist, 0.8)));
+    el.style.scale = scale.toFixed(3);
+    el.style.zIndex = String(24 + Math.round(scale * 20));
+    el.style.translate = "0px 0px";
+    const rect = el.getBoundingClientRect();
+    let lift = 0;
+    let box = { left: rect.left - 3, right: rect.right + 3, top: rect.top - 3, bottom: rect.bottom + 3 };
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const hit = placed.find((other) => boxesOverlap(box, other));
+      if (!hit) break;
+      const bump = Math.min(28, hit.bottom - box.top + 8);
+      lift += bump;
+      box = { left: box.left, right: box.right, top: box.top - bump, bottom: box.bottom - bump };
+    }
+    el.style.translate = lift ? "0px " + Math.round(-Math.min(lift, 72)) + "px" : "0px 0px";
+    placed.push(box);
+  });
+}
+
+function mountOffice() {
+  if (booting) return booting.then(() => resize());
+  booting = bootOffice().catch((error) => {
+    booting = null;
+    console.error("Diorama açılamadı", error);
+  });
+  return booting;
+}
+
+async function bootOffice() {
+  const host = document.getElementById("office-floor");
+  const canvas = document.getElementById("office-canvas");
+  if (!host || !canvas) return;
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.08;
+  renderer.setClearColor(0x000000, 0);
+  scene = new THREE.Scene();
+  scene.fog = new THREE.FogExp2(0x120e1a, 0.02);
+  camera = new THREE.PerspectiveCamera(48, 1, 0.1, 48);
+  camera.position.copy(HOME.position);
+  scene.add(new THREE.AmbientLight(0x5a4a78, 0.48));
+  scene.add(new THREE.HemisphereLight(0x8d7ab8, 0x3a2418, 0.42));
+  const sun = new THREE.DirectionalLight(0xd5e2ff, 0.72);
+  sun.position.set(5.5, 7.2, 3.2);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.camera.near = 1;
+  sun.shadow.camera.far = 22;
+  sun.shadow.camera.left = -8;
+  sun.shadow.camera.right = 8;
+  sun.shadow.camera.top = 8;
+  sun.shadow.camera.bottom = -8;
+  sun.shadow.bias = -0.0015;
+  scene.add(sun);
+  buildShell();
+  buildWallScreen();
+  buildStations();
+  buildFounder();
+  buildYoutubeLayer(host, canvas);
+  bindOfficeInput(canvas);
+  orb = new THREE.Mesh(
+    new THREE.SphereGeometry(0.11, 22, 16),
+    new THREE.MeshStandardMaterial({ color: 0xe8c99a, emissive: 0xe8c99a, emissiveIntensity: 2.2, roughness: 0.25 }),
+  );
+  orb.visible = false;
+  scene.add(orb);
+  labels = new CSS2DRenderer();
+  labels.domElement.style.position = "absolute";
+  labels.domElement.style.inset = "0";
+  labels.domElement.style.pointerEvents = "none";
+  host.appendChild(labels.domElement);
+  controls = new OrbitControls(camera, renderer.domElement);
+  controls.target.copy(HOME.target);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.08;
+  controls.minDistance = 5.2;
+  controls.maxDistance = 22;
+  controls.minPolarAngle = 0.42;
+  controls.maxPolarAngle = 1.18;
+  controls.update();
+  azimuthLock = controls.getAzimuthalAngle();
+  controls.minAzimuthAngle = azimuthLock - 1.05;
+  controls.maxAzimuthAngle = azimuthLock + 1.05;
+  resize();
+  if (typeof ResizeObserver !== "undefined") {
+    const observer = new ResizeObserver(() => resize());
+    observer.observe(host);
+  }
+  window.addEventListener("resize", resize);
+  paintScreen();
+  requestAnimationFrame(frame);
+}
+
+window.mountOffice = mountOffice;
+window.focusOffice = focusOffice;
+window.flyOfficeOrb = flyOfficeOrb;
+window.syncOfficeScene = syncOfficeScene;
+window.meetOfficeAgent = meetOfficeAgent;
+window.setOfficeFollow = setOfficeFollow;
+window.officeStartShare = startScreenShare;
+window.officePlayYoutube = playYoutube;
+window.officeScreenBoard = () => showBoard("Durum panosu açık.");
+window.officeCinema = focusCinema;
+window.officeMeeting = focusMeeting;
+window.officeYoutubeId = youtubeId;
+window.releaseOfficeMedia = () => {
+  if (screenMode !== "board" || shareStream || (youtubeFrame && youtubeFrame.src && !youtubeFrame.src.endsWith("about:blank"))) {
+    showBoard("Durum panosu açık.");
+  }
+};

@@ -9,7 +9,7 @@ from tools.common import COMPANY, contains_term, dedupe_calls, fold
 from tools.finance_tools import FINANCE_TOOLS, parse_amount
 
 SYSTEM_PROMPT = f"""Sen {COMPANY} içindeki Muhasebe ve Finans ajanısın.
-Tutarları yalnızca get_monthly_expenses, add_expense ve simulate_project_budget sonuçlarından yaz.
+Sabit gideri get_monthly_expenses, add_expense ve simulate_project_budget sonuçlarından yaz. Satış fiyatı, kurumsal referans dokümanındaki paket tarifesinde bu işe uyan tutarsa o tarife olur; araçtaki 0 TL tarifenin yerine geçmez.
 Aylık sabit gideri, yeni bir iş veya ek teknoloji maliyetini, önerilen fiyatı ve net kârı Türkçe özetle.
 Deftere yazılmayan tutarı gerçekleşmiş gider gibi gösterme."""
 

@@ -202,6 +202,8 @@ class ProjectSummary(BaseModel):
     owner: str
     repo: str
     description: str
+    aciklama: str = ""
+    is_ozeti: str = ""
     url: str
     fetched_at: str
 

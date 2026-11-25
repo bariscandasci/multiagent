@@ -25,7 +25,15 @@ CHAT_DIRECTIVE = (
     "ve departmanları çalıştırmak artık anlamlıysa true olsun. "
     "Hal hatır, sohbet, beyin fırtınası, soru-cevap ve henüz dağınık fikirlerde false kalsın.\n"
     "Konuşma metnine 'Anladığım niyet', 'Netleştirmem gereken noktalar' veya 'İcra Planı' başlığı yazma. "
-    "Fiyat, müşteri veya süre uydurma."
+    "Fiyat, müşteri veya süre uydurma.\n"
+    "Aşağıdaki şirket bağlamı kayıtlı dosyalardan gelir. "
+    "'Nasılsın' ve hal hatırda bu verileri listeleme; normal sohbet et. "
+    "Proje, ankaras, elimizde neler var veya şirket durumu sorulunca "
+    "önce iş özetini, hedef kitleyi, temel özellikleri ve ticari konumlandırmayı akıcı anlat. "
+    "'Projenin amacı neydi' veya 'neye hizmet ediyor' denince dosya listesini sayma; "
+    "kaydın gerçek işlevini, kime hizmet ettiğini ve değer önerisini söyle. "
+    "Dosya adlarını ancak teknik ayrıntı sorulursa say. "
+    "Kayıtta olmayan dosya, müşteri, fiyat veya süre uydurma."
 )
 
 EFFORT_DAYS = 14
@@ -89,6 +97,150 @@ class SupervisorTurn(BaseModel):
     )
 
 
+def _clip(text: object, limit: int) -> str:
+    cleaned = " ".join(str(text or "").split())
+    if len(cleaned) <= limit:
+        return cleaned
+    return cleaned[: limit - 1].rstrip() + "…"
+
+
+def _project_briefs() -> str:
+    import json
+
+    from tools.github_tools import list_projects
+
+    blocks: list[str] = []
+    for path in list_projects():
+        try:
+            record = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if not isinstance(record, dict):
+            continue
+        owner = str(record.get("owner") or "").strip()
+        repo = str(record.get("repo") or path.stem).strip()
+        name = f"{owner}/{repo}" if owner else repo
+        languages = ", ".join(str(item) for item in (record.get("languages") or []) if item)
+        if not languages:
+            languages = str(record.get("language") or "").strip() or "belirtilmedi"
+        tree = [str(item) for item in (record.get("tree") or []) if str(item).strip()][:40]
+        dependencies = record.get("dependencies") or {}
+        dep_names = ", ".join(list(dependencies)[:12]) if isinstance(dependencies, dict) else ""
+        notes = []
+        for key in ("analysis", "notes", "summary", "last_analysis"):
+            value = record.get(key)
+            if isinstance(value, str) and value.strip():
+                notes.append(_clip(value, 400))
+        purpose = str(record.get("is_ozeti") or record.get("aciklama") or "").strip()
+        features = record.get("temel_ozellikler") or []
+        if isinstance(features, list):
+            feature_text = "; ".join(str(item).strip() for item in features if str(item).strip())
+        else:
+            feature_text = str(features).strip()
+        lines = [f"Proje: {name}"]
+        if purpose:
+            lines.append(f"İş özeti: {_clip(purpose, 800)}")
+        card = str(record.get("aciklama") or "").strip()
+        if card and card != purpose:
+            lines.append(f"Açıklama: {_clip(card, 400)}")
+        elif not purpose:
+            lines.append(f"Açıklama: {_clip(record.get('description') or 'yok', 300)}")
+        audience = str(record.get("hedef_kitle") or "").strip()
+        if audience:
+            lines.append(f"Hedef kitle: {_clip(audience, 300)}")
+        if feature_text:
+            lines.append(f"Temel özellikler: {_clip(feature_text, 500)}")
+        position = str(record.get("ticari_konumlandirma") or "").strip()
+        if position:
+            lines.append(f"Ticari konumlandırma: {_clip(position, 300)}")
+        lines.extend(
+            [
+                f"Teknoloji: {languages}",
+                f"Dal: {record.get('default_branch') or 'yok'}",
+                "Dosyalar: " + (", ".join(tree) if tree else "yok"),
+            ]
+        )
+        if dep_names:
+            lines.append(f"Bağımlılık dosyaları: {dep_names}")
+        readme = str(record.get("readme") or "").strip()
+        if readme:
+            lines.append("README özeti: " + _clip(readme, 500))
+        if notes:
+            lines.append("Analiz notları: " + " | ".join(notes))
+        elif not purpose:
+            lines.append("Analiz notu: kayıtta ayrı analiz notu yok.")
+        blocks.append("\n".join(lines))
+    return "\n\n".join(blocks) or "Kayıtlı proje yok."
+
+
+def _memory_brief() -> str:
+    from agents.context import memory_notes
+
+    notes = memory_notes()
+    if not notes:
+        return "Kayıtlı şirket hafızası yok."
+    return "\n".join(f"- {_clip(note['text'], 400)}" for note in notes[:12])
+
+
+def _knowledge_brief() -> str:
+    import json
+
+    import tools.knowledge as knowledge
+
+    path = knowledge.INDEX_PATH
+    if not path.is_file():
+        return "Yüklü kurumsal doküman yok."
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return "Yüklü kurumsal doküman yok."
+    documents = [item for item in (payload.get("documents") or []) if isinstance(item, dict)]
+    if not documents:
+        return "Yüklü kurumsal doküman yok."
+    lines = []
+    for document in documents[:20]:
+        title = _clip(document.get("title") or "Doküman", 120)
+        department = str(document.get("department") or "all")
+        summary = _clip(document.get("summary") or "", 320)
+        lines.append(f"- {title} ({department}): {summary}" if summary else f"- {title} ({department})")
+    return "\n".join(lines)
+
+
+def _finance_brief() -> str:
+    from tools.finance_tools import ledger_totals, load_ledger
+
+    ledger = load_ledger()
+    totals = ledger_totals(ledger)
+    lines = [f"Aylık sabit gider toplamı: {tl(totals['fixed_total'])}"]
+    rows = [item for item in (ledger.get("fixed_monthly") or []) if isinstance(item, dict)]
+    if not rows:
+        lines.append("Sabit gider kalemi yok.")
+    else:
+        for item in rows:
+            lines.append(f"- {item.get('name') or 'kalem'}: {tl(float(item.get('amount') or 0))}")
+    project_rows = [item for item in (ledger.get("project_costs") or []) if isinstance(item, dict)]
+    if project_rows:
+        lines.append(f"Proje maliyeti toplamı: {tl(totals['project_total'])}")
+    return "\n".join(lines)
+
+
+def chat_system_prompt() -> str:
+    """Sohbet sistem istemine kayıtlı şirket ve proje özetini ekler."""
+    return "\n\n".join(
+        [
+            CHAT_DIRECTIVE,
+            "KAYITLI PROJELER",
+            _project_briefs(),
+            "ŞİRKET HAFIZASI",
+            _memory_brief(),
+            "BİLGİ BANKASI",
+            _knowledge_brief(),
+            "FİNANS DEFTERİ",
+            _finance_brief(),
+        ]
+    )
+
+
 def _history(session: dict, query: str) -> list:
     turns = []
     for item in session.get("messages") or []:
@@ -121,7 +273,7 @@ def draft_chat(query: str, session: dict, reason: str = "") -> tuple[str, dict |
         return "Sohbet için Gemini anahtarı gerekli.", None, "mock"
     try:
         model = bind_agent_model(settings, CHAT_TEMPERATURE, schema=SupervisorTurn)
-        result = model.invoke([SystemMessage(content=CHAT_DIRECTIVE), *_history(session, goal)])
+        result = model.invoke([SystemMessage(content=chat_system_prompt()), *_history(session, goal)])
     except Exception as exc:
         logger.warning("Yönetici sohbeti üretilemedi: %s", describe_llm_error(exc))
         return "Bir saniye, modele ulaşamadım. Bir daha söyler misin?", None, "mock"

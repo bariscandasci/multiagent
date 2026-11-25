@@ -59,6 +59,7 @@ RND_TERMS = (
     "mimari",
 )
 BRIEF_TERMS = ("butunlesik", "yonetici raporu", "uc uzman", "hepsini cikar")
+PROPOSAL_TERMS = ("teklif", "hazirlayalim", "uyarlayalim", "uyarlamak", "sozlesme", "katalog")
 SMALLTALK = (
     "merhaba",
     "selam",
@@ -98,6 +99,11 @@ def _is_smalltalk(text: str) -> bool:
     return any(contains_term(text, term) for term in SMALLTALK)
 
 
+def _is_proposal(text: str) -> bool:
+    """Teklif ve uyarlama işi tek departmana değil, tüm zincire gider."""
+    return any(contains_term(text, term) for term in PROPOSAL_TERMS)
+
+
 def extract_github_url(text: str) -> str:
     match = re.search(r"https?://github\.com/[\w.-]+/[\w.-]+", text or "", flags=re.IGNORECASE)
     if match:
@@ -113,7 +119,7 @@ def heuristic_route(query: str, previous: str = "") -> RouteDecision:
     folded = fold(query)
     if not folded.strip():
         return RouteDecision("general", "empty", "mock")
-    if extract_github_url(query) or _score_terms(folded, BRIEF_TERMS):
+    if extract_github_url(query) or _score_terms(folded, BRIEF_TERMS) or _is_proposal(folded):
         return RouteDecision("brief", "github" if extract_github_url(query) else "keyword", "mock")
 
     scores = {

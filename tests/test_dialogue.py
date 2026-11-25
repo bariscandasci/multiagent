@@ -68,6 +68,75 @@ def test_smalltalk_and_ideas_stay_buttonless(monkeypatch):
     assert "aklımda yeni bir proje fikri var" == seen["messages"][-1].content
 
 
+def test_chat_prompt_carries_saved_company_context(monkeypatch):
+    import json
+
+    from agents.context import MEMORY_PATH
+    from tools.github_tools import PROJECTS_DIR
+    import tools.knowledge as knowledge
+
+    (PROJECTS_DIR / "bariscandasci__ankaras.json").write_text(
+        json.dumps(
+            {
+                "owner": "bariscandasci",
+                "repo": "ankaras",
+                "description": "Ankara dolmuş hatları",
+                "default_branch": "main",
+                "languages": ["JavaScript", "Python"],
+                "tree": ["Code.gs", "server.py", "dolmus_lines.json"],
+                "readme": "",
+                "aciklama": "Ankara dolmuş hatlarını canlı izler.",
+                "is_ozeti": "Yolcu, hattın nereden geçtiğini haritada görür.",
+                "hedef_kitle": "Toplu taşıma yolcusu",
+                "temel_ozellikler": ["Canlı hat geometrisi"],
+                "ticari_konumlandirma": "Haritalama paketi",
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    MEMORY_PATH.write_text(
+        json.dumps({"notes": [{"id": "mem-1", "text": "Müşteri adı uydurma.", "created_at": ""}]}, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    knowledge.INDEX_PATH.write_text(
+        json.dumps(
+            {
+                "documents": [
+                    {
+                        "id": "kb-5",
+                        "title": "BCD Hizmet ve Fiyatlandırma Kataloğu",
+                        "department": "all",
+                        "summary": "İK ve saha paketi 110.000 TL.",
+                    }
+                ]
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    seen = _scripted_chat(monkeypatch, lambda text: ("Kayıtlara bakıyorum.", False))
+    with _client() as client:
+        response = client.post(
+            "/api/chat",
+            json={"message": "proje hakkında ne biliyorsun", "session_id": "baglam-1"},
+        )
+    prompt = seen["messages"][0].content
+    assert response.json()["dialogue"] == "chat"
+    assert "Nasılsın" in prompt
+    assert "bariscandasci/ankaras" in prompt
+    assert "Yolcu, hattın nereden geçtiğini haritada görür." in prompt
+    assert "Toplu taşıma yolcusu" in prompt
+    assert "Canlı hat geometrisi" in prompt
+    assert "Haritalama paketi" in prompt
+    assert "dosya listesini sayma" in prompt
+    assert "Code.gs" in prompt
+    assert "server.py" in prompt
+    assert "Müşteri adı uydurma." in prompt
+    assert "BCD Hizmet ve Fiyatlandırma Kataloğu" in prompt
+    assert "45.000 TL" in prompt
+
+
 def test_clear_job_shows_the_plan_button(monkeypatch):
     _scripted_chat(
         monkeypatch,
@@ -77,7 +146,7 @@ def test_clear_job_shows_the_plan_button(monkeypatch):
         response = client.post(
             "/api/chat",
             json={
-                "message": "Ankara belediyesi için talep masası teklifini hazırla",
+                "message": "Ankara belediyesi için talep masasını netleştirdik, ekip başlayabilir.",
                 "session_id": "net-1",
             },
         )
@@ -111,7 +180,7 @@ def test_approval_runs_the_chain_in_order_and_shares_numbers(monkeypatch):
         client.post(
             "/api/chat",
             json={
-                "message": "Belediye için yapay zeka otomasyonu teklifini birlikte düşünelim",
+                "message": "Belediye için yapay zeka otomasyonunu birlikte netleştirelim",
                 "session_id": "zincir-1",
             },
         )
@@ -141,7 +210,7 @@ def test_sessions_stay_isolated_and_the_page_has_the_chat_controls():
         client.post("/api/chat", json={"message": "Merhaba", "session_id": "oturum-a"})
         client.post(
             "/api/chat",
-            json={"message": "Belediye için veri analizi teklifini konuşalım", "session_id": "oturum-b"},
+            json={"message": "Belediye için veri analizi fikrini konuşalım", "session_id": "oturum-b"},
         )
         listing = client.get("/api/sessions")
         page = client.get("/")
