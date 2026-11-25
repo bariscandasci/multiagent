@@ -31,7 +31,13 @@ def test_channel_page_and_script_are_served():
     assert 'id="nav-projeler"' in page.text
     assert "Genel Toplantı Odası" in page.text
     assert ">3D Oda</button>" in page.text
-    assert 'src="/collab.js"' in page.text
+    assert 'src="/collab.js?v=20261125-2"' in page.text
+    assert "Kayıtlı Ekip Üyeleri" in page.text
+    assert "← Odaya Dön (ESC)" in page.text
+    assert "3D Odadan Çık" in page.text
+    assert "✕ Videoyu / Yayını Kapat" in page.text
+    assert "TOPLANTI EKRANI" in page.text
+    assert "function uniquePeople" in script.text
     assert script.status_code == 200
     assert "/ws/office" in script.text
     assert "RTCPeerConnection" in script.text
@@ -91,6 +97,193 @@ def test_two_employees_share_pose_chat_and_screen():
     body = listing.json()
     assert body["channels"]["genel"][0]["text"] == "selam @finans"
     assert [peer["name"] for peer in body["peers"]] == ["Barış Can Daşcı"]
+
+
+def test_same_account_is_one_person_until_the_last_tab_closes(monkeypatch):
+    monkeypatch.setenv("ADMIN_USERNAME", "kurucu")
+    monkeypatch.setenv("ADMIN_PASSWORD", "gizli-sifre")
+    monkeypatch.setenv("TEAM_INVITE_CODE", "BCD-2026")
+    reset_hub()
+    employee = TestClient(create_app(Orchestrator()))
+    founder = TestClient(create_app(Orchestrator()))
+    try:
+        created = employee.post(
+            "/api/auth/register",
+            json={
+                "invite_code": "BCD-2026",
+                "name": "Deniz Yılmaz",
+                "title": "Tasarım",
+                "username": "deniz",
+                "password": "calisan-sifre",
+            },
+        )
+        assert created.status_code == 200
+        token = base64.b64encode(b"kurucu:gizli-sifre").decode()
+        with founder.websocket_connect("/ws/office", headers={"Authorization": "Basic " + token}) as watcher:
+            watcher.send_json({"type": "hello", "name": "Barış Can Daşcı", "title": "Kurucu", "status": "online"})
+            watch = watcher.receive_json()
+            assert watch["type"] == "welcome"
+            with employee.websocket_connect("/ws/office") as first:
+                first.send_json({"type": "hello", "name": "Deniz Yılmaz", "title": "Tasarım", "status": "online"})
+                welcome = first.receive_json()
+                joined = watcher.receive_json()
+                assert joined["type"] == "peer"
+                assert joined["peer"]["userId"] == "deniz"
+                assert joined["peer"]["id"] == welcome["self"]["id"]
+                with employee.websocket_connect("/ws/office") as second:
+                    second.send_json({"type": "hello", "name": "Deniz Yılmaz", "title": "Tasarım", "status": "online"})
+                    again = second.receive_json()
+                    assert again["self"]["id"] == welcome["self"]["id"]
+                    assert again["self"]["userId"] == "deniz"
+                    assert [peer["id"] for peer in again["peers"]] == [watch["self"]["id"]]
+                    second.send_json({"type": "pose", "x": 1, "z": 1, "yaw": 0.2, "sitting": False, "speaking": False})
+                    assert second.receive_json()["type"] == "pose"
+                    seen = watcher.receive_json()
+                    assert seen["type"] == "pose"
+                    assert seen["id"] == welcome["self"]["id"]
+                first.send_json({"type": "pose", "x": 1.2, "z": 1, "yaw": 0.2, "sitting": False, "speaking": False})
+                stayed = watcher.receive_json()
+                assert stayed["type"] == "pose"
+                assert stayed["id"] == welcome["self"]["id"]
+            left = watcher.receive_json()
+            assert left == {"type": "peer-left", "id": welcome["self"]["id"]}
+    finally:
+        employee.close()
+        founder.close()
+
+
+def test_youtube_sync_and_walk_update_every_viewer():
+    with _client() as client:
+        with client.websocket_connect("/ws/office") as first:
+            first.send_json({"type": "hello", "name": "Barış Can Daşcı", "title": "Kurucu", "status": "online"})
+            first.receive_json()
+            with client.websocket_connect("/ws/office") as second:
+                second.send_json({"type": "hello", "name": "Deniz", "title": "Tasarım"})
+                first.receive_json()
+                second.receive_json()
+                second.send_json({"type": "pose", "x": 1.25, "z": -1, "yaw": 0.4, "state": "walk", "sitting": False})
+                moved = first.receive_json()
+                second.receive_json()
+                assert moved["type"] == "pose"
+                assert moved["state"] == "walk"
+                assert moved["x"] == 1.25
+                assert moved["z"] == -1
+                second.send_json({"type": "youtube", "video_id": "jNQXAC9IVRw", "playing": True, "timestamp": 4})
+                synced = first.receive_json()
+                second.receive_json()
+                assert synced["type"] == "screen_media"
+                assert synced["mode"] == "youtube"
+                assert "youtube.com" in synced["url"]
+                assert synced["video_id"] == "jNQXAC9IVRw"
+                assert synced["playing"] is True
+                assert synced["timestamp"] == 4
+                with client.websocket_connect("/ws/office") as third:
+                    third.send_json({"type": "hello", "name": "Ece", "title": "Satış"})
+                    late = third.receive_json()
+                    assert late["office_screen_state"]["mode"] == "youtube"
+                    assert late["office_screen_state"]["video_id"] == "jNQXAC9IVRw"
+                    assert late["media"]["video_id"] == "jNQXAC9IVRw"
+                    assert late["media"]["playing"] is True
+                    assert late["media"]["timestamp"] >= 4
+                    assert first.receive_json()["type"] == "peer"
+                assert first.receive_json()["type"] == "peer-left"
+                second.send_json({"type": "media", "mode": "board", "youtubeId": ""})
+                closed = first.receive_json()
+                assert closed["type"] == "media"
+                assert closed["mode"] == "board"
+                assert closed["playing"] is False
+
+
+def test_screen_media_reaches_everyone_and_a_late_arrival():
+    with _client() as client:
+        with client.websocket_connect("/ws/office") as first:
+            first.send_json({"type": "hello", "name": "Barış Can Daşcı", "title": "Kurucu", "status": "online"})
+            first.receive_json()
+            with client.websocket_connect("/ws/office") as second:
+                second.send_json({"type": "hello", "name": "Deniz", "title": "Tasarım"})
+                first.receive_json()
+                second.receive_json()
+                second.send_json({
+                    "action": "screen_media",
+                    "mode": "youtube",
+                    "video_id": "jNQXAC9IVRw",
+                    "url": "https://www.youtube.com/watch?v=jNQXAC9IVRw",
+                    "title": "Me at the zoo",
+                })
+                synced = first.receive_json()
+                second.receive_json()
+                assert synced["type"] == "screen_media"
+                assert synced["mode"] == "youtube"
+                assert synced["video_id"] == "jNQXAC9IVRw"
+                assert synced["url"] == "https://www.youtube.com/watch?v=jNQXAC9IVRw"
+                assert synced["title"] == "Me at the zoo"
+                with client.websocket_connect("/ws/office") as third:
+                    third.send_json({"type": "hello", "name": "Ece", "title": "Satış"})
+                    late = third.receive_json()
+                    assert late["media"]["mode"] == "youtube"
+                    assert late["media"]["video_id"] == "jNQXAC9IVRw"
+                    assert late["media"]["title"] == "Me at the zoo"
+                    assert late["media"]["playing"] is True
+                    assert first.receive_json()["type"] == "peer"
+                assert first.receive_json()["type"] == "peer-left"
+                second.send_json({"type": "media_update", "mode": "youtube", "video_id": "abcdefghijk", "url": "https://www.youtube.com/watch?v=abcdefghijk"})
+                updated = first.receive_json()
+                second.receive_json()
+                assert updated["type"] == "screen_media"
+                assert updated["mode"] == "youtube"
+                assert updated["video_id"] == "abcdefghijk"
+                assert updated["url"] == "https://www.youtube.com/watch?v=abcdefghijk"
+                second.send_json({"action": "screen_media", "mode": "default"})
+                closed = first.receive_json()
+                assert closed["action"] == "screen_media"
+                assert closed["mode"] == "default"
+                with client.websocket_connect("/ws/office") as fourth:
+                    fourth.send_json({"type": "hello", "name": "Kerem", "title": "Yazılım"})
+                    again = fourth.receive_json()
+                    assert again["media"]["mode"] == "board"
+                    assert again["media"]["playing"] is False
+                    assert first.receive_json()["type"] == "peer"
+
+
+def test_two_users_and_http_fallback_deliver_screen_media():
+    with _client() as room, _client() as http:
+        with room.websocket_connect("/ws/office") as first:
+            first.send_json({"type": "hello", "name": "Barış Can Daşcı", "title": "Kurucu", "status": "online"})
+            first.receive_json()
+            with room.websocket_connect("/ws/office") as second:
+                second.send_json({"type": "hello", "name": "Deniz", "title": "Tasarım"})
+                first.receive_json()
+                welcome = second.receive_json()
+                assert welcome["office_screen_state"]["mode"] == "board"
+                first.send_json({
+                    "type": "screen_media",
+                    "mode": "youtube",
+                    "video_id": "jNQXAC9IVRw",
+                    "url": "https://www.youtube.com/watch?v=jNQXAC9IVRw",
+                })
+                echoed = first.receive_json()
+                delivered = second.receive_json()
+                assert echoed["type"] == "screen_media"
+                assert delivered["type"] == "screen_media"
+                assert delivered["mode"] == "youtube"
+                assert delivered["video_id"] == "jNQXAC9IVRw"
+                assert delivered["url"] == "https://www.youtube.com/watch?v=jNQXAC9IVRw"
+                first.send_json({"type": "ping"})
+                sync = first.receive_json()
+                assert sync["type"] == "screen_sync"
+                assert sync["office_screen_state"]["video_id"] == "jNQXAC9IVRw"
+                posted = http.post("/api/office/screen", json={
+                    "type": "screen_media",
+                    "mode": "youtube",
+                    "video_id": "abcdefghijk",
+                    "url": "https://www.youtube.com/watch?v=abcdefghijk",
+                })
+                assert posted.status_code == 200
+                assert posted.json()["office_screen_state"]["video_id"] == "abcdefghijk"
+                pushed = second.receive_json()
+                first.receive_json()
+                assert pushed["type"] == "screen_media"
+                assert pushed["video_id"] == "abcdefghijk"
 
 
 def test_blank_name_is_rejected():

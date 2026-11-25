@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from datetime import datetime, timezone
 from typing import Any
 
@@ -59,6 +60,24 @@ def mentions_in(text: str) -> list[str]:
     return found
 
 
+def _blank_media() -> dict[str, Any]:
+    return {"mode": "board", "youtubeId": "", "video_id": "", "playing": False, "timestamp": 0, "from": ""}
+
+
+def _board_event() -> dict[str, Any]:
+    event = _blank_media()
+    event["type"] = "media"
+    return event
+
+
+def _seconds(value: Any) -> int:
+    try:
+        number = int(float(value))
+    except (TypeError, ValueError):
+        return 0
+    return max(0, min(number, 86_400))
+
+
 def _clamp(value: Any, bounds: tuple[float, float], fallback: float) -> float:
     try:
         number = float(value)
@@ -73,22 +92,37 @@ class PresenceHub:
     def __init__(self) -> None:
         self.peers: dict[str, dict[str, Any]] = {}
         self.sockets: dict[str, WebSocket] = {}
+        self.conn_peer: dict[str, str] = {}
+        self.peer_conns: dict[str, list[str]] = {}
+        self.user_peer: dict[str, str] = {}
         self.channels: dict[str, list[dict[str, Any]]] = {name: [] for name in CHANNELS}
-        self.media: dict[str, str] = {"mode": "board", "youtubeId": "", "from": ""}
+        self.office_screen_state: dict[str, Any] = _blank_media()
         self._n = 0
+
+    @property
+    def media(self) -> dict[str, Any]:
+        return self.office_screen_state
+
+    @media.setter
+    def media(self, value: dict[str, Any]) -> None:
+        self.office_screen_state = value
 
     def reset(self) -> None:
         self.peers.clear()
         self.sockets.clear()
+        self.conn_peer.clear()
+        self.peer_conns.clear()
+        self.user_peer.clear()
         for rows in self.channels.values():
             rows.clear()
-        self.media = {"mode": "board", "youtubeId": "", "from": ""}
+        self.media = _blank_media()
         self._n = 0
 
     def peer_view(self, peer_id: str) -> dict[str, Any]:
         peer = self.peers[peer_id]
         return {
             "id": peer_id,
+            "userId": peer.get("user_id") or "",
             "name": peer["name"],
             "title": peer["title"],
             "status": peer["status"],
@@ -96,31 +130,56 @@ class PresenceHub:
             "z": peer["z"],
             "yaw": peer["yaw"],
             "sitting": peer["sitting"],
+            "state": peer.get("state") or ("sit" if peer["sitting"] else "stand"),
             "speaking": peer["speaking"],
+            "muted": bool(peer.get("muted")),
             "voice": peer["voice"],
         }
+
+    def media_view(self) -> dict[str, Any]:
+        view = {key: value for key, value in self.media.items() if key != "started_at"}
+        if view.get("mode") == "youtube" and view.get("playing"):
+            started = float(self.media.get("started_at") or time.time())
+            view["timestamp"] = max(0, int(time.time() - started))
+        return view
 
     def snapshot(self) -> dict[str, Any]:
         return {
             "peers": [self.peer_view(peer_id) for peer_id in self.peers],
             "channels": {name: list(rows) for name, rows in self.channels.items()},
-            "media": dict(self.media),
+            "media": self.media_view(),
         }
 
-    def admit(self, payload: Any) -> str:
+    def admit(self, payload: Any, user_id: str = "", user_key: str = "") -> tuple[str, str, bool]:
+        """Dönüş: kişi kimliği, soket kimliği, yeni kişi mi.
+
+        Aynı `user_key` ile gelen ek sekmeler yeni avatar açmaz.
+        """
         if not isinstance(payload, dict) or payload.get("type") != "hello":
-            return ""
-        if len(self.peers) >= MAX_PEERS:
-            return ""
+            return "", "", False
         name = _label(payload.get("name"), 48)
         if not name:
-            return ""
+            return "", "", False
         title = _label(payload.get("title"), 40) or "Ekip"
         status = payload.get("status") if payload.get("status") in STATUSES else "online"
         self._n += 1
+        conn_id = f"c{self._n}"
+        if user_key and self.user_peer.get(user_key) in self.peers:
+            peer_id = self.user_peer[user_key]
+            if len(self.peer_conns.get(peer_id, [])) >= 8:
+                return "", "", False
+            peer = self.peers[peer_id]
+            peer["name"] = name
+            peer["title"] = title
+            peer["status"] = status
+            return peer_id, conn_id, False
+        if len(self.peers) >= MAX_PEERS:
+            return "", "", False
         peer_id = f"p{self._n}"
-        slot = (self._n - 1) % 4
+        slot = len(self.peers) % 4
         self.peers[peer_id] = {
+            "user_id": user_id,
+            "user_key": user_key,
             "name": name,
             "title": title,
             "status": status,
@@ -131,26 +190,47 @@ class PresenceHub:
             "speaking": False,
             "voice": False,
         }
-        return peer_id
+        if user_key:
+            self.user_peer[user_key] = peer_id
+        return peer_id, conn_id, True
 
-    def attach(self, peer_id: str, websocket: WebSocket) -> None:
-        self.sockets[peer_id] = websocket
+    def attach(self, conn_id: str, peer_id: str, websocket: WebSocket) -> None:
+        self.sockets[conn_id] = websocket
+        self.conn_peer[conn_id] = peer_id
+        conns = self.peer_conns.setdefault(peer_id, [])
+        if conn_id not in conns:
+            conns.append(conn_id)
 
-    def detach(self, peer_id: str) -> bool:
+    def detach_conn(self, conn_id: str) -> tuple[str, bool, bool]:
+        """Soketi bırakır. Son soket kopunca kişi de odadan çıkar."""
+        peer_id = self.conn_peer.pop(conn_id, "")
+        self.sockets.pop(conn_id, None)
+        if not peer_id or peer_id not in self.peers:
+            return "", False, False
+        conns = self.peer_conns.get(peer_id, [])
+        if conn_id in conns:
+            conns.remove(conn_id)
+        if conns:
+            return peer_id, False, False
+        self.peer_conns.pop(peer_id, None)
+        user_key = str(self.peers[peer_id].get("user_key") or "")
+        if user_key and self.user_peer.get(user_key) == peer_id:
+            self.user_peer.pop(user_key, None)
         owned_media = self.media.get("from") == peer_id
         self.peers.pop(peer_id, None)
-        self.sockets.pop(peer_id, None)
         if owned_media:
-            self.media = {"mode": "board", "youtubeId": "", "from": ""}
-        return owned_media
+            self.media = _blank_media()
+        return peer_id, True, owned_media
 
     def welcome(self, peer_id: str) -> dict[str, Any]:
+        screen = self.media_view()
         return {
             "type": "welcome",
             "self": self.peer_view(peer_id),
             "peers": [self.peer_view(item) for item in self.peers if item != peer_id],
             "channels": {name: list(rows) for name, rows in self.channels.items()},
-            "media": dict(self.media),
+            "media": screen,
+            "office_screen_state": screen,
         }
 
     def apply(self, peer_id: str, payload: Any) -> dict[str, Any] | None:
@@ -162,8 +242,15 @@ class PresenceHub:
             peer["x"] = round(_clamp(payload.get("x"), ROOM_X, peer["x"]), 3)
             peer["z"] = round(_clamp(payload.get("z"), ROOM_Z, peer["z"]), 3)
             peer["yaw"] = round(_clamp(payload.get("yaw"), (-7, 7), peer["yaw"]), 3)
-            peer["sitting"] = bool(payload.get("sitting"))
+            state = payload.get("state")
+            if state in {"walk", "sit", "stand"}:
+                peer["state"] = state
+                peer["sitting"] = state == "sit"
+            else:
+                peer["sitting"] = bool(payload.get("sitting"))
+                peer["state"] = "sit" if peer["sitting"] else peer.get("state") or "stand"
             peer["speaking"] = bool(payload.get("speaking"))
+            peer["muted"] = bool(payload.get("muted"))
             return {"type": "pose", **self._motion(peer_id)}
         if kind == "voice":
             self.peers[peer_id]["voice"] = bool(payload.get("voice"))
@@ -180,14 +267,16 @@ class PresenceHub:
             if payload.get("status") in STATUSES:
                 self.peers[peer_id]["status"] = payload["status"]
             return {"type": "peer", "peer": self.peer_view(peer_id)}
+        if kind == "ping":
+            return {"type": "screen_sync", "office_screen_state": self.media_view(), "_direct": True}
         if kind == "chat":
             return self._chat(peer_id, payload)
-        if kind == "media":
+        if payload.get("action") == "screen_media" or kind in {"media", "youtube", "media_sync", "screen_media", "media_update"}:
             return self._media(peer_id, payload)
         if kind == "signal":
             target = str(payload.get("to") or "")
             data = payload.get("data")
-            if target not in self.sockets or target == peer_id or not isinstance(data, dict):
+            if target not in self.peer_conns or target == peer_id or not self.peer_conns[target] or not isinstance(data, dict):
                 return None
             return {"type": "signal", "to": target, "from": peer_id, "data": data}
         return None
@@ -200,7 +289,9 @@ class PresenceHub:
             "z": peer["z"],
             "yaw": peer["yaw"],
             "sitting": peer["sitting"],
+            "state": peer.get("state") or ("sit" if peer["sitting"] else "stand"),
             "speaking": peer["speaking"],
+            "muted": bool(peer.get("muted")),
         }
 
     def _chat(self, peer_id: str, payload: dict[str, Any]) -> dict[str, Any] | None:
@@ -228,34 +319,116 @@ class PresenceHub:
         return {"type": "chat", **item}
 
     def _media(self, peer_id: str, payload: dict[str, Any]) -> dict[str, Any] | None:
+        kind = str(payload.get("type") or "")
+        action = str(payload.get("action") or "")
         mode = payload.get("mode")
+        video_id = str(payload.get("video_id") or payload.get("youtubeId") or "")
+        if (
+            kind in {"youtube", "screen_media", "media_update"}
+            and mode not in {"board", "default", "share"}
+            and payload.get("playing") is not False
+            and video_id
+        ):
+            mode = "youtube"
+        if kind == "media_sync" and payload.get("playing") is not False and video_id:
+            mode = "youtube"
+        if action == "screen_media" and mode == "youtube":
+            mode = "youtube"
+        if mode == "default" or payload.get("playing") is False:
+            self.media = _blank_media()
+            if mode == "default":
+                event = _board_event()
+                event["action"] = "screen_media"
+                event["mode"] = "default"
+                return event
+            return _board_event()
         if mode not in MEDIA_MODES:
             return None
-        youtube_id = ""
         if mode == "youtube":
-            youtube_id = str(payload.get("youtubeId") or "")
+            youtube_id = video_id
             if not YOUTUBE_ID.fullmatch(youtube_id):
                 return None
-        self.media = {"mode": mode, "youtubeId": youtube_id, "from": peer_id}
-        return {"type": "media", "mode": mode, "youtubeId": youtube_id, "from": peer_id}
+            stamp = _seconds(payload.get("timestamp"))
+            url = _label(payload.get("url"), 240)
+            if not url.startswith("https://"):
+                url = "https://www.youtube.com/watch?v=" + youtube_id
+            title = _label(payload.get("title"), 120) or "YouTube"
+            self.media = {
+                "mode": "youtube",
+                "youtubeId": youtube_id,
+                "video_id": youtube_id,
+                "url": url,
+                "title": title,
+                "playing": True,
+                "timestamp": stamp,
+                "started_at": time.time() - stamp,
+                "from": peer_id,
+            }
+            return {
+                "type": "screen_media",
+                "mode": "youtube",
+                "video_id": youtube_id,
+                "url": url,
+                "youtubeId": youtube_id,
+                "title": title,
+                "playing": True,
+                "timestamp": stamp,
+                "from": peer_id,
+            }
+        self.media = _blank_media()
+        return _board_event()
+
+    def publish_screen(self, payload: dict[str, Any]) -> dict[str, Any] | None:
+        """HTTP yedeği: açık bir soket olmasa da oda ekranını günceller."""
+        if not isinstance(payload, dict):
+            return None
+        return self._media("http", payload)
 
     async def send_to(self, peer_id: str, event: dict[str, Any]) -> None:
-        socket = self.sockets.get(peer_id)
+        conns = self.peer_conns.get(peer_id) or []
+        if not conns:
+            return
+        conn_id = conns[0]
+        socket = self.sockets.get(conn_id)
         if socket is None:
             return
         try:
             await socket.send_json(event)
         except Exception:
-            self.detach(peer_id)
+            self.detach_conn(conn_id)
 
     async def broadcast(self, event: dict[str, Any], skip: str = "") -> None:
-        for peer_id, socket in list(self.sockets.items()):
-            if peer_id == skip:
+        for conn_id, socket in list(self.sockets.items()):
+            if skip and self.conn_peer.get(conn_id) == skip:
                 continue
             try:
                 await socket.send_json(event)
             except Exception:
-                self.detach(peer_id)
+                self.detach_conn(conn_id)
+
+    async def kick(self, username: str) -> None:
+        """Hesabı kapanan kişinin açık sekmelerini odadan düşürür."""
+        peer_id = self.user_peer.get(str(username or "").casefold(), "")
+        if not peer_id:
+            return
+        sockets = [self.sockets.get(conn_id) for conn_id in list(self.peer_conns.get(peer_id, []))]
+        removed = False
+        owned_media = False
+        for conn_id in list(self.peer_conns.get(peer_id, [])):
+            _, gone, media = self.detach_conn(conn_id)
+            removed = removed or gone
+            owned_media = owned_media or media
+        if removed:
+            await self.broadcast({"type": "peer-left", "id": peer_id})
+            if owned_media:
+                await self.broadcast(_board_event())
+        for socket in sockets:
+            if socket is None:
+                continue
+            try:
+                await socket.close(code=1008)
+            except Exception:
+                continue
 
 
 _hub = PresenceHub()
@@ -272,19 +445,28 @@ def reset_hub() -> None:
 async def serve_office(websocket: WebSocket) -> None:
     await websocket.accept()
     hub = get_hub()
-    peer_id = ""
+    conn_id = ""
     try:
-        peer_id = hub.admit(await websocket.receive_json())
+        from api.auth import identity_from_scope
+
+        account = identity_from_scope(websocket.scope)
+        user_id = str(account["username"]) if account else ""
+        user_key = user_id.casefold() if user_id else ""
+        peer_id, conn_id, created = hub.admit(await websocket.receive_json(), user_id, user_key)
         if not peer_id:
             await websocket.send_json({"type": "error", "detail": "Geçerli bir çalışan adı gerekli."})
             await websocket.close(code=1008)
             return
-        hub.attach(peer_id, websocket)
+        hub.attach(conn_id, peer_id, websocket)
         await websocket.send_json(hub.welcome(peer_id))
-        await hub.broadcast({"type": "peer", "peer": hub.peer_view(peer_id)}, skip=peer_id)
+        if created:
+            await hub.broadcast({"type": "peer", "peer": hub.peer_view(peer_id)}, skip=peer_id)
         while True:
             outcome = hub.apply(peer_id, await websocket.receive_json())
             if not outcome:
+                continue
+            if outcome.pop("_direct", False):
+                await websocket.send_json(outcome)
                 continue
             if outcome.get("type") == "signal":
                 target = str(outcome.pop("to"))
@@ -294,8 +476,9 @@ async def serve_office(websocket: WebSocket) -> None:
     except (WebSocketDisconnect, RuntimeError, TypeError, ValueError, json.JSONDecodeError):
         return
     finally:
-        if peer_id and peer_id in hub.peers:
-            owned_media = hub.detach(peer_id)
-            await hub.broadcast({"type": "peer-left", "id": peer_id})
-            if owned_media:
-                await hub.broadcast({"type": "media", "mode": "board", "youtubeId": "", "from": ""})
+        if conn_id:
+            removed_id, gone, owned_media = hub.detach_conn(conn_id)
+            if gone and removed_id:
+                await hub.broadcast({"type": "peer-left", "id": removed_id})
+                if owned_media:
+                    await hub.broadcast(_board_event())

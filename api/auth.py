@@ -14,6 +14,7 @@ import os
 import re
 import secrets
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 from config import ROOT, admin_credentials, get_settings
@@ -164,6 +165,7 @@ def register_user(invite_code: str, name: str, title: str, username: str, passwo
                 "password_hash": hash_password(password),
                 "role": "employee",
                 "disabled": False,
+                "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             }
         )
         _save(store)
@@ -356,18 +358,84 @@ def set_disabled(username: str, disabled: bool = True) -> dict:
     raise AuthError(404, "Çalışan bulunamadı.")
 
 
+def delete_user(username: str) -> dict:
+    creds = admin_credentials()
+    if creds and _fold_name(username) == _fold_name(creds[0]):
+        raise AuthError(403, "Kurucu hesabı silinemez.")
+    with json_lock(USERS_PATH):
+        store = load_store()
+        kept = []
+        removed = None
+        for user in store["users"]:
+            if isinstance(user, dict) and _fold_name(str(user.get("username") or "")) == _fold_name(username.strip()):
+                removed = user
+                continue
+            kept.append(user)
+        if removed is None:
+            raise AuthError(404, "Çalışan bulunamadı.")
+        store["users"] = kept
+        _save(store)
+    return {"username": str(removed.get("username") or username), "deleted": True}
+
+
+def _online_index() -> tuple[set[str], set[str]]:
+    users: set[str] = set()
+    names: set[str] = set()
+    try:
+        from api.presence import get_hub
+
+        for peer in get_hub().peers.values():
+            key = str(peer.get("user_key") or "").casefold()
+            name = str(peer.get("name") or "").strip()
+            if key:
+                users.add(key)
+            elif name:
+                names.add(name)
+    except Exception:
+        return set(), set()
+    return users, names
+
+
+def _person_online(username: str, name: str, online_users: set[str], online_names: set[str]) -> bool:
+    if username and _fold_name(username) in online_users:
+        return True
+    return not username and bool(name) and name in online_names
+
+
 def team_view() -> dict:
     store = load_store()
+    online_users, online_names = _online_index()
     users = []
+    creds = admin_credentials()
+    if creds:
+        profile = founder_profile()
+        users.append(
+            {
+                "username": creds[0],
+                "name": profile["name"],
+                "title": profile["title"],
+                "role": "founder",
+                "created_at": "",
+                "disabled": False,
+                "locked": True,
+                "online": _person_online(creds[0], profile["name"], online_users, online_names),
+            }
+        )
     for user in store["users"]:
         if not isinstance(user, dict):
             continue
+        username = str(user.get("username") or "")
+        name = str(user.get("name") or "")
         users.append(
             {
-                "username": user.get("username") or "",
-                "name": user.get("name") or "",
+                "username": username,
+                "name": name,
                 "title": user.get("title") or "",
+                "role": "employee",
+                "created_at": user.get("created_at") or "",
                 "disabled": bool(user.get("disabled")),
+                "locked": False,
+                "online": _person_online(username, name, online_users, online_names),
             }
         )
     return {"invite_code": current_invite_code(), "users": users}
@@ -375,31 +443,31 @@ def team_view() -> dict:
 
 def list_directory() -> list[dict]:
     people: list[dict] = []
-    if admin_credentials() is not None:
+    creds = admin_credentials()
+    if creds is not None:
         profile = founder_profile()
-        people.append({"name": profile["name"], "title": profile["title"], "role": "founder"})
+        people.append(
+            {
+                "username": creds[0],
+                "name": profile["name"],
+                "title": profile["title"],
+                "role": "founder",
+            }
+        )
     for user in load_store()["users"]:
         if not isinstance(user, dict) or user.get("disabled"):
             continue
         people.append(
             {
+                "username": str(user.get("username") or ""),
                 "name": str(user.get("name") or user.get("username") or ""),
                 "title": str(user.get("title") or ""),
                 "role": "employee",
             }
         )
-    online: set[str] = set()
-    try:
-        from api.presence import get_hub
-
-        for peer in get_hub().peers.values():
-            name = str(peer.get("name") or "").strip()
-            if name:
-                online.add(name)
-    except Exception:
-        online = set()
+    online_users, online_names = _online_index()
     for person in people:
-        person["online"] = person["name"] in online
+        person["online"] = _person_online(person["username"], person["name"], online_users, online_names)
     return people
 
 

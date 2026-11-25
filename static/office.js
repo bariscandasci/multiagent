@@ -67,6 +67,9 @@ let pendingPeers = [];
 let founderLabel = null;
 let applyingRemote = false;
 let mediaOwner = false;
+let queuedMedia = null;
+let currentVideoId = "";
+let lastWallAt = 0;
 let poseStamp = 0;
 const REMOTE_COLORS = [0x2563eb, 0x0f766e, 0xb45309, 0x7c3aed, 0xbe123c];
 const SHARE_GUIDE = "Ekran paylaşımı için localhost veya Tailscale HTTPS/Serve adresi gerekir; YouTube linki burada doğrudan çalışır.";
@@ -509,6 +512,7 @@ function focusOffice(id) {
   if (!camera) return;
   setOfficeFollow(false);
   if (id === "home" || !STATIONS[id]) {
+    showRoomReturn(false);
     animateCamera(HOME.position, HOME.target);
     return;
   }
@@ -862,6 +866,16 @@ window.addEventListener("keyup", (event) => {
   const flag = keyFlag(event.code);
   if (flag) held[flag] = false;
 });
+const officeReturn = document.getElementById("office-return");
+if (officeReturn) officeReturn.addEventListener("click", () => leaveCinema());
+
+window.addEventListener("keydown", (event) => {
+  if (event.code !== "Escape" || !cinemaFocus || !officeVisible()) return;
+  const tag = event.target && event.target.tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+  leaveCinema();
+  event.preventDefault();
+});
 
 function buildFounder() {
   founder = makeFounder();
@@ -943,12 +957,26 @@ function focusMeeting() {
   animateCamera(new THREE.Vector3(1.35, 3.15, 4.8), new THREE.Vector3(-2.6, 1.65, 0.15));
 }
 
+let cinemaFocus = false;
+
+function showRoomReturn(on) {
+  cinemaFocus = Boolean(on);
+  const button = document.getElementById("office-return");
+  if (button) button.classList.toggle("hidden", !cinemaFocus);
+}
+
+function leaveCinema() {
+  showRoomReturn(false);
+  focusOffice("home");
+}
+
 function focusCinema() {
   if (!camera || !controls || !screenMesh) return;
   relaxView(2.2);
   const look = screenMesh.position.clone();
   look.y = 2.15;
   animateCamera(new THREE.Vector3(-2.35, 2.2, -0.15), look);
+  showRoomReturn(true);
 }
 
 function applyScreenMap(map, solid) {
@@ -986,6 +1014,8 @@ function syncMediaPointer() {
 }
 
 function clearYoutube() {
+  currentVideoId = "";
+  window.officeWallVideoId = "";
   if (youtubeFrame) {
     youtubeFrame.src = "about:blank";
     youtubeFrame.style.pointerEvents = "none";
@@ -998,12 +1028,11 @@ function clearYoutube() {
 }
 
 function announceMedia(payload) {
-  if (applyingRemote || !mediaOwner || typeof window.onOfficeMedia !== "function") return;
+  if (applyingRemote || typeof window.onOfficeMedia !== "function") return;
   window.onOfficeMedia(payload);
 }
 
 function showBoard(message) {
-  const owned = mediaOwner;
   screenMode = "board";
   mediaOwner = false;
   stopShare();
@@ -1011,8 +1040,8 @@ function showBoard(message) {
   applyScreenMap(screenTexture, true);
   paintScreen();
   if (message) screenNote(message);
-  if (owned && !applyingRemote && typeof window.onOfficeMedia === "function") {
-    window.onOfficeMedia({ mode: "board", youtubeId: "" });
+  if (!applyingRemote && typeof window.onOfficeMedia === "function") {
+    window.onOfficeMedia({ action: "screen_media", mode: "default" });
   }
 }
 
@@ -1074,29 +1103,73 @@ async function startScreenShare() {
   }
 }
 
-function playYoutube(input) {
-  const id = youtubeId(input);
+function showWallYoutube(input, startAt) {
+  const raw = String(input || "").trim();
+  const id = youtubeId(raw) || (/^[A-Za-z0-9_-]{6,16}$/.test(raw) ? raw : "");
   if (!id) {
     screenNote("YouTube bağlantısı okunamadı. watch, youtu.be, shorts veya embed linki yapıştırın.");
     return;
   }
   if (!youtubeFrame || !screenMesh) {
+    queuedMedia = { type: "screen_media", mode: "youtube", video_id: id, url: raw, timestamp: startAt || 0 };
     screenNote("Duvar ekranı henüz hazır değil.");
     return;
   }
+  if (!applyingRemote && currentVideoId === id && Date.now() - lastWallAt < 500) return;
+  const start = Math.max(0, Math.floor(Number(startAt) || 0));
   stopShare();
   screenMode = "youtube";
+  currentVideoId = id;
+  window.officeWallVideoId = id;
   applyScreenMap(screenTexture, false);
-  youtubeFrame.src = "https://www.youtube-nocookie.com/embed/" + encodeURIComponent(id) + "?autoplay=1&rel=0";
+  youtubeFrame.src = "https://www.youtube.com/embed/" + encodeURIComponent(id) + "?autoplay=1&mute=1&rel=0" + (start ? "&start=" + start : "");
+  youtubeFrame.style.display = "block";
+  youtubeFrame.style.visibility = "visible";
+  youtubeFrame.style.opacity = "1";
+  youtubeFrame.style.zIndex = "2";
   youtubeObject.visible = true;
+  youtubeObject.element.style.display = "block";
+  youtubeObject.element.style.visibility = "visible";
+  youtubeObject.element.style.zIndex = "2";
+  if (css3d) css3d.domElement.style.display = "block";
   syncMediaPointer();
   faceScreen();
   focusMeeting();
   screenNote("Video duvarda. Sinema Odak Modu ekranın karşısına alır.");
   if (!applyingRemote) {
+    lastWallAt = Date.now();
     mediaOwner = true;
-    announceMedia({ mode: "youtube", youtubeId: id });
+    announceMedia({
+      action: "screen_media",
+      type: "screen_media",
+      mode: "youtube",
+      youtubeId: id,
+      video_id: id,
+      url: /^https?:\/\//i.test(raw) ? raw : "https://www.youtube.com/watch?v=" + id,
+      title: "YouTube",
+      playing: true,
+      timestamp: start,
+    });
   }
+}
+
+function setWallMedia(payload) {
+  if (!payload) return;
+  const video = payload.video_id || payload.youtubeId || youtubeId(payload.url);
+  const closing = payload.mode === "board" || payload.mode === "default" || payload.playing === false;
+  const playing = !closing && Boolean(video) && (
+    payload.mode === "youtube" || payload.type === "youtube" || payload.type === "screen_media" || payload.type === "media_update" || payload.action === "screen_media"
+  );
+  if (playing) {
+    showWallYoutube(video, payload.timestamp);
+    return;
+  }
+  if (closing) showBoard("");
+  else if (payload.mode === "share") screenNote("Bir çalışma arkadaşı ekran paylaşıyor.");
+}
+
+function playYoutube(input, startAt) {
+  showWallYoutube(input, startAt);
 }
 
 function buildYoutubeLayer(host, canvas) {
@@ -1111,6 +1184,7 @@ function buildYoutubeLayer(host, canvas) {
   mount.style.overflow = "hidden";
   mount.style.background = "#0c1428";
   mount.style.pointerEvents = "none";
+  mount.style.position = "relative";
   youtubeFrame = document.createElement("iframe");
   youtubeFrame.title = "Toplantı ekranı videosu";
   youtubeFrame.style.width = "100%";
@@ -1119,7 +1193,29 @@ function buildYoutubeLayer(host, canvas) {
   youtubeFrame.style.pointerEvents = "none";
   youtubeFrame.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
   youtubeFrame.referrerPolicy = "strict-origin-when-cross-origin";
+  const wallStop = document.createElement("button");
+  wallStop.id = "wall-media-stop";
+  wallStop.type = "button";
+  wallStop.textContent = "✕ Videoyu / Yayını Kapat";
+  wallStop.style.position = "absolute";
+  wallStop.style.top = "16px";
+  wallStop.style.right = "16px";
+  wallStop.style.zIndex = "3";
+  wallStop.style.border = "0";
+  wallStop.style.borderRadius = "14px";
+  wallStop.style.background = "#da373c";
+  wallStop.style.color = "#fff";
+  wallStop.style.font = "700 28px sans-serif";
+  wallStop.style.padding = "14px 22px";
+  wallStop.style.pointerEvents = "auto";
+  wallStop.style.cursor = "pointer";
+  wallStop.addEventListener("click", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    showBoard("Durum panosu açık.");
+  });
   mount.appendChild(youtubeFrame);
+  mount.appendChild(wallStop);
   youtubeObject = new CSS3DObject(mount);
   youtubeObject.position.set(-5.96, 2.15, -0.15);
   youtubeObject.rotation.y = Math.PI / 2;
@@ -1291,6 +1387,11 @@ async function bootOffice() {
   window.addEventListener("resize", resize);
   paintScreen();
   renderRemotes();
+  if (queuedMedia) {
+    const pending = queuedMedia;
+    queuedMedia = null;
+    window.officeApplyMedia(pending);
+  }
   if (typeof window.onOfficeReady === "function") window.onOfficeReady();
   requestAnimationFrame(frame);
 }
@@ -1302,7 +1403,9 @@ window.syncOfficeScene = syncOfficeScene;
 window.meetOfficeAgent = meetOfficeAgent;
 window.setOfficeFollow = setOfficeFollow;
 window.officeStartShare = startScreenShare;
-window.officePlayYoutube = playYoutube;
+window.showWallYoutube = showWallYoutube;
+window.setWallMedia = setWallMedia;
+window.officePlayYoutube = showWallYoutube;
 window.officeScreenBoard = () => showBoard("Durum panosu açık.");
 window.officeCinema = focusCinema;
 window.officeMeeting = focusMeeting;
@@ -1317,18 +1420,36 @@ window.syncOfficePeers = (peers) => {
   if (scene) renderRemotes();
 };
 window.setOfficeIdentity = (name, title) => {
-  if (!founderLabel) return;
-  const who = String(name || "Barış").trim() || "Barış";
-  const role = String(title || "Kurucu").trim() || "Kurucu";
-  founderLabel.textContent = who + " (" + role + ")";
+  window.officeIdentity = Object.assign({}, window.officeIdentity, {
+    name: String(name || "Barış").trim() || "Barış",
+    title: String(title || "Kurucu").trim() || "Kurucu",
+  });
+  paintLocalBadge();
 };
+window.placeOfficeSelf = (peer) => {
+  if (!founder || !peer) return;
+  const x = Number(peer.x);
+  const z = Number(peer.z);
+  if (Number.isFinite(x) && Number.isFinite(z)) founder.position.set(x, 0, z);
+  const yaw = Number(peer.yaw);
+  if (Number.isFinite(yaw)) founder.rotation.y = yaw;
+  founder.userData.userId = peer.userId || "";
+  if (peer.name) window.setOfficeIdentity(peer.name, peer.title || "");
+};
+window.syncOfficeDevices = (state) => {
+  localMuted = Boolean(state && state.muted);
+  paintLocalBadge();
+};
+window.paintOfficeBadge = paintLocalBadge;
 window.officeApplyMedia = (payload) => {
   if (!payload) return;
+  if (!youtubeFrame || !screenMesh) {
+    queuedMedia = payload;
+    return;
+  }
   applyingRemote = true;
   try {
-    if (payload.mode === "youtube" && payload.youtubeId) playYoutube(payload.youtubeId);
-    else if (payload.mode === "board") showBoard("");
-    else if (payload.mode === "share") screenNote("Bir çalışma arkadaşı ekran paylaşıyor.");
+    setWallMedia(payload);
   } finally {
     applyingRemote = false;
     mediaOwner = false;
@@ -1362,18 +1483,38 @@ window.officeShowRemoteStream = async (stream) => {
   }
 };
 
+let localMuted = false;
+
+function paintLocalBadge() {
+  if (!founderLabel) return;
+  const who = window.officeIdentity;
+  if (who && who.name) founderLabel.textContent = who.name + " (" + (who.title || "Kurucu") + ")";
+  founderLabel.classList.toggle("is-speaking", Boolean(window.officeSpeaking) && !localMuted);
+  if (localMuted) {
+    const mark = document.createElement("span");
+    mark.className = "mute-mark";
+    mark.textContent = "🔇";
+    mark.title = "Mikrofon Kapalı";
+    founderLabel.appendChild(mark);
+  }
+}
+
 function publishPose() {
   if (!founder || typeof window.onOfficePose !== "function") return;
   const now = performance.now();
   if (now - poseStamp < 100) return;
   poseStamp = now;
+  const moving = pose === "walk";
   window.onOfficePose({
     x: founder.position.x,
     z: founder.position.z,
     yaw: founder.rotation.y,
     sitting: pose === "sit",
-    speaking: Boolean(window.officeSpeaking),
+    state: pose === "sit" ? "sit" : moving ? "walk" : "stand",
+    speaking: Boolean(window.officeSpeaking) && !localMuted,
+    muted: localMuted,
   });
+  paintLocalBadge();
 }
 
 function poseRemote(group, mode, time) {
@@ -1422,7 +1563,7 @@ function ensureRemote(peer) {
   trackedLabels.push({ element: badge, object3d: group });
   const speak = new THREE.Mesh(
     new THREE.SphereGeometry(0.05, 12, 8),
-    new THREE.MeshBasicMaterial({ color: 0xe8c99a }),
+    new THREE.MeshBasicMaterial({ color: 0x23a55a }),
   );
   speak.position.set(0, 1.72, 0.12);
   speak.visible = Boolean(peer.speaking);
@@ -1434,13 +1575,29 @@ function ensureRemote(peer) {
 
 function renderRemotes() {
   const seen = new Set();
+  const seenUsers = new Set();
+  const selfKey = String((window.officeIdentity && window.officeIdentity.username) || "").trim().toLocaleLowerCase("tr");
   pendingPeers.forEach((peer) => {
     if (!peer || !peer.id || !peer.name) return;
+    const userKey = String(peer.userId || "").trim().toLocaleLowerCase("tr");
+    if (userKey && userKey === selfKey) return;
+    if (userKey && seenUsers.has(userKey)) return;
+    if (userKey) seenUsers.add(userKey);
     seen.add(peer.id);
     const entry = ensureRemote(peer);
     entry.goal = peer;
-    entry.speak.visible = Boolean(peer.speaking);
-    entry.badge.classList.toggle("is-speaking", Boolean(peer.speaking));
+    entry.speak.visible = Boolean(peer.speaking) && !peer.muted;
+    entry.badge.classList.toggle("is-speaking", Boolean(peer.speaking) && !peer.muted);
+    let mark = entry.badge.querySelector(".mute-mark");
+    if (peer.muted && !mark) {
+      mark = document.createElement("span");
+      mark.className = "mute-mark";
+      mark.textContent = "🔇";
+      mark.title = "Mikrofon Kapalı";
+      entry.badge.appendChild(mark);
+    } else if (!peer.muted && mark) {
+      mark.remove();
+    }
   });
   [...remotes.keys()].forEach((id) => {
     if (seen.has(id)) return;
@@ -1460,7 +1617,8 @@ function stepRemotes(time, reduced, dt) {
     const dx = (goal.x || 0) - group.position.x;
     const dz = (goal.z || 0) - group.position.z;
     const dist = Math.hypot(dx, dz);
-    if (dist > 0.05) {
+    const remoteState = goal.state || (goal.sitting ? "sit" : dist > 0.05 ? "walk" : "stand");
+    if (dist > 0.05 && remoteState !== "sit") {
       const step = Math.min(dist, (reduced ? 4 : 1.85) * dt);
       group.position.x += (dx / dist) * step;
       group.position.z += (dz / dist) * step;
@@ -1471,6 +1629,6 @@ function stepRemotes(time, reduced, dt) {
     group.position.x = goal.x || group.position.x;
     group.position.z = goal.z || group.position.z;
     group.rotation.y = dampAngle(group.rotation.y, Number(goal.yaw) || group.rotation.y, reduced ? 1 : 0.2);
-    poseRemote(group, goal.sitting ? "sit" : "idle", time);
+    poseRemote(group, remoteState === "sit" ? "sit" : "idle", time);
   });
 }

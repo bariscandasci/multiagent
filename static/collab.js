@@ -20,6 +20,50 @@
   let speaking = false;
   let analyserTick = 0;
   let directory = [];
+  let accountUser = "";
+  let meRole = "";
+  let selfPose = null;
+  let localMediaAt = 0;
+  let roomMedia = null;
+
+  function applyRoomMedia(payload) {
+    if (!payload) return;
+    const closing = payload.mode === "default" || payload.mode === "board" || payload.playing === false;
+    roomMedia = closing ? null : payload;
+    if (window.officeApplyMedia) window.officeApplyMedia(payload);
+    else if (window.setWallMedia) window.setWallMedia(payload);
+  }
+
+  function absorbScreen(screen) {
+    if (!screen) return;
+    const id = String(screen.video_id || screen.youtubeId || "");
+    const live = screen.mode === "youtube" && id;
+    if (live && window.officeWallVideoId === id) return;
+    if (!live && !window.officeWallVideoId && (screen.mode === "board" || screen.mode === "default" || screen.playing === false)) return;
+    applyRoomMedia(screen);
+  }
+
+  function publishScreen(payload) {
+    const message = Object.assign({ action: "screen_media" }, payload || {});
+    if (message.mode === "default" || message.mode === "board") {
+      message.mode = "default";
+      message.type = "screen_media";
+    } else if (message.mode !== "share") {
+      message.type = "screen_media";
+      message.mode = message.mode || "youtube";
+    }
+    localMediaAt = Date.now();
+    if (socket && socket.readyState === WebSocket.OPEN) {
+      socket.send(JSON.stringify(message));
+      return;
+    }
+    fetch("/api/office/screen", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(message),
+    }).catch(() => note("Ekran odadaki diğer kişilere iletilemedi."));
+  }
 
   function profile() {
     try {
@@ -32,6 +76,8 @@
   }
 
   function saveProfile(next) {
+    const previous = profile();
+    if (!next.username && previous.username) next.username = previous.username;
     localStorage.setItem(PROFILE_KEY, JSON.stringify(next));
     window.officeIdentity = next;
     paintProfile(next);
@@ -104,6 +150,7 @@
       onEvent(payload);
     });
     opened.addEventListener("close", () => {
+      if (socket !== opened) return;
       socket = null;
       selfId = "";
       note("Bağlantı koptu. Yeniden denenecek.");
@@ -119,15 +166,26 @@
   function onEvent(payload) {
     if (payload.type === "welcome") {
       selfId = payload.self && payload.self.id;
+      if (payload.self && payload.self.userId) {
+        accountUser = payload.self.userId;
+        const current = profile();
+        current.username = payload.self.userId;
+        localStorage.setItem(PROFILE_KEY, JSON.stringify(current));
+        window.officeIdentity = current;
+      }
       peers.clear();
       (payload.peers || []).forEach((peer) => peers.set(peer.id, peer));
       publishPeers();
       paintChannels(payload.channels || {});
-      if (payload.media && payload.media.mode && payload.media.mode !== "board" && window.officeApplyMedia) {
-        window.officeApplyMedia(payload.media);
-      }
+      selfPose = payload.self || null;
+      if (selfPose && window.placeOfficeSelf) window.placeOfficeSelf(selfPose);
+      const screen = payload.office_screen_state && payload.office_screen_state.mode === "youtube"
+        ? payload.office_screen_state
+        : payload.media;
+      if (screen && screen.mode === "youtube" && (screen.video_id || screen.youtubeId)) applyRoomMedia(screen);
       if (voiceOn) (payload.peers || []).forEach((peer) => maybeOffer(peer));
       refreshDirectory();
+      refreshTeam();
       return;
     }
     if (payload.type === "peer" && payload.peer) {
@@ -147,6 +205,8 @@
       peers.delete(payload.id);
       closePeer(payload.id);
       publishPeers();
+      refreshDirectory();
+      refreshTeam();
       return;
     }
     if (payload.type === "chat") {
@@ -156,9 +216,13 @@
       }
       return;
     }
-    if (payload.type === "media") {
-      if (payload.from === selfId) return;
-      if (window.officeApplyMedia) window.officeApplyMedia(payload);
+    if (payload.type === "screen_sync") {
+      absorbScreen(payload.office_screen_state);
+      return;
+    }
+    if (payload.type === "screen_media" || payload.type === "media_update" || payload.action === "screen_media" || payload.type === "media" || payload.type === "youtube" || payload.type === "media_sync") {
+      if (payload.from === selfId && Date.now() - localMediaAt < 1500) return;
+      absorbScreen(payload);
       return;
     }
     if (payload.type === "signal" && payload.from) {
@@ -173,6 +237,26 @@
     let total = 0;
     for (const char of String(name || "E")) total += char.charCodeAt(0);
     return colors[total % colors.length];
+  }
+
+  function personKey(person) {
+    const id = String((person && (person.userId || person.username)) || "").trim().toLocaleLowerCase("tr");
+    if (id) return "u:" + id;
+    if (person && person.id) return "p:" + person.id;
+    return "n:" + String((person && person.name) || "").toLocaleLowerCase("tr");
+  }
+
+  function uniquePeople(list) {
+    const seen = new Set();
+    const rows = [];
+    list.forEach((person) => {
+      if (!person || !(person.name || person.userId || person.username)) return;
+      const key = personKey(person);
+      if (seen.has(key)) return;
+      seen.add(key);
+      rows.push(person);
+    });
+    return rows;
   }
 
   function personRow(name, mark, offline) {
@@ -194,27 +278,36 @@
     return item;
   }
 
+  function sameAccount(person) {
+    const key = personKey(person);
+    if (accountUser && key === "u:" + accountUser.toLocaleLowerCase("tr")) return true;
+    return !!(selfId && person && person.id === selfId);
+  }
+
   function paintRoster() {
     const voice = document.getElementById("voice-roster");
     const members = document.getElementById("member-list");
     const current = profile();
+    if (accountUser) current.username = accountUser;
     const people = [];
     if (selfId || current.name) people.push(current);
     peers.forEach((peer) => {
-      if (peer && peer.name && peer.id !== selfId) people.push(peer);
+      if (peer && peer.name && !sameAccount(peer)) people.push(peer);
     });
+    const online = uniquePeople(people);
     const voiced = [];
     if (voiceOn && current.name) voiced.push(current);
     peers.forEach((peer) => {
-      if (peer && peer.name && peer.voice && peer.id !== selfId) voiced.push(peer);
+      if (peer && peer.name && peer.voice && !sameAccount(peer)) voiced.push(peer);
     });
+    const heard = uniquePeople(voiced);
     if (voice) {
       voice.replaceChildren();
-      voiced.forEach((person) => voice.appendChild(personRow(person.name, "")));
+      heard.forEach((person) => voice.appendChild(personRow(person.name, "")));
     }
     if (members) {
       members.replaceChildren();
-      people.forEach((person) => {
+      online.forEach((person) => {
         const title = String(person.title || "").toLocaleLowerCase("tr");
         members.appendChild(personRow(person.name, title.includes("kurucu") ? "👑" : ""));
       });
@@ -222,10 +315,10 @@
     }
     const offline = document.getElementById("member-offline");
     if (offline) {
-      const onlineNames = new Set(people.map((person) => person.name));
+      const onlineKeys = new Set(online.map((person) => personKey(person)));
       offline.replaceChildren();
       directory.forEach((person) => {
-        if (!person || !person.name || onlineNames.has(person.name)) return;
+        if (!person || !person.name || onlineKeys.has(personKey(person))) return;
         offline.appendChild(personRow(person.name, "", true));
       });
     }
@@ -241,49 +334,133 @@
       .catch(() => {});
   }
 
+  function teamNote(text) {
+    const note = document.getElementById("team-note");
+    if (note) note.textContent = text || "";
+  }
+
+  function roleLabel(role) {
+    return role === "founder" ? "Kurucu (Admin)" : "Çalışan";
+  }
+
+  function registeredOn(value) {
+    if (!value) return "—";
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return value;
+    return date.toLocaleString("tr-TR", { dateStyle: "medium", timeStyle: "short" });
+  }
+
   function paintFounder(me) {
-    const box = document.getElementById("founder-tools");
+    const tab = document.getElementById("settings-tab-team");
     const logout = document.getElementById("logout-button");
     if (logout) logout.classList.toggle("hidden", !(me && me.authenticated));
-    if (!box) return;
     const founder = !!(me && me.role === "founder");
-    box.classList.toggle("hidden", !founder);
-    if (!founder) return;
+    meRole = founder ? "founder" : (me && me.role) || "";
+    if (tab) tab.classList.toggle("hidden", !founder);
+    if (!founder) {
+      const box = document.getElementById("founder-tools");
+      if (box) box.classList.add("hidden");
+      return;
+    }
     fetch("/api/auth/team", { credentials: "same-origin" })
       .then((response) => (response.ok ? response.json() : null))
       .then((body) => {
         if (!body) return;
         const input = document.getElementById("invite-code");
         if (input && document.activeElement !== input) input.value = body.invite_code || "";
-        const list = document.getElementById("team-admin");
-        if (!list) return;
-        list.replaceChildren();
-        (body.users || []).forEach((user) => {
-          const item = document.createElement("li");
-          const label = document.createElement("span");
-          label.textContent = user.name + " · " + user.username;
-          const button = document.createElement("button");
-          button.type = "button";
-          button.textContent = user.disabled ? "Devre dışı" : "Devre dışı bırak";
-          button.disabled = !!user.disabled;
-          button.addEventListener("click", () => disableUser(user.username));
-          item.append(label, button);
-          list.appendChild(item);
-        });
+        renderTeam(body.users || []);
       })
       .catch(() => {});
   }
 
-  function disableUser(username) {
-    fetch("/api/auth/users/" + encodeURIComponent(username) + "/disable", {
+  function renderTeam(users) {
+    const list = document.getElementById("team-admin");
+    if (!list) return;
+    const table = document.createElement("table");
+    const head = document.createElement("thead");
+    const titles = document.createElement("tr");
+    ["Ad Soyad", "Kullanıcı Adı", "Unvan/Departman", "Rol", "Kayıt Tarihi", "Durum", ""].forEach((text) => {
+      const cell = document.createElement("th");
+      cell.textContent = text;
+      titles.appendChild(cell);
+    });
+    head.appendChild(titles);
+    const body = document.createElement("tbody");
+    if (!users.length) {
+      const empty = document.createElement("tr");
+      const cell = document.createElement("td");
+      cell.colSpan = 7;
+      cell.textContent = "Kayıtlı çalışan yok.";
+      empty.appendChild(cell);
+      body.appendChild(empty);
+    }
+    users.forEach((user) => {
+      const row = document.createElement("tr");
+      [user.name, user.username, user.title, roleLabel(user.role), registeredOn(user.created_at), user.online ? "Çevrimiçi" : "Çevrimdışı"].forEach((text) => {
+        const cell = document.createElement("td");
+        cell.textContent = text || "—";
+        row.appendChild(cell);
+      });
+      const actions = document.createElement("td");
+      if (!user.locked) {
+        const toggle = document.createElement("button");
+        toggle.type = "button";
+        toggle.textContent = user.disabled ? "Aktif yap" : "Pasif yap";
+        toggle.className = user.disabled ? "team-ok" : "";
+        toggle.addEventListener("click", () => setAccess(user.username, !user.disabled));
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.textContent = "Sil";
+        remove.style.marginLeft = "0.35rem";
+        remove.addEventListener("click", () => removeUser(user));
+        actions.append(toggle, remove);
+      }
+      row.appendChild(actions);
+      body.appendChild(row);
+    });
+    table.append(head, body);
+    list.replaceChildren(table);
+  }
+
+  function refreshTeam() {
+    if (meRole === "founder") paintFounder({ authenticated: true, role: "founder" });
+  }
+
+  function setAccess(username, disabled) {
+    const action = disabled ? "disable" : "enable";
+    fetch("/api/auth/users/" + encodeURIComponent(username) + "/" + action, {
       method: "POST",
       credentials: "same-origin"
     })
       .then((response) => {
-        if (response.ok) paintFounder({ authenticated: true, role: "founder" });
-        else note("Hesap kapatılamadı.");
+        if (!response.ok) {
+          teamNote("Hesap güncellenemedi.");
+          return;
+        }
+        teamNote(disabled ? "Erişim durduruldu." : "Hesap yeniden açıldı.");
+        refreshTeam();
+        refreshDirectory();
       })
-      .catch(() => note("Hesap kapatılamadı."));
+      .catch(() => teamNote("Hesap güncellenemedi."));
+  }
+
+  function removeUser(user) {
+    const label = user.name || user.username;
+    if (!window.confirm(label + " hesabı silinsin mi?")) return;
+    fetch("/api/auth/users/" + encodeURIComponent(user.username), {
+      method: "DELETE",
+      credentials: "same-origin"
+    })
+      .then((response) => {
+        if (!response.ok) {
+          teamNote("Hesap silinemedi.");
+          return;
+        }
+        teamNote("Hesap silindi.");
+        refreshTeam();
+        refreshDirectory();
+      })
+      .catch(() => teamNote("Hesap silinemedi."));
   }
 
   function paintVoiceStrip() {
@@ -291,10 +468,19 @@
     if (strip) strip.classList.toggle("hidden", !voiceOn);
   }
 
+  function visiblePeers() {
+    const rows = [];
+    peers.forEach((peer) => {
+      if (peer && peer.name && !sameAccount(peer)) rows.push(peer);
+    });
+    return uniquePeople(rows);
+  }
+
   function publishPeers() {
-    if (window.syncOfficePeers) window.syncOfficePeers([...peers.values()]);
+    const visible = visiblePeers();
+    if (window.syncOfficePeers) window.syncOfficePeers(visible);
     const count = document.getElementById("room-count");
-    if (count) count.textContent = String(peers.size + (selfId ? 1 : 0));
+    if (count) count.textContent = String(visible.length + (selfId ? 1 : 0));
     paintRoster();
   }
 
@@ -461,6 +647,7 @@
     const button = document.getElementById("room-join");
     if (button) button.setAttribute("aria-pressed", "true");
     document.getElementById("room-mic").disabled = false;
+    paintDevices();
     send({ type: "voice", voice: true });
     peers.forEach((peer) => maybeOffer(peer));
     watchSpeaking();
@@ -482,8 +669,7 @@
     send({ type: "voice", voice: false });
     const button = document.getElementById("room-join");
     if (button) button.setAttribute("aria-pressed", "false");
-    const mic = document.getElementById("room-mic");
-    if (mic) mic.setAttribute("aria-pressed", "false");
+    paintDevices();
     paintVoiceStrip();
     paintRoster();
     note("Sesli odadan ayrıldınız.");
@@ -500,15 +686,30 @@
     const track = localStream.getAudioTracks()[0];
     if (!track) return;
     track.enabled = !track.enabled;
-    const mic = document.getElementById("room-mic");
-    if (mic) mic.setAttribute("aria-pressed", track.enabled ? "true" : "false");
+    paintDevices();
+  }
+
+  function paintAudio(button, muted, onLabel, offLabel) {
+    if (!button) return;
+    button.classList.toggle("is-muted", muted);
+    button.classList.toggle("is-live", !muted && voiceOn);
+    button.setAttribute("aria-pressed", muted ? "false" : "true");
+    button.setAttribute("aria-label", muted ? offLabel : onLabel);
+    button.title = muted ? offLabel : onLabel;
+  }
+
+  function paintDevices() {
+    const track = localStream && localStream.getAudioTracks()[0];
+    const micMuted = Boolean(voiceOn && track && !track.enabled);
+    ["room-mic", "meet-mic"].forEach((id) => paintAudio(document.getElementById(id), micMuted, "Mikrofon Açık", "Mikrofon Kapalı"));
+    ["dock-deafen", "meet-deafen", "voice-speaker"].forEach((id) => paintAudio(document.getElementById(id), deaf, "Kulaklık Açık", "Kulaklık Kapalı"));
+    if (window.syncOfficeDevices) window.syncOfficeDevices({ muted: micMuted });
   }
 
   function toggleDeafen() {
     deaf = !deaf;
     document.querySelectorAll("audio").forEach((node) => { node.muted = deaf; });
-    const button = document.getElementById("dock-deafen");
-    if (button) button.setAttribute("aria-pressed", deaf ? "true" : "false");
+    paintDevices();
   }
 
   async function toggleCamera() {
@@ -668,15 +869,31 @@
       if (next !== speaking) {
         speaking = next;
         window.officeSpeaking = next;
+        if (window.paintOfficeBadge) window.paintOfficeBadge();
       }
       analyserTick = window.requestAnimationFrame(tick);
     };
     tick();
   }
 
-  window.onOfficeReady = () => publishPeers();
+  window.onOfficeReady = () => {
+    publishPeers();
+    if (selfPose && window.placeOfficeSelf) window.placeOfficeSelf(selfPose);
+    if (roomMedia) applyRoomMedia(roomMedia);
+  };
   window.onOfficePose = (pose) => send(Object.assign({ type: "pose" }, pose));
-  window.onOfficeMedia = (payload) => send(Object.assign({ type: "media" }, payload));
+  window.onOfficeMedia = (payload) => publishScreen(payload);
+  window.publishOfficeScreen = publishScreen;
+  window.setInterval(() => {
+    if (socket && socket.readyState === WebSocket.OPEN) {
+      send({ type: "ping" });
+      return;
+    }
+    fetch("/api/office/screen", { credentials: "same-origin" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((body) => { if (body) absorbScreen(body.office_screen_state); })
+      .catch(() => {});
+  }, 3000);
   window.onOfficeShare = (stream) => { attachShare(stream); };
   window.openChannel = openChannel;
   window.paintChannelNav = paintChannelNav;
@@ -750,10 +967,36 @@
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ code })
       })
-        .then((response) => note(response.ok ? "Davet kodu güncellendi." : "Davet kodu kaydedilemedi."))
-        .catch(() => note("Davet kodu kaydedilemedi."));
+        .then((response) => teamNote(response.ok ? "Davet kodu güncellendi." : "Davet kodu kaydedilemedi."))
+        .catch(() => teamNote("Davet kodu kaydedilemedi."));
     });
   }
+  const inviteCopy = document.getElementById("invite-copy");
+  if (inviteCopy) {
+    inviteCopy.addEventListener("click", () => {
+      const code = document.getElementById("invite-code").value.trim();
+      if (!code) return;
+      const done = () => teamNote("Davet kodu kopyalandı.");
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(code).then(done).catch(done);
+        return;
+      }
+      done();
+    });
+  }
+  const profileTab = document.getElementById("settings-tab-profile");
+  const teamTab = document.getElementById("settings-tab-team");
+  function showSettingsTab(team) {
+    const form = document.getElementById("employee-form");
+    const tools = document.getElementById("founder-tools");
+    if (form) form.classList.toggle("hidden", team);
+    if (tools) tools.classList.toggle("hidden", !team);
+    if (profileTab) profileTab.setAttribute("aria-selected", team ? "false" : "true");
+    if (teamTab) teamTab.setAttribute("aria-selected", team ? "true" : "false");
+    if (team) refreshTeam();
+  }
+  if (profileTab) profileTab.addEventListener("click", () => showSettingsTab(false));
+  if (teamTab) teamTab.addEventListener("click", () => showSettingsTab(true));
   const logout = document.getElementById("logout-button");
   if (logout) {
     logout.addEventListener("click", () => {
@@ -772,7 +1015,9 @@
     .then((me) => {
       if (me && me.authenticated) {
         const current = profile();
-        saveProfile({ name: me.name, title: me.title, status: current.status || "online" });
+        accountUser = me.username || "";
+        meRole = me.role || "";
+        saveProfile({ name: me.name, title: me.title, status: current.status || "online", username: accountUser });
         paintFounder(me);
       }
     })

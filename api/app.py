@@ -20,6 +20,7 @@ from api.auth import (
     AuthError,
     COOKIE,
     MAX_AGE,
+    delete_user,
     identity_from_scope,
     issue_token,
     list_directory,
@@ -352,6 +353,17 @@ class InviteBody(BaseModel):
     code: str = Field(min_length=1, max_length=40)
 
 
+class ScreenBody(BaseModel):
+    type: str = "screen_media"
+    action: str = ""
+    mode: str = "youtube"
+    video_id: str = ""
+    youtubeId: str = ""
+    url: str = ""
+    title: str = ""
+    timestamp: int = 0
+
+
 def _call_auth(func, *args):
     try:
         return func(*args)
@@ -484,13 +496,39 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
         return {"invite_code": code}
 
     @app.post("/api/auth/users/{username}/disable", tags=["kimlik"])
-    def auth_disable(username: str, request: Request) -> dict:
+    async def auth_disable(username: str, request: Request) -> dict:
         _require_founder(request)
-        return _call_auth(set_disabled, username, True)
+        result = _call_auth(set_disabled, username, True)
+        await get_hub().kick(result["username"])
+        return result
+
+    @app.post("/api/auth/users/{username}/enable", tags=["kimlik"])
+    def auth_enable(username: str, request: Request) -> dict:
+        _require_founder(request)
+        return _call_auth(set_disabled, username, False)
+
+    @app.delete("/api/auth/users/{username}", tags=["kimlik"])
+    async def auth_delete(username: str, request: Request) -> dict:
+        _require_founder(request)
+        result = _call_auth(delete_user, username)
+        await get_hub().kick(result["username"])
+        return result
 
     @app.get("/api/channels", tags=["ofis"])
     def channels() -> dict:
         return get_hub().snapshot()
+
+    @app.get("/api/office/screen", tags=["ofis"])
+    def office_screen_state() -> dict:
+        return {"office_screen_state": get_hub().media_view()}
+
+    @app.post("/api/office/screen", tags=["ofis"])
+    async def office_screen(body: ScreenBody) -> dict:
+        event = get_hub().publish_screen(body.model_dump())
+        if event is None:
+            raise HTTPException(status_code=422, detail="YouTube videosu okunamadı.")
+        await get_hub().broadcast(event)
+        return {"office_screen_state": get_hub().media_view()}
 
     @app.websocket("/ws/office")
     async def office_ws(websocket: WebSocket) -> None:

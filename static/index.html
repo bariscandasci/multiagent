@@ -4,10 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>BCD TECHNOLOGIES — AI Command Center</title>
-  <meta name="theme-color" content="#5865f2">
-  <link rel="manifest" href="/manifest.json">
+  <meta name="theme-color" content="#1e1f22">
+  <link rel="manifest" href="/manifest.json?v=20261125">
   <link rel="icon" href="/icon-192.png">
   <link rel="apple-touch-icon" href="/icon-192.png">
+  <script>
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(function () {});
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -68,9 +71,15 @@
     .voice-roster, .member-list { list-style: none; margin: 0.15rem 0 0.45rem; padding: 0 0.35rem; }
     .voice-roster li, .member-list li { display: flex; align-items: center; gap: 0.45rem; font-size: 0.84rem; color: #dbdee1; padding: 0.22rem 0.35rem; border-radius: 4px; }
     .member-list li.offline { opacity: 0.55; }
-    #team-admin { list-style: none; margin: 0.6rem 0 0; padding: 0; }
-    #team-admin li { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-top: 0.35rem; font-size: 0.8rem; }
-    #team-admin button, #logout-button { border: 0; border-radius: 8px; background: #da373c; color: white; padding: 0.35rem 0.55rem; font: inherit; font-size: 0.75rem; cursor: pointer; }
+    #settings-tabs { display: flex; gap: 0.35rem; margin-bottom: 0.75rem; }
+    #settings-tabs button { border: 0; border-radius: 8px; background: transparent; color: #dbdee1; padding: 0.4rem 0.7rem; font: inherit; cursor: pointer; }
+    #settings-tabs button[aria-selected="true"] { background: #3b3d46; color: white; }
+    #team-admin { margin-top: 0.75rem; overflow: auto; max-height: 50vh; }
+    #team-admin table { width: 100%; border-collapse: collapse; font-size: 0.78rem; }
+    #team-admin th, #team-admin td { text-align: left; padding: 0.4rem; border-bottom: 1px solid rgba(255,255,255,0.06); white-space: nowrap; }
+    #team-admin button, #logout-button, #invite-copy { border: 0; border-radius: 8px; background: #da373c; color: white; padding: 0.35rem 0.55rem; font: inherit; font-size: 0.75rem; cursor: pointer; }
+    #team-admin .team-ok, #invite-copy { background: #23a55a; }
+    #team-note { min-height: 1rem; margin: 0.4rem 0 0; color: #b5bac1; font-size: 0.75rem; }
     .avatar { width: 2rem; height: 2rem; border-radius: 999px; display: grid; place-items: center; color: white; font-weight: 700; flex: none; }
     .avatar.sm { width: 1.4rem; height: 1.4rem; font-size: 0.72rem; }
     .bot-tag { margin-left: 0.35rem; border-radius: 3px; background: #5865f2; color: white; font-size: 0.62rem; font-weight: 700; padding: 0.05rem 0.28rem; }
@@ -131,7 +140,16 @@
     .room-chat form, .emoji-row { display: flex; gap: 0.3rem; }
     .room-chat input { flex: 1; min-width: 0; border-radius: 0.65rem; border: 1px solid rgba(255,255,255,0.12); background: rgba(0,0,0,0.35); color: #fafafa; padding: 0.35rem 0.5rem; font-size: 0.78rem; }
     .emoji-row button, .room-chat button[type="submit"] { border: 0; border-radius: 0.55rem; background: rgba(255,255,255,0.08); color: #fafafa; padding: 0.25rem 0.4rem; }
-    .role-tag.is-speaking { box-shadow: 0 0 0 2px #5865f2; }
+    .role-tag.is-speaking { box-shadow: 0 0 0 3px #23a55a, 0 0 16px rgba(35,165,90,0.85); }
+    .role-tag .mute-mark { color: #da373c; margin-left: 0.2rem; }
+    .office-return, .office-exit { position: absolute; z-index: 6; border: 0; border-radius: 999px; background: rgba(17,18,22,0.92); color: #fafafa; font: inherit; font-size: 0.82rem; font-weight: 650; padding: 0.45rem 0.8rem; cursor: pointer; }
+    .office-return { left: 0.75rem; bottom: 5.4rem; }
+    .office-exit { top: 0.75rem; left: 0.75rem; display: none; }
+    body.room-live .office-exit { display: inline-flex; }
+    body.room-live .meet-bar .meet-exit { width: auto; padding: 0 0.85rem; background: #da373c; font-size: 0.75rem; font-weight: 650; }
+    #room-mic.is-live, #meet-mic.is-live, #dock-deafen.is-live, #meet-deafen.is-live, #voice-speaker.is-live { background: #23a55a; color: #fff; }
+    #room-mic.is-muted, #meet-mic.is-muted, #dock-deafen.is-muted, #meet-deafen.is-muted, #voice-speaker.is-muted { background: #da373c; color: #fff; position: relative; }
+    #room-mic.is-muted::after, #meet-mic.is-muted::after, #dock-deafen.is-muted::after, #meet-deafen.is-muted::after, #voice-speaker.is-muted::after { content: ""; position: absolute; left: 18%; right: 18%; top: 50%; height: 2px; background: #fff; transform: rotate(-32deg); }
     .shell > * { min-height: 0; overflow: auto; }
     .glass { background: #17181e; border: 0; }
     .hidden { display: none !important; }
@@ -204,6 +222,7 @@
     .screen-youtube input { flex: 1 1 100%; min-width: 0; border-radius: 0.7rem; border: 1px solid rgba(255,255,255,0.12); background: rgba(0,0,0,0.35); color: #fafafa; padding: 0.45rem 0.6rem; font-size: 0.8rem; }
     .screen-youtube button, .screen-quiet { flex: 1 1 auto; border-radius: 0.7rem; border: 1px solid rgba(88,101,242,0.35); background: transparent; color: #f3ddb0; font-size: 0.75rem; font-weight: 700; padding: 0.45rem 0.55rem; }
     .screen-youtube button[type="submit"] { background: #5865f2; color: #fff; border-color: transparent; }
+    .screen-stop { border: 0; border-radius: 0.7rem; background: #da373c; color: #fff; font-size: 0.8rem; font-weight: 750; padding: 0.55rem 0.7rem; cursor: pointer; }
     @media (max-width: 720px) {
       .iso-canvas { height: 68vh; min-height: 420px; }
     }
@@ -446,6 +465,8 @@
               </div>
             </div>
             <div id="office-floor" class="iso-canvas">
+              <button id="office-return" class="office-return hidden" type="button">← Odaya Dön (ESC)</button>
+              <button id="office-exit" class="office-exit" type="button">3D Odadan Çık</button>
               <canvas id="office-canvas" aria-label="BCD TECHNOLOGIES üç boyutlu diorama ofisi"></canvas>
               <div class="office-room room-supervisor idle" data-agent="supervisor" data-panel="executive" data-title="Yönetim Odası" data-role="Sistem Yönetici" style="--room:#5865f2">
                 <button class="room-hit" type="button" aria-label="Yönetim Odası"></button>
@@ -501,7 +522,7 @@
               <aside id="screen-panel" class="screen-panel hidden" aria-label="Toplantı Ekranı Kontrol Paneli">
                 <div class="screen-panel-head">
                   <div>
-                    <p class="screen-panel-kicker">Toplantı ekranı</p>
+                    <p class="screen-panel-kicker">TOPLANTI EKRANI</p>
                     <h3>Kontrol Paneli</h3>
                   </div>
                   <button id="screen-panel-close" class="agent-card-close" type="button" aria-label="Sunum panelini kapat">×</button>
@@ -510,9 +531,10 @@
                 <button id="screen-share" class="screen-action" type="button"><strong>Ekran Paylaşımı Başlat</strong><span>Seçtiğiniz ekran, pencere veya sekme duvara yansır.</span></button>
                 <form id="screen-youtube" class="screen-youtube">
                   <input id="screen-youtube-url" type="text" placeholder="YouTube bağlantısı" aria-label="YouTube bağlantısı" autocomplete="off">
-                  <button type="submit">YouTube Videosu Yansıt</button>
+                  <button id="screen-youtube-go" type="submit">YouTube Videosu Yansıt</button>
                   <button id="screen-cinema" type="button">Sinema Odak Modu</button>
                 </form>
+                <button id="screen-media-stop" class="screen-stop" type="button">✕ Videoyu / Yayını Kapat</button>
                 <button id="screen-meeting" class="screen-quiet" type="button">Toplantı Açısı</button>
                 <button id="screen-board" class="screen-action" type="button"><strong>Varsayılan Durum Panosu</strong><span>Yayını kapatır; saat ve ajan durumu geri gelir.</span></button>
               </aside>
@@ -538,6 +560,7 @@
               <button id="meet-share" type="button" aria-label="Ekran Paylaşımı">🖥</button>
               <button id="meet-3d" type="button" aria-label="3D Oda">▣</button>
               <button id="meet-wall" type="button" aria-label="YouTube ve sunum duvarı">▶</button>
+              <button id="meet-exit" class="meet-exit" type="button">3D Odadan Çık</button>
               <button id="meet-leave" class="meet-leave" type="button" aria-label="Odadan ayrıl">⏻</button>
             </div>
             <form id="office-task" class="iso-dock">
@@ -647,7 +670,11 @@
   </div>
 
   <div id="profile-modal" class="hidden fixed inset-0 z-30 grid place-items-center bg-black/60 p-4">
-    <div class="w-full max-w-sm space-y-3">
+    <div class="w-full max-w-4xl space-y-3">
+      <div id="settings-tabs" role="tablist">
+        <button id="settings-tab-profile" type="button" role="tab" aria-selected="true" aria-controls="employee-form">Profil</button>
+        <button id="settings-tab-team" class="hidden" type="button" role="tab" aria-selected="false" aria-controls="founder-tools">Kayıtlı Ekip Üyeleri</button>
+      </div>
       <form id="employee-form" class="employee-card" style="position:static">
         <label class="block text-[11px] uppercase tracking-[0.14em] text-zinc-500" for="employee-name">Profil</label>
         <input id="employee-name" name="name" autocomplete="name" value="Barış Can Daşcı" aria-label="Çalışan adı">
@@ -660,13 +687,17 @@
         <button class="nav-btn mt-2" type="submit">Profili kaydet</button>
       </form>
       <div id="founder-tools" class="employee-card hidden" style="position:static">
-        <p class="text-[11px] uppercase tracking-[0.14em] text-zinc-500">Kurucu</p>
+        <p class="text-[11px] uppercase tracking-[0.14em] text-zinc-500">Kayıtlı Ekip Üyeleri</p>
         <form id="invite-form">
           <label class="block text-[11px] uppercase tracking-[0.14em] text-zinc-500" for="invite-code">Davet kodu</label>
           <input id="invite-code" aria-label="Davet kodu" autocomplete="off">
-          <button class="nav-btn mt-2" type="submit">Davet kodunu kaydet</button>
+          <div class="mt-2 flex gap-2">
+            <button class="nav-btn" type="submit">Davet kodunu kaydet</button>
+            <button id="invite-copy" type="button">Kopyala</button>
+          </div>
         </form>
-        <ul id="team-admin"></ul>
+        <p id="team-note"></p>
+        <div id="team-admin"></div>
       </div>
       <button id="logout-button" class="hidden" type="button">Çıkış</button>
     </div>
@@ -1699,6 +1730,13 @@
       document.getElementById("room-leave").click();
       showView("voice");
     });
+    function leaveOfficeView() {
+      const voice = document.getElementById("voice-strip");
+      const inVoice = voice && !voice.classList.contains("hidden");
+      showView(inVoice ? "voice" : "channels");
+    }
+    document.getElementById("office-exit").addEventListener("click", leaveOfficeView);
+    document.getElementById("meet-exit").addEventListener("click", leaveOfficeView);
     document.getElementById("nav-command").addEventListener("click", () => showView("command"));
     document.getElementById("nav-office").addEventListener("click", () => showView("voice"));
     document.getElementById("nav-crm").addEventListener("click", () => showView("crm"));
@@ -1803,10 +1841,18 @@
     document.getElementById("screen-share").addEventListener("click", () => {
       if (window.officeStartShare) window.officeStartShare();
     });
-    document.getElementById("screen-youtube").addEventListener("submit", (event) => {
-      event.preventDefault();
-      if (window.officePlayYoutube) window.officePlayYoutube(document.getElementById("screen-youtube-url").value);
-    });
+    let wallLock = 0;
+    function projectWallYoutube(event) {
+      if (event) event.preventDefault();
+      const now = Date.now();
+      if (now - wallLock < 400) return;
+      wallLock = now;
+      const value = document.getElementById("screen-youtube-url").value;
+      if (window.showWallYoutube) window.showWallYoutube(value);
+      else if (window.officePlayYoutube) window.officePlayYoutube(value);
+    }
+    document.getElementById("screen-youtube").addEventListener("submit", projectWallYoutube);
+    document.getElementById("screen-youtube-go").addEventListener("click", projectWallYoutube);
     document.getElementById("screen-cinema").addEventListener("click", () => {
       if (window.officeCinema) window.officeCinema();
     });
@@ -1814,6 +1860,9 @@
       if (window.officeMeeting) window.officeMeeting();
     });
     document.getElementById("screen-board").addEventListener("click", () => {
+      if (window.officeScreenBoard) window.officeScreenBoard();
+    });
+    document.getElementById("screen-media-stop").addEventListener("click", () => {
       if (window.officeScreenBoard) window.officeScreenBoard();
     });
     document.getElementById("agent-card-close").addEventListener("click", () => {
@@ -2212,7 +2261,7 @@
     loadProjects();
     loadLedger();
   </script>
-  <script src="/collab.js"></script>
-  <script type="module" src="/office.js"></script>
+  <script src="/collab.js?v=20261125-2"></script>
+  <script type="module" src="/office.js?v=20261125-2"></script>
 </body>
 </html>

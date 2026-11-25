@@ -56,9 +56,15 @@ def test_office_scene_script_is_served():
     assert "BCD TECHNOLOGIES" in response.text
     assert "Raycaster" in response.text
     assert "Barış (Kurucu)" in response.text
+    assert "peer.userId" in response.text
     assert "getDisplayMedia" in response.text
     assert "VideoTexture" in response.text
-    assert "youtube-nocookie.com/embed/" in response.text
+    assert "https://www.youtube.com/embed/" in response.text
+    assert "autoplay=1&mute=1&rel=0" in response.text
+    assert "function showWallYoutube" in response.text
+    assert "function setWallMedia" in response.text
+    assert 'action: "screen_media"' in response.text
+    assert "✕ Videoyu / Yayını Kapat" in response.text
     assert "CSS3DRenderer" in response.text
     assert "Ekran paylaşımı için localhost veya Tailscale HTTPS/Serve adresi gerekir" in response.text
 
@@ -68,6 +74,8 @@ def test_home_is_the_command_center():
         response = client.get("/")
     assert response.status_code == 200
     assert "Çoklu Ajan Komuta Merkezi" in response.text
+    assert 'href="/manifest.json?v=20261125"' in response.text
+    assert 'navigator.serviceWorker.register("/sw.js")' in response.text
     assert "AI Command Center" in response.text
     assert ">Gönder</button>" in response.text
     assert "Enter: Gönder • Shift+Enter: Yeni satır" in response.text
@@ -98,7 +106,7 @@ def test_virtual_office_tab_is_on_the_home_page():
     assert "Kamerayı Sıfırla" in page
     assert "Sunum Ekranı" in page
     assert 'id="screen-panel"' in page
-    assert 'src="/office.js"' in page
+    assert 'src="/office.js?v=20261125-2"' in page
     assert "YÖNETİM" in page
     assert "FİNANS &amp; MUHASEBE" in page
     assert 'credentials: "same-origin"' in page

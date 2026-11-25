@@ -30,9 +30,12 @@ def test_login_page_and_install_files_stay_public(monkeypatch):
     assert "Giriş" in page.text
     assert manifest.status_code == 200
     body = manifest.json()
-    assert body["name"] == "BCD TECHNOLOGIES"
+    assert body["name"] == "BCD TECHNOLOGIES — Sanal Ofis"
+    assert body["short_name"] == "BCD Ofis"
     assert body["display"] == "standalone"
-    assert body["start_url"] == "/giris"
+    assert body["start_url"] == "/"
+    assert body["scope"] == "/"
+    assert body["theme_color"] == "#1e1f22"
     assert worker.status_code == 200
     assert "fetch" in worker.text
     assert icon.status_code == 200
@@ -173,6 +176,42 @@ def test_founder_can_change_the_invite_and_an_employee_cannot(monkeypatch):
     assert updated.json()["invite_code"] == "YENI-KOD"
     assert stale.status_code == 403
     assert fresh.status_code == 200
+
+
+def test_founder_can_reopen_or_delete_a_registered_member(monkeypatch):
+    _lock(monkeypatch)
+    with _client() as client:
+        client.post(
+            "/api/auth/register",
+            json={
+                "invite_code": "BCD-2026",
+                "name": "Deniz Yılmaz",
+                "title": "Tasarım",
+                "username": "deniz",
+                "password": "calisan-sifre",
+            },
+        )
+        client.cookies.clear()
+        founder = client.post("/api/auth/login", json={"username": "kurucu", "password": "gizli-sifre"})
+        blocked = client.post("/api/auth/users/deniz/disable")
+        opened = client.post("/api/auth/users/deniz/enable")
+        team = client.get("/api/auth/team").json()
+        deniz = next(user for user in team["users"] if user["username"] == "deniz")
+        removed = client.delete("/api/auth/users/deniz")
+        after = client.get("/api/auth/team").json()
+        founder_row = next(user for user in after["users"] if user["role"] == "founder")
+        kept = client.delete("/api/auth/users/kurucu")
+    assert founder.status_code == 200
+    assert blocked.json()["disabled"] is True
+    assert opened.json()["disabled"] is False
+    assert deniz["role"] == "employee"
+    assert deniz["title"] == "Tasarım"
+    assert deniz["created_at"]
+    assert deniz["online"] is False
+    assert removed.status_code == 200
+    assert removed.json()["deleted"] is True
+    assert [user["username"] for user in after["users"]] == [founder_row["username"]]
+    assert kept.status_code == 403
 
 
 def test_forwarded_https_marks_the_cookie_secure_only_when_enabled(monkeypatch):
