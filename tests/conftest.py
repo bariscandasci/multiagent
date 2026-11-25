@@ -11,6 +11,9 @@ def offline_llm(monkeypatch, tmp_path):
     monkeypatch.setenv("GEMINI_API_KEYS", "")
     monkeypatch.setenv("ADMIN_USERNAME", "")
     monkeypatch.setenv("ADMIN_PASSWORD", "")
+    monkeypatch.setenv("TEAM_INVITE_CODE", "BCD-2026")
+    monkeypatch.setenv("ALLOW_PUBLIC_PROXY", "false")
+    monkeypatch.setattr("api.auth.USERS_PATH", tmp_path / "kullanicilar.json")
     monkeypatch.setenv("OPENAI_MODEL", "gpt-4o-mini")
     monkeypatch.setenv("OPENAI_BASE_URL", "https://api.openai.com/v1")
     monkeypatch.setenv("GITHUB_TOKEN", "")
@@ -43,7 +46,10 @@ def offline_llm(monkeypatch, tmp_path):
     sessions.mkdir()
     monkeypatch.setattr("memory.conversations.SESSIONS_DIR", sessions)
     from memory.session import reset_orchestrator
+    from api.presence import reset_hub
 
+    reset_hub()
     reset_orchestrator()
     yield
+    reset_hub()
     reset_orchestrator()

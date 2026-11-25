@@ -34,6 +34,13 @@ def test_follow_up_stays_with_the_previous_department():
     assert decision.reason == "follow_up"
 
 
+def test_address_lines_stay_in_chat_instead_of_the_previous_department():
+    for query in ("ben senin patronunum", "bana Barış Bey de"):
+        decision = heuristic_route(query, previous="finance")
+        assert decision.route == "general"
+        assert decision.reason == "smalltalk"
+
+
 def test_greeting_does_not_stay_with_the_previous_department():
     decision = heuristic_route("merhaba", previous="finance")
     assert decision.route == "general"

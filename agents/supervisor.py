@@ -99,6 +99,14 @@ def _is_smalltalk(text: str) -> bool:
     return any(contains_term(text, term) for term in SMALLTALK)
 
 
+def _is_personal(text: str) -> bool:
+    """Hitap ve patron cümleleri departman takibi değil, sohbettir."""
+    folded = fold(text)
+    if "patronum" in folded or "patronun" in folded or "hitap" in folded:
+        return True
+    return bool(re.search(r"\bbana\s+\S.+\sde\b", folded))
+
+
 def _is_proposal(text: str) -> bool:
     """Teklif ve uyarlama işi tek departmana değil, tüm zincire gider."""
     return any(contains_term(text, term) for term in PROPOSAL_TERMS)
@@ -119,6 +127,8 @@ def heuristic_route(query: str, previous: str = "") -> RouteDecision:
     folded = fold(query)
     if not folded.strip():
         return RouteDecision("general", "empty", "mock")
+    if _is_personal(folded):
+        return RouteDecision("general", "smalltalk", "mock")
     if extract_github_url(query) or _score_terms(folded, BRIEF_TERMS) or _is_proposal(folded):
         return RouteDecision("brief", "github" if extract_github_url(query) else "keyword", "mock")
 

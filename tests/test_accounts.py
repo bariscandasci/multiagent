@@ -1,0 +1,196 @@
+import json
+
+from fastapi.testclient import TestClient
+
+import api.auth as auth
+from api.app import create_app
+from memory.session import Orchestrator
+
+
+def _client():
+    return TestClient(create_app(Orchestrator()))
+
+
+def _lock(monkeypatch):
+    monkeypatch.setenv("ADMIN_USERNAME", "kurucu")
+    monkeypatch.setenv("ADMIN_PASSWORD", "gizli-sifre")
+    monkeypatch.setenv("TEAM_INVITE_CODE", "BCD-2026")
+
+
+def test_login_page_and_install_files_stay_public(monkeypatch):
+    _lock(monkeypatch)
+    with _client() as client:
+        page = client.get("/giris")
+        manifest = client.get("/manifest.json")
+        worker = client.get("/sw.js")
+        icon = client.get("/icon-192.png")
+        browser = client.get("/", headers={"accept": "text/html"})
+    assert page.status_code == 200
+    assert "Ekibe Katıl" in page.text
+    assert "Giriş" in page.text
+    assert manifest.status_code == 200
+    body = manifest.json()
+    assert body["name"] == "BCD TECHNOLOGIES"
+    assert body["display"] == "standalone"
+    assert body["start_url"] == "/giris"
+    assert worker.status_code == 200
+    assert "fetch" in worker.text
+    assert icon.status_code == 200
+    assert icon.headers["content-type"].startswith("image/png")
+    assert browser.status_code == 401
+    assert "www-authenticate" not in browser.headers
+    assert "Ekibe Katıl" in browser.text
+
+
+def test_wrong_invite_is_rejected_and_password_is_hashed(monkeypatch):
+    _lock(monkeypatch)
+    with _client() as client:
+        rejected = client.post(
+            "/api/auth/register",
+            json={
+                "invite_code": "yanlis",
+                "name": "Deniz Yılmaz",
+                "title": "Tasarım",
+                "username": "deniz",
+                "password": "calisan-sifre",
+            },
+        )
+        created = client.post(
+            "/api/auth/register",
+            json={
+                "invite_code": "BCD-2026",
+                "name": "Deniz Yılmaz",
+                "title": "Tasarım",
+                "username": "deniz",
+                "password": "calisan-sifre",
+            },
+        )
+    assert rejected.status_code == 403
+    assert created.status_code == 200
+    assert "httponly" in created.headers["set-cookie"].lower()
+    stored = json.loads(auth.USERS_PATH.read_text(encoding="utf-8"))
+    assert stored["users"][0]["username"] == "deniz"
+    assert stored["users"][0]["password_hash"].startswith("pbkdf2_sha256$")
+    assert "calisan-sifre" not in auth.USERS_PATH.read_text(encoding="utf-8")
+
+
+def test_session_cookie_opens_the_page_and_the_office_socket(monkeypatch):
+    _lock(monkeypatch)
+    with _client() as client:
+        created = client.post(
+            "/api/auth/register",
+            json={
+                "invite_code": "BCD-2026",
+                "name": "Deniz Yılmaz",
+                "title": "Tasarım",
+                "username": "deniz",
+                "password": "calisan-sifre",
+            },
+        )
+        token = created.cookies.get("bcd_session")
+        page = client.get("/")
+        me = client.get("/api/auth/me")
+        directory = client.get("/api/auth/directory")
+        with client.websocket_connect("/ws/office", headers={"cookie": f"bcd_session={token}"}) as socket:
+            socket.send_json({"type": "hello", "name": "Deniz Yılmaz", "title": "Tasarım"})
+            welcome = socket.receive_json()
+    assert token
+    assert page.status_code == 200
+    assert "AI Command Center" in page.text
+    assert me.json()["role"] == "employee"
+    assert me.json()["name"] == "Deniz Yılmaz"
+    names = [person["name"] for person in directory.json()["people"]]
+    assert "Deniz Yılmaz" in names
+    assert welcome["type"] == "welcome"
+
+
+def test_disabled_employee_is_rejected(monkeypatch):
+    _lock(monkeypatch)
+    with _client() as client:
+        client.post(
+            "/api/auth/register",
+            json={
+                "invite_code": "BCD-2026",
+                "name": "Deniz Yılmaz",
+                "title": "Tasarım",
+                "username": "deniz",
+                "password": "calisan-sifre",
+            },
+        )
+        founder = client.post("/api/auth/login", json={"username": "kurucu", "password": "gizli-sifre"})
+        blocked = client.post("/api/auth/users/deniz/disable")
+        client.post("/api/auth/logout")
+        again = client.post("/api/auth/login", json={"username": "deniz", "password": "calisan-sifre"})
+    assert founder.status_code == 200
+    assert founder.json()["role"] == "founder"
+    assert blocked.status_code == 200
+    assert blocked.json()["disabled"] is True
+    assert again.status_code == 403
+
+
+def test_founder_can_change_the_invite_and_an_employee_cannot(monkeypatch):
+    _lock(monkeypatch)
+    with _client() as client:
+        employee = client.post(
+            "/api/auth/register",
+            json={
+                "invite_code": "BCD-2026",
+                "name": "Deniz Yılmaz",
+                "title": "Tasarım",
+                "username": "deniz",
+                "password": "calisan-sifre",
+            },
+        )
+        forbidden = client.post("/api/auth/invite", json={"code": "YENI-KOD"})
+        client.cookies.clear()
+        founder = client.post("/api/auth/login", json={"username": "kurucu", "password": "gizli-sifre"})
+        updated = client.post("/api/auth/invite", json={"code": "YENI-KOD"})
+        client.cookies.clear()
+        stale = client.post(
+            "/api/auth/register",
+            json={
+                "invite_code": "BCD-2026",
+                "name": "Ece Demir",
+                "title": "Satış",
+                "username": "ece",
+                "password": "calisan-sifre",
+            },
+        )
+        fresh = client.post(
+            "/api/auth/register",
+            json={
+                "invite_code": "YENI-KOD",
+                "name": "Ece Demir",
+                "title": "Satış",
+                "username": "ece",
+                "password": "calisan-sifre",
+            },
+        )
+    assert employee.status_code == 200
+    assert forbidden.status_code == 403
+    assert founder.json()["title"] == "Kurucu (Admin)"
+    assert updated.status_code == 200
+    assert updated.json()["invite_code"] == "YENI-KOD"
+    assert stale.status_code == 403
+    assert fresh.status_code == 200
+
+
+def test_forwarded_https_marks_the_cookie_secure_only_when_enabled(monkeypatch):
+    _lock(monkeypatch)
+    monkeypatch.setenv("ALLOW_PUBLIC_PROXY", "false")
+    with _client() as client:
+        hidden = client.post(
+            "/api/auth/login",
+            headers={"x-forwarded-proto": "https", "x-forwarded-for": "203.0.113.8"},
+            json={"username": "kurucu", "password": "gizli-sifre"},
+        )
+    monkeypatch.setenv("ALLOW_PUBLIC_PROXY", "true")
+    with _client() as client:
+        trusted = client.post(
+            "/api/auth/login",
+            headers={"x-forwarded-proto": "https", "x-forwarded-for": "203.0.113.8"},
+            json={"username": "kurucu", "password": "gizli-sifre"},
+        )
+    assert "secure" not in hidden.headers["set-cookie"].lower()
+    assert "secure" in trusted.headers["set-cookie"].lower()
+    assert trusted.json()["role"] == "founder"

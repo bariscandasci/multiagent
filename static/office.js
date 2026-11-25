@@ -62,6 +62,13 @@ let shareTexture = null;
 let screenMode = "board";
 const trackedLabels = [];
 const labelPoint = new THREE.Vector3();
+const remotes = new Map();
+let pendingPeers = [];
+let founderLabel = null;
+let applyingRemote = false;
+let mediaOwner = false;
+let poseStamp = 0;
+const REMOTE_COLORS = [0x2563eb, 0x0f766e, 0xb45309, 0x7c3aed, 0xbe123c];
 const SHARE_GUIDE = "Ekran paylaşımı için localhost veya Tailscale HTTPS/Serve adresi gerekir; YouTube linki burada doğrudan çalışır.";
 let lamps = {};
 let people = {};
@@ -539,12 +546,19 @@ function clampRoom(x, z) {
 }
 
 function hitsBlock(x, z) {
-  return obstacles.some((item) => {
+  const blocked = obstacles.some((item) => {
     const dx = x - item.x;
     const dz = z - item.z;
     const reach = item.r + 0.22;
     return dx * dx + dz * dz < reach * reach;
   });
+  if (blocked) return true;
+  for (const entry of remotes.values()) {
+    const dx = x - entry.group.position.x;
+    const dz = z - entry.group.position.z;
+    if (dx * dx + dz * dz < 0.42 * 0.42) return true;
+  }
+  return false;
 }
 
 function tryStep(x, z, nx, nz) {
@@ -754,6 +768,7 @@ function updateFounder(time, reduced, dt) {
     if (life > 0.7) ripple.visible = false;
   }
   poseFounder(time, moving);
+  publishPose();
   if (followFounder && !glide) {
     const focus = founder.position.clone();
     focus.y = 1.2;
@@ -785,7 +800,7 @@ function handleHits(hits) {
   for (const hit of hits) {
     const owner = ownerOf(hit.object);
     if (!owner) continue;
-    if (owner.userData.kind === "founder") continue;
+    if (owner.userData.kind === "founder" || owner.userData.kind === "remote") continue;
     if (owner.userData.kind === "agent") {
       if (window.openAgentCard) window.openAgentCard(owner.userData.agent);
       else meetOfficeAgent(owner.userData.agent);
@@ -856,9 +871,12 @@ function buildFounder() {
   const badge = document.createElement("span");
   badge.className = "role-tag founder-tag";
   badge.textContent = "Barış (Kurucu)";
+  const who = window.officeIdentity;
+  if (who && who.name) badge.textContent = who.name + " (" + (who.title || "Kurucu") + ")";
   const label = new CSS2DObject(badge);
   label.position.set(0, 1.85, 0);
   founder.add(label);
+  founderLabel = badge;
   trackedLabels.push({ element: badge, object3d: founder });
   ripple = new THREE.Mesh(
     new THREE.RingGeometry(0.16, 0.28, 40),
@@ -979,13 +997,23 @@ function clearYoutube() {
   syncMediaPointer();
 }
 
+function announceMedia(payload) {
+  if (applyingRemote || !mediaOwner || typeof window.onOfficeMedia !== "function") return;
+  window.onOfficeMedia(payload);
+}
+
 function showBoard(message) {
+  const owned = mediaOwner;
   screenMode = "board";
+  mediaOwner = false;
   stopShare();
   clearYoutube();
   applyScreenMap(screenTexture, true);
   paintScreen();
   if (message) screenNote(message);
+  if (owned && !applyingRemote && typeof window.onOfficeMedia === "function") {
+    window.onOfficeMedia({ mode: "board", youtubeId: "" });
+  }
 }
 
 function shareFailure(error) {
@@ -1038,6 +1066,9 @@ async function startScreenShare() {
     faceScreen();
     focusMeeting();
     screenNote("Ekran paylaşımı duvarda. Paylaşımı durdurunca pano geri gelir.");
+    mediaOwner = true;
+    if (typeof window.onOfficeShare === "function") window.onOfficeShare(stream);
+    announceMedia({ mode: "share", youtubeId: "" });
   } catch (error) {
     screenNote(shareFailure(error));
   }
@@ -1062,6 +1093,10 @@ function playYoutube(input) {
   faceScreen();
   focusMeeting();
   screenNote("Video duvarda. Sinema Odak Modu ekranın karşısına alır.");
+  if (!applyingRemote) {
+    mediaOwner = true;
+    announceMedia({ mode: "youtube", youtubeId: id });
+  }
 }
 
 function buildYoutubeLayer(host, canvas) {
@@ -1137,7 +1172,9 @@ function frame(now) {
     screenCanvas.dataset.second = String(Math.floor(now / 1000));
     paintScreen();
   }
-  updateFounder(time, reduced, Math.min(0.05, lastFrame ? (now - lastFrame) / 1000 : 0.016));
+  const dt = Math.min(0.05, lastFrame ? (now - lastFrame) / 1000 : 0.016);
+  updateFounder(time, reduced, dt);
+  stepRemotes(time, reduced, dt);
   lastFrame = now;
   controls.update();
   if (css3d) css3d.render(scene, camera);
@@ -1253,6 +1290,8 @@ async function bootOffice() {
   }
   window.addEventListener("resize", resize);
   paintScreen();
+  renderRemotes();
+  if (typeof window.onOfficeReady === "function") window.onOfficeReady();
   requestAnimationFrame(frame);
 }
 
@@ -1273,3 +1312,165 @@ window.releaseOfficeMedia = () => {
     showBoard("Durum panosu açık.");
   }
 };
+window.syncOfficePeers = (peers) => {
+  pendingPeers = Array.isArray(peers) ? peers : [];
+  if (scene) renderRemotes();
+};
+window.setOfficeIdentity = (name, title) => {
+  if (!founderLabel) return;
+  const who = String(name || "Barış").trim() || "Barış";
+  const role = String(title || "Kurucu").trim() || "Kurucu";
+  founderLabel.textContent = who + " (" + role + ")";
+};
+window.officeApplyMedia = (payload) => {
+  if (!payload) return;
+  applyingRemote = true;
+  try {
+    if (payload.mode === "youtube" && payload.youtubeId) playYoutube(payload.youtubeId);
+    else if (payload.mode === "board") showBoard("");
+    else if (payload.mode === "share") screenNote("Bir çalışma arkadaşı ekran paylaşıyor.");
+  } finally {
+    applyingRemote = false;
+    mediaOwner = false;
+  }
+};
+window.officeShowRemoteStream = async (stream) => {
+  if (!screenMesh || !stream) return;
+  applyingRemote = true;
+  try {
+    clearYoutube();
+    if (!shareVideo) {
+      shareVideo = document.createElement("video");
+      shareVideo.autoplay = true;
+      shareVideo.muted = true;
+      shareVideo.playsInline = true;
+      shareVideo.style.display = "none";
+      document.body.appendChild(shareVideo);
+    }
+    shareVideo.srcObject = stream;
+    await shareVideo.play();
+    if (shareTexture) shareTexture.dispose();
+    shareTexture = new THREE.VideoTexture(shareVideo);
+    shareTexture.colorSpace = THREE.SRGBColorSpace;
+    screenMode = "share";
+    applyScreenMap(shareTexture, true);
+    syncMediaPointer();
+    screenNote("Paylaşılan ekran duvarda.");
+  } finally {
+    applyingRemote = false;
+    mediaOwner = false;
+  }
+};
+
+function publishPose() {
+  if (!founder || typeof window.onOfficePose !== "function") return;
+  const now = performance.now();
+  if (now - poseStamp < 100) return;
+  poseStamp = now;
+  window.onOfficePose({
+    x: founder.position.x,
+    z: founder.position.z,
+    yaw: founder.rotation.y,
+    sitting: pose === "sit",
+    speaking: Boolean(window.officeSpeaking),
+  });
+}
+
+function poseRemote(group, mode, time) {
+  const legs = group.userData.legs || [];
+  const arms = group.userData.arms || [];
+  if (mode === "sit") {
+    legs.forEach((leg) => { leg.rotation.x = 1.25; });
+    arms.forEach((arm, index) => { arm.rotation.x = 0.4; arm.rotation.z = index ? -0.25 : 0.25; });
+    return;
+  }
+  if (mode === "walk") {
+    const swing = Math.sin(time * 9) * 0.7;
+    if (legs[0]) legs[0].rotation.x = swing;
+    if (legs[1]) legs[1].rotation.x = -swing;
+    if (arms[0]) arms[0].rotation.x = -swing * 0.75;
+    if (arms[1]) arms[1].rotation.x = swing * 0.75;
+    return;
+  }
+  legs.forEach((leg) => { leg.rotation.x = 0.08; });
+  arms.forEach((arm, index) => { arm.rotation.x = 0.1; arm.rotation.z = index ? -0.28 : 0.28; });
+}
+
+function ensureRemote(peer) {
+  let entry = remotes.get(peer.id);
+  if (entry) {
+    entry.badge.textContent = peer.name + (peer.title ? " (" + peer.title + ")" : "");
+    entry.badge.classList.toggle("is-speaking", Boolean(peer.speaking));
+    return entry;
+  }
+  const group = makeFounder();
+  group.userData.kind = "remote";
+  const jacket = group.children[0];
+  if (jacket && jacket.material && jacket.material.color) {
+    const color = REMOTE_COLORS[(peer.id || "").length % REMOTE_COLORS.length];
+    jacket.material.color.setHex(color);
+  }
+  group.position.set(peer.x || 0, 0, peer.z || 3);
+  group.rotation.y = Number(peer.yaw) || Math.PI;
+  scene.add(group);
+  const badge = document.createElement("span");
+  badge.className = "role-tag";
+  badge.textContent = peer.name + (peer.title ? " (" + peer.title + ")" : "");
+  const label = new CSS2DObject(badge);
+  label.position.set(0, 1.85, 0);
+  group.add(label);
+  trackedLabels.push({ element: badge, object3d: group });
+  const speak = new THREE.Mesh(
+    new THREE.SphereGeometry(0.05, 12, 8),
+    new THREE.MeshBasicMaterial({ color: 0xe8c99a }),
+  );
+  speak.position.set(0, 1.72, 0.12);
+  speak.visible = Boolean(peer.speaking);
+  group.add(speak);
+  entry = { group, badge, speak, goal: peer };
+  remotes.set(peer.id, entry);
+  return entry;
+}
+
+function renderRemotes() {
+  const seen = new Set();
+  pendingPeers.forEach((peer) => {
+    if (!peer || !peer.id || !peer.name) return;
+    seen.add(peer.id);
+    const entry = ensureRemote(peer);
+    entry.goal = peer;
+    entry.speak.visible = Boolean(peer.speaking);
+    entry.badge.classList.toggle("is-speaking", Boolean(peer.speaking));
+  });
+  [...remotes.keys()].forEach((id) => {
+    if (seen.has(id)) return;
+    const entry = remotes.get(id);
+    const index = trackedLabels.findIndex((item) => item.element === entry.badge);
+    if (index >= 0) trackedLabels.splice(index, 1);
+    entry.badge.remove();
+    scene.remove(entry.group);
+    remotes.delete(id);
+  });
+}
+
+function stepRemotes(time, reduced, dt) {
+  remotes.forEach((entry) => {
+    const goal = entry.goal || {};
+    const group = entry.group;
+    const dx = (goal.x || 0) - group.position.x;
+    const dz = (goal.z || 0) - group.position.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist > 0.05) {
+      const step = Math.min(dist, (reduced ? 4 : 1.85) * dt);
+      group.position.x += (dx / dist) * step;
+      group.position.z += (dz / dist) * step;
+      group.rotation.y = dampAngle(group.rotation.y, Math.atan2(dx, dz), 0.25);
+      poseRemote(group, "walk", time);
+      return;
+    }
+    group.position.x = goal.x || group.position.x;
+    group.position.z = goal.z || group.position.z;
+    group.rotation.y = dampAngle(group.rotation.y, Number(goal.yaw) || group.rotation.y, reduced ? 1 : 0.2);
+    poseRemote(group, goal.sitting ? "sit" : "idle", time);
+  });
+}

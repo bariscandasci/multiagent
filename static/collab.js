@@ -1,0 +1,793 @@
+(function () {
+  const PROFILE_KEY = "bcd-employee";
+  const MENTIONS = [
+    ["@yönetici", ""],
+    ["@yonetici", ""],
+    ["@pazar", "Pazar, satış ve müşteri: "],
+    ["@arge", "Teknik, mimari ve Ar-Ge: "],
+    ["@finans", "Finans, gider ve maliyet: "]
+  ];
+  const peers = new Map();
+  const pcs = new Map();
+  const iceQueues = new Map();
+  let socket = null;
+  let selfId = "";
+  let voiceOn = false;
+  let localStream = null;
+  let shareStream = null;
+  let channel = "genel";
+  let reconnectTimer = 0;
+  let speaking = false;
+  let analyserTick = 0;
+  let directory = [];
+
+  function profile() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(PROFILE_KEY) || "{}");
+      if (saved && saved.name) return saved;
+    } catch (error) {
+      /* kayıt bozuksa varsayılan profile dön */
+    }
+    return { name: "Barış Can Daşcı", title: "Kurucu", status: "online" };
+  }
+
+  function saveProfile(next) {
+    localStorage.setItem(PROFILE_KEY, JSON.stringify(next));
+    window.officeIdentity = next;
+    paintProfile(next);
+    if (window.setOfficeIdentity) window.setOfficeIdentity(next.name, next.title);
+    send({ type: "profile", name: next.name, title: next.title, status: next.status });
+    fetch("/api/auth/me", {
+      method: "PATCH",
+      credentials: "same-origin",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: next.name, title: next.title })
+    }).catch(() => {});
+  }
+
+  const STATUS_WORD = { online: "Çevrimiçi", meeting: "Toplantıda", busy: "Meşgul" };
+  const ROOM_AGENTS = ["Sistem Yönetici", "Yazılım Mimarı", "Satış & CRM", "Muhasebeci"];
+  let deaf = false;
+
+  function paintProfile(next) {
+    const name = document.getElementById("employee-name");
+    const title = document.getElementById("employee-title");
+    const status = document.getElementById("employee-status");
+    const dot = document.getElementById("employee-dot");
+    if (name && document.activeElement !== name) name.value = next.name;
+    if (title && document.activeElement !== title) title.value = next.title;
+    if (status) status.value = next.status || "online";
+    if (dot) dot.dataset.status = next.status || "online";
+    const label = document.getElementById("employee-label");
+    if (label) label.textContent = next.name + " — " + (STATUS_WORD[next.status] || "Çevrimiçi");
+    paintRoster();
+  }
+
+  function note(text) {
+    const node = document.getElementById("room-note");
+    if (node) node.textContent = text || "";
+  }
+
+  function send(payload) {
+    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+    socket.send(JSON.stringify(payload));
+  }
+
+  function wsUrl() {
+    const protocol = location.protocol === "https:" ? "wss" : "ws";
+    return protocol + "://" + location.host + "/ws/office";
+  }
+
+  function connect() {
+    if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) return;
+    const who = profile();
+    let opened;
+    try {
+      opened = new WebSocket(wsUrl());
+    } catch (error) {
+      note("Toplantı odasına bağlanılamadı.");
+      scheduleReconnect();
+      return;
+    }
+    socket = opened;
+    opened.addEventListener("open", () => {
+      note("Odaya bağlı.");
+      send({ type: "hello", name: who.name, title: who.title, status: who.status });
+    });
+    opened.addEventListener("message", (event) => {
+      let payload;
+      try {
+        payload = JSON.parse(event.data);
+      } catch (error) {
+        return;
+      }
+      onEvent(payload);
+    });
+    opened.addEventListener("close", () => {
+      socket = null;
+      selfId = "";
+      note("Bağlantı koptu. Yeniden denenecek.");
+      scheduleReconnect();
+    });
+  }
+
+  function scheduleReconnect() {
+    window.clearTimeout(reconnectTimer);
+    reconnectTimer = window.setTimeout(connect, 2000);
+  }
+
+  function onEvent(payload) {
+    if (payload.type === "welcome") {
+      selfId = payload.self && payload.self.id;
+      peers.clear();
+      (payload.peers || []).forEach((peer) => peers.set(peer.id, peer));
+      publishPeers();
+      paintChannels(payload.channels || {});
+      if (payload.media && payload.media.mode && payload.media.mode !== "board" && window.officeApplyMedia) {
+        window.officeApplyMedia(payload.media);
+      }
+      if (voiceOn) (payload.peers || []).forEach((peer) => maybeOffer(peer));
+      refreshDirectory();
+      return;
+    }
+    if (payload.type === "peer" && payload.peer) {
+      if (payload.peer.id === selfId) return;
+      peers.set(payload.peer.id, Object.assign(peers.get(payload.peer.id) || {}, payload.peer));
+      publishPeers();
+      if (voiceOn) maybeOffer(payload.peer);
+      return;
+    }
+    if (payload.type === "pose") {
+      if (!payload.id || payload.id === selfId || !peers.has(payload.id)) return;
+      peers.set(payload.id, Object.assign(peers.get(payload.id), payload));
+      publishPeers();
+      return;
+    }
+    if (payload.type === "peer-left") {
+      peers.delete(payload.id);
+      closePeer(payload.id);
+      publishPeers();
+      return;
+    }
+    if (payload.type === "chat") {
+      appendChat(payload);
+      if (payload.id === selfId && payload.mentions && payload.mentions.length && !payload.agent) {
+        askMention(payload);
+      }
+      return;
+    }
+    if (payload.type === "media") {
+      if (payload.from === selfId) return;
+      if (window.officeApplyMedia) window.officeApplyMedia(payload);
+      return;
+    }
+    if (payload.type === "signal" && payload.from) {
+      onSignal(payload.from, payload.data || {});
+      return;
+    }
+    if (payload.type === "error") note(payload.detail || "Oda isteği reddedildi.");
+  }
+
+  function hue(name) {
+    const colors = ["#5865f2", "#57f287", "#fee75c", "#eb459e", "#ed4245", "#3ba55d", "#faa61a"];
+    let total = 0;
+    for (const char of String(name || "E")) total += char.charCodeAt(0);
+    return colors[total % colors.length];
+  }
+
+  function personRow(name, mark, offline) {
+    const item = document.createElement("li");
+    if (offline) item.className = "offline";
+    const avatar = document.createElement("span");
+    avatar.className = "avatar sm";
+    avatar.style.background = hue(name);
+    avatar.textContent = String(name || "E").trim().charAt(0).toUpperCase();
+    const label = document.createElement("span");
+    label.textContent = name + (mark === "👑" ? " 👑" : "");
+    item.append(avatar, label);
+    if (mark === "BOT") {
+      const tag = document.createElement("span");
+      tag.className = "bot-tag";
+      tag.textContent = "BOT";
+      item.append(tag);
+    }
+    return item;
+  }
+
+  function paintRoster() {
+    const voice = document.getElementById("voice-roster");
+    const members = document.getElementById("member-list");
+    const current = profile();
+    const people = [];
+    if (selfId || current.name) people.push(current);
+    peers.forEach((peer) => {
+      if (peer && peer.name && peer.id !== selfId) people.push(peer);
+    });
+    const voiced = [];
+    if (voiceOn && current.name) voiced.push(current);
+    peers.forEach((peer) => {
+      if (peer && peer.name && peer.voice && peer.id !== selfId) voiced.push(peer);
+    });
+    if (voice) {
+      voice.replaceChildren();
+      voiced.forEach((person) => voice.appendChild(personRow(person.name, "")));
+    }
+    if (members) {
+      members.replaceChildren();
+      people.forEach((person) => {
+        const title = String(person.title || "").toLocaleLowerCase("tr");
+        members.appendChild(personRow(person.name, title.includes("kurucu") ? "👑" : ""));
+      });
+      ROOM_AGENTS.forEach((agent) => members.appendChild(personRow(agent, "BOT")));
+    }
+    const offline = document.getElementById("member-offline");
+    if (offline) {
+      const onlineNames = new Set(people.map((person) => person.name));
+      offline.replaceChildren();
+      directory.forEach((person) => {
+        if (!person || !person.name || onlineNames.has(person.name)) return;
+        offline.appendChild(personRow(person.name, "", true));
+      });
+    }
+  }
+
+  function refreshDirectory() {
+    fetch("/api/auth/directory", { credentials: "same-origin" })
+      .then((response) => (response.ok ? response.json() : { people: [] }))
+      .then((body) => {
+        directory = body.people || [];
+        paintRoster();
+      })
+      .catch(() => {});
+  }
+
+  function paintFounder(me) {
+    const box = document.getElementById("founder-tools");
+    const logout = document.getElementById("logout-button");
+    if (logout) logout.classList.toggle("hidden", !(me && me.authenticated));
+    if (!box) return;
+    const founder = !!(me && me.role === "founder");
+    box.classList.toggle("hidden", !founder);
+    if (!founder) return;
+    fetch("/api/auth/team", { credentials: "same-origin" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((body) => {
+        if (!body) return;
+        const input = document.getElementById("invite-code");
+        if (input && document.activeElement !== input) input.value = body.invite_code || "";
+        const list = document.getElementById("team-admin");
+        if (!list) return;
+        list.replaceChildren();
+        (body.users || []).forEach((user) => {
+          const item = document.createElement("li");
+          const label = document.createElement("span");
+          label.textContent = user.name + " · " + user.username;
+          const button = document.createElement("button");
+          button.type = "button";
+          button.textContent = user.disabled ? "Devre dışı" : "Devre dışı bırak";
+          button.disabled = !!user.disabled;
+          button.addEventListener("click", () => disableUser(user.username));
+          item.append(label, button);
+          list.appendChild(item);
+        });
+      })
+      .catch(() => {});
+  }
+
+  function disableUser(username) {
+    fetch("/api/auth/users/" + encodeURIComponent(username) + "/disable", {
+      method: "POST",
+      credentials: "same-origin"
+    })
+      .then((response) => {
+        if (response.ok) paintFounder({ authenticated: true, role: "founder" });
+        else note("Hesap kapatılamadı.");
+      })
+      .catch(() => note("Hesap kapatılamadı."));
+  }
+
+  function paintVoiceStrip() {
+    const strip = document.getElementById("voice-strip");
+    if (strip) strip.classList.toggle("hidden", !voiceOn);
+  }
+
+  function publishPeers() {
+    if (window.syncOfficePeers) window.syncOfficePeers([...peers.values()]);
+    const count = document.getElementById("room-count");
+    if (count) count.textContent = String(peers.size + (selfId ? 1 : 0));
+    paintRoster();
+  }
+
+  function paintChannels(channels) {
+    ["genel", "projeler", "room"].forEach((name) => {
+      const list = channels[name] || [];
+      const box = document.getElementById(name === "room" ? "room-log" : "channel-log");
+      if (!box || (name !== "room" && name !== channel)) return;
+      if (name === "room") {
+        box.replaceChildren();
+        list.forEach(appendRoomLine);
+        return;
+      }
+      box.replaceChildren();
+      delete box.dataset.day;
+      list.forEach(appendChannelLine);
+    });
+  }
+
+  function dayLabel(value) {
+    const date = value ? new Date(value) : new Date();
+    if (Number.isNaN(date.getTime())) return "";
+    const days = ["Pazar", "Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi"];
+    const months = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
+    return date.getDate() + " " + months[date.getMonth()] + " " + date.getFullYear() + " " + days[date.getDay()];
+  }
+
+  function clock(value) {
+    const date = value ? new Date(value) : new Date();
+    if (Number.isNaN(date.getTime())) return "";
+    return String(date.getHours()).padStart(2, "0") + ":" + String(date.getMinutes()).padStart(2, "0");
+  }
+
+  function ensureDay(box, at) {
+    const day = dayLabel(at);
+    if (!day || box.dataset.day === day) return;
+    const welcome = document.getElementById("channel-day");
+    if (!box.dataset.day && welcome && welcome.textContent.trim() === day) {
+      box.dataset.day = day;
+      return;
+    }
+    const sep = document.createElement("div");
+    sep.className = "day-sep";
+    sep.textContent = day;
+    box.appendChild(sep);
+    box.dataset.day = day;
+  }
+
+  function appendChat(item) {
+    if (item.channel === "room") appendRoomLine(item);
+    else if (item.channel === channel) appendChannelLine(item);
+  }
+
+  function line(item) {
+    const row = document.createElement("p");
+    const who = document.createElement("strong");
+    who.textContent = item.name || "Ekip";
+    row.append(who, document.createTextNode(" " + (item.text || "")));
+    return row;
+  }
+
+  function appendChannelLine(item) {
+    const box = document.getElementById("channel-log");
+    if (!box) return;
+    ensureDay(box, item.at);
+    const row = document.createElement("article");
+    row.className = "msg";
+    const avatar = document.createElement("span");
+    avatar.className = "avatar";
+    avatar.style.background = hue(item.name || "E");
+    avatar.textContent = String(item.name || "E").trim().charAt(0).toUpperCase();
+    const body = document.createElement("div");
+    const head = document.createElement("p");
+    const who = document.createElement("strong");
+    who.textContent = item.name || "Ekip";
+    const time = document.createElement("time");
+    time.textContent = clock(item.at);
+    head.append(who, time);
+    if (item.agent) {
+      const tag = document.createElement("span");
+      tag.className = "bot-tag";
+      tag.textContent = "BOT";
+      head.append(tag);
+    }
+    const text = document.createElement("p");
+    text.textContent = item.text || "";
+    body.append(head, text);
+    row.append(avatar, body);
+    box.appendChild(row);
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function appendRoomLine(item) {
+    const box = document.getElementById("room-log");
+    if (!box) return;
+    box.appendChild(line(item));
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function say(target, text, agent, agentName) {
+    const clean = String(text || "").trim();
+    if (!clean) return;
+    send({
+      type: "chat",
+      channel: target,
+      text: clean,
+      agent: Boolean(agent),
+      name: agentName || ""
+    });
+  }
+
+  async function askMention(item) {
+    if (typeof window.askChannel !== "function") return;
+    const folded = item.text.toLocaleLowerCase("tr");
+    const rule = MENTIONS.find(([token]) => folded.includes(token));
+    const prompt = (rule ? rule[1] : "") + item.text;
+    let answer = "";
+    try {
+      answer = await window.askChannel(prompt);
+    } catch (error) {
+      answer = "";
+    }
+    if (!answer) return;
+    say(item.channel, answer, true, "Yönetici");
+  }
+
+  function openChannel(name) {
+    channel = name === "projeler" ? "projeler" : "genel";
+    const title = document.getElementById("channel-title");
+    if (title) title.textContent = "# " + channel;
+    const welcome = document.getElementById("channel-welcome");
+    if (welcome) welcome.textContent = "#" + channel + " kanalına hoş geldiniz";
+    const input = document.getElementById("channel-text");
+    if (input) input.placeholder = "#" + channel + " kanalına mesaj gönder";
+    if (window.showView) window.showView("channels");
+    paintChannelNav();
+    fetch("/api/channels", { credentials: "same-origin" })
+      .then((response) => response.ok ? response.json() : null)
+      .then((body) => { if (body) paintChannels(body.channels || {}); })
+      .catch(() => {});
+  }
+
+  function paintChannelNav() {
+    document.querySelectorAll("[data-channel-nav]").forEach((button) => {
+      const on = button.dataset.channelNav === channel;
+      button.className = on
+        ? "nav-btn is-on"
+        : "nav-btn";
+    });
+  }
+
+  async function joinVoice() {
+    if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      note("Sesli görüşme için localhost veya Tailscale HTTPS/Serve adresi gerekir.");
+      return;
+    }
+    try {
+      localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+    } catch (error) {
+      note("Mikrofon izni verilmedi.");
+      return;
+    }
+    voiceOn = true;
+    const button = document.getElementById("room-join");
+    if (button) button.setAttribute("aria-pressed", "true");
+    document.getElementById("room-mic").disabled = false;
+    send({ type: "voice", voice: true });
+    peers.forEach((peer) => maybeOffer(peer));
+    watchSpeaking();
+    paintVoiceStrip();
+    paintRoster();
+    note("Sesli odadasınız.");
+    if (window.showView) window.showView("office");
+  }
+
+  function leaveVoice() {
+    voiceOn = false;
+    speaking = false;
+    window.officeSpeaking = false;
+    if (localStream) {
+      localStream.getTracks().forEach((track) => track.stop());
+      localStream = null;
+    }
+    pcs.forEach((_, id) => closePeer(id));
+    send({ type: "voice", voice: false });
+    const button = document.getElementById("room-join");
+    if (button) button.setAttribute("aria-pressed", "false");
+    const mic = document.getElementById("room-mic");
+    if (mic) mic.setAttribute("aria-pressed", "false");
+    paintVoiceStrip();
+    paintRoster();
+    note("Sesli odadan ayrıldınız.");
+    if (document.body.classList.contains("room-live") && window.showView) window.showView("voice");
+  }
+
+  async function toggleMic() {
+    if (!localStream) {
+      await joinVoice();
+      const mic = document.getElementById("room-mic");
+      if (mic) mic.setAttribute("aria-pressed", voiceOn ? "true" : "false");
+      return;
+    }
+    const track = localStream.getAudioTracks()[0];
+    if (!track) return;
+    track.enabled = !track.enabled;
+    const mic = document.getElementById("room-mic");
+    if (mic) mic.setAttribute("aria-pressed", track.enabled ? "true" : "false");
+  }
+
+  function toggleDeafen() {
+    deaf = !deaf;
+    document.querySelectorAll("audio").forEach((node) => { node.muted = deaf; });
+    const button = document.getElementById("dock-deafen");
+    if (button) button.setAttribute("aria-pressed", deaf ? "true" : "false");
+  }
+
+  async function toggleCamera() {
+    if (!window.isSecureContext || !navigator.mediaDevices) {
+      note("Kamera için localhost veya Tailscale HTTPS/Serve adresi gerekir.");
+      return;
+    }
+    const existing = localStream && localStream.getVideoTracks()[0];
+    if (existing) {
+      existing.stop();
+      localStream.removeTrack(existing);
+      const preview = document.getElementById("camera-preview");
+      if (preview) preview.remove();
+      return;
+    }
+    let video;
+    try {
+      video = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+    } catch (error) {
+      note("Kamera izni verilmedi.");
+      return;
+    }
+    const track = video.getVideoTracks()[0];
+    if (!localStream) localStream = new MediaStream();
+    localStream.addTrack(track);
+    pcs.forEach((pc) => pc.addTrack(track, localStream));
+    let preview = document.getElementById("camera-preview");
+    if (!preview) {
+      preview = document.createElement("video");
+      preview.id = "camera-preview";
+      preview.autoplay = true;
+      preview.muted = true;
+      preview.playsInline = true;
+      preview.style.cssText = "position:fixed;right:1rem;bottom:6.5rem;z-index:41;width:160px;border-radius:12px;";
+      document.body.appendChild(preview);
+    }
+    preview.srcObject = new MediaStream([track]);
+  }
+
+  function maybeOffer(peer) {
+    if (!voiceOn || !peer || !peer.voice || peer.id === selfId) return;
+    if (!selfId || selfId < peer.id) return;
+    negotiate(peer.id, true);
+  }
+
+  async function ensurePc(id) {
+    const existing = pcs.get(id);
+    if (existing) return existing;
+    const pc = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] });
+    pcs.set(id, pc);
+    if (localStream) localStream.getTracks().forEach((track) => pc.addTrack(track, localStream));
+    if (shareStream) {
+      const video = shareStream.getVideoTracks()[0];
+      if (video) pc.addTrack(video, shareStream);
+    }
+    pc.addEventListener("icecandidate", (event) => {
+      if (event.candidate) send({ type: "signal", to: id, data: { candidate: event.candidate } });
+    });
+    pc.addEventListener("track", (event) => {
+      const stream = event.streams[0] || new MediaStream([event.track]);
+      if (event.track.kind === "video") {
+        if (window.officeShowRemoteStream) window.officeShowRemoteStream(stream);
+        return;
+      }
+      let audio = document.getElementById("voice-" + id);
+      if (!audio) {
+        audio = document.createElement("audio");
+        audio.id = "voice-" + id;
+        audio.autoplay = true;
+        document.body.appendChild(audio);
+      }
+      audio.srcObject = stream;
+    });
+    return pc;
+  }
+
+  async function negotiate(id, offer) {
+    const pc = await ensurePc(id);
+    if (!offer || pc.signalingState !== "stable") return;
+    const description = await pc.createOffer();
+    await pc.setLocalDescription(description);
+    send({ type: "signal", to: id, data: { sdp: pc.localDescription } });
+  }
+
+  async function onSignal(from, data) {
+    const pc = await ensurePc(from);
+    if (data.sdp) {
+      await pc.setRemoteDescription(data.sdp);
+      const queued = iceQueues.get(from) || [];
+      iceQueues.delete(from);
+      for (const candidate of queued) {
+        try { await pc.addIceCandidate(candidate); } catch (error) { /* aday geçersiz */ }
+      }
+      if (data.sdp.type === "offer") {
+        const answer = await pc.createAnswer();
+        await pc.setLocalDescription(answer);
+        send({ type: "signal", to: from, data: { sdp: pc.localDescription } });
+      }
+      return;
+    }
+    if (data.candidate) {
+      if (!pc.remoteDescription) {
+        const queued = iceQueues.get(from) || [];
+        queued.push(data.candidate);
+        iceQueues.set(from, queued);
+        return;
+      }
+      try { await pc.addIceCandidate(data.candidate); } catch (error) { /* aday geçersiz */ }
+    }
+  }
+
+  function closePeer(id) {
+    const pc = pcs.get(id);
+    if (pc) pc.close();
+    pcs.delete(id);
+    iceQueues.delete(id);
+    const audio = document.getElementById("voice-" + id);
+    if (audio) audio.remove();
+  }
+
+  async function shareScreen() {
+    if (window.officeStartShare) await window.officeStartShare();
+  }
+
+  async function attachShare(stream) {
+    shareStream = stream;
+    const video = stream.getVideoTracks()[0];
+    if (!video) return;
+    for (const [id, pc] of pcs) {
+      const sender = pc.getSenders().find((item) => item.track && item.track.kind === "video");
+      if (sender) await sender.replaceTrack(video);
+      else pc.addTrack(video, stream);
+      if (pc.signalingState === "stable") {
+        const description = await pc.createOffer();
+        await pc.setLocalDescription(description);
+        send({ type: "signal", to: id, data: { sdp: pc.localDescription } });
+      }
+    }
+  }
+
+  function watchSpeaking() {
+    if (!localStream || typeof AudioContext === "undefined") return;
+    const context = new AudioContext();
+    const source = context.createMediaStreamSource(localStream);
+    const analyser = context.createAnalyser();
+    analyser.fftSize = 512;
+    source.connect(analyser);
+    const bins = new Uint8Array(analyser.frequencyBinCount);
+    const tick = () => {
+      if (!voiceOn) {
+        context.close();
+        return;
+      }
+      analyser.getByteFrequencyData(bins);
+      const average = bins.reduce((sum, value) => sum + value, 0) / bins.length;
+      const next = average > 18;
+      if (next !== speaking) {
+        speaking = next;
+        window.officeSpeaking = next;
+      }
+      analyserTick = window.requestAnimationFrame(tick);
+    };
+    tick();
+  }
+
+  window.onOfficeReady = () => publishPeers();
+  window.onOfficePose = (pose) => send(Object.assign({ type: "pose" }, pose));
+  window.onOfficeMedia = (payload) => send(Object.assign({ type: "media" }, payload));
+  window.onOfficeShare = (stream) => { attachShare(stream); };
+  window.openChannel = openChannel;
+  window.paintChannelNav = paintChannelNav;
+
+  document.getElementById("employee-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    saveProfile({
+      name: document.getElementById("employee-name").value.trim() || "Barış Can Daşcı",
+      title: document.getElementById("employee-title").value.trim() || "Kurucu",
+      status: document.getElementById("employee-status").value
+    });
+    const modal = document.getElementById("profile-modal");
+    if (modal) modal.classList.add("hidden");
+    note("Profil güncellendi.");
+  });
+  const profileOpen = document.getElementById("profile-open");
+  if (profileOpen) {
+    profileOpen.addEventListener("click", () => {
+      const modal = document.getElementById("profile-modal");
+      if (modal) modal.classList.remove("hidden");
+    });
+  }
+  const profileModal = document.getElementById("profile-modal");
+  if (profileModal) {
+    profileModal.addEventListener("click", (event) => {
+      if (event.target === profileModal) profileModal.classList.add("hidden");
+    });
+  }
+  const deafen = document.getElementById("dock-deafen");
+  if (deafen) deafen.addEventListener("click", toggleDeafen);
+  const speaker = document.getElementById("voice-speaker");
+  if (speaker) speaker.addEventListener("click", toggleDeafen);
+  const camera = document.getElementById("meet-camera");
+  if (camera) camera.addEventListener("click", toggleCamera);
+  const sideCamera = document.getElementById("voice-camera");
+  if (sideCamera) sideCamera.addEventListener("click", toggleCamera);
+  document.getElementById("nav-genel").addEventListener("click", () => openChannel("genel"));
+  document.getElementById("nav-projeler").addEventListener("click", () => openChannel("projeler"));
+  document.getElementById("channel-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const input = document.getElementById("channel-text");
+    say(channel, input.value, false);
+    input.value = "";
+  });
+  document.getElementById("room-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const input = document.getElementById("room-text");
+    say("room", input.value, false);
+    input.value = "";
+  });
+  document.getElementById("room-emoji").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-emoji]");
+    if (button) say("room", button.dataset.emoji, false);
+  });
+  document.getElementById("room-join").addEventListener("click", joinVoice);
+  document.getElementById("room-leave").addEventListener("click", leaveVoice);
+  document.getElementById("room-mic").addEventListener("click", toggleMic);
+  document.getElementById("room-share").addEventListener("click", shareScreen);
+  document.getElementById("room-3d").addEventListener("click", () => {
+    if (window.showView) window.showView("office");
+  });
+
+  const inviteForm = document.getElementById("invite-form");
+  if (inviteForm) {
+    inviteForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const code = document.getElementById("invite-code").value.trim();
+      fetch("/api/auth/invite", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ code })
+      })
+        .then((response) => note(response.ok ? "Davet kodu güncellendi." : "Davet kodu kaydedilemedi."))
+        .catch(() => note("Davet kodu kaydedilemedi."));
+    });
+  }
+  const logout = document.getElementById("logout-button");
+  if (logout) {
+    logout.addEventListener("click", () => {
+      fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" })
+        .finally(() => { location.href = "/giris"; });
+    });
+  }
+
+  const channelDay = document.getElementById("channel-day");
+  if (channelDay) channelDay.textContent = dayLabel(new Date().toISOString());
+  const initial = profile();
+  window.officeIdentity = initial;
+  paintProfile(initial);
+  fetch("/api/auth/me", { credentials: "same-origin" })
+    .then((response) => (response.ok ? response.json() : null))
+    .then((me) => {
+      if (me && me.authenticated) {
+        const current = profile();
+        saveProfile({ name: me.name, title: me.title, status: current.status || "online" });
+        paintFounder(me);
+      }
+    })
+    .catch(() => {})
+    .finally(() => {
+      const who = profile();
+      window.officeIdentity = who;
+      window.addEventListener("load", () => {
+        if (window.setOfficeIdentity) window.setOfficeIdentity(who.name, who.title);
+      });
+      if (document.readyState === "complete" && window.setOfficeIdentity) {
+        window.setOfficeIdentity(who.name, who.title);
+      }
+      connect();
+      refreshDirectory();
+      if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+    });
+})();

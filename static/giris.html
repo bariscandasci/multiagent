@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BCD TECHNOLOGIES — Giriş</title>
+  <meta name="theme-color" content="#5865f2">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" href="/icon-192.png">
+  <link rel="apple-touch-icon" href="/icon-192.png">
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #111216; color: #f2f3f5; font-family: Inter, "Segoe UI", sans-serif; }
+    main { width: min(420px, calc(100% - 2rem)); background: #17181e; border: 1px solid rgba(255,255,255,0.06); border-radius: 16px; padding: 1.4rem; }
+    h1 { margin: 0; font-size: 1.15rem; letter-spacing: 0.04em; }
+    p.lead { margin: 0.35rem 0 1rem; color: #b5bac1; font-size: 0.88rem; }
+    .tabs { display: flex; gap: 0.4rem; margin-bottom: 1rem; }
+    .tabs button { flex: 1; border: 0; border-radius: 8px; background: transparent; color: #dbdee1; padding: 0.55rem; font: inherit; cursor: pointer; }
+    .tabs button[aria-selected="true"] { background: #3b3d46; color: white; }
+    form { display: grid; gap: 0.55rem; }
+    label { font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; color: #949ba4; }
+    input { width: 100%; border: 1px solid rgba(255,255,255,0.08); background: #1c1d24; color: white; border-radius: 8px; padding: 0.65rem 0.7rem; font: inherit; }
+    button.submit { border: 0; border-radius: 8px; background: #5865f2; color: white; padding: 0.7rem; font: inherit; font-weight: 600; cursor: pointer; }
+    .note { min-height: 1.2rem; margin: 0.6rem 0 0; color: #faa61a; font-size: 0.82rem; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>BCD TECHNOLOGIES</h1>
+    <p class="lead">Komuta merkezine girin veya davet koduyla ekibe katılın.</p>
+    <div class="tabs" role="tablist">
+      <button id="tab-login" type="button" role="tab" aria-selected="true" aria-controls="login-panel">Giriş</button>
+      <button id="tab-join" type="button" role="tab" aria-selected="false" aria-controls="join-panel">Ekibe Katıl</button>
+    </div>
+    <form id="login-panel">
+      <label for="login-username">Kullanıcı adı</label>
+      <input id="login-username" name="username" autocomplete="username" required>
+      <label for="login-password">Şifre</label>
+      <input id="login-password" name="password" type="password" autocomplete="current-password" required>
+      <button class="submit" type="submit">Giriş yap</button>
+    </form>
+    <form id="join-panel" class="hidden">
+      <label for="join-invite">Davet kodu</label>
+      <input id="join-invite" name="invite_code" autocomplete="off" required>
+      <label for="join-name">Ad soyad</label>
+      <input id="join-name" name="name" autocomplete="name" required>
+      <label for="join-title">Unvan / departman</label>
+      <input id="join-title" name="title" autocomplete="organization-title" required>
+      <label for="join-username">Kullanıcı adı</label>
+      <input id="join-username" name="username" autocomplete="username" required>
+      <label for="join-password">Şifre</label>
+      <input id="join-password" name="password" type="password" autocomplete="new-password" required>
+      <button class="submit" type="submit">Hesap oluştur</button>
+    </form>
+    <p id="auth-note" class="note" role="status"></p>
+  </main>
+  <script>
+    const note = document.getElementById("auth-note");
+    const loginPanel = document.getElementById("login-panel");
+    const joinPanel = document.getElementById("join-panel");
+    document.getElementById("tab-login").addEventListener("click", () => selectTab(true));
+    document.getElementById("tab-join").addEventListener("click", () => selectTab(false));
+
+    function selectTab(login) {
+      document.getElementById("tab-login").setAttribute("aria-selected", login ? "true" : "false");
+      document.getElementById("tab-join").setAttribute("aria-selected", login ? "false" : "true");
+      loginPanel.classList.toggle("hidden", !login);
+      joinPanel.classList.toggle("hidden", login);
+      note.textContent = "";
+    }
+
+    async function submit(url, payload) {
+      note.textContent = "";
+      let response;
+      try {
+        response = await fetch(url, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+      } catch (error) {
+        note.textContent = "Sunucuya ulaşılamadı.";
+        return;
+      }
+      if (!response.ok) {
+        let detail = "Giriş tamamlanamadı.";
+        try {
+          const body = await response.json();
+          if (body && body.detail) detail = typeof body.detail === "string" ? body.detail : detail;
+        } catch (error) { /* gövde düz metinse genel not kalır */ }
+        note.textContent = detail;
+        return;
+      }
+      location.href = "/";
+    }
+
+    loginPanel.addEventListener("submit", (event) => {
+      event.preventDefault();
+      submit("/api/auth/login", {
+        username: document.getElementById("login-username").value.trim(),
+        password: document.getElementById("login-password").value
+      });
+    });
+    joinPanel.addEventListener("submit", (event) => {
+      event.preventDefault();
+      submit("/api/auth/register", {
+        invite_code: document.getElementById("join-invite").value.trim(),
+        name: document.getElementById("join-name").value.trim(),
+        title: document.getElementById("join-title").value.trim(),
+        username: document.getElementById("join-username").value.trim(),
+        password: document.getElementById("join-password").value
+      });
+    });
+    fetch("/api/auth/me", { credentials: "same-origin" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((me) => {
+        if (me && me.authenticated) location.href = "/";
+      })
+      .catch(() => {});
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+  </script>
+</body>
+</html>

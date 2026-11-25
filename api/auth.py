@@ -1,0 +1,407 @@
+"""Davet kodlu çalışan hesapları ve imzalı oturum çerezi.
+
+Şifreler PBKDF2 ile `data/kullanicilar.json` içine yazılır. Düz metin tutulmaz.
+Testler `USERS_PATH` yolunu geçici bir dosyaya çevirir.
+"""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import hmac
+import json
+import os
+import re
+import secrets
+import time
+from pathlib import Path
+
+from config import ROOT, admin_credentials, get_settings
+from tools.json_store import json_lock, save_json_safe
+
+USERS_PATH = ROOT / "data" / "kullanicilar.json"
+COOKIE = "bcd_session"
+MAX_AGE = 14 * 24 * 3600
+ITERATIONS = 260_000
+USER_RE = re.compile(r"^[A-Za-z0-9._-]{3,32}$")
+FOUNDER_NAME = "Barış Can Daşcı"
+FOUNDER_TITLE = "Kurucu (Admin)"
+
+
+class AuthError(Exception):
+    def __init__(self, status: int, detail: str) -> None:
+        self.status = status
+        self.detail = detail
+        super().__init__(detail)
+
+
+def _blank_store() -> dict:
+    return {
+        "invite_code": "",
+        "founder": {"name": FOUNDER_NAME, "title": FOUNDER_TITLE},
+        "users": [],
+    }
+
+
+def load_store() -> dict:
+    path = USERS_PATH
+    if not path.exists():
+        return _blank_store()
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise AuthError(500, "Kullanıcı kaydı okunamadı.") from exc
+    if not isinstance(payload, dict):
+        raise AuthError(500, "Kullanıcı kaydı okunamadı.")
+    payload.setdefault("invite_code", "")
+    founder = payload.get("founder")
+    if not isinstance(founder, dict):
+        payload["founder"] = {"name": FOUNDER_NAME, "title": FOUNDER_TITLE}
+    users = payload.get("users")
+    payload["users"] = users if isinstance(users, list) else []
+    return payload
+
+
+def _save(store: dict) -> None:
+    save_json_safe(USERS_PATH, store)
+
+
+def current_invite_code() -> str:
+    stored = str(load_store().get("invite_code") or "").strip()
+    if stored:
+        return stored
+    return get_settings().team_invite_code
+
+
+def founder_profile() -> dict[str, str]:
+    founder = load_store().get("founder") or {}
+    name = str(founder.get("name") or FOUNDER_NAME).strip() or FOUNDER_NAME
+    title = str(founder.get("title") or FOUNDER_TITLE).strip() or FOUNDER_TITLE
+    return {"name": name, "title": title}
+
+
+def _fold_name(value: str) -> str:
+    return value.casefold()
+
+
+def find_user(username: str) -> dict | None:
+    wanted = _fold_name(username.strip())
+    if not wanted:
+        return None
+    for user in load_store()["users"]:
+        if isinstance(user, dict) and _fold_name(str(user.get("username") or "")) == wanted:
+            return user
+    return None
+
+
+def hash_password(password: str) -> str:
+    salt = secrets.token_hex(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), bytes.fromhex(salt), ITERATIONS)
+    return f"pbkdf2_sha256${ITERATIONS}${salt}${digest.hex()}"
+
+
+def verify_password(password: str, stored: str) -> bool:
+    try:
+        scheme, rounds, salt, digest = str(stored).split("$", 3)
+        count = int(rounds)
+    except (ValueError, AttributeError):
+        return False
+    if scheme != "pbkdf2_sha256" or count < 1 or count > 1_000_000:
+        return False
+    check = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), bytes.fromhex(salt), count).hex()
+    return secrets.compare_digest(check, digest)
+
+
+def _same(left: str, right: str) -> bool:
+    return secrets.compare_digest(
+        hashlib.sha256(left.encode("utf-8")).digest(),
+        hashlib.sha256(right.encode("utf-8")).digest(),
+    )
+
+
+def _label(value: str, field: str) -> str:
+    text = " ".join(str(value or "").split())
+    if len(text) < 2 or len(text) > 80 or any(ord(char) < 32 for char in text):
+        raise AuthError(422, f"{field} 2 ile 80 karakter arasında olmalı.")
+    return text
+
+
+def _public(account: dict) -> dict:
+    return {
+        "authenticated": True,
+        "username": account["username"],
+        "name": account["name"],
+        "title": account["title"],
+        "role": account["role"],
+    }
+
+
+def register_user(invite_code: str, name: str, title: str, username: str, password: str) -> dict:
+    if not _same(str(invite_code or "").strip(), current_invite_code()):
+        raise AuthError(403, "Davet kodu hatalı.")
+    cleaned = str(username or "").strip()
+    if not USER_RE.fullmatch(cleaned):
+        raise AuthError(422, "Kullanıcı adı 3-32 karakter olmalı ve harf, rakam, nokta, alt çizgi veya tire içerebilir.")
+    if not isinstance(password, str) or len(password) < 8 or len(password) > 128:
+        raise AuthError(422, "Şifre en az 8 karakter olmalı.")
+    person = _label(name, "Ad soyad")
+    job = _label(title, "Unvan")
+    creds = admin_credentials()
+    if creds and _fold_name(cleaned) == _fold_name(creds[0]):
+        raise AuthError(409, "Bu kullanıcı adı alınmış.")
+    with json_lock(USERS_PATH):
+        store = load_store()
+        for user in store["users"]:
+            if isinstance(user, dict) and _fold_name(str(user.get("username") or "")) == _fold_name(cleaned):
+                raise AuthError(409, "Bu kullanıcı adı alınmış.")
+        if len(store["users"]) >= 200:
+            raise AuthError(403, "Ekip listesi dolu.")
+        store["users"].append(
+            {
+                "username": cleaned,
+                "name": person,
+                "title": job,
+                "password_hash": hash_password(password),
+                "role": "employee",
+                "disabled": False,
+            }
+        )
+        _save(store)
+    return {"username": cleaned, "name": person, "title": job, "role": "employee"}
+
+
+def authenticate(username: str, password: str) -> dict | None:
+    """Kurucu hesabı veya etkin çalışan. Devre dışı ve hatalı giriş None döner."""
+    given = str(username or "").strip()
+    secret = password if isinstance(password, str) else ""
+    creds = admin_credentials()
+    if creds and _same(given, creds[0]) and _same(secret, creds[1]):
+        profile = founder_profile()
+        return {"username": creds[0], "name": profile["name"], "title": profile["title"], "role": "founder"}
+    user = find_user(given)
+    if not user or user.get("disabled"):
+        return None
+    if not verify_password(secret, str(user.get("password_hash") or "")):
+        return None
+    return {
+        "username": str(user.get("username") or given),
+        "name": str(user.get("name") or given),
+        "title": str(user.get("title") or ""),
+        "role": "employee",
+    }
+
+
+def login_account(username: str, password: str) -> dict:
+    given = str(username or "").strip()
+    secret = password if isinstance(password, str) else ""
+    user = find_user(given)
+    if user and user.get("disabled") and verify_password(secret, str(user.get("password_hash") or "")):
+        raise AuthError(403, "Hesap devre dışı.")
+    account = authenticate(given, secret)
+    if account is None:
+        raise AuthError(401, "Kullanıcı adı veya şifre hatalı.")
+    return account
+
+
+def _session_key() -> bytes:
+    secret = os.getenv("SESSION_SECRET", "").strip()
+    if not secret:
+        creds = admin_credentials()
+        secret = creds[1] if creds else "bcd-local"
+    return hashlib.sha256(b"bcd-session:" + secret.encode("utf-8")).digest()
+
+
+def issue_token(account: dict) -> str:
+    payload = {
+        "u": account["username"],
+        "r": account["role"],
+        "exp": int(time.time()) + MAX_AGE,
+    }
+    body = base64.urlsafe_b64encode(json.dumps(payload, separators=(",", ":")).encode()).decode().rstrip("=")
+    signature = hmac.new(_session_key(), body.encode("ascii"), hashlib.sha256).hexdigest()
+    return f"{body}.{signature}"
+
+
+def read_token(token: str) -> dict | None:
+    body, separator, signature = str(token or "").partition(".")
+    if not separator or not body or not signature:
+        return None
+    expected = hmac.new(_session_key(), body.encode("ascii"), hashlib.sha256).hexdigest()
+    if len(signature) != len(expected) or not secrets.compare_digest(signature, expected):
+        return None
+    try:
+        payload = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))
+    except (ValueError, json.JSONDecodeError):
+        return None
+    if not isinstance(payload, dict):
+        return None
+    try:
+        expires = int(payload.get("exp") or 0)
+    except (TypeError, ValueError):
+        return None
+    if expires < time.time():
+        return None
+    return payload
+
+
+def cookie_from_scope(scope) -> str:
+    for key, value in scope.get("headers") or []:
+        if key.lower() != b"cookie":
+            continue
+        for part in value.decode("latin-1").split(";"):
+            name, separator, raw = part.strip().partition("=")
+            if separator and name == COOKIE:
+                return raw
+    return ""
+
+
+def account_from_token(token: str) -> dict | None:
+    payload = read_token(token)
+    if payload is None:
+        return None
+    username = str(payload.get("u") or "")
+    role = str(payload.get("r") or "")
+    creds = admin_credentials()
+    if role == "founder":
+        if creds is None or not _same(username, creds[0]):
+            return None
+        profile = founder_profile()
+        return {"username": creds[0], "name": profile["name"], "title": profile["title"], "role": "founder"}
+    if role != "employee":
+        return None
+    user = find_user(username)
+    if not user or user.get("disabled"):
+        return None
+    return {
+        "username": str(user.get("username") or username),
+        "name": str(user.get("name") or username),
+        "title": str(user.get("title") or ""),
+        "role": "employee",
+    }
+
+
+def _basic_pair(scope) -> tuple[str, str]:
+    header = ""
+    for key, value in scope.get("headers") or []:
+        if key.lower() == b"authorization":
+            header = value.decode("latin-1")
+            break
+    if not header.lower().startswith("basic "):
+        return "", ""
+    try:
+        decoded = base64.b64decode(header.split(" ", 1)[1].strip(), validate=True).decode("utf-8")
+    except (ValueError, UnicodeDecodeError):
+        return "", ""
+    username, separator, password = decoded.partition(":")
+    if not separator:
+        return "", ""
+    return username, password
+
+
+def identity_from_scope(scope) -> dict | None:
+    account = account_from_token(cookie_from_scope(scope))
+    if account is not None:
+        return account
+    username, password = _basic_pair(scope)
+    if not username:
+        return None
+    return authenticate(username, password)
+
+
+def update_profile(account: dict, name: str, title: str) -> dict:
+    person = _label(name, "Ad soyad")
+    job = _label(title, "Unvan")
+    with json_lock(USERS_PATH):
+        store = load_store()
+        if account["role"] == "founder":
+            store["founder"] = {"name": person, "title": job}
+            _save(store)
+            return {**account, "name": person, "title": job}
+        for user in store["users"]:
+            if isinstance(user, dict) and user.get("username") == account["username"]:
+                user["name"] = person
+                user["title"] = job
+                _save(store)
+                return {**account, "name": person, "title": job}
+    raise AuthError(404, "Hesap bulunamadı.")
+
+
+def set_invite_code(code: str) -> str:
+    cleaned = str(code or "").strip()
+    if len(cleaned) < 4 or len(cleaned) > 40 or any(ord(char) < 32 for char in cleaned):
+        raise AuthError(422, "Davet kodu 4 ile 40 karakter arasında olmalı.")
+    with json_lock(USERS_PATH):
+        store = load_store()
+        store["invite_code"] = cleaned
+        _save(store)
+    return cleaned
+
+
+def set_disabled(username: str, disabled: bool = True) -> dict:
+    creds = admin_credentials()
+    if creds and _fold_name(username) == _fold_name(creds[0]):
+        raise AuthError(403, "Kurucu hesabı kapatılamaz.")
+    with json_lock(USERS_PATH):
+        store = load_store()
+        for user in store["users"]:
+            if isinstance(user, dict) and _fold_name(str(user.get("username") or "")) == _fold_name(username.strip()):
+                user["disabled"] = bool(disabled)
+                _save(store)
+                return {
+                    "username": user["username"],
+                    "name": user.get("name") or "",
+                    "title": user.get("title") or "",
+                    "disabled": bool(user["disabled"]),
+                }
+    raise AuthError(404, "Çalışan bulunamadı.")
+
+
+def team_view() -> dict:
+    store = load_store()
+    users = []
+    for user in store["users"]:
+        if not isinstance(user, dict):
+            continue
+        users.append(
+            {
+                "username": user.get("username") or "",
+                "name": user.get("name") or "",
+                "title": user.get("title") or "",
+                "disabled": bool(user.get("disabled")),
+            }
+        )
+    return {"invite_code": current_invite_code(), "users": users}
+
+
+def list_directory() -> list[dict]:
+    people: list[dict] = []
+    if admin_credentials() is not None:
+        profile = founder_profile()
+        people.append({"name": profile["name"], "title": profile["title"], "role": "founder"})
+    for user in load_store()["users"]:
+        if not isinstance(user, dict) or user.get("disabled"):
+            continue
+        people.append(
+            {
+                "name": str(user.get("name") or user.get("username") or ""),
+                "title": str(user.get("title") or ""),
+                "role": "employee",
+            }
+        )
+    online: set[str] = set()
+    try:
+        from api.presence import get_hub
+
+        for peer in get_hub().peers.values():
+            name = str(peer.get("name") or "").strip()
+            if name:
+                online.add(name)
+    except Exception:
+        online = set()
+    for person in people:
+        person["online"] = person["name"] in online
+    return people
+
+
+def public_account(account: dict) -> dict:
+    return _public(account)

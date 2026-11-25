@@ -54,6 +54,8 @@ class Settings:
     fallback_rpm: float
     admin_username: str
     admin_password: str
+    allow_public_proxy: bool
+    team_invite_code: str
 
     @property
     def configured(self) -> bool:
@@ -153,7 +155,13 @@ def get_settings() -> Settings:
         fallback_rpm=_fallback_rpm_from_env(),
         admin_username=os.getenv("ADMIN_USERNAME", "").strip(),
         admin_password=os.getenv("ADMIN_PASSWORD", "").strip(),
+        allow_public_proxy=_flag_env("ALLOW_PUBLIC_PROXY"),
+        team_invite_code=os.getenv("TEAM_INVITE_CODE", "BCD-2026").strip() or "BCD-2026",
     )
+
+
+def _flag_env(name: str) -> bool:
+    return os.getenv(name, "").strip().lower() in {"1", "true", "yes", "on"}
 
 
 def admin_credentials() -> tuple[str, str] | None:

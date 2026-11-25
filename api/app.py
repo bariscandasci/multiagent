@@ -2,23 +2,39 @@
 
 from __future__ import annotations
 
-import base64
 import json
 import queue
-import secrets
 import threading
 from pathlib import Path
 from urllib.parse import quote
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, PlainTextResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
+from pydantic import BaseModel, Field
 
 from agents.catalog import AGENTS
 from agents.context import add_note, agent_settings, delete_note, memory_notes, save_agents
 from agents.progress import bind_progress, reset_progress
+from api.auth import (
+    AuthError,
+    COOKIE,
+    MAX_AGE,
+    identity_from_scope,
+    issue_token,
+    list_directory,
+    login_account,
+    public_account,
+    register_user,
+    set_disabled,
+    set_invite_code,
+    team_view,
+    update_profile,
+)
 from api.email_draft import draft_sales_email
 from api.pdf_export import build_proposal_pdf, pdf_filename
+from api.presence import get_hub, serve_office
+from api.proxy import ForwardedProxyMiddleware
 from api.report import split_report
 from api.schemas import (
     AgentConfigDocument,
@@ -56,7 +72,18 @@ from memory.conversations import clean_session_id, list_sessions, load_session
 from memory.session import Orchestrator, get_orchestrator
 
 APP_VERSION = "1.0.0"
-PUBLIC_PATHS = {"/api/health", "/robots.txt"}
+PUBLIC_PATHS = {
+    "/api/health",
+    "/robots.txt",
+    "/giris",
+    "/manifest.json",
+    "/sw.js",
+    "/icon-192.png",
+    "/icon-512.png",
+    "/api/auth/login",
+    "/api/auth/register",
+    "/api/auth/me",
+}
 ROBOTS_TXT = "User-agent: *\nDisallow: /\n"
 from tools.analysis import build_market_section, build_rnd_section
 from tools.crm import create_opportunity, delete_opportunity, list_opportunities, update_opportunity
@@ -74,7 +101,13 @@ from tools.knowledge import KnowledgeError, add_document, delete_document, list_
 
 ROOT = Path(__file__).resolve().parents[1]
 INDEX = ROOT / "static" / "index.html"
+GIRIS = ROOT / "static" / "giris.html"
 OFFICE_JS = ROOT / "static" / "office.js"
+COLLAB_JS = ROOT / "static" / "collab.js"
+MANIFEST = ROOT / "static" / "manifest.json"
+SERVICE_WORKER = ROOT / "static" / "sw.js"
+ICON_192 = ROOT / "static" / "icon-192.png"
+ICON_512 = ROOT / "static" / "icon-512.png"
 
 
 def _sections_for(answer: str, department: str) -> ReportSections:
@@ -238,24 +271,34 @@ class AdminAuthMiddleware:
         self.app = app
 
     async def __call__(self, scope, receive, send):
+        if scope["type"] == "websocket":
+            if _request_authorized(scope):
+                await self.app(scope, receive, send)
+                return
+            message = await receive()
+            if message["type"] == "websocket.connect":
+                await send({"type": "websocket.close", "code": 1008})
+            return
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
-        if scope.get("path") in PUBLIC_PATHS:
+        if _request_authorized(scope):
             await self.app(scope, receive, send)
             return
-        expected = admin_credentials()
-        if expected is None:
-            await self.app(scope, receive, send)
-            return
-        header = ""
-        for key, value in scope.get("headers") or []:
-            if key.lower() == b"authorization":
-                header = value.decode("latin-1")
-                break
-        username, password = _basic_credentials(header)
-        if _same_secret(username, expected[0]) and _same_secret(password, expected[1]):
-            await self.app(scope, receive, send)
+        if scope.get("method") == "GET" and _accepts_html(scope) and GIRIS.exists():
+            body = GIRIS.read_bytes()
+            await send(
+                {
+                    "type": "http.response.start",
+                    "status": 401,
+                    "headers": [
+                        [b"content-type", b"text/html; charset=utf-8"],
+                        [b"cache-control", b"no-cache"],
+                        [b"content-length", str(len(body)).encode()],
+                    ],
+                }
+            )
+            await send({"type": "http.response.body", "body": body})
             return
         body = "Kimlik doğrulaması gerekli.".encode("utf-8")
         await send(
@@ -272,23 +315,71 @@ class AdminAuthMiddleware:
         await send({"type": "http.response.body", "body": body})
 
 
-def _same_secret(given: str, expected: str) -> bool:
-    if len(given) != len(expected):
-        return False
-    return secrets.compare_digest(given, expected)
+def _accepts_html(scope) -> bool:
+    for key, value in scope.get("headers") or []:
+        if key.lower() == b"accept":
+            return b"text/html" in value.lower()
+    return False
 
 
-def _basic_credentials(header: str) -> tuple[str, str]:
-    if not header.lower().startswith("basic "):
-        return "", ""
+def _request_authorized(scope) -> bool:
+    if scope.get("path") in PUBLIC_PATHS:
+        return True
+    if admin_credentials() is None:
+        return True
+    return identity_from_scope(scope) is not None
+
+
+class LoginBody(BaseModel):
+    username: str = Field(min_length=1, max_length=64)
+    password: str = Field(min_length=1, max_length=128)
+
+
+class RegisterBody(BaseModel):
+    invite_code: str = Field(min_length=1, max_length=64)
+    name: str = Field(min_length=1, max_length=80)
+    title: str = Field(min_length=1, max_length=80)
+    username: str = Field(min_length=1, max_length=32)
+    password: str = Field(min_length=1, max_length=128)
+
+
+class ProfileBody(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    title: str = Field(min_length=1, max_length=80)
+
+
+class InviteBody(BaseModel):
+    code: str = Field(min_length=1, max_length=40)
+
+
+def _call_auth(func, *args):
     try:
-        decoded = base64.b64decode(header.split(" ", 1)[1].strip(), validate=True).decode("utf-8")
-    except (ValueError, UnicodeDecodeError):
-        return "", ""
-    username, separator, password = decoded.partition(":")
-    if not separator:
-        return "", ""
-    return username, password
+        return func(*args)
+    except AuthError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.detail) from exc
+
+
+def _session_response(account: dict, request: Request) -> JSONResponse:
+    response = JSONResponse(public_account(account))
+    response.set_cookie(
+        COOKIE,
+        issue_token(account),
+        max_age=MAX_AGE,
+        httponly=True,
+        samesite="lax",
+        secure=request.url.scheme == "https",
+        path="/",
+    )
+    return response
+
+
+def _require_founder(request: Request) -> dict:
+    account = identity_from_scope(request.scope)
+    if account is None:
+        raise HTTPException(status_code=401, detail="Oturum yok.")
+    if account["role"] != "founder":
+        raise HTTPException(status_code=403, detail="Bu işlem yalnız kurucuya açık.")
+    return account
 
 
 def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
@@ -305,6 +396,7 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     )
     app.add_middleware(AdminAuthMiddleware)
     app.add_middleware(RobotsTagMiddleware)
+    app.add_middleware(ForwardedProxyMiddleware)
     runner = orchestrator or get_orchestrator()
 
     @app.get("/robots.txt", include_in_schema=False)
@@ -318,6 +410,91 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     @app.get("/office.js", include_in_schema=False)
     def office_scene() -> FileResponse:
         return FileResponse(OFFICE_JS, media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
+    @app.get("/collab.js", include_in_schema=False)
+    def collab_script() -> FileResponse:
+        return FileResponse(COLLAB_JS, media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
+    @app.get("/giris", include_in_schema=False)
+    def giris() -> FileResponse:
+        return FileResponse(GIRIS, media_type="text/html", headers={"Cache-Control": "no-cache"})
+
+    @app.get("/manifest.json", include_in_schema=False)
+    def manifest() -> FileResponse:
+        return FileResponse(MANIFEST, media_type="application/manifest+json", headers={"Cache-Control": "no-cache"})
+
+    @app.get("/sw.js", include_in_schema=False)
+    def service_worker() -> FileResponse:
+        return FileResponse(SERVICE_WORKER, media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
+    @app.get("/icon-192.png", include_in_schema=False)
+    def icon_192() -> FileResponse:
+        return FileResponse(ICON_192, media_type="image/png")
+
+    @app.get("/icon-512.png", include_in_schema=False)
+    def icon_512() -> FileResponse:
+        return FileResponse(ICON_512, media_type="image/png")
+
+    @app.post("/api/auth/login", tags=["kimlik"])
+    def auth_login(body: LoginBody, request: Request) -> JSONResponse:
+        account = _call_auth(login_account, body.username, body.password)
+        return _session_response(account, request)
+
+    @app.post("/api/auth/register", tags=["kimlik"])
+    def auth_register(body: RegisterBody, request: Request) -> JSONResponse:
+        account = _call_auth(register_user, body.invite_code, body.name, body.title, body.username, body.password)
+        return _session_response(account, request)
+
+    @app.post("/api/auth/logout", tags=["kimlik"])
+    def auth_logout(request: Request) -> JSONResponse:
+        response = JSONResponse({"authenticated": False})
+        response.delete_cookie(COOKIE, path="/", secure=request.url.scheme == "https")
+        return response
+
+    @app.get("/api/auth/me", tags=["kimlik"])
+    def auth_me(request: Request) -> dict:
+        account = identity_from_scope(request.scope)
+        if account is None:
+            return {"authenticated": False, "auth_required": admin_credentials() is not None}
+        return public_account(account)
+
+    @app.patch("/api/auth/me", tags=["kimlik"])
+    def auth_update_me(body: ProfileBody, request: Request) -> dict:
+        account = identity_from_scope(request.scope)
+        if account is None:
+            raise HTTPException(status_code=401, detail="Oturum yok.")
+        saved = _call_auth(update_profile, account, body.name, body.title)
+        return public_account(saved)
+
+    @app.get("/api/auth/directory", tags=["kimlik"])
+    def auth_directory(request: Request) -> dict:
+        if admin_credentials() is not None and identity_from_scope(request.scope) is None:
+            raise HTTPException(status_code=401, detail="Oturum yok.")
+        return {"people": list_directory()}
+
+    @app.get("/api/auth/team", tags=["kimlik"])
+    def auth_team(request: Request) -> dict:
+        _require_founder(request)
+        return team_view()
+
+    @app.post("/api/auth/invite", tags=["kimlik"])
+    def auth_invite(body: InviteBody, request: Request) -> dict:
+        _require_founder(request)
+        code = _call_auth(set_invite_code, body.code)
+        return {"invite_code": code}
+
+    @app.post("/api/auth/users/{username}/disable", tags=["kimlik"])
+    def auth_disable(username: str, request: Request) -> dict:
+        _require_founder(request)
+        return _call_auth(set_disabled, username, True)
+
+    @app.get("/api/channels", tags=["ofis"])
+    def channels() -> dict:
+        return get_hub().snapshot()
+
+    @app.websocket("/ws/office")
+    async def office_ws(websocket: WebSocket) -> None:
+        await serve_office(websocket)
 
     @app.get("/api/health", response_model=HealthResponse, tags=["sistem"])
     def health() -> HealthResponse:

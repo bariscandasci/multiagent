@@ -114,6 +114,22 @@ def append_message(session_id: str, role: str, text: str, **extra: object) -> di
         return _write(session)
 
 
+def set_address(session_id: str, address: str) -> None:
+    cleaned = clean_session_id(session_id)
+    title = " ".join(str(address or "").split())[:40]
+    if not cleaned or not title:
+        return
+    path = _path(cleaned)
+    with json_lock(path):
+        session = _read(cleaned)
+        now = _now()
+        if not session.get("created_at"):
+            session["created_at"] = now
+        session["address"] = title
+        session["updated_at"] = now
+        _write(session)
+
+
 def set_pending_plan(session_id: str, plan: dict | None) -> None:
     cleaned = clean_session_id(session_id)
     if not cleaned:

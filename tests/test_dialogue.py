@@ -223,3 +223,26 @@ def test_sessions_stay_isolated_and_the_page_has_the_chat_controls():
     assert 'id="new-session"' in page.text
     assert "Onayla ve Departmanları Çalıştır" in page.text
     assert "Yeni sohbet" in page.text
+
+
+def test_short_address_lines_keep_the_preference(monkeypatch):
+    def decide(text):
+        if text == "bana Barış Bey de":
+            return "Tamam, bundan sonra Barış Bey.", False
+        if text == "ben senin patronunum":
+            return "", False
+        return "Buyur Barış Bey, bugün neye bakalım?", False
+
+    seen = _scripted_chat(monkeypatch, decide)
+    with _client() as client:
+        named = client.post("/api/chat", json={"message": "bana Barış Bey de", "session_id": "hitap-1"})
+        boss = client.post("/api/chat", json={"message": "ben senin patronunum", "session_id": "hitap-1"})
+        later = client.post("/api/chat", json={"message": "nasılsın", "session_id": "hitap-1"})
+    assert named.status_code == 200
+    assert "Bir daha söyler misin?" not in named.json()["answer"]
+    assert "Bir daha söyler misin?" not in boss.json()["answer"]
+    assert "Barış Bey" in boss.json()["answer"]
+    assert load_session("hitap-1")["address"] == "Barış Bey"
+    assert "Barış Bey" in seen["messages"][0].content
+    assert later.json()["dialogue"] == "chat"
+    assert "Barış Bey" in later.json()["answer"]

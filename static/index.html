@@ -4,6 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>BCD TECHNOLOGIES — AI Command Center</title>
+  <meta name="theme-color" content="#5865f2">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" href="/icon-192.png">
+  <link rel="apple-touch-icon" href="/icon-192.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -33,12 +37,103 @@
     };
   </script>
   <style>
-    html, body { height: 100%; background: #09090b; }
-    body { margin: 0; color: #fafafa; font-family: Inter, "Segoe UI", sans-serif; }
-    .app { min-height: 100vh; display: flex; flex-direction: column; }
-    .shell { flex: 1; min-height: 0; display: grid; grid-template-columns: 260px minmax(0, 1fr) 340px; }
+    html, body { height: 100%; background: #1c1d24; }
+    body { margin: 0; color: #dbdee1; font-family: Inter, "Segoe UI", sans-serif; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); border: 0; }
+    .app { height: 100vh; min-height: 100vh; display: flex; flex-direction: column; }
+    .shell { position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: 64px 240px minmax(0, 1fr); background: #1c1d24; }
+    body[data-mode="team"] .shell { grid-template-columns: 64px 240px minmax(0, 1fr) 240px; }
+    .rail { display: flex; flex-direction: column; align-items: center; gap: 0.45rem; padding: 0.7rem 0; background: #111216; }
+    .rail-logo { width: 42px; height: 42px; border-radius: 0.95rem; background: #5865f2; color: white; display: grid; place-items: center; font-weight: 700; font-size: 1.15rem; }
+    .rail-btn { width: 42px; height: 42px; border: 0; border-radius: 0.95rem; background: #17181e; color: #dbdee1; display: grid; place-items: center; }
+    .rail-btn.is-on, .rail-btn:hover { background: #5865f2; color: white; border-radius: 0.85rem; }
+    .channels, .members { display: flex; flex-direction: column; min-height: 0; background: #17181e; }
+    .members { padding: 1rem 0.7rem; overflow: auto; }
+    body:not([data-mode="team"]) .members, body.members-off .members { display: none; }
+    body.members-off[data-mode="team"] .shell { grid-template-columns: 64px 240px minmax(0, 1fr); }
+    .channel-scroll { flex: 1; min-height: 0; overflow: auto; padding: 0.35rem 0.45rem 0.8rem; }
+    .channel-brand { display: flex; align-items: center; gap: 0.35rem; height: 48px; padding: 0 0.85rem; border-bottom: 1px solid #111216; font-weight: 600; }
+    .user-dock { margin-top: auto; background: #111216; }
+    .voice-strip { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; padding: 0.45rem 0.5rem 0.2rem; color: #23a55a; }
+    .voice-strip strong { display: block; font-size: 0.72rem; }
+    .voice-strip span { display: block; font-size: 0.68rem; color: #23a55a; }
+    .voice-icons, .user-row { display: flex; align-items: center; gap: 0.15rem; }
+    .user-row { padding: 0.35rem 0.45rem 0.5rem; }
+    .user-row p { margin: 0; flex: 1; min-width: 0; font-size: 0.72rem; line-height: 1.25; }
+    .dock-icon, .voice-icons button, #room-3d, #room-leave, #room-share { width: 30px; height: 30px; flex: none; border: 0; border-radius: 4px; background: transparent; color: #b5bac1; font-size: 14px; }
+    .dock-icon:hover, .voice-icons button:hover, #room-leave:hover { background: rgba(255,255,255,0.08); color: #fff; }
+    #room-leave { color: #da373c; }
+    #room-3d { color: transparent; font-size: 0; position: relative; }
+    #room-3d::before { content: "▣"; color: #b5bac1; font-size: 14px; position: absolute; inset: 0; display: grid; place-items: center; }
+    .voice-roster, .member-list { list-style: none; margin: 0.15rem 0 0.45rem; padding: 0 0.35rem; }
+    .voice-roster li, .member-list li { display: flex; align-items: center; gap: 0.45rem; font-size: 0.84rem; color: #dbdee1; padding: 0.22rem 0.35rem; border-radius: 4px; }
+    .member-list li.offline { opacity: 0.55; }
+    #team-admin { list-style: none; margin: 0.6rem 0 0; padding: 0; }
+    #team-admin li { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-top: 0.35rem; font-size: 0.8rem; }
+    #team-admin button, #logout-button { border: 0; border-radius: 8px; background: #da373c; color: white; padding: 0.35rem 0.55rem; font: inherit; font-size: 0.75rem; cursor: pointer; }
+    .avatar { width: 2rem; height: 2rem; border-radius: 999px; display: grid; place-items: center; color: white; font-weight: 700; flex: none; }
+    .avatar.sm { width: 1.4rem; height: 1.4rem; font-size: 0.72rem; }
+    .bot-tag { margin-left: 0.35rem; border-radius: 3px; background: #5865f2; color: white; font-size: 0.62rem; font-weight: 700; padding: 0.05rem 0.28rem; }
+    .meet-bar, .room-theme { display: none; }
+    body.room-live .rail, body.room-live .channels, body.room-live .members { display: none; }
+    body.room-live .shell { grid-template-columns: minmax(0, 1fr); }
+    body.room-live main { padding: 0; }
+    body.room-live .iso-head, body.room-live .iso-dock { display: none; }
+    body.room-live .iso-shell { border: 0; border-radius: 0; padding: 0; background: transparent; }
+    body.room-live .iso-canvas { height: 100vh; min-height: 100vh; margin: 0; border-radius: 0; }
+    body.room-live .meet-bar { display: flex; position: fixed; left: 50%; bottom: 1.1rem; transform: translateX(-50%); z-index: 40; gap: 0.45rem; align-items: center; padding: 0.55rem 0.75rem; border-radius: 999px; background: #111216; }
+    body.room-live .meet-bar button { width: 42px; height: 42px; border: 0; border-radius: 999px; background: #17181e; color: #fafafa; }
+    body.room-live .meet-bar .meet-leave { background: #da373c; }
+    body.room-live .room-theme { display: flex; position: fixed; top: 0.75rem; right: 0.9rem; z-index: 40; align-items: center; gap: 0.4rem; color: #dbdee1; font-size: 0.75rem; }
+    body.room-live .room-theme select { border: 0; border-radius: 6px; background: #111216; color: #dbdee1; padding: 0.35rem 0.5rem; }
+    body.room-live .room-chat { position: fixed; right: 1rem; bottom: 5.2rem; z-index: 40; width: min(340px, 88vw); background: rgba(17,18,22,0.72); border: 0; backdrop-filter: blur(10px); }
+    .side { display: flex; flex-direction: column; gap: 0.15rem; }
+    .side-kicker { margin: 1rem 0.55rem 0.25rem; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #949ba4; }
+    .side-kicker:first-child { margin-top: 0.4rem; }
+    .nav-btn { display: flex; align-items: center; gap: 0.35rem; width: 100%; border: 0; border-radius: 4px; background: transparent; padding: 0.32rem 0.5rem; text-align: left; font-size: 0.95rem; color: #949ba4; }
+    .nav-btn:hover { background: #2b2d33; color: #dbdee1; }
+    .nav-btn.is-on { background: #3b3d46; color: #fff; font-weight: 500; }
+    .ch { width: 1rem; color: #949ba4; }
+    main.stage { min-width: 0; padding: 0; background: #1c1d24; display: flex; flex-direction: column; overflow: hidden; }
+    #view-command, #view-studio, #view-crm, #view-finance, #view-repos { padding: 1rem 1.15rem; overflow: auto; }
+    .channel-stage, .voice-lobby { flex: 1; min-height: 0; display: flex; flex-direction: column; background: #1c1d24; }
+    .stage-bar { height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0 1rem; border-bottom: 1px solid #111216; box-shadow: 0 1px 0 rgba(0,0,0,0.2); }
+    .stage-tools { display: flex; align-items: center; gap: 0.25rem; }
+    .stage-tools button, .composer-plus { width: 32px; height: 32px; border: 0; border-radius: 4px; background: transparent; color: #b5bac1; }
+    .stage-tools input, #message-search { width: 9rem; border: 0; border-radius: 4px; background: #111216; color: #dbdee1; padding: 0.35rem 0.55rem; font-size: 0.8rem; }
+    .channel-feed { flex: 1; overflow: auto; padding: 1rem; }
+    .channel-welcome { margin: 0.5rem 0 1rem; }
+    .hash-badge { width: 4.2rem; height: 4.2rem; border-radius: 999px; background: #17181e; display: grid; place-items: center; font-size: 2rem; color: #fff; }
+    .day-sep { display: flex; align-items: center; gap: 0.6rem; margin: 0.8rem 0; color: #949ba4; font-size: 0.72rem; font-weight: 600; }
+    .day-sep::before, .day-sep::after { content: ""; flex: 1; height: 1px; background: #2b2d33; }
+    .msg { display: flex; gap: 0.75rem; padding: 0.35rem 0.2rem; }
+    .msg p { margin: 0; }
+    .msg time { margin-left: 0.4rem; color: #949ba4; font-size: 0.68rem; font-weight: 400; }
+    .composer { display: flex; align-items: center; gap: 0.35rem; margin: 0 1rem 1.1rem; padding: 0.45rem 0.6rem; border-radius: 8px; background: #111216; }
+    .composer input { flex: 1; min-width: 0; border: 0; background: transparent; color: #dbdee1; outline: none; font-size: 0.95rem; }
+    .composer button[type="submit"] { border: 0; background: transparent; color: #949ba4; font-size: 0.8rem; }
+    .voice-lobby { align-items: center; justify-content: center; text-align: center; }
+    .voice-orb { width: 5.5rem; height: 5.5rem; margin: 0 auto 0.8rem; border-radius: 999px; background: #17181e; display: grid; place-items: center; color: #dbdee1; }
+    #room-join { margin-top: 0.8rem; border: 0; border-radius: 4px; background: #5865f2; color: white; font-weight: 600; padding: 0.55rem 1rem; }
+    .nav-btn:disabled { opacity: 0.45; }
+    .employee-card { position: sticky; bottom: 0; margin-top: 1rem; border-radius: 1rem; border: 1px solid rgba(255,255,255,0.10); background: #111114; padding: 0.75rem; }
+    .employee-card p { margin: 0; font-size: 0.78rem; }
+    .employee-card input, .employee-card select { width: 100%; margin-top: 0.35rem; border-radius: 0.7rem; border: 1px solid rgba(255,255,255,0.12); background: rgba(0,0,0,0.35); color: #fafafa; padding: 0.4rem 0.55rem; font-size: 0.8rem; }
+    .employee-row { display: flex; align-items: center; gap: 0.4rem; }
+    .status-dot { width: 0.55rem; height: 0.55rem; border-radius: 999px; background: #23a55a; flex: none; box-shadow: 0 0 0 3px #111216; }
+    .status-dot[data-status="meeting"] { background: #5865f2; }
+    .status-dot[data-status="busy"] { background: #da373c; }
+    .channel-log { min-height: 8rem; display: flex; flex-direction: column; gap: 0.15rem; }
+    .channel-log p, .room-log p { margin: 0; }
+    .room-chat { position: absolute; right: 0.75rem; bottom: 0.75rem; z-index: 7; width: min(16rem, calc(100% - 1.5rem)); display: flex; flex-direction: column; gap: 0.35rem; padding: 0.55rem; border-radius: 0.9rem; border: 1px solid rgba(255,255,255,0.14); background: rgba(12,10,18,0.9); pointer-events: auto; }
+    #office-floor:has(#agent-card:not(.hidden)) .room-chat { left: 0.75rem; right: auto; }
+    .room-log { max-height: 6.5rem; overflow: auto; display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.75rem; }
+    .room-chat form, .emoji-row { display: flex; gap: 0.3rem; }
+    .room-chat input { flex: 1; min-width: 0; border-radius: 0.65rem; border: 1px solid rgba(255,255,255,0.12); background: rgba(0,0,0,0.35); color: #fafafa; padding: 0.35rem 0.5rem; font-size: 0.78rem; }
+    .emoji-row button, .room-chat button[type="submit"] { border: 0; border-radius: 0.55rem; background: rgba(255,255,255,0.08); color: #fafafa; padding: 0.25rem 0.4rem; }
+    .role-tag.is-speaking { box-shadow: 0 0 0 2px #5865f2; }
     .shell > * { min-height: 0; overflow: auto; }
-    .glass { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.10); backdrop-filter: blur(16px); }
+    .glass { background: #17181e; border: 0; }
     .hidden { display: none !important; }
     .md h1, .md h2, .md h3 { font-weight: 600; margin: 0.9rem 0 0.35rem; letter-spacing: -0.01em; }
     .md p { color: #d4d4d8; line-height: 1.65; margin: 0.45rem 0; }
@@ -46,22 +141,22 @@
     .md li { margin: 0.2rem 0; }
     .md table { width: 100%; border-collapse: collapse; margin: 0.8rem 0; font-size: 0.92em; }
     .md th, .md td { border-bottom: 1px solid rgba(255,255,255,0.10); padding: 0.45rem 0.55rem; text-align: left; }
-    .md th { color: #e8c99a; font-weight: 600; font-size: 0.75rem; letter-spacing: 0.04em; text-transform: uppercase; }
+    .md th { color: #5865f2; font-weight: 600; font-size: 0.75rem; letter-spacing: 0.04em; text-transform: uppercase; }
     .md code { font-family: "JetBrains Mono", monospace; background: rgba(255,255,255,0.06); padding: 0.1rem 0.35rem; border-radius: 0.35rem; }
-    .node.running { box-shadow: 0 0 0 1px rgba(232,201,154,0.85); background: rgba(232,201,154,0.08); }
+    .node.running { box-shadow: 0 0 0 1px rgba(88,101,242,0.85); background: rgba(88,101,242,0.08); }
     .node.skipped { opacity: 0.45; }
-    .live-dot { display: inline-block; width: 0.45rem; height: 0.45rem; margin-right: 0.35rem; border-radius: 999px; background: #e8c99a; animation: pulse 1.2s ease-in-out infinite; }
+    .live-dot { display: inline-block; width: 0.45rem; height: 0.45rem; margin-right: 0.35rem; border-radius: 999px; background: #5865f2; animation: pulse 1.2s ease-in-out infinite; }
     @keyframes pulse { 50% { opacity: 0.35; } }
     .iso-shell { container: office / inline-size; min-width: 0; overflow: hidden; border-radius: 1.25rem; border: 1px solid rgba(255,255,255,0.08); background: radial-gradient(120% 90% at 50% 12%, #181224 0%, #0d0b14 72%); padding: 1rem 1rem 0.75rem; }
     .iso-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-width: 0; }
     .iso-title { flex: none; min-width: 0; }
-    .iso-kicker { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.22em; color: #e8c99a; }
+    .iso-kicker { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.22em; color: #5865f2; }
     .iso-toolbar { display: flex; align-items: center; justify-content: flex-end; gap: 0.4rem; min-width: 0; flex: 1; overflow-x: auto; scrollbar-width: thin; }
     .iso-capsules { display: flex; flex-wrap: nowrap; align-items: center; gap: 0.3rem; }
     .iso-tools { padding-left: 0.4rem; border-left: 1px solid rgba(255,255,255,0.14); }
     .iso-capsule { display: inline-flex; align-items: center; gap: 0.32rem; flex: none; white-space: nowrap; border-radius: 999px; border: 1px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.07); padding: 0.28rem 0.58rem; color: #fafafa; font-size: 0.68rem; line-height: 1.1; backdrop-filter: blur(14px); }
-    .iso-capsule.running { border-color: var(--room, #e8c99a); box-shadow: 0 0 18px color-mix(in srgb, var(--room) 55%, transparent); }
-    .iso-dot, .role-dot { width: 0.48rem; height: 0.48rem; flex: none; border-radius: 999px; background: var(--room, #e8c99a); }
+    .iso-capsule.running { border-color: var(--room, #5865f2); box-shadow: 0 0 18px color-mix(in srgb, var(--room) 55%, transparent); }
+    .iso-dot, .role-dot { width: 0.48rem; height: 0.48rem; flex: none; border-radius: 999px; background: var(--room, #5865f2); }
     .iso-canvas { position: relative; width: 100%; height: min(72vh, 760px); min-height: 520px; margin-top: 0.75rem; overflow: hidden; border-radius: 1.1rem; background: radial-gradient(120% 90% at 50% 18%, #181224 0%, #0d0b14 70%); }
     #office-canvas { display: block; width: 100%; height: 100%; }
     .office-room { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 0.2rem; width: max-content; max-width: 230px; pointer-events: auto; }
@@ -70,21 +165,21 @@
     .dept-sign, .role-tag, .office-bubble, .office-check { pointer-events: auto; }
     .dept-sign { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); border: 0; }
     .role-tag { display: inline-flex; align-items: center; gap: 0.22rem; border: 0; border-radius: 999px; background: rgba(255,255,255,0.94); color: #18181b; padding: 0.08rem 0.38rem; font-size: 10px; font-weight: 600; line-height: 1.15; white-space: nowrap; box-shadow: 0 8px 18px rgba(0,0,0,0.28); transform-origin: center bottom; }
-    .office-room.running .role-tag { box-shadow: 0 0 0 2px var(--room, #e8c99a), 0 0 16px var(--room, #e8c99a); }
+    .office-room.running .role-tag { box-shadow: 0 0 0 2px var(--room, #5865f2), 0 0 16px var(--room, #5865f2); }
     .office-room.running .role-dot { animation: pulse 1s ease-in-out infinite; }
     .office-bubble { border-radius: 0.75rem; background: #fafafa; color: #18181b; font-size: 11px; line-height: 1.25; padding: 0.18rem 0.4rem; white-space: nowrap; }
     .office-check { width: 1.15rem; height: 1.15rem; display: grid; place-items: center; border-radius: 999px; background: #34d399; color: #052e16; font-size: 0.75rem; font-weight: 700; }
-    .office-packet { position: absolute; z-index: 5; min-width: 2.6rem; padding: 0.2rem 0.35rem; border-radius: 0.4rem; background: #e8c99a; color: #18181b; font-size: 0.65rem; font-weight: 700; text-align: center; pointer-events: none; }
+    .office-packet { position: absolute; z-index: 5; min-width: 2.6rem; padding: 0.2rem 0.35rem; border-radius: 0.4rem; background: #5865f2; color: #18181b; font-size: 0.65rem; font-weight: 700; text-align: center; pointer-events: none; }
     .iso-dock { position: sticky; bottom: 0; z-index: 4; display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; padding: 0.6rem; border-radius: 1rem; border: 1px solid rgba(255,255,255,0.12); background: rgba(9,9,11,0.9); backdrop-filter: blur(16px); }
     .iso-dock input, .iso-dock select { min-width: 0; max-width: 100%; border-radius: 0.8rem; border: 1px solid rgba(255,255,255,0.12); background: rgba(0,0,0,0.35); color: #fafafa; padding: 0.55rem 0.75rem; font-size: 0.875rem; }
     .iso-dock input { flex: 1 1 12rem; }
     .iso-dock select { flex: 1 1 11rem; }
     .iso-dock button { flex: 0 0 auto; }
-    .iso-capsule[aria-pressed="true"] { border-color: #e8c99a; color: #f3ddb0; }
-    .founder-tag { background: #1a140e; color: #f3ddb0; border: 1px solid #e8c99a; }
-    .agent-card { position: absolute; right: 0.75rem; bottom: 0.75rem; z-index: 8; width: min(22rem, calc(100% - 1.5rem)); max-height: min(26rem, 72%); display: flex; flex-direction: column; gap: 0.45rem; padding: 0.85rem; border-radius: 1rem; border: 1px solid rgba(232,201,154,0.45); background: rgba(16,12,22,0.94); box-shadow: 0 18px 40px rgba(0,0,0,0.45); pointer-events: auto; }
+    .iso-capsule[aria-pressed="true"] { border-color: #5865f2; color: #f3ddb0; }
+    .founder-tag { background: #1a140e; color: #f3ddb0; border: 1px solid #5865f2; }
+    .agent-card { position: absolute; right: 0.75rem; bottom: 0.75rem; z-index: 8; width: min(22rem, calc(100% - 1.5rem)); max-height: min(26rem, 72%); display: flex; flex-direction: column; gap: 0.45rem; padding: 0.85rem; border-radius: 1rem; border: 1px solid rgba(88,101,242,0.45); background: rgba(16,12,22,0.94); box-shadow: 0 18px 40px rgba(0,0,0,0.45); pointer-events: auto; }
     .agent-card-head, .agent-card-form { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
-    .agent-card-kicker { font-size: 0.65rem; letter-spacing: 0.16em; text-transform: uppercase; color: #e8c99a; }
+    .agent-card-kicker { font-size: 0.65rem; letter-spacing: 0.16em; text-transform: uppercase; color: #5865f2; }
     .agent-card h3 { margin: 0.1rem 0 0; font-size: 0.95rem; }
     .agent-card-status { margin: 0; font-size: 0.78rem; color: #d6d3d1; }
     .agent-card-label { margin: 0.15rem 0 0; font-size: 0.65rem; letter-spacing: 0.14em; text-transform: uppercase; color: #a8a29e; }
@@ -94,12 +189,12 @@
     .agent-card-thread p { margin: 0; }
     .agent-card-thread .me { color: #f3ddb0; }
     .agent-card-form input { flex: 1; min-width: 0; border-radius: 0.7rem; border: 1px solid rgba(255,255,255,0.12); background: rgba(0,0,0,0.35); color: #fafafa; padding: 0.45rem 0.6rem; font-size: 0.8rem; }
-    .agent-card-form button, .agent-card-side { border: 0; border-radius: 0.7rem; background: #e8c99a; color: #18181b; font-size: 0.75rem; font-weight: 700; padding: 0.45rem 0.65rem; }
-    .agent-card-side { background: transparent; color: #e8c99a; border: 1px solid rgba(232,201,154,0.4); }
+    .agent-card-form button, .agent-card-side { border: 0; border-radius: 0.7rem; background: #5865f2; color: #fff; font-size: 0.75rem; font-weight: 700; padding: 0.45rem 0.65rem; }
+    .agent-card-side { background: transparent; color: #5865f2; border: 1px solid rgba(88,101,242,0.4); }
     .agent-card-close { border: 0; background: transparent; color: #e7e5e4; font-size: 1.1rem; line-height: 1; padding: 0.15rem 0.35rem; }
-    .screen-panel { position: absolute; left: 0.75rem; top: 0.75rem; z-index: 8; width: min(22rem, calc(100% - 1.5rem)); display: flex; flex-direction: column; gap: 0.45rem; padding: 0.85rem; border-radius: 1rem; border: 1px solid rgba(232,201,154,0.4); background: rgba(16,12,22,0.72); backdrop-filter: blur(16px); box-shadow: 0 18px 40px rgba(0,0,0,0.4); pointer-events: auto; }
+    .screen-panel { position: absolute; left: 0.75rem; top: 0.75rem; z-index: 8; width: min(22rem, calc(100% - 1.5rem)); display: flex; flex-direction: column; gap: 0.45rem; padding: 0.85rem; border-radius: 1rem; border: 1px solid rgba(88,101,242,0.4); background: rgba(16,12,22,0.72); backdrop-filter: blur(16px); box-shadow: 0 18px 40px rgba(0,0,0,0.4); pointer-events: auto; }
     .screen-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
-    .screen-panel-kicker { margin: 0; font-size: 0.65rem; letter-spacing: 0.16em; text-transform: uppercase; color: #e8c99a; }
+    .screen-panel-kicker { margin: 0; font-size: 0.65rem; letter-spacing: 0.16em; text-transform: uppercase; color: #5865f2; }
     .screen-panel h3 { margin: 0.1rem 0 0; font-size: 0.95rem; }
     .screen-panel-note { min-height: 1.1rem; margin: 0; font-size: 0.75rem; color: #f3ddb0; }
     .screen-action, .screen-quiet { width: 100%; border-radius: 0.75rem; border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.06); color: #fafafa; padding: 0.55rem 0.7rem; text-align: left; font-size: 0.8rem; }
@@ -107,73 +202,102 @@
     .screen-action span { display: block; margin-top: 0.15rem; color: #d6d3d1; font-size: 0.72rem; font-weight: 400; }
     .screen-youtube { display: flex; flex-wrap: wrap; gap: 0.4rem; }
     .screen-youtube input { flex: 1 1 100%; min-width: 0; border-radius: 0.7rem; border: 1px solid rgba(255,255,255,0.12); background: rgba(0,0,0,0.35); color: #fafafa; padding: 0.45rem 0.6rem; font-size: 0.8rem; }
-    .screen-youtube button, .screen-quiet { flex: 1 1 auto; border-radius: 0.7rem; border: 1px solid rgba(232,201,154,0.35); background: transparent; color: #f3ddb0; font-size: 0.75rem; font-weight: 700; padding: 0.45rem 0.55rem; }
-    .screen-youtube button[type="submit"] { background: #e8c99a; color: #18181b; border-color: transparent; }
+    .screen-youtube button, .screen-quiet { flex: 1 1 auto; border-radius: 0.7rem; border: 1px solid rgba(88,101,242,0.35); background: transparent; color: #f3ddb0; font-size: 0.75rem; font-weight: 700; padding: 0.45rem 0.55rem; }
+    .screen-youtube button[type="submit"] { background: #5865f2; color: #fff; border-color: transparent; }
     @media (max-width: 720px) {
       .iso-canvas { height: 68vh; min-height: 420px; }
     }
-    @media (max-width: 1100px) { .shell { grid-template-columns: 1fr; } }
+    @media (max-width: 1100px) { .shell, body[data-mode="team"] .shell { grid-template-columns: 64px minmax(0, 1fr); } .channels { position: absolute; left: 64px; top: 0; z-index: 6; width: 240px; height: 100%; } .members { display: none; } body.room-live .channels { display: none; } }
     @media (prefers-reduced-motion: reduce) {
       .iso-bob, .iso-arm, .iso-screen, .role-dot { animation: none !important; }
     }
   </style>
 </head>
-<body>
+<body data-mode="team">
   <div class="app">
-    <header class="border-b border-white/10 px-5 py-4">
-      <div class="flex flex-wrap items-center justify-between gap-4">
-        <div class="flex items-center gap-3">
-          <span class="grid h-10 w-10 place-items-center rounded-xl bg-white/5 ring-1 ring-white/10">
-            <i data-lucide="hexagon" class="h-5 w-5 text-[#e8c99a]"></i>
-          </span>
-          <div>
-            <p class="text-[11px] font-medium uppercase tracking-[0.22em] text-[#e8c99a]">BCD TECHNOLOGIES</p>
-            <h1 class="text-lg font-semibold tracking-tight">AI Command Center</h1>
-            <p class="text-xs text-zinc-500">Çoklu Ajan Komuta Merkezi</p>
+    <div class="shell">
+      <nav class="rail" aria-label="Çalışma modları">
+        <span class="rail-logo" aria-label="BCD TECHNOLOGIES">m</span>
+        <button id="mode-team" class="rail-btn is-on" type="button" data-mode="team" title="Ekip ve Sunucu" aria-label="Ekip ve Sunucu"><i data-lucide="messages-square" class="h-5 w-5"></i></button>
+        <button id="mode-command" class="rail-btn" type="button" data-mode="command" title="AI Departmanları" aria-label="AI Departmanları"><i data-lucide="bot" class="h-5 w-5"></i></button>
+        <button id="mode-finance" class="rail-btn" type="button" data-mode="finance" title="Canlı Finans Defteri" aria-label="Canlı Finans Defteri"><i data-lucide="wallet" class="h-5 w-5"></i></button>
+        <button id="mode-repos" class="rail-btn" type="button" data-mode="repos" title="Kayıtlı Projeler" aria-label="Kayıtlı Projeler"><i data-lucide="folder-git-2" class="h-5 w-5"></i></button>
+      </nav>
+      <aside class="channels">
+        <header class="channel-brand">
+          <p class="text-sm">BCD TECHNOLOGIES</p>
+          <h1 class="sr-only">AI Command Center</h1>
+          <p class="sr-only">Çoklu Ajan Komuta Merkezi</p>
+          <div id="model-badge" class="sr-only">
+            <span class="h-1.5 w-1.5 rounded-full bg-[#23a55a]"></span>
+            <span>model</span>
+          </div>
+        </header>
+        <div class="channel-scroll">
+          <div id="pane-team">
+            <p class="side-kicker">Metin Kanalları</p>
+            <button id="nav-genel" class="nav-btn is-on" type="button" data-channel-nav="genel"><span class="ch">#</span> genel</button>
+            <button id="nav-projeler" class="nav-btn" type="button" data-channel-nav="projeler"><span class="ch">#</span> projeler</button>
+            <p class="side-kicker">Sesli Kanallar</p>
+            <button id="nav-office" class="nav-btn" type="button"><span class="ch">🔊</span> Genel <span id="room-count" class="ml-auto text-[11px] text-zinc-500">1</span></button>
+            <p class="sr-only">Genel Toplantı Odası</p>
+            <ul id="voice-roster" class="voice-roster"></ul>
+            <p id="room-note" class="px-2 text-[11px] text-zinc-500" role="status"></p>
+          </div>
+          <div id="pane-command" class="hidden">
+            <p class="side-kicker">Yönetim &amp; Planlama</p>
+            <button id="nav-command" class="nav-btn" type="button">Yönetici Sohbeti</button>
+            <button id="nav-crm" class="nav-btn" type="button">Satış Hunisi</button>
+            <button id="nav-studio" class="nav-btn" type="button">Ajan Eğitimi</button>
+            <p class="side-kicker">Departman Ajanları</p>
+            <button class="nav-btn" type="button" data-view="command">Sistem Yönetici</button>
+            <button class="nav-btn" type="button" data-view="command">Yazılım Mimarı</button>
+            <button class="nav-btn" type="button" data-view="crm">Satış &amp; CRM</button>
+            <button class="nav-btn" type="button" data-view="command">Muhasebeci</button>
+            <p class="side-kicker">Hızlı komutlar</p>
+            <div class="mt-2 space-y-2">
+              <button class="quick w-full rounded-xl border border-white/10 px-3 py-2 text-left text-sm hover:border-[#5865f2]/50" data-command="Aylık sabit giderleri çıkar" type="button">Sabit giderler</button>
+              <button class="quick w-full rounded-xl border border-white/10 px-3 py-2 text-left text-sm hover:border-[#5865f2]/50" data-command="Kayıtlı projeyi hangi sektörlere satabiliriz" type="button">Satış stratejisi</button>
+              <button class="quick w-full rounded-xl border border-white/10 px-3 py-2 text-left text-sm hover:border-[#5865f2]/50" data-command="Kayıtlı projenin teknik Ar-Ge yol haritasını çıkar" type="button">Ar-Ge yol haritası</button>
+            </div>
+          </div>
+          <div id="pane-finance" class="hidden">
+            <p class="side-kicker">Finans</p>
+            <button id="nav-finance" class="nav-btn" type="button">Bütçe</button>
+            <button id="nav-fixed" class="nav-btn" type="button">Sabit giderler</button>
+            <button id="nav-income" class="nav-btn" type="button">Gelir takibi</button>
+          </div>
+          <div id="pane-repos" class="hidden">
+            <p class="side-kicker">Kayıtlı Repolar</p>
+            <div id="projects" class="mt-2 space-y-2 text-sm"></div>
           </div>
         </div>
-        <div id="model-badge" class="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 font-mono text-xs text-zinc-300">
-          <span class="h-1.5 w-1.5 rounded-full bg-zinc-500"></span>
-          <span>model</span>
-        </div>
-      </div>
-      <div class="mt-4 grid gap-3 sm:grid-cols-3">
-        <article class="glass rounded-2xl px-4 py-3">
-          <p class="text-[11px] uppercase tracking-[0.16em] text-zinc-500">Toplam aylık gider</p>
-          <p id="kpi-total" class="mt-1 font-mono text-2xl font-medium">—</p>
-        </article>
-        <article class="glass rounded-2xl px-4 py-3">
-          <p class="text-[11px] uppercase tracking-[0.16em] text-zinc-500">Sabit gider</p>
-          <p id="kpi-fixed" class="mt-1 font-mono text-2xl font-medium">—</p>
-        </article>
-        <article class="glass rounded-2xl px-4 py-3">
-          <p class="text-[11px] uppercase tracking-[0.16em] text-zinc-500">Hedef brüt kâr / Gerçekleşen gelir</p>
-          <p id="kpi-profit" class="mt-1 font-mono text-2xl font-medium text-[#e8c99a]">—</p>
-          <p id="kpi-income" class="text-[11px] text-zinc-500">Gerçekleşen gelir —</p>
-        </article>
-      </div>
-    </header>
-
-    <div class="shell">
-      <aside class="border-r border-white/10 p-4">
-        <div class="grid grid-cols-2 gap-2">
-          <button id="nav-command" class="rounded-xl bg-[#e8c99a] px-3 py-2 text-sm font-medium text-zinc-950" type="button">Komuta</button>
-          <button id="nav-office" class="rounded-xl border border-white/10 px-3 py-2 text-sm text-zinc-300" type="button">Sanal Ofis</button>
-          <button id="nav-crm" class="rounded-xl border border-white/10 px-3 py-2 text-sm text-zinc-300" type="button">Satış Hunisi</button>
-          <button id="nav-studio" class="rounded-xl border border-white/10 px-3 py-2 text-sm text-zinc-300" type="button">Ajan Eğitimi</button>
-        </div>
-        <p class="mt-6 text-[11px] uppercase tracking-[0.16em] text-zinc-500">Kayıtlı depolar</p>
-        <div id="projects" class="mt-3 space-y-2 text-sm"></div>
-        <p class="mt-6 text-[11px] uppercase tracking-[0.16em] text-zinc-500">Hızlı komutlar</p>
-        <div class="mt-3 space-y-2">
-          <button class="quick w-full rounded-xl border border-white/10 px-3 py-2 text-left text-sm hover:border-[#e8c99a]/50" data-command="Aylık sabit giderleri çıkar" type="button">Sabit giderler</button>
-          <button class="quick w-full rounded-xl border border-white/10 px-3 py-2 text-left text-sm hover:border-[#e8c99a]/50" data-command="Kayıtlı projeyi hangi sektörlere satabiliriz" type="button">Satış stratejisi</button>
-          <button class="quick w-full rounded-xl border border-white/10 px-3 py-2 text-left text-sm hover:border-[#e8c99a]/50" data-command="Kayıtlı projenin teknik Ar-Ge yol haritasını çıkar" type="button">Ar-Ge yol haritası</button>
-        </div>
+        <footer class="user-dock">
+          <div id="voice-strip" class="voice-strip hidden">
+            <div>
+              <strong>Sesli sohbette</strong>
+              <span>Genel / BCD TECHNOLOGIES</span>
+            </div>
+            <div class="voice-icons">
+              <button id="voice-speaker" type="button" aria-label="Hoparlör">🔊</button>
+              <button id="voice-camera" type="button" aria-label="Kamera">📷</button>
+              <button id="room-share" type="button" aria-label="Ekran Paylaşımı">🖥</button>
+              <button id="room-3d" type="button">3D Oda</button>
+              <button id="room-leave" type="button" aria-label="Bağlantıyı Kes">⏻</button>
+            </div>
+          </div>
+          <div class="user-row">
+            <span id="employee-dot" class="status-dot" data-status="online"></span>
+            <p id="employee-label">Barış Can Daşcı — Çevrimiçi</p>
+            <button id="room-mic" class="dock-icon" type="button" aria-label="Mikrofon">🎤</button>
+            <button id="dock-deafen" class="dock-icon" type="button" aria-label="Kulaklık">🎧</button>
+            <button id="profile-open" class="dock-icon" type="button" aria-label="Ayarlar">⚙</button>
+          </div>
+        </footer>
       </aside>
 
-      <main class="min-w-0 p-4 md:p-5">
-        <section id="view-command" class="space-y-4">
+      <main class="stage">
+        <section id="view-command" class="hidden space-y-4">
           <form id="command-form" class="glass rounded-2xl p-4">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <label for="command" class="text-[11px] uppercase tracking-[0.16em] text-zinc-500">Yönetici sohbeti</label>
@@ -183,13 +307,13 @@
               </div>
             </div>
             <div id="chat-log" class="mt-3 max-h-80 space-y-3 overflow-y-auto"></div>
-            <textarea id="command" rows="3" class="mt-3 w-full resize-y rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-sm outline-none focus:border-[#e8c99a]/60" placeholder="Hedefi konuşun, sorun veya doğrudan iş emri verin" aria-label="Üst komuta alanı"></textarea>
+            <textarea id="command" rows="3" class="mt-3 w-full resize-y rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-sm outline-none focus:border-[#5865f2]/60" placeholder="Hedefi konuşun, sorun veya doğrudan iş emri verin" aria-label="Üst komuta alanı"></textarea>
             <div class="mt-3 flex items-center justify-between gap-3">
               <div class="min-w-0">
                 <p class="text-[11px] text-zinc-500">Enter: Gönder • Shift+Enter: Yeni satır</p>
                 <p id="session" class="font-mono text-[11px] text-zinc-500"></p>
               </div>
-              <button id="run" class="rounded-xl bg-[#e8c99a] px-4 py-2 text-sm font-semibold text-zinc-950 disabled:opacity-50" type="submit">Gönder</button>
+              <button id="run" class="rounded-xl bg-[#5865f2] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" type="submit">Gönder</button>
             </div>
           </form>
 
@@ -205,7 +329,7 @@
                 <span id="run-progress-count">0/0</span>
               </div>
               <div class="mt-1 h-1.5 overflow-hidden rounded-full bg-white/10">
-                <div id="run-progress-bar" class="h-full w-0 bg-[#e8c99a] transition-all"></div>
+                <div id="run-progress-bar" class="h-full w-0 bg-[#5865f2] transition-all"></div>
               </div>
             </div>
           </section>
@@ -221,12 +345,12 @@
               <div class="flex flex-wrap gap-2">
                 <button id="copy-report" class="inline-flex items-center gap-1 rounded-lg border border-white/10 px-3 py-1.5 text-xs" type="button"><i data-lucide="copy" class="h-3.5 w-3.5"></i>Kopyala</button>
                 <button id="download-report" class="inline-flex items-center gap-1 rounded-lg border border-white/10 px-3 py-1.5 text-xs" type="button"><i data-lucide="download" class="h-3.5 w-3.5"></i>Markdown İndir</button>
-                <button id="download-pdf" class="inline-flex items-center gap-1 rounded-lg border border-[#e8c99a]/40 px-3 py-1.5 text-xs text-[#e8c99a]" type="button"><i data-lucide="file-text" class="h-3.5 w-3.5"></i>PDF Teklif İndir</button>
+                <button id="download-pdf" class="inline-flex items-center gap-1 rounded-lg border border-[#5865f2]/40 px-3 py-1.5 text-xs text-[#5865f2]" type="button"><i data-lucide="file-text" class="h-3.5 w-3.5"></i>PDF Teklif İndir</button>
               </div>
             </div>
             <article id="report" class="md mt-4 min-h-56 text-sm"></article>
             <div id="email-launch" class="mt-4 hidden">
-              <button id="open-email" class="rounded-xl border border-[#e8c99a]/40 px-4 py-2 text-sm" type="button">Müşteri E-postası Oluştur</button>
+              <button id="open-email" class="rounded-xl border border-[#5865f2]/40 px-4 py-2 text-sm" type="button">Müşteri E-postası Oluştur</button>
             </div>
           </section>
         </section>
@@ -238,17 +362,17 @@
                 <h2 class="text-base font-semibold">Ajan Eğitimi &amp; Direktifler</h2>
                 <p class="mt-1 text-sm text-zinc-400">Rol tanımı ve yaratıcılık ayarı kaydedilir; ajanlar bir sonraki çalışmada bu metni okur.</p>
               </div>
-              <button id="save-config" class="rounded-xl bg-[#e8c99a] px-4 py-2 text-sm font-semibold text-zinc-950" type="button">Kaydet</button>
+              <button id="save-config" class="rounded-xl bg-[#5865f2] px-4 py-2 text-sm font-semibold text-white" type="button">Kaydet</button>
             </div>
-            <p id="config-note" class="mt-3 text-sm text-[#e8c99a]"></p>
+            <p id="config-note" class="mt-3 text-sm text-[#5865f2]"></p>
             <div id="directive-forms" class="mt-4 space-y-4"></div>
           </div>
           <div class="glass rounded-2xl p-4">
             <h2 class="text-base font-semibold">Şirket Hafızası / Bilgi Ekle</h2>
             <p class="mt-1 text-sm text-zinc-400">Kurallar, hedef sektör tercihleri ve teknik standartlar tüm ajanların bağlamına eklenir.</p>
             <form id="memory-form" class="mt-3 flex flex-col gap-2 sm:flex-row">
-              <input id="memory-text" class="min-w-0 flex-1 rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-sm outline-none focus:border-[#e8c99a]/60" placeholder="Örnek: Tekliflerde Kamu ve yerel yönetimler önceliklidir" required>
-              <button class="rounded-xl border border-[#e8c99a]/40 px-4 py-2 text-sm" type="submit">Hafızaya ekle</button>
+              <input id="memory-text" class="min-w-0 flex-1 rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-sm outline-none focus:border-[#5865f2]/60" placeholder="Örnek: Tekliflerde Kamu ve yerel yönetimler önceliklidir" required>
+              <button class="rounded-xl border border-[#5865f2]/40 px-4 py-2 text-sm" type="submit">Hafızaya ekle</button>
             </form>
             <div id="memory-list" class="mt-4 space-y-2 text-sm"></div>
           </div>
@@ -256,7 +380,7 @@
             <h2 class="text-base font-semibold">Kurumsal Doküman &amp; Eğitim Dosyası Yükle</h2>
             <p class="mt-1 text-sm text-zinc-400">PDF, Markdown ve metin dosyaları parçalanır. Ajanlar çalışırken sorguyla en yakın parçaları okur.</p>
             <form id="knowledge-form" class="mt-3 flex flex-col gap-2 lg:flex-row lg:items-center">
-              <input id="knowledge-file" class="min-w-0 flex-1 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-[#e8c99a] file:px-3 file:py-2 file:text-sm file:font-semibold file:text-zinc-950" type="file" accept=".pdf,.md,.txt,application/pdf,text/plain,text/markdown" aria-label="Kurumsal doküman" required>
+              <input id="knowledge-file" class="min-w-0 flex-1 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-[#5865f2] file:px-3 file:py-2 file:text-sm file:font-semibold file:text-white" type="file" accept=".pdf,.md,.txt,application/pdf,text/plain,text/markdown" aria-label="Kurumsal doküman" required>
               <select id="knowledge-department" class="rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-sm" aria-label="Hedef departman">
                 <option value="all">Tüm Şirket</option>
                 <option value="manager">Yönetici</option>
@@ -264,7 +388,7 @@
                 <option value="rnd">Teknik &amp; Ar-Ge</option>
                 <option value="finance">Muhasebe &amp; Finans</option>
               </select>
-              <button class="rounded-xl border border-[#e8c99a]/40 px-4 py-2 text-sm" type="submit">Yükle</button>
+              <button class="rounded-xl border border-[#5865f2]/40 px-4 py-2 text-sm" type="submit">Yükle</button>
             </form>
             <p id="knowledge-note" class="mt-2 text-xs text-zinc-400"></p>
             <div id="knowledge-list" class="mt-4 overflow-x-auto text-sm"></div>
@@ -280,14 +404,14 @@
               </div>
               <div class="text-right">
                 <p class="text-[11px] uppercase tracking-[0.16em] text-zinc-500">Toplam pipeline değeri</p>
-                <p id="pipeline-total" class="font-mono text-2xl text-[#e8c99a]">—</p>
+                <p id="pipeline-total" class="font-mono text-2xl text-[#5865f2]">—</p>
               </div>
             </div>
             <form id="crm-form" class="mt-4 grid gap-2 md:grid-cols-4">
               <input id="crm-customer" class="rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-sm" placeholder="Müşteri adı" required>
               <input id="crm-project" class="rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-sm" placeholder="Proje başlığı">
               <input id="crm-amount" class="rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-sm" type="number" min="0" step="0.01" placeholder="Teklif tutarı" required>
-              <button class="rounded-xl bg-[#e8c99a] px-3 py-2 text-sm font-semibold text-zinc-950" type="submit">Fırsat ekle</button>
+              <button class="rounded-xl bg-[#5865f2] px-3 py-2 text-sm font-semibold text-white" type="submit">Fırsat ekle</button>
             </form>
             <p id="crm-note" class="mt-2 text-xs text-zinc-400"></p>
             <div id="crm-list" class="mt-4 space-y-2"></div>
@@ -295,6 +419,12 @@
         </section>
 
         <section id="view-office" class="hidden">
+          <label class="room-theme">Oda teması
+            <select id="room-theme" aria-label="Oda teması">
+              <option>Varsayılan (Gece Lounge)</option>
+              <option>Mor Salon</option>
+            </select>
+          </label>
           <div class="iso-shell">
             <div class="iso-head">
               <div class="iso-title">
@@ -303,7 +433,7 @@
               </div>
               <div class="iso-toolbar">
                 <div class="iso-capsules" aria-label="Departman özetleri">
-                  <button class="iso-capsule" type="button" data-agent="supervisor" style="--room:#e8c99a"><span class="iso-dot"></span>Yönetim</button>
+                  <button class="iso-capsule" type="button" data-agent="supervisor" style="--room:#5865f2"><span class="iso-dot"></span>Yönetim</button>
                   <button class="iso-capsule" type="button" data-agent="market" style="--room:#7dd3fc"><span class="iso-dot"></span>Operasyon &amp; Pazar</button>
                   <button class="iso-capsule" type="button" data-agent="rnd" style="--room:#c4b5fd"><span class="iso-dot"></span>Teknoloji &amp; Ar-Ge</button>
                   <button class="iso-capsule" type="button" data-agent="finance" style="--room:#86efac"><span class="iso-dot"></span>Finans &amp; Muhasebe</button>
@@ -317,7 +447,7 @@
             </div>
             <div id="office-floor" class="iso-canvas">
               <canvas id="office-canvas" aria-label="BCD TECHNOLOGIES üç boyutlu diorama ofisi"></canvas>
-              <div class="office-room room-supervisor idle" data-agent="supervisor" data-panel="executive" data-title="Yönetim Odası" data-role="Sistem Yönetici" style="--room:#e8c99a">
+              <div class="office-room room-supervisor idle" data-agent="supervisor" data-panel="executive" data-title="Yönetim Odası" data-role="Sistem Yönetici" style="--room:#5865f2">
                 <button class="room-hit" type="button" aria-label="Yönetim Odası"></button>
                 <button class="role-tag" type="button"><span class="role-dot"></span>Sistem Yönetici<span data-status> — Hazır</span></button>
                 <button class="dept-sign" type="button">YÖNETİM</button>
@@ -386,6 +516,29 @@
                 <button id="screen-meeting" class="screen-quiet" type="button">Toplantı Açısı</button>
                 <button id="screen-board" class="screen-action" type="button"><strong>Varsayılan Durum Panosu</strong><span>Yayını kapatır; saat ve ajan durumu geri gelir.</span></button>
               </aside>
+              <aside id="room-chat" class="room-chat" aria-label="Oda sohbeti">
+                <p class="screen-panel-kicker">Oda sohbeti</p>
+                <div id="room-log" class="room-log"></div>
+                <div id="room-emoji" class="emoji-row">
+                  <button type="button" data-emoji="👍" aria-label="Beğen">👍</button>
+                  <button type="button" data-emoji="👏" aria-label="Alkış">👏</button>
+                  <button type="button" data-emoji="🔥" aria-label="Harika">🔥</button>
+                  <button type="button" data-emoji="✅" aria-label="Tamam">✅</button>
+                </div>
+                <form id="room-form">
+                  <input id="room-text" type="text" placeholder="Bir şey yazın" aria-label="Oda mesajı" autocomplete="off" maxlength="500">
+                  <button type="submit">Gönder</button>
+                </form>
+              </aside>
+            </div>
+            <div class="meet-bar" id="meet-bar">
+              <button id="meet-mic" type="button" aria-label="Mikrofon">🎤</button>
+              <button id="meet-deafen" type="button" aria-label="Kulaklık">🎧</button>
+              <button id="meet-camera" type="button" aria-label="Kamera">📷</button>
+              <button id="meet-share" type="button" aria-label="Ekran Paylaşımı">🖥</button>
+              <button id="meet-3d" type="button" aria-label="3D Oda">▣</button>
+              <button id="meet-wall" type="button" aria-label="YouTube ve sunum duvarı">▶</button>
+              <button id="meet-leave" class="meet-leave" type="button" aria-label="Odadan ayrıl">⏻</button>
             </div>
             <form id="office-task" class="iso-dock">
               <input id="office-task-text" type="text" placeholder="Ekibine bir görev ver..." aria-label="Ekibine bir görev ver..." required>
@@ -395,14 +548,72 @@
                 <option value="rnd">Teknoloji &amp; Ar-Ge</option>
                 <option value="finance">Finans &amp; Muhasebe</option>
               </select>
-              <button id="office-run" class="rounded-xl bg-[#e8c99a] px-4 py-2 text-sm font-semibold text-zinc-950 disabled:opacity-50" type="submit">Çalıştır</button>
+              <button id="office-run" class="rounded-xl bg-[#5865f2] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" type="submit">Çalıştır</button>
             </form>
           </div>
         </section>
-      </main>
 
-      <aside class="border-l border-white/10 p-4">
-        <p class="text-[11px] uppercase tracking-[0.16em] text-[#e8c99a]">Canlı finans defteri</p>
+        <section id="view-voice" class="voice-lobby hidden">
+          <div>
+            <div class="voice-orb" aria-hidden="true"><i data-lucide="volume-2" class="h-8 w-8"></i></div>
+            <h2 class="text-2xl font-semibold text-white">Genel</h2>
+            <p class="mt-1 text-sm text-zinc-400">Genel Toplantı Odası</p>
+            <button id="room-join" type="button">Sesli kanala katıl</button>
+          </div>
+        </section>
+
+        <section id="view-channels" class="channel-stage">
+          <header class="stage-bar">
+            <h2 id="channel-title" class="text-base font-semibold text-white"># genel</h2>
+            <div class="stage-tools">
+              <button type="button" aria-label="Bildirimler"><i data-lucide="bell" class="h-4 w-4"></i></button>
+              <button type="button" aria-label="Sabitle"><i data-lucide="pin" class="h-4 w-4"></i></button>
+              <button id="member-toggle" type="button" aria-label="Üye listesi"><i data-lucide="users" class="h-4 w-4"></i></button>
+              <input id="message-search" type="search" placeholder="Mesajlarda ara" aria-label="Mesaj ara">
+            </div>
+          </header>
+          <div class="channel-feed">
+            <div class="channel-welcome">
+              <div class="hash-badge">#</div>
+              <h3 id="channel-welcome" class="mt-3 text-2xl font-semibold text-white">#genel kanalına hoş geldiniz</h3>
+              <p class="mt-1 text-sm text-zinc-400">Bu, #genel sohbetinin başlangıcı. <span class="font-mono">@yönetici</span>, <span class="font-mono">@arge</span>, <span class="font-mono">@finans</span> veya <span class="font-mono">@pazar</span> yazınca ilgili ajan da yanıtlar.</p>
+            </div>
+            <div class="day-sep" id="channel-day">25 Kasım 2026 Çarşamba</div>
+            <div id="channel-log" class="channel-log text-sm"></div>
+          </div>
+          <form id="channel-form" class="composer">
+            <button class="composer-plus" type="button" aria-label="Ekle">+</button>
+            <input id="channel-text" placeholder="#genel kanalına mesaj gönder" aria-label="Kanal mesajı" maxlength="500" required>
+            <button type="submit">Gönder</button>
+          </form>
+        </section>
+
+        <section id="view-repos" class="hidden space-y-4">
+          <section class="glass rounded-2xl p-5">
+            <p class="text-[11px] uppercase tracking-[0.16em] text-[#5865f2]">Kayıtlı repolar</p>
+            <h2 class="mt-1 text-lg font-semibold">bariscandasci/ankaras</h2>
+            <p class="mt-2 text-sm text-zinc-400">Soldan bir depo seç. Derin proje analizi, iş özeti ve departman çıktıları burada açılır.</p>
+          </section>
+        </section>
+
+        <section id="view-finance" class="hidden space-y-4">
+          <div class="grid gap-3 sm:grid-cols-3">
+            <article class="glass rounded-2xl px-4 py-3">
+              <p class="text-[11px] uppercase tracking-[0.16em] text-zinc-500">Toplam aylık gider</p>
+              <p id="kpi-total" class="mt-1 font-mono text-2xl font-medium">—</p>
+            </article>
+            <article class="glass rounded-2xl px-4 py-3">
+              <p class="text-[11px] uppercase tracking-[0.16em] text-zinc-500">Sabit gider</p>
+              <p id="kpi-fixed" class="mt-1 font-mono text-2xl font-medium">—</p>
+            </article>
+            <article class="glass rounded-2xl px-4 py-3">
+              <p class="text-[11px] uppercase tracking-[0.16em] text-zinc-500">Hedef brüt kâr / Gerçekleşen gelir</p>
+              <p id="kpi-profit" class="mt-1 font-mono text-2xl font-medium text-[#5865f2]">—</p>
+              <p id="kpi-income" class="text-[11px] text-zinc-500">Gerçekleşen gelir —</p>
+            </article>
+          </div>
+          <div id="ledger-panel" class="glass rounded-2xl p-4">
+        <p class="text-[11px] uppercase tracking-[0.16em] text-[#5865f2]">Canlı finans defteri</p>
         <p id="totals" class="mt-2 font-mono text-xs text-zinc-400"></p>
         <div class="glass mt-3 rounded-2xl p-3">
           <canvas id="expense-chart" height="180"></canvas>
@@ -420,10 +631,44 @@
             <option value="teknoloji">Teknoloji / altyapı</option>
           </select>
           <input id="expense-project" class="w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-sm" placeholder="Proje (boşsa sabit gider)">
-          <button class="w-full rounded-xl border border-[#e8c99a]/40 px-3 py-2 text-sm" type="submit">Deftere ekle</button>
+          <button class="w-full rounded-xl border border-[#5865f2]/40 px-3 py-2 text-sm" type="submit">Deftere ekle</button>
           <p id="expense-note" class="text-xs text-zinc-400"></p>
         </form>
+          </div>
+        </section>
+      </main>
+      <aside id="member-panel" class="members" aria-label="Üye listesi">
+        <p class="side-kicker">Çevrimiçi</p>
+        <ul id="member-list" class="member-list"></ul>
+        <p class="side-kicker">Çevrimdışı</p>
+        <ul id="member-offline" class="member-list"></ul>
       </aside>
+    </div>
+  </div>
+
+  <div id="profile-modal" class="hidden fixed inset-0 z-30 grid place-items-center bg-black/60 p-4">
+    <div class="w-full max-w-sm space-y-3">
+      <form id="employee-form" class="employee-card" style="position:static">
+        <label class="block text-[11px] uppercase tracking-[0.14em] text-zinc-500" for="employee-name">Profil</label>
+        <input id="employee-name" name="name" autocomplete="name" value="Barış Can Daşcı" aria-label="Çalışan adı">
+        <input id="employee-title" name="title" value="Kurucu" aria-label="Ünvan">
+        <select id="employee-status" aria-label="Çevrimiçi durumu">
+          <option value="online">Çevrimiçi</option>
+          <option value="meeting">Toplantıda</option>
+          <option value="busy">Meşgul</option>
+        </select>
+        <button class="nav-btn mt-2" type="submit">Profili kaydet</button>
+      </form>
+      <div id="founder-tools" class="employee-card hidden" style="position:static">
+        <p class="text-[11px] uppercase tracking-[0.14em] text-zinc-500">Kurucu</p>
+        <form id="invite-form">
+          <label class="block text-[11px] uppercase tracking-[0.14em] text-zinc-500" for="invite-code">Davet kodu</label>
+          <input id="invite-code" aria-label="Davet kodu" autocomplete="off">
+          <button class="nav-btn mt-2" type="submit">Davet kodunu kaydet</button>
+        </form>
+        <ul id="team-admin"></ul>
+      </div>
+      <button id="logout-button" class="hidden" type="button">Çıkış</button>
     </div>
   </div>
 
@@ -441,7 +686,7 @@
         <option>Gönderildi</option>
       </select>
       <div class="mt-4 flex flex-wrap gap-2">
-        <button id="pdf-save-crm" class="rounded-xl bg-[#e8c99a] px-4 py-2 text-sm font-semibold text-zinc-950" type="button">CRM Hunisine Kaydet</button>
+        <button id="pdf-save-crm" class="rounded-xl bg-[#5865f2] px-4 py-2 text-sm font-semibold text-white" type="button">CRM Hunisine Kaydet</button>
         <button id="pdf-close-crm" class="rounded-xl border border-white/10 px-4 py-2 text-sm" type="button">Kapat</button>
       </div>
       <p id="pdf-crm-note" class="mt-2 text-xs text-zinc-400"></p>
@@ -459,7 +704,7 @@
       </div>
       <label class="mt-4 block text-[11px] uppercase tracking-[0.14em] text-zinc-500" for="email-profile">Hedef müşteri profili</label>
       <textarea id="email-profile" rows="2" class="mt-2 w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-sm outline-none" placeholder="Örnek: Ankara Büyükşehir Belediyesi bilgi işlem müdürlüğü"></textarea>
-      <button id="create-email" class="mt-3 rounded-xl bg-[#e8c99a] px-4 py-2 text-sm font-semibold text-zinc-950 disabled:opacity-50" type="button">Oluştur</button>
+      <button id="create-email" class="mt-3 rounded-xl bg-[#5865f2] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" type="button">Oluştur</button>
       <p id="email-status" class="mt-2 text-xs text-zinc-400"></p>
       <label class="mt-4 block text-[11px] uppercase tracking-[0.14em] text-zinc-500" for="email-subject">Konu</label>
       <input id="email-subject" class="mt-2 w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-sm">
@@ -467,7 +712,7 @@
       <textarea id="email-body" rows="10" class="mt-2 w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-sm"></textarea>
       <div class="mt-4 flex flex-wrap gap-2">
         <button id="copy-email" class="rounded-xl border border-white/10 px-4 py-2 text-sm" type="button">Kopyala</button>
-        <a id="open-mailto" class="rounded-xl border border-[#e8c99a]/40 px-4 py-2 text-sm" href="mailto:">E-posta Uygulamasında Aç</a>
+        <a id="open-mailto" class="rounded-xl border border-[#5865f2]/40 px-4 py-2 text-sm" href="mailto:">E-posta Uygulamasında Aç</a>
       </div>
       <div class="mt-4 border-t border-white/10 pt-4">
         <p class="text-[11px] uppercase tracking-[0.14em] text-zinc-500">CRM hunisine kaydet</p>
@@ -477,7 +722,7 @@
             <option>Taslak</option>
             <option>Gönderildi</option>
           </select>
-          <button id="email-save-crm" class="rounded-xl border border-[#e8c99a]/40 px-4 py-2 text-sm" type="button">CRM Hunisine Kaydet</button>
+          <button id="email-save-crm" class="rounded-xl border border-[#5865f2]/40 px-4 py-2 text-sm" type="button">CRM Hunisine Kaydet</button>
         </div>
         <p id="email-crm-note" class="mt-2 text-xs text-zinc-400"></p>
       </div>
@@ -492,10 +737,10 @@
       <article id="office-output" class="md mt-2 max-h-48 overflow-auto text-sm"></article>
       <label class="mt-4 block text-[11px] uppercase tracking-[0.14em] text-zinc-500" for="office-directive">Sistem direktifi</label>
       <textarea id="office-directive" class="mt-2 h-28 w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-sm outline-none"></textarea>
-      <label class="mt-3 block text-[11px] uppercase tracking-[0.14em] text-zinc-500" for="office-temperature">Sıcaklık <span id="office-temp-read" class="font-mono text-[#e8c99a]">0.0</span></label>
+      <label class="mt-3 block text-[11px] uppercase tracking-[0.14em] text-zinc-500" for="office-temperature">Sıcaklık <span id="office-temp-read" class="font-mono text-[#5865f2]">0.0</span></label>
       <input id="office-temperature" class="mt-2 w-full" type="range" min="0" max="2" step="0.1" value="0">
       <div class="mt-4 flex flex-wrap gap-2">
-        <button id="office-save" class="rounded-xl bg-[#e8c99a] px-4 py-2 text-sm font-semibold text-zinc-950" type="button">Direktif kaydet</button>
+        <button id="office-save" class="rounded-xl bg-[#5865f2] px-4 py-2 text-sm font-semibold text-white" type="button">Direktif kaydet</button>
         <button id="office-close" class="rounded-xl border border-white/10 px-4 py-2 text-sm" type="button">Kapat</button>
       </div>
       <p id="office-modal-note" class="mt-2 text-xs text-zinc-400"></p>
@@ -535,7 +780,7 @@
       if (!log) return;
       const item = document.createElement("div");
       item.className = role === "user"
-        ? "ml-auto max-w-[85%] rounded-2xl bg-[#e8c99a] px-3 py-2 text-sm text-zinc-950"
+        ? "ml-auto max-w-[85%] rounded-2xl bg-[#5865f2] px-3 py-2 text-sm text-white"
         : "mr-auto max-w-[85%] rounded-2xl border border-white/10 bg-black/30 px-3 py-2 text-sm";
       const body = document.createElement("p");
       body.className = "max-h-48 overflow-y-auto whitespace-pre-wrap";
@@ -544,7 +789,7 @@
       if (plan && Array.isArray(plan.steps) && plan.steps.length) {
         const approve = document.createElement("button");
         approve.type = "button";
-        approve.className = "mt-2 rounded-xl bg-[#e8c99a] px-3 py-1.5 text-xs font-semibold text-zinc-950";
+        approve.className = "mt-2 rounded-xl bg-[#5865f2] px-3 py-1.5 text-xs font-semibold text-white";
         approve.textContent = "Onayla ve Departmanları Çalıştır";
         approve.addEventListener("click", () => {
           appendBubble("user", "Onayla ve Departmanları Çalıştır", null);
@@ -631,6 +876,17 @@
       url.password = "";
       return fetch(url.href, Object.assign({}, options || {}, { credentials: "same-origin" }));
     }
+    window.apiFetch = apiFetch;
+    window.askChannel = async function (message) {
+      const response = await apiFetch("/api/chat", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ message, session_id: sessionId })
+      });
+      if (!response.ok) return "";
+      const body = await response.json();
+      return body.answer || "";
+    };
 
     function money(value) {
       return new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 0 }).format(Number(value) || 0) + " TL";
@@ -665,7 +921,7 @@
         item.append(title, meta);
         state.tools.forEach((tool) => {
           const chip = document.createElement("span");
-          chip.className = "mt-2 mr-1 inline-block rounded-full border border-[#e8c99a]/30 px-2 py-0.5 font-mono text-[10px] text-[#e8c99a]";
+          chip.className = "mt-2 mr-1 inline-block rounded-full border border-[#5865f2]/30 px-2 py-0.5 font-mono text-[10px] text-[#5865f2]";
           chip.textContent = tool;
           item.appendChild(chip);
         });
@@ -834,7 +1090,7 @@
       projects.forEach((project) => {
         const button = document.createElement("button");
         button.type = "button";
-        button.className = "w-full rounded-xl border border-white/10 px-3 py-2 text-left hover:border-[#e8c99a]/50";
+        button.className = "w-full rounded-xl border border-white/10 px-3 py-2 text-left hover:border-[#5865f2]/50";
         const name = document.createElement("span");
         name.className = "block font-medium";
         name.textContent = project.owner + "/" + project.repo;
@@ -854,7 +1110,7 @@
       const body = await response.json();
       currentProject = body.project.owner + "/" + body.project.repo;
       applySections(body.sections);
-      showView("command");
+      showView("command", "repos");
     }
 
     function rowCard(row) {
@@ -906,7 +1162,7 @@
       amount.className = name.className;
       const save = document.createElement("button");
       save.type = "submit";
-      save.className = "text-[11px] text-[#e8c99a]";
+      save.className = "text-[11px] text-[#5865f2]";
       save.textContent = "Kaydet";
       form.append(name, amount, save);
       form.addEventListener("submit", async (event) => {
@@ -941,7 +1197,7 @@
       }
       canvas.classList.remove("hidden");
       empty.classList.add("hidden");
-      const colors = ["#e8c99a", "#7dd3fc", "#c4b5fd", "#86efac", "#fda4af", "#fcd34d", "#93c5fd", "#f9a8d4"];
+      const colors = ["#5865f2", "#7dd3fc", "#c4b5fd", "#86efac", "#fda4af", "#fcd34d", "#93c5fd", "#f9a8d4"];
       chart = new Chart(canvas, {
         type: "doughnut",
         data: {
@@ -1230,22 +1486,40 @@
       return body;
     }
 
-    function showView(name) {
-      document.getElementById("view-command").classList.toggle("hidden", name !== "command");
-      document.getElementById("view-studio").classList.toggle("hidden", name !== "studio");
-      document.getElementById("view-crm").classList.toggle("hidden", name !== "crm");
-      document.getElementById("view-office").classList.toggle("hidden", name !== "office");
-      const on = "rounded-xl bg-[#e8c99a] px-3 py-2 text-sm font-medium text-zinc-950";
-      const off = "rounded-xl border border-white/10 px-3 py-2 text-sm text-zinc-300";
+    function showView(name, modeOverride) {
+      const mode = modeOverride || (name === "finance" ? "finance"
+        : name === "repos" ? "repos"
+        : (name === "channels" || name === "office" || name === "voice") ? "team"
+        : "command");
+      document.body.dataset.mode = mode;
+      document.body.classList.toggle("room-live", name === "office");
+      ["team", "command", "finance", "repos"].forEach((key) => {
+        const pane = document.getElementById("pane-" + key);
+        const rail = document.getElementById("mode-" + key);
+        if (pane) pane.classList.toggle("hidden", key !== mode);
+        if (rail) rail.classList.toggle("is-on", key === mode);
+      });
+      ["command", "studio", "crm", "office", "channels", "finance", "repos", "voice"].forEach((key) => {
+        const view = document.getElementById("view-" + key);
+        if (view) view.classList.toggle("hidden", key !== name);
+      });
+      const on = "nav-btn is-on";
+      const off = "nav-btn";
       document.getElementById("nav-command").className = name === "command" ? on : off;
-      document.getElementById("nav-office").className = name === "office" ? on : off;
+      document.getElementById("nav-office").className = name === "office" || name === "voice" ? on : off;
       document.getElementById("nav-crm").className = name === "crm" ? on : off;
       document.getElementById("nav-studio").className = name === "studio" ? on : off;
+      document.getElementById("nav-finance").className = name === "finance" ? on : off;
+      if (name !== "channels") {
+        document.querySelectorAll("[data-channel-nav]").forEach((button) => { button.className = off; });
+      } else if (window.paintChannelNav) window.paintChannelNav();
       if (name === "studio") loadStudio();
       if (name === "crm") loadCrm();
+      if (name === "finance") loadLedger();
       if (name === "office" && window.mountOffice) window.mountOffice();
       if (name !== "office" && window.releaseOfficeMedia) window.releaseOfficeMedia();
     }
+    window.showView = showView;
 
     const KNOWLEDGE_LABELS = {
       all: "Tüm Şirket",
@@ -1345,7 +1619,7 @@
         title.className = "text-sm font-medium";
         title.textContent = agent.name;
         const temp = document.createElement("span");
-        temp.className = "temp-read font-mono text-xs text-[#e8c99a]";
+        temp.className = "temp-read font-mono text-xs text-[#5865f2]";
         temp.textContent = "temperature " + Number(agent.temperature).toFixed(1);
         heading.append(title, temp);
         const area = document.createElement("textarea");
@@ -1389,10 +1663,47 @@
       });
     }
 
+    document.getElementById("mode-team").addEventListener("click", () => showView("channels"));
+    document.getElementById("mode-command").addEventListener("click", () => showView("command"));
+    document.getElementById("mode-finance").addEventListener("click", () => showView("finance"));
+    document.getElementById("mode-repos").addEventListener("click", () => showView("repos"));
+    document.querySelectorAll("[data-view]").forEach((button) => {
+      button.addEventListener("click", () => showView(button.dataset.view));
+    });
+    document.getElementById("nav-fixed").addEventListener("click", () => {
+      showView("finance");
+      document.getElementById("fixed-list").scrollIntoView({ block: "start" });
+    });
+    document.getElementById("nav-income").addEventListener("click", () => {
+      showView("finance");
+      document.getElementById("income-list").scrollIntoView({ block: "start" });
+    });
+    document.getElementById("member-toggle").addEventListener("click", () => {
+      document.body.classList.toggle("members-off");
+    });
+    document.getElementById("message-search").addEventListener("input", (event) => {
+      const query = event.target.value.toLocaleLowerCase("tr");
+      document.querySelectorAll("#channel-log .msg").forEach((row) => {
+        row.classList.toggle("hidden", Boolean(query) && !row.innerText.toLocaleLowerCase("tr").includes(query));
+      });
+    });
+    document.getElementById("meet-mic").addEventListener("click", () => document.getElementById("room-mic").click());
+    document.getElementById("meet-deafen").addEventListener("click", () => document.getElementById("dock-deafen").click());
+    document.getElementById("meet-share").addEventListener("click", () => document.getElementById("room-share").click());
+    document.getElementById("meet-3d").addEventListener("click", () => document.getElementById("room-3d").click());
+    document.getElementById("meet-wall").addEventListener("click", () => {
+      const panel = document.getElementById("office-screen");
+      if (panel) panel.click();
+    });
+    document.getElementById("meet-leave").addEventListener("click", () => {
+      document.getElementById("room-leave").click();
+      showView("voice");
+    });
     document.getElementById("nav-command").addEventListener("click", () => showView("command"));
-    document.getElementById("nav-office").addEventListener("click", () => showView("office"));
+    document.getElementById("nav-office").addEventListener("click", () => showView("voice"));
     document.getElementById("nav-crm").addEventListener("click", () => showView("crm"));
     document.getElementById("nav-studio").addEventListener("click", () => showView("studio"));
+    document.getElementById("nav-finance").addEventListener("click", () => showView("finance"));
     const MEET_LEADS = {
       market: "Pazar, satış ve müşteri: ",
       rnd: "Teknik, mimari ve Ar-Ge: ",
@@ -1464,7 +1775,7 @@
     window.openAgentCard = openAgentCard;
 
     document.getElementById("view-office").addEventListener("click", (event) => {
-      if (event.target.closest("#agent-card") || event.target.closest("#screen-panel") || event.target.closest("#office-task")) return;
+      if (event.target.closest("#agent-card") || event.target.closest("#screen-panel") || event.target.closest("#office-task") || event.target.closest("#room-chat")) return;
       const trigger = event.target.closest("[data-agent]");
       if (!trigger) return;
       if (trigger.classList.contains("iso-capsule")) {
@@ -1901,6 +2212,7 @@
     loadProjects();
     loadLedger();
   </script>
+  <script src="/collab.js"></script>
   <script type="module" src="/office.js"></script>
 </body>
 </html>

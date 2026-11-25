@@ -15,6 +15,7 @@ from tools.finance_tools import TARGET_MARGIN, get_monthly_expenses, simulate_pr
 logger = logging.getLogger(__name__)
 
 CHAT_TEMPERATURE = 0.6
+_ADDRESS = re.compile(r"\bbana\s+(.+?)\s+de\b", re.IGNORECASE)
 CHAT_DIRECTIVE = (
     "Sen BCD TECHNOLOGIES kurucusu Barış'ın sağ kolu ve Genel Müdürüsün. "
     "Onunla kasıntı kurumsal şablonlarla veya madde işaretli robotik kalıplarla değil, "
@@ -224,11 +225,61 @@ def _finance_brief() -> str:
     return "\n".join(lines)
 
 
-def chat_system_prompt() -> str:
+def extract_address(text: str) -> str:
+    """'bana Barış Bey de' gibi cümleden hitap biçimini ayıklar."""
+    match = _ADDRESS.search(text or "")
+    if not match:
+        return ""
+    title = " ".join(match.group(1).split()).strip(" .,!?:;\"'")
+    if not title or len(title) > 40:
+        return ""
+    return title
+
+
+def session_address(session: dict, query: str = "") -> str:
+    found = str((session or {}).get("address") or "").strip()
+    for item in (session or {}).get("messages") or []:
+        if item.get("role") != "user":
+            continue
+        found = extract_address(str(item.get("text") or "")) or found
+    return extract_address(query) or found
+
+
+def remember_address(session: dict, query: str) -> str:
+    address = session_address(session, query)
+    if address and address != str((session or {}).get("address") or ""):
+        session["address"] = address
+        from memory.conversations import set_address
+
+        set_address(str(session.get("id") or ""), address)
+    return address
+
+
+def _local_turn(query: str, address: str) -> str:
+    folded = fold(query)
+    if address and ("bana " in folded or "hitap" in folded):
+        return f"Tamam, bundan sonra sana {address} diyeceğim."
+    if "patron" in folded:
+        who = address or "Barış"
+        return f"Tamam {who}, söz sende. Nasıl ilerleyelim?"
+    if address:
+        return f"Buradayım {address}. Devam edelim."
+    return "Buradayım. Devam edelim."
+
+
+def chat_system_prompt(address: str = "") -> str:
     """Sohbet sistem istemine kayıtlı şirket ve proje özetini ekler."""
-    return "\n\n".join(
+    parts = [CHAT_DIRECTIVE]
+    if address:
+        parts.append(
+            f"Bu oturumda kullanıcıya '{address}' diye hitap et ve bunu konuşma bitene kadar koru."
+        )
+    parts.append(
+        "Kısa kimlik ve hitap cümlelerini ('ben senin patronunum', 'bana ... de') "
+        "konuşma geçmişine bakarak doğal karşıla. reply alanını her zaman doldur."
+    )
+    parts.extend(
         [
-            CHAT_DIRECTIVE,
             "KAYITLI PROJELER",
             _project_briefs(),
             "ŞİRKET HAFIZASI",
@@ -239,6 +290,7 @@ def chat_system_prompt() -> str:
             _finance_brief(),
         ]
     )
+    return "\n\n".join(parts)
 
 
 def _history(session: dict, query: str) -> list:
@@ -268,18 +320,28 @@ def draft_chat(query: str, session: dict, reason: str = "") -> tuple[str, dict |
     """Sohbeti Gemini'den üretir. Onay düğmesi yalnız show_plan_button true ise eklenir."""
     del reason
     goal = (query or "").strip()
+    address = remember_address(session, goal)
     settings = get_settings()
     if not settings.configured:
         return "Sohbet için Gemini anahtarı gerekli.", None, "mock"
+    prompt = chat_system_prompt(address)
     try:
         model = bind_agent_model(settings, CHAT_TEMPERATURE, schema=SupervisorTurn)
-        result = model.invoke([SystemMessage(content=chat_system_prompt()), *_history(session, goal)])
+        result = model.invoke([SystemMessage(content=prompt), *_history(session, goal)])
+        reply, show_button = _turn_fields(result)
+        if not reply:
+            result = model.invoke(
+                [
+                    SystemMessage(content=prompt + "\nreply boş kalamaz; geçmişe göre doğal bir cümle yaz."),
+                    *_history(session, goal),
+                ]
+            )
+            reply, show_button = _turn_fields(result)
     except Exception as exc:
         logger.warning("Yönetici sohbeti üretilemedi: %s", describe_llm_error(exc))
-        return "Bir saniye, modele ulaşamadım. Bir daha söyler misin?", None, "mock"
-    reply, show_button = _turn_fields(result)
+        return "Bir saniye, modele ulaşamadım.", None, "mock"
     if not reply:
-        return "Bir daha söyler misin?", None, "llm"
+        return _local_turn(goal, address), None, "llm"
     plan = standard_plan(goal) if show_button else None
     return reply, plan, "llm"
 
