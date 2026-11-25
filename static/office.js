@@ -4,42 +4,42 @@ import { CSS2DObject, CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer
 import { CSS3DObject, CSS3DRenderer } from "three/addons/renderers/CSS3DRenderer.js";
 
 const HOME = {
-  position: new THREE.Vector3(1.6, 7.4, 12.2),
-  target: new THREE.Vector3(-0.15, 1.2, -0.35),
+  position: new THREE.Vector3(1.2, 3.2, 6.4),
+  target: new THREE.Vector3(-1.4, 1.35, 0.2),
 };
 
 const STATIONS = {
   supervisor: {
-    at: new THREE.Vector3(0, 0, 0.85),
+    at: new THREE.Vector3(0.2, 0, 1.2),
     yaw: 0.4,
     rug: 0x6a4630,
     cloth: 0xe8c99a,
-    look: new THREE.Vector3(0, 1.05, 0.85),
-    camera: new THREE.Vector3(3.5, 2.9, 4.4),
+    look: new THREE.Vector3(0.2, 1.05, 1.2),
+    camera: new THREE.Vector3(3.4, 2.8, 4.8),
   },
   rnd: {
-    at: new THREE.Vector3(-3.55, 0, -2.45),
+    at: new THREE.Vector3(-6.6, 0, -2.6),
     yaw: Math.PI,
     rug: 0x3a3158,
     cloth: 0xc4b5fd,
-    look: new THREE.Vector3(-3.55, 1.05, -2.45),
-    camera: new THREE.Vector3(-1.1, 2.7, 0.7),
+    look: new THREE.Vector3(-6.6, 1.05, -2.6),
+    camera: new THREE.Vector3(-3.6, 2.6, 0.4),
   },
   market: {
-    at: new THREE.Vector3(3.35, 0, -1.45),
+    at: new THREE.Vector3(6.5, 0, -2.2),
     yaw: -0.6,
     rug: 0x1c4d56,
     cloth: 0x7dd3fc,
-    look: new THREE.Vector3(3.35, 1.05, -1.45),
-    camera: new THREE.Vector3(5.5, 2.7, 1.5),
+    look: new THREE.Vector3(6.5, 1.05, -2.2),
+    camera: new THREE.Vector3(3.8, 2.6, 0.8),
   },
   finance: {
-    at: new THREE.Vector3(2.35, 0, 2.55),
+    at: new THREE.Vector3(6.1, 0, 4.2),
     yaw: 0.8,
     rug: 0x3e4a30,
     cloth: 0x86efac,
-    look: new THREE.Vector3(2.35, 1.05, 2.55),
-    camera: new THREE.Vector3(4.7, 2.6, 5.3),
+    look: new THREE.Vector3(6.1, 1.05, 4.2),
+    camera: new THREE.Vector3(3.2, 2.5, 6.6),
   },
 };
 
@@ -108,11 +108,14 @@ const SIT_Y = -0.18;
 const held = { f: false, b: false, l: false, r: false };
 const raycaster = new THREE.Raycaster();
 const pointer = new THREE.Vector2();
-const ROOM = { minX: -5.55, maxX: 5.55, minZ: -4.35, maxZ: 4.25 };
+const ROOM_WIDTH = 22;
+const ROOM_DEPTH = 18;
+const WALL_HEIGHT = 5.2;
+const ROOM = { minX: -11, maxX: 11, minZ: -9, maxZ: 9 };
 const SPAWN_POINTS = [
-  [-2.6, 3.15], [0.2, 3.15], [2.8, 3.15],
-  [-3.5, 1.45], [-1.15, 1.45], [1.35, 1.45], [3.5, 1.45],
-  [-2.3, -0.35], [0.35, -0.35], [2.6, -0.35],
+  [-4.4, 5.6], [-1.2, 5.8], [2.2, 5.5], [5.2, 6.2],
+  [-8.4, 2.6], [-3.6, 3.2], [1.4, 3.4], [8.4, 2.2],
+  [-8.2, -5.6], [-2.4, -6.2], [2.8, -5.8], [8.2, -5.2],
 ];
 const HEAD_LIFT = new THREE.Vector3(0, 2.35, 0);
 let placedOnce = false;
@@ -335,10 +338,10 @@ function buildShell() {
   const wood = woodTexture();
   wood.wrapS = THREE.RepeatWrapping;
   wood.wrapT = THREE.RepeatWrapping;
-  wood.repeat.set(4, 3);
+  wood.repeat.set(7, 5);
   const floorMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(12.6, 10.2),
-    new THREE.MeshStandardMaterial({ map: wood, roughness: 0.78, metalness: 0.02 }),
+    new THREE.PlaneGeometry(ROOM_WIDTH, ROOM_DEPTH),
+    new THREE.MeshStandardMaterial({ map: wood, roughness: 0.72, metalness: 0.02 }),
   );
   floorMesh.rotation.x = -Math.PI / 2;
   floorMesh.receiveShadow = true;
@@ -346,29 +349,71 @@ function buildShell() {
   floor = floorMesh;
   scene.add(floorMesh);
 
-  const wall = standard(0x221c2c, { roughness: 0.9, metalness: 0.02 });
-  addMesh(scene, new THREE.BoxGeometry(12.6, 4.2, 0.16), wall, 0, 2.1, -5.08, false).castShadow = false;
-  addMesh(scene, new THREE.BoxGeometry(0.16, 4.2, 10.2), wall, -6.22, 2.1, 0, false).castShadow = false;
-  const right = standard(0x1b1724, { roughness: 0.88 });
-  addMesh(scene, new THREE.BoxGeometry(0.16, 0.7, 10.2), right, 6.22, 0.35, 0, false);
-  addMesh(scene, new THREE.BoxGeometry(0.16, 0.7, 10.2), right, 6.22, 3.75, 0, false);
-  addMesh(scene, new THREE.BoxGeometry(0.16, 2.4, 1.3), right, 6.22, 2.15, -3.9, false);
-  addMesh(scene, new THREE.BoxGeometry(0.16, 2.4, 1.3), right, 6.22, 2.15, 3.9, false);
+  const plaster = standard(0xd7cec1, { roughness: 0.84, metalness: 0.02 });
+  const wainscot = standard(0x6d4b33, { roughness: 0.58, metalness: 0.05 });
+  const thick = 0.18;
+  const half = WALL_HEIGHT / 2;
+  const shell = [
+    [ROOM_WIDTH + thick, WALL_HEIGHT, thick, 0, half, -8.95 - thick / 2],
+    [ROOM_WIDTH + thick, WALL_HEIGHT, thick, 0, half, 9 + thick / 2],
+    [thick, WALL_HEIGHT, ROOM_DEPTH + thick, -11 - thick / 2, half, 0],
+    [thick, WALL_HEIGHT, ROOM_DEPTH + thick, 11 + thick / 2, half, 0],
+  ];
+  shell.forEach(([w, h, d, x, y, z]) => {
+    addMesh(scene, new THREE.BoxGeometry(w, h, d), plaster, x, y, z, false).castShadow = false;
+  });
+  const rail = [
+    [ROOM_WIDTH - 0.4, 1.05, 0.08, 0, 0.52, -8.88],
+    [ROOM_WIDTH - 0.4, 1.05, 0.08, 0, 0.52, 8.88],
+    [0.08, 1.05, 6.2, -10.88, 0.52, -5.4],
+    [0.08, 1.05, 6.2, -10.88, 0.52, 5.4],
+    [0.08, 1.05, ROOM_DEPTH - 0.4, 10.88, 0.52, 0],
+  ];
+  rail.forEach(([w, h, d, x, y, z]) => {
+    addMesh(scene, new THREE.BoxGeometry(w, h, d), wainscot, x, y, z, false).castShadow = false;
+  });
+
+  const ceiling = addMesh(
+    scene,
+    new THREE.BoxGeometry(ROOM_WIDTH, 0.14, ROOM_DEPTH),
+    standard(0x23252a, { roughness: 0.7, metalness: 0.12 }),
+    0,
+    WALL_HEIGHT + 0.07,
+    0,
+    false,
+  );
+  ceiling.castShadow = false;
+  ceiling.receiveShadow = true;
+  const led = standard(0xfff6e8, { emissive: 0xfff1d6, emissiveIntensity: 1.8, roughness: 0.28 });
+  [[-6.2, -4.2], [-6.2, 3.6], [0, -0.2], [0, 5.2], [6.2, -4.2], [6.2, 3.6]].forEach(([x, z]) => {
+    addMesh(scene, new THREE.BoxGeometry(1.8, 0.045, 0.46), led, x, WALL_HEIGHT - 0.03, z, false).castShadow = false;
+    const spot = new THREE.SpotLight(0xffe0b8, 7.5, 16, 0.62, 0.55, 1);
+    spot.position.set(x, WALL_HEIGHT - 0.08, z);
+    spot.target.position.set(x, 0, z);
+    spot.castShadow = false;
+    scene.add(spot, spot.target);
+  });
 
   const night = nightTexture();
   const windowMesh = addMesh(
     scene,
-    new THREE.PlaneGeometry(5.2, 2.35),
+    new THREE.PlaneGeometry(7.4, 2.2),
     new THREE.MeshBasicMaterial({ map: night, toneMapped: false }),
-    6.02,
-    2.15,
     0,
+    2.7,
+    -8.93,
     false,
   );
-  windowMesh.rotation.y = -Math.PI / 2;
+  windowMesh.castShadow = false;
   const frame = standard(0xe8c99a, { roughness: 0.4, metalness: 0.35, emissive: 0x5a4630, emissiveIntensity: 0.2 });
-  addMesh(scene, new THREE.BoxGeometry(0.08, 0.06, 5.3), frame, 6.08, 3.35, 0, false);
-  addMesh(scene, new THREE.BoxGeometry(0.08, 0.06, 5.3), frame, 6.08, 0.95, 0, false);
+  addMesh(scene, new THREE.BoxGeometry(7.6, 0.08, 0.06), frame, 0, 3.84, -8.9, false);
+  addMesh(scene, new THREE.BoxGeometry(7.6, 0.08, 0.06), frame, 0, 1.56, -8.9, false);
+  addMesh(scene, new THREE.BoxGeometry(0.08, 2.36, 0.06), frame, -3.76, 2.7, -8.9, false);
+  addMesh(scene, new THREE.BoxGeometry(0.08, 2.36, 0.06), frame, 3.76, 2.7, -8.9, false);
+  const curtain = standard(0x6a3140, { roughness: 0.78, metalness: 0.02 });
+  [-4.45, 4.45].forEach((x) => {
+    addMesh(scene, new THREE.BoxGeometry(1.35, 3.15, 0.07), curtain, x, 2.55, -8.85, false).castShadow = false;
+  });
 
   const signMap = signTexture();
   const sign = addMesh(
@@ -376,21 +421,22 @@ function buildShell() {
     new THREE.PlaneGeometry(3.8, 0.58),
     new THREE.MeshStandardMaterial({ map: signMap, emissive: 0xe8c99a, emissiveMap: signMap, emissiveIntensity: 0.85, roughness: 0.35 }),
     0.2,
-    3.25,
-    -4.96,
+    4.45,
+    -8.86,
     false,
   );
   sign.castShadow = false;
-  const signLight = new THREE.PointLight(0xe8c99a, 2.4, 7, 1.4);
-  signLight.position.set(0.2, 3.1, -4.2);
+  const signLight = new THREE.PointLight(0xe8c99a, 2.2, 8, 1.4);
+  signLight.position.set(0.2, 4.1, -7.2);
   scene.add(signLight);
-  const moon = new THREE.PointLight(0x9eb6ff, 1.6, 11, 1.6);
-  moon.position.set(5.2, 2.4, 0);
+  const moon = new THREE.PointLight(0xb9c8ff, 1.8, 16, 1.5);
+  moon.position.set(0, 3.1, -6.4);
   scene.add(moon);
 
-  makePlant(scene, -4.6, -4.45);
-  makePlant(scene, 4.5, -4.45);
-  makePlant(scene, -5.5, 3.6);
+  makePlant(scene, -9.4, -7.5);
+  makePlant(scene, 9.4, -7.5);
+  makePlant(scene, -9.4, 7.4);
+  makePlant(scene, 9.4, 7.4);
 }
 
 function makeRug(parent, radius, color) {
@@ -499,15 +545,15 @@ function buildWallScreen() {
     new THREE.PlaneGeometry(3.5, 1.95),
     new THREE.MeshBasicMaterial({ map: makeScreenCanvas(), toneMapped: false }),
   );
-  panel.position.set(-6.02, 2.15, -0.15);
+  panel.position.set(-10.86, 2.35, -0.2);
   panel.rotation.y = Math.PI / 2;
   panel.userData.kind = "screen";
   screenMesh = panel;
   scene.add(panel);
   const bezel = standard(0xe8c99a, { emissive: 0xe8c99a, emissiveIntensity: 0.35, metalness: 0.4, roughness: 0.35 });
-  addMesh(scene, new THREE.BoxGeometry(0.06, 2.15, 3.7), bezel, -6.12, 2.15, -0.15, false);
-  const glow = new THREE.PointLight(0x9eb0ff, 1.1, 6, 1.5);
-  glow.position.set(-5.4, 2.15, -0.15);
+  addMesh(scene, new THREE.BoxGeometry(0.06, 2.15, 3.7), bezel, -10.94, 2.35, -0.2, false);
+  const glow = new THREE.PointLight(0x9eb0ff, 1.4, 8, 1.5);
+  glow.position.set(-9.8, 2.35, -0.2);
   scene.add(glow);
 }
 
@@ -928,21 +974,27 @@ function updateFounder(time, reduced, dt) {
 
 function lockRoomCamera() {
   if (!controls) return;
-  controls.minDistance = 4.5;
-  controls.maxDistance = 17.5;
-  controls.minPolarAngle = 0.25;
-  controls.maxPolarAngle = Math.PI / 2.25;
-  controls.minAzimuthAngle = -Math.PI * 0.42;
-  controls.maxAzimuthAngle = Math.PI * 0.42;
+  controls.minDistance = 2.2;
+  controls.maxDistance = 13.5;
+  controls.minPolarAngle = 0.2;
+  controls.maxPolarAngle = Math.PI / 2.08;
+  controls.minAzimuthAngle = -Infinity;
+  controls.maxAzimuthAngle = Infinity;
 }
 
 function clampCameraTarget() {
   if (!controls) return;
   const target = controls.target;
-  const x = Math.min(5, Math.max(-5, target.x));
-  const y = Math.min(3, Math.max(0.5, target.y));
-  const z = Math.min(5, Math.max(-5, target.z));
-  if (x !== target.x || y !== target.y || z !== target.z) target.set(x, y, z);
+  target.x = THREE.MathUtils.clamp(target.x, -8.5, 8.5);
+  target.y = THREE.MathUtils.clamp(target.y, 0.6, 3.2);
+  target.z = THREE.MathUtils.clamp(target.z, -6.5, 6.5);
+}
+
+function clampCameraInside() {
+  if (!camera) return;
+  camera.position.x = THREE.MathUtils.clamp(camera.position.x, -9.8, 9.8);
+  camera.position.y = THREE.MathUtils.clamp(camera.position.y, 1.2, 4.5);
+  camera.position.z = THREE.MathUtils.clamp(camera.position.z, -7.8, 7.8);
 }
 
 function setOfficeFollow(on) {
@@ -1115,7 +1167,7 @@ function relaxView() {
 function focusMeeting() {
   if (!camera || !controls) return;
   relaxView(4.2);
-  animateCamera(new THREE.Vector3(1.35, 3.15, 4.8), new THREE.Vector3(-2.6, 1.65, 0.15));
+  animateCamera(new THREE.Vector3(2.4, 2.8, 5.2), new THREE.Vector3(-2.2, 1.7, 0.2));
 }
 
 let cinemaFocus = false;
@@ -1135,8 +1187,8 @@ function focusCinema() {
   if (!camera || !controls || !screenMesh) return;
   relaxView(2.2);
   const look = screenMesh.position.clone();
-  look.y = 2.15;
-  animateCamera(new THREE.Vector3(-2.35, 2.2, -0.15), look);
+  look.x = Math.max(look.x, -8.5);
+  animateCamera(new THREE.Vector3(-5.6, 2.25, -0.2), look);
   showRoomReturn(true);
 }
 
@@ -1602,7 +1654,7 @@ function buildYoutubeLayer(host, canvas) {
   });
   mount.appendChild(wallStop);
   youtubeObject = new CSS3DObject(mount);
-  youtubeObject.position.set(-5.96, 2.15, -0.15);
+  youtubeObject.position.set(-10.78, 2.35, -0.2);
   youtubeObject.rotation.y = Math.PI / 2;
   youtubeObject.scale.setScalar(3.5 / 1024);
   youtubeObject.visible = false;
@@ -1825,6 +1877,7 @@ function frame(now) {
   lastFrame = now;
   clampCameraTarget();
   controls.update();
+  clampCameraInside();
   clampCameraTarget();
   updateScreenPip();
   if (css3d) css3d.render(scene, camera);
@@ -1882,21 +1935,21 @@ async function bootOffice() {
   renderer.toneMappingExposure = 1.08;
   renderer.setClearColor(0x000000, 0);
   scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(0x120e1a, 0.02);
+  scene.fog = new THREE.Fog(0xd9d2c6, 22, 40);
   camera = new THREE.PerspectiveCamera(48, 1, 0.1, 48);
   camera.position.copy(HOME.position);
-  scene.add(new THREE.AmbientLight(0x5a4a78, 0.48));
-  scene.add(new THREE.HemisphereLight(0x8d7ab8, 0x3a2418, 0.42));
-  const sun = new THREE.DirectionalLight(0xd5e2ff, 0.72);
-  sun.position.set(5.5, 7.2, 3.2);
+  scene.add(new THREE.AmbientLight(0xfff4e6, 0.78));
+  scene.add(new THREE.HemisphereLight(0xfff8ee, 0x8d6b45, 0.62));
+  const sun = new THREE.DirectionalLight(0xfff0dc, 0.55);
+  sun.position.set(2.4, 4.6, 4.2);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
-  sun.shadow.camera.near = 1;
-  sun.shadow.camera.far = 22;
-  sun.shadow.camera.left = -8;
-  sun.shadow.camera.right = 8;
-  sun.shadow.camera.top = 8;
-  sun.shadow.camera.bottom = -8;
+  sun.shadow.camera.near = 0.5;
+  sun.shadow.camera.far = 28;
+  sun.shadow.camera.left = -14;
+  sun.shadow.camera.right = 14;
+  sun.shadow.camera.top = 12;
+  sun.shadow.camera.bottom = -12;
   sun.shadow.bias = -0.0015;
   scene.add(sun);
   buildShell();

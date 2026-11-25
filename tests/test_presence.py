@@ -72,7 +72,7 @@ def test_two_employees_share_pose_chat_and_screen():
                 pose = first.receive_json()
                 own_pose = second.receive_json()
                 assert pose["type"] == "pose"
-                assert pose["x"] == 5.55
+                assert pose["x"] == 11
                 assert pose["z"] == -2.5
                 assert pose["sitting"] is True
                 assert own_pose["speaking"] is True
