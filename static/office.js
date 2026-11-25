@@ -111,6 +111,13 @@ const pointer = new THREE.Vector2();
 const ROOM_WIDTH = 22;
 const ROOM_DEPTH = 18;
 const WALL_HEIGHT = 5.2;
+const SCREEN_WIDTH = 7.6;
+const SCREEN_HEIGHT = 4.25;
+const SCREEN_FRAME_W = 7.95;
+const SCREEN_FRAME_H = 4.55;
+const SCREEN_Y = 2.85;
+const SCREEN_X = -10.86;
+const SCREEN_Z = -0.2;
 const ROOM = { minX: -11, maxX: 11, minZ: -9, maxZ: 9 };
 const SPAWN_POINTS = [
   [-4.4, 5.6], [-1.2, 5.8], [2.2, 5.5], [5.2, 6.2],
@@ -199,8 +206,8 @@ function signTexture() {
 
 function makeScreenCanvas() {
   screenCanvas = document.createElement("canvas");
-  screenCanvas.width = 1024;
-  screenCanvas.height = 576;
+  screenCanvas.width = 1920;
+  screenCanvas.height = 1080;
   paintScreen();
   screenTexture = new THREE.CanvasTexture(screenCanvas);
   screenTexture.colorSpace = THREE.SRGBColorSpace;
@@ -212,29 +219,30 @@ function paintScreen() {
   const ctx = screenCanvas.getContext("2d");
   const snapshot = window.officeSnapshot ? window.officeSnapshot() : { active: "Beklemede", count: 0 };
   const clock = new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = "#0c1428";
-  ctx.fillRect(0, 0, 1024, 576);
+  ctx.fillRect(0, 0, 1920, 1080);
   ctx.strokeStyle = "#e8c99a";
-  ctx.lineWidth = 10;
-  ctx.strokeRect(16, 16, 992, 544);
+  ctx.lineWidth = 18;
+  ctx.strokeRect(28, 28, 1864, 1024);
   ctx.fillStyle = "#8ea0c8";
-  ctx.font = "500 28px Inter, Segoe UI, sans-serif";
-  ctx.fillText("BCD TECHNOLOGIES", 56, 78);
+  ctx.font = "500 52px Inter, Segoe UI, sans-serif";
+  ctx.fillText("BCD TECHNOLOGIES", 96, 140);
   ctx.fillStyle = "#f6efe6";
-  ctx.font = "700 92px JetBrains Mono, monospace";
-  ctx.fillText(clock, 56, 200);
+  ctx.font = "700 168px JetBrains Mono, monospace";
+  ctx.fillText(clock, 96, 360);
   ctx.fillStyle = "#c4b5fd";
-  ctx.font = "600 34px Inter, Segoe UI, sans-serif";
-  ctx.fillText("Aktif görev", 56, 290);
+  ctx.font = "600 58px Inter, Segoe UI, sans-serif";
+  ctx.fillText("Aktif görev", 96, 520);
   ctx.fillStyle = "#fafafa";
-  ctx.font = "600 42px Inter, Segoe UI, sans-serif";
-  ctx.fillText(snapshot.active || "Beklemede", 56, 350);
+  ctx.font = "600 76px Inter, Segoe UI, sans-serif";
+  ctx.fillText(snapshot.active || "Beklemede", 96, 630);
   ctx.fillStyle = "#86efac";
-  ctx.font = "600 34px Inter, Segoe UI, sans-serif";
-  ctx.fillText("Çalışan ajan", 56, 440);
+  ctx.font = "600 58px Inter, Segoe UI, sans-serif";
+  ctx.fillText("Çalışan ajan", 96, 800);
   ctx.fillStyle = "#fafafa";
-  ctx.font = "700 54px JetBrains Mono, monospace";
-  ctx.fillText(String(snapshot.count || 0), 56, 510);
+  ctx.font = "700 96px JetBrains Mono, monospace";
+  ctx.fillText(String(snapshot.count || 0), 96, 930);
   if (screenTexture) screenTexture.needsUpdate = true;
 }
 
@@ -365,8 +373,8 @@ function buildShell() {
   const rail = [
     [ROOM_WIDTH - 0.4, 1.05, 0.08, 0, 0.52, -8.88],
     [ROOM_WIDTH - 0.4, 1.05, 0.08, 0, 0.52, 8.88],
-    [0.08, 1.05, 6.2, -10.88, 0.52, -5.4],
-    [0.08, 1.05, 6.2, -10.88, 0.52, 5.4],
+    [0.08, 1.05, 4.2, -10.88, 0.52, -6.5],
+    [0.08, 1.05, 4.6, -10.88, 0.52, 6.3],
     [0.08, 1.05, ROOM_DEPTH - 0.4, 10.88, 0.52, 0],
   ];
   rail.forEach(([w, h, d, x, y, z]) => {
@@ -542,18 +550,18 @@ function buildStations() {
 
 function buildWallScreen() {
   const panel = new THREE.Mesh(
-    new THREE.PlaneGeometry(3.5, 1.95),
+    new THREE.PlaneGeometry(SCREEN_WIDTH, SCREEN_HEIGHT),
     new THREE.MeshBasicMaterial({ map: makeScreenCanvas(), toneMapped: false }),
   );
-  panel.position.set(-10.86, 2.35, -0.2);
+  panel.position.set(SCREEN_X, SCREEN_Y, SCREEN_Z);
   panel.rotation.y = Math.PI / 2;
   panel.userData.kind = "screen";
   screenMesh = panel;
   scene.add(panel);
   const bezel = standard(0xe8c99a, { emissive: 0xe8c99a, emissiveIntensity: 0.35, metalness: 0.4, roughness: 0.35 });
-  addMesh(scene, new THREE.BoxGeometry(0.06, 2.15, 3.7), bezel, -10.94, 2.35, -0.2, false);
-  const glow = new THREE.PointLight(0x9eb0ff, 1.4, 8, 1.5);
-  glow.position.set(-9.8, 2.35, -0.2);
+  addMesh(scene, new THREE.BoxGeometry(0.1, SCREEN_FRAME_H, SCREEN_FRAME_W), bezel, SCREEN_X - 0.08, SCREEN_Y, SCREEN_Z, false);
+  const glow = new THREE.PointLight(0x9eb0ff, 2.2, 14, 1.4);
+  glow.position.set(SCREEN_X + 1.1, SCREEN_Y, SCREEN_Z);
   scene.add(glow);
 }
 
@@ -1619,8 +1627,8 @@ function buildYoutubeLayer(host, canvas) {
   host.insertBefore(css3d.domElement, canvas);
   const mount = document.createElement("div");
   wallMount = mount;
-  mount.style.width = "1024px";
-  mount.style.height = "570px";
+  mount.style.width = "1920px";
+  mount.style.height = "1080px";
   mount.style.overflow = "hidden";
   mount.style.background = "#0c1428";
   mount.style.pointerEvents = "none";
@@ -1654,9 +1662,9 @@ function buildYoutubeLayer(host, canvas) {
   });
   mount.appendChild(wallStop);
   youtubeObject = new CSS3DObject(mount);
-  youtubeObject.position.set(-10.78, 2.35, -0.2);
+  youtubeObject.position.set(SCREEN_X + 0.08, SCREEN_Y, SCREEN_Z);
   youtubeObject.rotation.y = Math.PI / 2;
-  youtubeObject.scale.setScalar(3.5 / 1024);
+  youtubeObject.scale.set(SCREEN_WIDTH / 1920, SCREEN_HEIGHT / 1080, SCREEN_WIDTH / 1920);
   youtubeObject.visible = false;
   scene.add(youtubeObject);
 }
