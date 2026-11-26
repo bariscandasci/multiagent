@@ -175,7 +175,43 @@ def _clamp(value: Any, bounds: tuple[float, float], fallback: float) -> float:
     return min(bounds[1], max(bounds[0], number))
 
 
+def _community_key(channel: str) -> bool:
+    return ":" in str(channel or "")
+
+
 class PresenceHub:
+    def _viewer(self, peer_id: str) -> tuple[str, str]:
+        """Yetki denetimi için kullanıcı adı ve rol. Kimlik doğrulaması kapalıysa yerel kurucu."""
+        from api.auth import LOCAL_USERNAME
+        from config import admin_credentials
+
+        peer = self.peers.get(peer_id) or {}
+        username = str(peer.get("user_id") or "")
+        role = str(peer.get("role") or "")
+        if not username and admin_credentials() is None:
+            return LOCAL_USERNAME, "founder"
+        return username, role
+
+    def may_use(self, peer_id: str, channel: str) -> bool:
+        if not _community_key(channel):
+            return channel in self.channels
+        from tools.communities import may_use_channel
+
+        username, role = self._viewer(peer_id)
+        return bool(username) and may_use_channel(channel, username, role)
+
+    def visible_channels(self, username: str = "", role: str = "", peer_id: str = "") -> dict[str, list[dict[str, Any]]]:
+        """Kişinin görebileceği kanallar: ana topluluk + üyesi olduğu toplulukların kanalları."""
+        from tools.communities import may_use_channel
+
+        if peer_id:
+            username, role = self._viewer(peer_id)
+        visible = {}
+        for name, rows in self.channels.items():
+            if not _community_key(name) or (username and may_use_channel(name, username, role)):
+                visible[name] = list(rows)
+        return visible
+
     def __init__(self) -> None:
         self.peers: dict[str, dict[str, Any]] = {}
         self.sockets: dict[str, WebSocket] = {}
@@ -290,10 +326,10 @@ class PresenceHub:
                 view["timestamp"] = int(live)
         return view
 
-    def snapshot(self) -> dict[str, Any]:
+    def snapshot(self, username: str = "", role: str = "") -> dict[str, Any]:
         return {
             "peers": [self.peer_view(peer_id) for peer_id in self.peers],
-            "channels": {name: list(rows) for name, rows in self.channels.items()},
+            "channels": self.visible_channels(username, role),
             "catalog": self.catalog_view(),
             "media": self.media_view(),
         }
@@ -379,7 +415,7 @@ class PresenceHub:
             "type": "welcome",
             "self": self.peer_view(peer_id),
             "peers": [self.peer_view(item) for item in self.peers if item != peer_id],
-            "channels": {name: list(rows) for name, rows in self.channels.items()},
+            "channels": self.visible_channels(peer_id=peer_id),
             "catalog": self.catalog_view(),
             "media": screen,
             "office_screen_state": screen,
@@ -430,8 +466,8 @@ class PresenceHub:
         if kind == "chat":
             return self._chat(peer_id, payload)
         if kind == "typing":
-            channel = payload.get("channel")
-            if channel not in self.channels:
+            channel = str(payload.get("channel") or "")
+            if not self.may_use(peer_id, channel):
                 return None
             return {
                 "type": "typing",
@@ -464,9 +500,10 @@ class PresenceHub:
         }
 
     def _chat(self, peer_id: str, payload: dict[str, Any]) -> dict[str, Any] | None:
-        channel = payload.get("channel")
-        if channel not in self.channels:
+        channel = str(payload.get("channel") or "")
+        if not self.may_use(peer_id, channel):
             return None
+        self.ensure_text_channel(channel)
         text = _label(payload.get("text"), 500)
         agent = bool(payload.get("agent"))
         attachments: list[dict[str, Any]] = []
@@ -650,10 +687,12 @@ class PresenceHub:
         except Exception:
             await self._drop([conn_id])
 
-    async def broadcast(self, event: dict[str, Any], skip: str = "") -> None:
+    async def broadcast(self, event: dict[str, Any], skip: str = "", audience=None) -> None:
         failed: list[str] = []
         for conn_id, socket in list(self.sockets.items()):
             if skip and self.conn_peer.get(conn_id) == skip:
+                continue
+            if audience is not None and not audience(self.conn_peer.get(conn_id, "")):
                 continue
             try:
                 await socket.send_json(event)
@@ -673,6 +712,16 @@ class PresenceHub:
             await self.broadcast({"type": "peer-left", "id": peer_id})
             if owned_media:
                 await self.broadcast(_board_event())
+
+    async def broadcast_community(self, community_id: str) -> None:
+        """İstemcilere topluluk listesini yenilemelerini söyler; veri içermez."""
+        await self.broadcast({"type": "community", "id": community_id})
+
+    async def drop_from_community(self, community_id: str, username: str) -> None:
+        await self.broadcast(
+            {"type": "community", "id": community_id, "removed": True},
+            audience=lambda peer_id: str((self.peers.get(peer_id) or {}).get("user_id") or "").casefold() == str(username).casefold(),
+        )
 
     async def kick(self, username: str) -> None:
         """Hesabı kapanan kişinin açık sekmelerini odadan düşürür."""
@@ -743,7 +792,10 @@ async def serve_office(websocket: WebSocket) -> None:
                 await hub.send_to(target, outcome)
                 continue
             # "yazıyor" sinyali yazan kişinin kendi sekmelerine geri gönderilmez.
-            await hub.broadcast(outcome, skip=peer_id if outcome.get("type") == "typing" else "")
+            # Topluluk kanallarının mesajları yalnız o topluluğun üyelerine gider.
+            channel = str(outcome.get("channel") or "") if outcome.get("type") in {"chat", "typing"} else ""
+            audience = (lambda target: hub.may_use(target, channel)) if _community_key(channel) else None
+            await hub.broadcast(outcome, skip=peer_id if outcome.get("type") == "typing" else "", audience=audience)
     except (WebSocketDisconnect, RuntimeError, TypeError, ValueError, json.JSONDecodeError):
         return
     finally:

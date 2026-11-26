@@ -423,6 +423,103 @@ def _save_project(conn, slug: str, record: dict) -> None:
     )
 
 
+# --- topluluklar (communities + roller + üyeler + kanallar) ----------------
+
+
+def _load_communities(conn, ids: list[str] | None = None) -> list[tuple[str, dict]]:
+    if ids is None:
+        heads = conn.execute(
+            "select id, name, icon, invite_code, owner, agents_enabled, created_at, extra from communities order by created_at nulls first, id"
+        ).fetchall()
+    else:
+        heads = conn.execute(
+            "select id, name, icon, invite_code, owner, agents_enabled, created_at, extra from communities where id = any(%s)",
+            (list(ids),),
+        ).fetchall()
+    if not heads:
+        return []
+    wanted = [row["id"] for row in heads]
+    roles: dict[str, list] = {key: [] for key in wanted}
+    members: dict[str, list] = {key: [] for key in wanted}
+    channels: dict[str, list] = {key: [] for key in wanted}
+    for row in conn.execute(
+        "select community_id, id, name, color, rank, permissions from community_roles where community_id = any(%s) order by rank desc, id",
+        (wanted,),
+    ).fetchall():
+        roles[row["community_id"]].append({
+            "id": row["id"], "name": row["name"], "color": row["color"], "rank": row["rank"],
+            "permissions": row["permissions"] or [], "builtin": False,
+        })
+    for row in conn.execute(
+        "select community_id, username, role_id, joined_at from community_members where community_id = any(%s) order by joined_at nulls first, username",
+        (wanted,),
+    ).fetchall():
+        members[row["community_id"]].append({
+            "username": row["username"], "role": row["role_id"], "joined_at": _decode("ts", row["joined_at"]) or "",
+        })
+    for row in conn.execute(
+        "select community_id, name, label, kind from community_channels where community_id = any(%s) order by position",
+        (wanted,),
+    ).fetchall():
+        channels[row["community_id"]].append({"name": row["name"], "label": row["label"], "kind": row["kind"]})
+    found = []
+    for row in heads:
+        doc = dict(row.get("extra") or {})
+        doc.update({
+            "id": row["id"], "name": row["name"], "icon": row["icon"] or "", "invite_code": row["invite_code"] or "",
+            "owner": row["owner"] or "", "agents_enabled": bool(row["agents_enabled"]),
+            "created_at": _decode("ts", row["created_at"]) or "",
+            "roles": roles[row["id"]], "members": members[row["id"]], "channels": channels[row["id"]],
+        })
+        found.append((row["id"], doc))
+    return found
+
+
+def _save_community(conn, community_id: str, doc: dict) -> None:
+    known = {"id", "name", "icon", "invite_code", "owner", "agents_enabled", "created_at", "roles", "members", "channels"}
+    extra = {key: value for key, value in doc.items() if key not in known}
+    conn.execute(
+        """
+        insert into communities (id, name, icon, invite_code, owner, agents_enabled, created_at, extra)
+        values (%s, %s, %s, nullif(%s, ''), %s, %s, %s, %s)
+        on conflict (id) do update set
+            name = excluded.name, icon = excluded.icon, invite_code = excluded.invite_code, owner = excluded.owner,
+            agents_enabled = excluded.agents_enabled, created_at = excluded.created_at, extra = excluded.extra
+        """,
+        (
+            community_id, str(doc.get("name") or ""), str(doc.get("icon") or ""), str(doc.get("invite_code") or ""),
+            str(doc.get("owner") or ""), bool(doc.get("agents_enabled")), _parse_ts(doc.get("created_at")), _jsonb(extra),
+        ),
+    )
+    for table in ("community_roles", "community_members", "community_channels"):
+        conn.execute(f"delete from {table} where community_id = %s", (community_id,))
+    with conn.cursor() as cur:
+        roles = [
+            (community_id, role["id"], role.get("name") or "", role.get("color") or "", int(role.get("rank") or 0), _jsonb(list(role.get("permissions") or [])))
+            for role in doc.get("roles") or [] if isinstance(role, dict) and role.get("id") and not role.get("builtin")
+        ]
+        if roles:
+            cur.executemany(
+                "insert into community_roles (community_id, id, name, color, rank, permissions) values (%s, %s, %s, %s, %s, %s)", roles
+            )
+        members = [
+            (community_id, item["username"], str(item.get("role") or "member"), _parse_ts(item.get("joined_at")))
+            for item in doc.get("members") or [] if isinstance(item, dict) and item.get("username")
+        ]
+        if members:
+            cur.executemany(
+                "insert into community_members (community_id, username, role_id, joined_at) values (%s, %s, %s, %s)", members
+            )
+        channels = [
+            (community_id, item["name"], str(item.get("label") or item["name"]), str(item.get("kind") or "text"), position)
+            for position, item in enumerate(doc.get("channels") or []) if isinstance(item, dict) and item.get("name")
+        ]
+        if channels:
+            cur.executemany(
+                "insert into community_channels (community_id, name, label, kind, position) values (%s, %s, %s, %s, %s)", channels
+            )
+
+
 # --- belge yolu → depolama --------------------------------------------------
 
 
@@ -432,6 +529,8 @@ def _route(path: Path) -> tuple[str, Any]:
         return "session", path.stem
     if parent == "projeler":
         return "project", path.stem
+    if parent == "topluluklar":
+        return "community", path.stem
     if parent == "bilgi_bankasi" and path.name == "index.json":
         return "table", KNOWLEDGE
     if path.name in _SINGLETONS:
@@ -451,6 +550,9 @@ def load(url: str, path: Path) -> Any | None:
         if kind == "project":
             row = conn.execute("select record from projects where slug = %s", (target,)).fetchone()
             return row["record"] if row else None
+        if kind == "community":
+            found = _load_communities(conn, [target])
+            return found[0][1] if found else None
         row = conn.execute("select body from documents where key = %s", (target,)).fetchone()
         return row["body"] if row else None
 
@@ -465,6 +567,8 @@ def save(url: str, path: Path, payload: Any) -> None:
                 _save_session(conn, target, payload)
             elif kind == "project":
                 _save_project(conn, target, payload)
+            elif kind == "community":
+                _save_community(conn, target, payload)
             else:
                 conn.execute(
                     """
@@ -481,6 +585,8 @@ def list_dir(url: str, directory: Path) -> list[tuple[str, Any]]:
     with get_pool(url).connection() as conn:
         if name == "oturumlar":
             return _load_sessions(conn)
+        if name == "topluluklar":
+            return _load_communities(conn)
         if name == "projeler":
             rows = conn.execute("select slug, record from projects order by updated_at, slug").fetchall()
             return [(row["slug"], row["record"]) for row in rows]
@@ -492,6 +598,10 @@ def list_dir(url: str, directory: Path) -> list[tuple[str, Any]]:
 
 
 TABLES = (
+    "community_channels",
+    "community_members",
+    "community_roles",
+    "communities",
     "checkpoint_writes",
     "checkpoint_blobs",
     "checkpoints",

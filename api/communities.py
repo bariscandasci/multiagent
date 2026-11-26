@@ -1,0 +1,155 @@
+"""Topluluk (sunucu) API'si. Yetki denetimi tools/communities.py içindedir."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel, Field
+
+from api.auth import effective_account
+from tools import communities as store
+
+router = APIRouter(prefix="/api/communities", tags=["topluluklar"])
+
+
+class CreateBody(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    icon: str = Field(default="", max_length=40)
+
+
+class JoinBody(BaseModel):
+    invite_code: str = Field(min_length=1, max_length=40)
+
+
+class UpdateBody(BaseModel):
+    name: str | None = Field(default=None, max_length=60)
+    icon: str | None = Field(default=None, max_length=40)
+
+
+class ChannelBody(BaseModel):
+    name: str = Field(min_length=1, max_length=40)
+    kind: str = "text"
+
+
+class RoleBody(BaseModel):
+    name: str = Field(min_length=1, max_length=24)
+    color: str = Field(default="", max_length=7)
+    permissions: list[str] = Field(default_factory=list)
+    rank: int | None = None
+
+
+class MemberRoleBody(BaseModel):
+    role: str = Field(min_length=1, max_length=20)
+
+
+class AgentsBody(BaseModel):
+    enabled: bool
+
+
+def _call(func, *args):
+    try:
+        return func(*args)
+    except store.CommunityError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.detail) from exc
+
+
+async def _notify(community_id: str) -> None:
+    from api.presence import get_hub
+
+    await get_hub().broadcast_community(community_id)
+
+
+@router.get("")
+def list_communities(request: Request) -> dict:
+    return {"communities": store.list_for(effective_account(request.scope))}
+
+
+@router.post("")
+def create_community(body: CreateBody, request: Request) -> dict:
+    return _call(store.create, effective_account(request.scope), body.name, body.icon)
+
+
+@router.post("/join")
+async def join_community(body: JoinBody, request: Request) -> dict:
+    joined = _call(store.join, effective_account(request.scope), body.invite_code)
+    await _notify(joined["id"])
+    return joined
+
+
+@router.get("/{community_id}")
+def read_community(community_id: str, request: Request) -> dict:
+    return _call(store.detail, community_id, effective_account(request.scope))
+
+
+@router.patch("/{community_id}")
+async def update_community(community_id: str, body: UpdateBody, request: Request) -> dict:
+    result = _call(store.update, effective_account(request.scope), community_id, body.name, body.icon)
+    await _notify(community_id)
+    return result
+
+
+@router.post("/{community_id}/invite")
+def regenerate_invite(community_id: str, request: Request) -> dict:
+    return {"invite_code": _call(store.regenerate_invite, effective_account(request.scope), community_id)}
+
+
+@router.patch("/{community_id}/agents")
+async def set_agents(community_id: str, body: AgentsBody, request: Request) -> dict:
+    result = _call(store.set_agents, effective_account(request.scope), community_id, body.enabled)
+    await _notify(community_id)
+    return result
+
+
+@router.post("/{community_id}/channels")
+async def add_channel(community_id: str, body: ChannelBody, request: Request) -> dict:
+    row = _call(store.add_channel, effective_account(request.scope), community_id, body.name, body.kind)
+    if row["kind"] == "text":
+        from api.presence import get_hub
+
+        get_hub().ensure_text_channel(row["key"])
+    await _notify(community_id)
+    return row
+
+
+@router.delete("/{community_id}/channels/{name}")
+async def remove_channel(community_id: str, name: str, request: Request) -> dict:
+    _call(store.remove_channel, effective_account(request.scope), community_id, name)
+    await _notify(community_id)
+    return {"deleted": True}
+
+
+@router.post("/{community_id}/roles")
+async def add_role(community_id: str, body: RoleBody, request: Request) -> dict:
+    role = _call(store.add_role, effective_account(request.scope), community_id, body.name, body.color, body.permissions, body.rank)
+    await _notify(community_id)
+    return role
+
+
+@router.delete("/{community_id}/roles/{role_id}")
+async def remove_role(community_id: str, role_id: str, request: Request) -> dict:
+    _call(store.remove_role, effective_account(request.scope), community_id, role_id)
+    await _notify(community_id)
+    return {"deleted": True}
+
+
+@router.patch("/{community_id}/members/{username}")
+async def set_member_role(community_id: str, username: str, body: MemberRoleBody, request: Request) -> dict:
+    result = _call(store.set_member_role, effective_account(request.scope), community_id, username, body.role)
+    await _notify(community_id)
+    return result
+
+
+@router.delete("/{community_id}/members/me")
+async def leave_community(community_id: str, request: Request) -> dict:
+    _call(store.leave, effective_account(request.scope), community_id)
+    await _notify(community_id)
+    return {"left": True}
+
+
+@router.delete("/{community_id}/members/{username}")
+async def kick_member(community_id: str, username: str, request: Request) -> dict:
+    _call(store.kick, effective_account(request.scope), community_id, username)
+    from api.presence import get_hub
+
+    await get_hub().drop_from_community(community_id, username)
+    await _notify(community_id)
+    return {"kicked": True}

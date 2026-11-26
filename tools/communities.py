@@ -1,0 +1,539 @@
+"""Topluluklar (sunucular), roller ve yetkiler.
+
+Her topluluk bir belgedir: `data/topluluklar/<id>.json` (DATABASE_URL doluysa
+communities / community_roles / community_members / community_channels tabloları).
+Varsayılan topluluk "bcd" (BCD TECHNOLOGIES): mevcut kanallar ona aittir, kurucu
+hesabı onun sahibidir ve kayıtlı her çalışan otomatik olarak üyesidir.
+
+Yetki kuralları:
+- Bir işlem, kullanıcının o topluluktaki rolünün yetkisine bakar.
+- Kimse kendi rütbesine eşit ya da üstündeki birine dokunamaz, kendi rütbesine
+  eşit ya da üstünde bir rol veremez. Sahip (owner) rolü devredilemez.
+"""
+
+from __future__ import annotations
+
+import re
+import secrets
+import threading
+from datetime import datetime, timezone
+from pathlib import Path
+
+from config import ROOT, admin_credentials
+from tools.json_store import json_lock, list_json, read_json, save_json_safe
+
+DIR = ROOT / "data" / "topluluklar"
+DEFAULT_ID = "bcd"
+DEFAULT_NAME = "BCD TECHNOLOGIES"
+ID_RE = re.compile(r"^(bcd|c-[a-f0-9]{10})$")
+CHANNEL_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
+SEPARATOR = ":"
+MAX_COMMUNITIES_PER_USER = 10
+MAX_CHANNELS = 40
+MAX_ROLES = 20
+
+PERMISSIONS = ("manage_server", "manage_channels", "manage_roles", "kick_members", "delete_messages")
+PERMISSION_LABELS = {
+    "manage_server": "Sunucu ayarları",
+    "manage_channels": "Kanal oluşturma / silme",
+    "manage_roles": "Rol atama ve rol yönetimi",
+    "kick_members": "Üye atma",
+    "delete_messages": "Mesaj silme",
+}
+BUILTIN_ROLES = (
+    {"id": "owner", "name": "Kurucu", "color": "#e8c99a", "rank": 100, "permissions": list(PERMISSIONS), "builtin": True},
+    {"id": "admin", "name": "Yönetici", "color": "#f04747", "rank": 80, "permissions": list(PERMISSIONS), "builtin": True},
+    {"id": "moderator", "name": "Moderatör", "color": "#3ba55d", "rank": 50, "permissions": ["kick_members", "delete_messages"], "builtin": True},
+    {"id": "member", "name": "Üye", "color": "#b5bac1", "rank": 10, "permissions": [], "builtin": True},
+)
+_guard = threading.RLock()
+_cache: dict[str, dict] = {}
+
+
+class CommunityError(Exception):
+    def __init__(self, status: int, detail: str) -> None:
+        self.status = status
+        self.detail = detail
+        super().__init__(detail)
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def _fold(value: object) -> str:
+    return str(value or "").strip().casefold()
+
+
+def _path(community_id: str) -> Path:
+    return DIR / f"{community_id}.json"
+
+
+def _invite() -> str:
+    return "BCD-" + secrets.token_hex(4).upper()
+
+
+def _label(value: object, field: str, low: int = 2, high: int = 40) -> str:
+    text = " ".join(str(value or "").split())
+    if len(text) < low or len(text) > high or any(ord(char) < 32 for char in text):
+        raise CommunityError(422, f"{field} {low} ile {high} karakter arasında olmalı.")
+    return text
+
+
+def _slug(value: str) -> str:
+    folds = str.maketrans({"ı": "i", "İ": "i", "ş": "s", "Ş": "s", "ğ": "g", "Ğ": "g", "ü": "u", "Ü": "u", "ö": "o", "Ö": "o", "ç": "c", "Ç": "c"})
+    text = " ".join(str(value or "").split()).translate(folds).casefold()
+    return re.sub(r"[^a-z0-9]+", "-", text).strip("-")[:32]
+
+
+def reset_cache() -> None:
+    with _guard:
+        _cache.clear()
+
+
+def _normalize(doc: dict) -> dict:
+    doc.setdefault("roles", [])
+    doc.setdefault("members", [])
+    doc.setdefault("channels", [])
+    builtin = {role["id"]: role for role in BUILTIN_ROLES}
+    custom = [role for role in doc["roles"] if isinstance(role, dict) and role.get("id") not in builtin]
+    doc["roles"] = [dict(role) for role in BUILTIN_ROLES] + custom
+    doc["members"] = [item for item in doc["members"] if isinstance(item, dict) and item.get("username")]
+    doc["channels"] = [item for item in doc["channels"] if isinstance(item, dict) and item.get("name")]
+    return doc
+
+
+def _default_doc() -> dict:
+    creds = admin_credentials()
+    return _normalize({
+        "id": DEFAULT_ID,
+        "name": DEFAULT_NAME,
+        "icon": "",
+        "invite_code": "",
+        "owner": creds[0] if creds else "",
+        "agents_enabled": True,
+        "created_at": "",
+        "members": [],
+        "channels": [],
+    })
+
+
+def load(community_id: str) -> dict | None:
+    if not ID_RE.fullmatch(str(community_id or "")):
+        return None
+    with _guard:
+        if community_id in _cache:
+            return _cache[community_id]
+        doc = read_json(_path(community_id))
+        if not isinstance(doc, dict):
+            doc = _default_doc() if community_id == DEFAULT_ID else None
+        if doc is not None:
+            doc = _normalize(doc)
+            if community_id == DEFAULT_ID:
+                creds = admin_credentials()
+                doc["owner"] = creds[0] if creds else doc.get("owner", "")
+            _cache[community_id] = doc
+        return doc
+
+
+def _save(doc: dict) -> None:
+    with _guard:
+        stored = dict(doc)
+        stored["roles"] = [role for role in doc["roles"] if not role.get("builtin")]
+        save_json_safe(_path(doc["id"]), stored)
+        _cache[doc["id"]] = doc
+
+
+def all_communities() -> list[dict]:
+    with _guard:
+        ids = {DEFAULT_ID}
+        for name, payload in list_json(DIR):
+            if isinstance(payload, dict) and ID_RE.fullmatch(str(payload.get("id") or name)):
+                ids.add(str(payload.get("id") or name))
+        return [doc for doc in (load(item) for item in sorted(ids, key=lambda value: (value != DEFAULT_ID, value))) if doc]
+
+
+# ---- Üyelik ve yetki ----
+
+def _role(doc: dict, role_id: str) -> dict:
+    for role in doc["roles"]:
+        if role["id"] == role_id:
+            return role
+    return next(role for role in doc["roles"] if role["id"] == "member")
+
+
+def member_role(doc: dict, account: dict | None) -> dict | None:
+    """Kullanıcının bu topluluktaki rolü; üye değilse None."""
+    if not account:
+        return None
+    username = str(account.get("username") or "")
+    if not username:
+        return None
+    if _fold(username) == _fold(doc.get("owner")) or (doc["id"] == DEFAULT_ID and account.get("role") == "founder"):
+        return _role(doc, "owner")
+    for item in doc["members"]:
+        if _fold(item["username"]) == _fold(username):
+            return _role(doc, str(item.get("role") or "member"))
+    if doc["id"] == DEFAULT_ID:
+        return _role(doc, "member")
+    return None
+
+
+def can(doc: dict, account: dict | None, permission: str) -> bool:
+    role = member_role(doc, account)
+    return bool(role) and (role["id"] == "owner" or permission in role.get("permissions", []))
+
+
+def _require(doc: dict | None, account: dict | None, permission: str | None = None) -> tuple[dict, dict]:
+    if doc is None:
+        raise CommunityError(404, "Topluluk bulunamadı.")
+    role = member_role(doc, account)
+    if role is None:
+        raise CommunityError(403, "Bu topluluğun üyesi değilsiniz.")
+    if permission and not can(doc, account, permission):
+        raise CommunityError(403, "Bu işlem için yetkiniz yok.")
+    return doc, role
+
+
+def _require_account(account: dict | None) -> dict:
+    if not account or not account.get("username"):
+        raise CommunityError(401, "Topluluklar için giriş yapın.")
+    return account
+
+
+def is_member_username(community_id: str, username: str, role: str = "") -> bool:
+    doc = load(community_id)
+    if doc is None:
+        return False
+    return member_role(doc, {"username": username, "role": role}) is not None
+
+
+# ---- Kanal anahtarları (gerçek zamanlı sohbet) ----
+
+def channel_key(community_id: str, name: str) -> str:
+    return name if community_id == DEFAULT_ID else f"{community_id}{SEPARATOR}{name}"
+
+
+def split_channel_key(key: str) -> tuple[str, str]:
+    text = str(key or "")
+    if SEPARATOR in text:
+        community_id, _, name = text.partition(SEPARATOR)
+        return community_id, name
+    return DEFAULT_ID, text
+
+
+def may_use_channel(key: str, username: str, role: str = "") -> bool:
+    community_id, name = split_channel_key(key)
+    if community_id == DEFAULT_ID:
+        return True
+    doc = load(community_id)
+    if doc is None or not any(channel["name"] == name for channel in doc["channels"]):
+        return False
+    return member_role(doc, {"username": username, "role": role}) is not None
+
+
+# ---- Görünüm ----
+
+def _role_view(role: dict) -> dict:
+    return {key: role.get(key) for key in ("id", "name", "color", "rank", "permissions", "builtin")}
+
+
+def summary(doc: dict, account: dict | None) -> dict:
+    role = member_role(doc, account)
+    return {
+        "id": doc["id"],
+        "name": doc["name"],
+        "icon": doc.get("icon") or "",
+        "default": doc["id"] == DEFAULT_ID,
+        "agents_enabled": bool(doc.get("agents_enabled")),
+        "role": _role_view(role) if role else None,
+        "permissions": [perm for perm in PERMISSIONS if can(doc, account, perm)],
+    }
+
+
+def _channels(doc: dict) -> list[dict]:
+    if doc["id"] == DEFAULT_ID:
+        from api.db import list_channels
+
+        return [{**item, "key": item["name"]} for item in list_channels()]
+    return [{**item, "key": channel_key(doc["id"], item["name"])} for item in doc["channels"]]
+
+
+def _people(doc: dict) -> list[dict]:
+    from api.auth import founder_profile, load_store
+
+    creds = admin_credentials()
+    accounts: dict[str, dict] = {}
+    if creds:
+        profile = founder_profile()
+        accounts[_fold(creds[0])] = {"username": creds[0], "name": profile["name"], "title": profile["title"], "role": "founder"}
+    for user in load_store()["users"]:
+        if isinstance(user, dict) and user.get("username") and not user.get("disabled"):
+            accounts[_fold(user["username"])] = {
+                "username": user["username"], "name": user.get("name") or user["username"], "title": user.get("title") or "", "role": "employee",
+            }
+    if doc["id"] == DEFAULT_ID:
+        candidates = list(accounts.values())
+    else:
+        names = [doc.get("owner")] + [item["username"] for item in doc["members"]]
+        candidates = [accounts[_fold(name)] for name in names if _fold(name) in accounts]
+    people = []
+    seen = set()
+    for account in candidates:
+        if _fold(account["username"]) in seen:
+            continue
+        seen.add(_fold(account["username"]))
+        role = member_role(doc, account)
+        if role:
+            people.append({"username": account["username"], "name": account["name"], "title": account["title"], "role": role["id"], "rank": role["rank"]})
+    people.sort(key=lambda item: (-item["rank"], item["name"].casefold()))
+    return people
+
+
+def detail(community_id: str, account: dict | None) -> dict:
+    doc, _ = _require(load(community_id), _require_account(account) if community_id != DEFAULT_ID else account)
+    view = summary(doc, account)
+    view.update({
+        "channels": _channels(doc),
+        "roles": [_role_view(role) for role in sorted(doc["roles"], key=lambda item: -item["rank"])],
+        "members": _people(doc),
+        "permission_labels": PERMISSION_LABELS,
+    })
+    if can(doc, account, "manage_server"):
+        view["invite_code"] = doc.get("invite_code") or ""
+    return view
+
+
+def list_for(account: dict | None) -> list[dict]:
+    return [summary(doc, account) for doc in all_communities() if member_role(doc, account) is not None]
+
+
+# ---- İşlemler ----
+
+def create(account: dict | None, name: str, icon: str = "") -> dict:
+    account = _require_account(account)
+    label = _label(name, "Topluluk adı")
+    owned = [doc for doc in all_communities() if doc["id"] != DEFAULT_ID and _fold(doc.get("owner")) == _fold(account["username"])]
+    if len(owned) >= MAX_COMMUNITIES_PER_USER:
+        raise CommunityError(403, "En fazla 10 topluluk oluşturabilirsiniz.")
+    doc = _normalize({
+        "id": "c-" + secrets.token_hex(5),
+        "name": label,
+        "icon": _icon(icon),
+        "invite_code": _invite(),
+        "owner": account["username"],
+        # Ajanlar ortak API kotasını kullanır; yeni toplulukta kapalı başlar, BCD kurucusu açar.
+        "agents_enabled": False,
+        "created_at": _now(),
+        "members": [{"username": account["username"], "role": "owner", "joined_at": _now()}],
+        "channels": [
+            {"name": "genel", "label": "genel", "kind": "text"},
+            {"name": "sohbet", "label": "Sohbet", "kind": "voice"},
+        ],
+    })
+    with json_lock(_path(doc["id"])):
+        _save(doc)
+    return summary(doc, account)
+
+
+def _icon(value: str) -> str:
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    from tools.attachments import load_attachment
+
+    record = load_attachment(text)
+    if not record or record.get("kind") != "image":
+        raise CommunityError(422, "İkon bir görsel olmalı.")
+    return text
+
+
+def join(account: dict | None, code: str) -> dict:
+    account = _require_account(account)
+    wanted = str(code or "").strip().upper()
+    if len(wanted) < 4:
+        raise CommunityError(422, "Davet kodu geçersiz.")
+    for doc in all_communities():
+        if doc["id"] == DEFAULT_ID or not doc.get("invite_code"):
+            continue
+        if secrets.compare_digest(doc["invite_code"].upper(), wanted):
+            with json_lock(_path(doc["id"])):
+                if member_role(doc, account) is None:
+                    doc["members"].append({"username": account["username"], "role": "member", "joined_at": _now()})
+                    _save(doc)
+            return summary(doc, account)
+    raise CommunityError(404, "Bu davet koduyla bir topluluk bulunamadı.")
+
+
+def update(account: dict | None, community_id: str, name: str | None = None, icon: str | None = None) -> dict:
+    doc, _ = _require(load(community_id), account, "manage_server")
+    with json_lock(_path(doc["id"])):
+        if name is not None:
+            if doc["id"] == DEFAULT_ID:
+                raise CommunityError(403, "Ana topluluğun adı değiştirilemez.")
+            doc["name"] = _label(name, "Topluluk adı")
+        if icon is not None:
+            doc["icon"] = _icon(icon)
+        _save(doc)
+    return summary(doc, account)
+
+
+def regenerate_invite(account: dict | None, community_id: str) -> str:
+    doc, _ = _require(load(community_id), account, "manage_server")
+    if doc["id"] == DEFAULT_ID:
+        raise CommunityError(422, "Ana topluluğa katılım ekip davet koduyla yapılır.")
+    with json_lock(_path(doc["id"])):
+        doc["invite_code"] = _invite()
+        _save(doc)
+    return doc["invite_code"]
+
+
+def set_agents(account: dict | None, community_id: str, enabled: bool) -> dict:
+    if not account or account.get("role") != "founder":
+        raise CommunityError(403, "Ajanları yalnız BCD kurucusu açıp kapatabilir.")
+    doc = load(community_id)
+    if doc is None:
+        raise CommunityError(404, "Topluluk bulunamadı.")
+    with json_lock(_path(doc["id"])):
+        doc["agents_enabled"] = bool(enabled) or doc["id"] == DEFAULT_ID
+        _save(doc)
+    return summary(doc, account)
+
+
+def add_channel(account: dict | None, community_id: str, name: str, kind: str) -> dict:
+    doc, _ = _require(load(community_id), account, "manage_channels")
+    if doc["id"] == DEFAULT_ID:
+        from api.db import create_channel
+
+        try:
+            row = create_channel(name, kind)
+        except FileExistsError as exc:
+            raise CommunityError(409, "Bu kanal zaten var.") from exc
+        except ValueError as exc:
+            raise CommunityError(422, str(exc)) from exc
+        return {**row, "key": row["name"]}
+    label = _label(name, "Kanal adı", 2, 40)
+    slug = _slug(label)
+    stored = "voice" if str(kind).casefold() in {"voice", "sesli"} else "text" if str(kind).casefold() in {"text", "metin"} else ""
+    if not stored:
+        raise CommunityError(422, "Kanal türü metin veya sesli olmalı.")
+    if not CHANNEL_RE.fullmatch(slug):
+        raise CommunityError(422, "Kanal adı en az 2 harf veya rakam içermeli.")
+    with json_lock(_path(doc["id"])):
+        if any(item["name"] == slug for item in doc["channels"]):
+            raise CommunityError(409, "Bu kanal zaten var.")
+        if len(doc["channels"]) >= MAX_CHANNELS:
+            raise CommunityError(403, "Kanal sınırına ulaşıldı.")
+        row = {"name": slug, "label": label, "kind": stored}
+        doc["channels"].append(row)
+        _save(doc)
+    return {**row, "key": channel_key(doc["id"], slug)}
+
+
+def remove_channel(account: dict | None, community_id: str, name: str) -> None:
+    doc, _ = _require(load(community_id), account, "manage_channels")
+    if doc["id"] == DEFAULT_ID:
+        raise CommunityError(422, "Ana topluluğun kanalları buradan silinemez.")
+    with json_lock(_path(doc["id"])):
+        kept = [item for item in doc["channels"] if item["name"] != name]
+        if len(kept) == len(doc["channels"]):
+            raise CommunityError(404, "Kanal bulunamadı.")
+        if not any(item["kind"] == "text" for item in kept):
+            raise CommunityError(422, "En az bir metin kanalı kalmalı.")
+        doc["channels"] = kept
+        _save(doc)
+
+
+def _clean_permissions(values: object) -> list[str]:
+    return [perm for perm in PERMISSIONS if isinstance(values, list) and perm in values]
+
+
+def add_role(account: dict | None, community_id: str, name: str, color: str = "", permissions: object = None, rank: object = None) -> dict:
+    doc, actor = _require(load(community_id), account, "manage_roles")
+    label = _label(name, "Rol adı", 2, 24)
+    try:
+        wanted_rank = int(rank) if rank is not None else 30
+    except (TypeError, ValueError) as exc:
+        raise CommunityError(422, "Rol sırası sayı olmalı.") from exc
+    if wanted_rank < 11 or wanted_rank >= actor["rank"]:
+        raise CommunityError(403, "Kendi rolünüzden yüksek ya da ona eşit bir rol oluşturamazsınız.")
+    perms = _clean_permissions(permissions)
+    if actor["id"] != "owner" and not set(perms) <= set(actor.get("permissions", [])):
+        raise CommunityError(403, "Sahip olmadığınız bir yetkiyi veremezsiniz.")
+    color_value = str(color or "").strip()
+    if not re.fullmatch(r"#[0-9a-fA-F]{6}", color_value):
+        color_value = "#9b84ee"
+    with json_lock(_path(doc["id"])):
+        if len([role for role in doc["roles"] if not role.get("builtin")]) >= MAX_ROLES:
+            raise CommunityError(403, "Rol sınırına ulaşıldı.")
+        role = {"id": "r-" + secrets.token_hex(4), "name": label, "color": color_value, "rank": wanted_rank, "permissions": perms, "builtin": False}
+        doc["roles"].append(role)
+        _save(doc)
+    return _role_view(role)
+
+
+def remove_role(account: dict | None, community_id: str, role_id: str) -> None:
+    doc, actor = _require(load(community_id), account, "manage_roles")
+    with json_lock(_path(doc["id"])):
+        role = next((item for item in doc["roles"] if item["id"] == role_id), None)
+        if role is None:
+            raise CommunityError(404, "Rol bulunamadı.")
+        if role.get("builtin"):
+            raise CommunityError(422, "Hazır roller silinemez.")
+        if role["rank"] >= actor["rank"]:
+            raise CommunityError(403, "Kendi rolünüzden yüksek ya da ona eşit bir rolü silemezsiniz.")
+        doc["roles"] = [item for item in doc["roles"] if item["id"] != role_id]
+        for member in doc["members"]:
+            if member.get("role") == role_id:
+                member["role"] = "member"
+        _save(doc)
+
+
+def _target(doc: dict, username: str) -> tuple[dict, dict | None]:
+    entry = next((item for item in doc["members"] if _fold(item["username"]) == _fold(username)), None)
+    role = member_role(doc, {"username": username})
+    if role is None:
+        raise CommunityError(404, "Üye bulunamadı.")
+    return role, entry
+
+
+def set_member_role(account: dict | None, community_id: str, username: str, role_id: str) -> dict:
+    doc, actor = _require(load(community_id), account, "manage_roles")
+    with json_lock(_path(doc["id"])):
+        current, entry = _target(doc, username)
+        wanted = next((item for item in doc["roles"] if item["id"] == role_id), None)
+        if wanted is None or wanted["id"] == "owner":
+            raise CommunityError(422, "Bu rol atanamaz.")
+        if _fold(username) == _fold(account.get("username")):
+            raise CommunityError(403, "Kendi rolünüzü değiştiremezsiniz.")
+        if current["rank"] >= actor["rank"] or wanted["rank"] >= actor["rank"]:
+            raise CommunityError(403, "Kendi rolünüze eşit ya da üstündeki rollere dokunamazsınız.")
+        if entry is None:
+            entry = {"username": username, "role": "member", "joined_at": _now()}
+            doc["members"].append(entry)
+        entry["role"] = wanted["id"]
+        _save(doc)
+    return {"username": username, "role": wanted["id"]}
+
+
+def kick(account: dict | None, community_id: str, username: str) -> None:
+    doc, actor = _require(load(community_id), account, "kick_members")
+    if doc["id"] == DEFAULT_ID:
+        raise CommunityError(422, "Ana topluluktan çıkarma Ekip ayarlarından hesabı kapatarak yapılır.")
+    with json_lock(_path(doc["id"])):
+        current, _ = _target(doc, username)
+        if current["rank"] >= actor["rank"]:
+            raise CommunityError(403, "Kendi rolünüze eşit ya da üstündeki birini atamazsınız.")
+        doc["members"] = [item for item in doc["members"] if _fold(item["username"]) != _fold(username)]
+        _save(doc)
+
+
+def leave(account: dict | None, community_id: str) -> None:
+    doc, role = _require(load(community_id), _require_account(account))
+    if doc["id"] == DEFAULT_ID:
+        raise CommunityError(422, "Ana topluluktan ayrılamazsınız.")
+    if role["id"] == "owner":
+        raise CommunityError(422, "Kurucu topluluktan ayrılamaz.")
+    with json_lock(_path(doc["id"])):
+        doc["members"] = [item for item in doc["members"] if _fold(item["username"]) != _fold(account["username"])]
+        _save(doc)
