@@ -1974,6 +1974,7 @@ async function bootOffice() {
   orb.visible = false;
   scene.add(orb);
   labels = new CSS2DRenderer();
+  labels.domElement.className = "office-label-layer";
   labels.domElement.style.position = "absolute";
   labels.domElement.style.inset = "0";
   labels.domElement.style.pointerEvents = "none";

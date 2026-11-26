@@ -237,7 +237,7 @@
       .iso-bob, .iso-arm, .iso-screen, .role-dot { animation: none !important; }
     }
   </style>
-  <link rel="stylesheet" href="/style.css?v=20261126-1">
+  <link rel="stylesheet" href="/style.css?v=20261126-2">
 </head>
 <body data-mode="team" class="members-off">
   <div class="app">
@@ -543,7 +543,13 @@
                 <button id="agent-card-directive" class="agent-card-side" type="button">Direktif</button>
               </aside>
               <aside id="room-chat" class="room-chat" aria-label="Oda sohbeti">
-                <p class="screen-panel-kicker">Oda sohbeti</p>
+                <div class="room-chat-head">
+                  <p class="screen-panel-kicker">Oda sohbeti</p>
+                  <button id="room-chat-toggle" class="room-chat-toggle" type="button" aria-expanded="true" aria-controls="room-chat-body" aria-label="Oda sohbetini daralt" title="Oda sohbetini daralt">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  </button>
+                </div>
+                <div id="room-chat-body" class="room-chat-body">
                 <div id="room-log" class="room-log"></div>
                 <div id="room-emoji" class="emoji-row">
                   <button type="button" data-emoji="👍" aria-label="Beğen">👍</button>
@@ -555,6 +561,7 @@
                   <input id="room-text" type="text" placeholder="Bir şey yazın" aria-label="Oda mesajı" autocomplete="off" maxlength="500">
                   <button type="submit">Gönder</button>
                 </form>
+                </div>
               </aside>
             </div>
             <div class="meet-bar" id="meet-bar">
@@ -2366,8 +2373,8 @@
     loadProjects();
     loadLedger();
   </script>
-  <script src="/collab.js?v=20261126-1"></script>
-  <script type="module" src="/office.js?v=20261125-10"></script>
+  <script src="/collab.js?v=20261126-2"></script>
+  <script type="module" src="/office.js?v=20261126-1"></script>
   <script src="/app.js?v=20261125-6"></script>
 </body>
 </html>
