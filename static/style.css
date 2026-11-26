@@ -354,3 +354,22 @@ body.room-live .meet-bar .meet-sit, body.room-live .meet-bar .meet-exit { width:
 }
 #profile-open { color: #dbdee1; }
 .user-row button svg, .user-row button i { width: 16px; height: 16px; flex: none; display: block; margin: 0; }
+
+/* 3D oda: aktif kamera modu rozeti */
+.camera-hud {
+  position: absolute; top: 3.25rem; left: 0.75rem; z-index: var(--z-canvas-ui, 15);
+  display: flex; flex-direction: column; gap: 0.2rem; max-width: min(16rem, calc(100% - 1.5rem));
+  padding: 0.45rem 0.6rem; border-radius: 12px; pointer-events: none;
+  background: rgba(24,24,27,0.72); border: 1px solid rgba(255,255,255,0.1);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  color: #e4e4e7; font-size: 0.72rem; line-height: 1.3; box-shadow: 0 10px 24px rgba(0,0,0,0.3);
+}
+.camera-hud-mode { display: flex; align-items: center; gap: 0.35rem; color: #f3ddb0; font-size: 0.78rem; font-weight: 700; }
+.camera-hud-mode::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #e8c99a; box-shadow: 0 0 8px #e8c99a; }
+.camera-hud[data-mode="first"] .camera-hud-mode::before { background: #57f287; box-shadow: 0 0 8px #57f287; }
+.camera-hud[data-mode="free"] .camera-hud-mode::before { background: #7dd3fc; box-shadow: 0 0 8px #7dd3fc; }
+.camera-hud-hint { color: #b5bac1; white-space: nowrap; }
+.camera-hud kbd {
+  display: inline-block; min-width: 1.2rem; padding: 0 0.3rem; border-radius: 4px; text-align: center;
+  background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.14); color: #fafafa; font: inherit; font-size: 0.68rem;
+}
