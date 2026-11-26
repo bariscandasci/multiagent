@@ -434,6 +434,7 @@ function buildShell() {
     false,
   );
   sign.castShadow = false;
+  addWallLogo(scene, frame, 0.2);
   const signLight = new THREE.PointLight(0xe8c99a, 2.2, 8, 1.4);
   signLight.position.set(0.2, 4.1, -7.2);
   scene.add(signLight);
@@ -445,6 +446,50 @@ function buildShell() {
   makePlant(scene, 9.4, -7.5);
   makePlant(scene, -9.4, 7.4);
   makePlant(scene, 9.4, 7.4);
+}
+
+// Şirket logosu: tabelanın altında, pencerenin üst ortasında, altın çerçeveli kare plaka.
+// Pencere çerçevesinin önü z=-8.87. Plaka (0.04 kalınlık) onun 0.005 önünden başlar, logo plakanın 0.02 önündedir.
+const WALL_LOGO_URL = "/images/bcd-logo.png";
+const WALL_LOGO_SIZE = 0.9;
+
+function addWallLogo(parent, frameMaterial, x) {
+  const top = 3.88;
+  const border = 0.05;
+  const outer = WALL_LOGO_SIZE + border * 2;
+  const y = top - outer / 2;
+  const plate = addMesh(parent, new THREE.BoxGeometry(outer, outer, 0.04), frameMaterial, x, y, -8.845, false);
+  plate.castShadow = false;
+  const material = new THREE.MeshStandardMaterial({
+    color: 0x111111,
+    roughness: 0.4,
+    emissive: 0x000000,
+    emissiveIntensity: 0.55,
+  });
+  const logo = addMesh(parent, new THREE.PlaneGeometry(WALL_LOGO_SIZE, WALL_LOGO_SIZE), material, x, y, -8.805, false);
+  logo.castShadow = false;
+  logo.receiveShadow = false;
+  new THREE.TextureLoader().load(
+    WALL_LOGO_URL,
+    (texture) => {
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.anisotropy = 8;
+      const image = texture.image;
+      // Kare olmayan bir görsel gelirse oranı korunur: düzlem görselin oranına göre ölçeklenir.
+      if (image && image.width && image.height && image.width !== image.height) {
+        const ratio = image.width / image.height;
+        logo.scale.set(ratio >= 1 ? 1 : ratio, ratio >= 1 ? 1 / ratio : 1, 1);
+      }
+      material.color.set(0xffffff);
+      material.emissive.set(0xffffff);
+      material.map = texture;
+      material.emissiveMap = texture;
+      material.needsUpdate = true;
+    },
+    undefined,
+    () => { logo.visible = false; },
+  );
+  return logo;
 }
 
 function makeRug(parent, radius, color) {

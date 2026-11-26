@@ -110,7 +110,7 @@ def test_virtual_office_tab_is_on_the_home_page():
     assert "Kamerayı Sıfırla" in page
     assert "Sunum Ekranı" in page
     assert 'id="screen-panel"' in page
-    assert 'src="/office.js?v=20261126-1"' in page
+    assert 'src="/office.js?v=20261126-2"' in page
     assert "YÖNETİM" in page
     assert "FİNANS &amp; MUHASEBE" in page
     assert 'credentials: "same-origin"' in page
@@ -383,3 +383,11 @@ def test_ssl_flags_require_both_files():
     assert resolve_ssl("key.pem", "cert.pem") == ("key.pem", "cert.pem")
     with pytest.raises(ValueError):
         resolve_ssl("key.pem", None)
+
+
+def test_wall_logo_is_served_as_png():
+    with TestClient(create_app(Orchestrator())) as client:
+        response = client.get("/images/bcd-logo.png")
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "image/png"
+    assert response.content[:8] == b"\x89PNG\r\n\x1a\n"
