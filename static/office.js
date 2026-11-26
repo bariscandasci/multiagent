@@ -339,67 +339,87 @@ function makeAvatar(options = {}) {
   return root;
 }
 
-// mode: "idle" | "walk" | "sit" | "type". Kök grubun y konumuna dokunmaz; oturmayı kalça yüksekliği taşır.
+// mode: "idle" | "walk" | "sit" | "type" | "greet". Kök grubun y konumuna dokunmaz; oturmayı kalça yüksekliği taşır.
+function avatarPose(mode, t, options = {}) {
+  const pose = {
+    hipY: AVATAR.hip, lean: 0.02, twist: 0,
+    th: [0.04, 0.04], kn: [0.05, 0.05], sh: [0.06, 0.06], el: [-0.12, -0.12], spread: [-0.09, 0.09],
+  };
+  if (mode === "walk") {
+    const s = Math.sin(t * 8.5);
+    pose.th = [-s * 0.55, s * 0.55];
+    pose.kn = [
+      0.12 + Math.max(0, pose.th[0]) * 1.25 + Math.max(0, Math.cos(t * 8.5)) * 0.25,
+      0.12 + Math.max(0, pose.th[1]) * 1.25 + Math.max(0, -Math.cos(t * 8.5)) * 0.25,
+    ];
+    pose.sh = [s * 0.5, -s * 0.5];
+    pose.el = [-0.28 - Math.max(0, -pose.sh[0]) * 0.5, -0.28 - Math.max(0, -pose.sh[1]) * 0.5];
+    pose.hipY += Math.abs(Math.cos(t * 8.5)) * 0.028;
+    pose.lean = 0.07;
+    pose.twist = s * 0.09;
+  } else if (mode === "sit" || mode === "type") {
+    pose.hipY = AVATAR.sitHip;
+    pose.th = [-1.45, -1.45];
+    pose.kn = [1.45, 1.45];
+    pose.spread = [-0.05, 0.05];
+    pose.lean = -0.05;
+    if (mode === "type") {
+      const tap = options.running ? Math.sin(t * 11) * 0.12 : Math.sin(t * 2.2) * 0.03;
+      pose.sh = [-0.95 + tap, -0.95 - tap];
+      pose.el = [-0.6, -0.6];
+      pose.lean = 0.08;
+    } else {
+      pose.sh = [-0.5, -0.5];
+      pose.el = [-0.6, -0.6];
+    }
+  } else if (mode === "greet") {
+    // Ayakta karşılama: sağ kol havada el sallar, gövde hafif öne eğilir.
+    pose.sh = [0.04, -2.75];
+    pose.spread = [-0.09, 0.32];
+    pose.el = [-0.12, -0.45 + Math.sin(t * 9) * 0.35];
+    pose.lean = 0.05;
+  } else {
+    const sway = Math.sin(t * 1.2) * 0.035;
+    pose.sh = [0.05 + sway, 0.05 - sway];
+  }
+  return pose;
+}
+
+function mixPose(from, to, k) {
+  const lerp = (x, y) => x + (y - x) * k;
+  const pair = (x, y) => [lerp(x[0], y[0]), lerp(x[1], y[1])];
+  return {
+    hipY: lerp(from.hipY, to.hipY), lean: lerp(from.lean, to.lean), twist: lerp(from.twist, to.twist),
+    th: pair(from.th, to.th), kn: pair(from.kn, to.kn), sh: pair(from.sh, to.sh), el: pair(from.el, to.el),
+    spread: pair(from.spread, to.spread),
+  };
+}
+
+// options.from + options.blend (0..1): iki poz arasında yumuşak geçiş (ör. oturuştan ayağa kalkma).
 function animateAvatar(root, mode, time, options = {}) {
   const a = root && root.userData.avatar;
   if (!a) return;
   const t = time + (options.phase || 0);
   const breath = Math.sin(t * 1.9);
-  let hipY = AVATAR.hip;
-  let lean = 0.02;
-  let twist = 0;
-  const th = [0.04, 0.04];
-  const kn = [0.05, 0.05];
-  const sh = [0.06, 0.06];
-  const el = [-0.12, -0.12];
-  const spread = [-0.09, 0.09];
-  if (mode === "walk") {
-    const s = Math.sin(t * 8.5);
-    th[0] = -s * 0.55;
-    th[1] = s * 0.55;
-    kn[0] = 0.12 + Math.max(0, th[0]) * 1.25 + Math.max(0, Math.cos(t * 8.5)) * 0.25;
-    kn[1] = 0.12 + Math.max(0, th[1]) * 1.25 + Math.max(0, -Math.cos(t * 8.5)) * 0.25;
-    sh[0] = s * 0.5;
-    sh[1] = -s * 0.5;
-    el[0] = -0.28 - Math.max(0, -sh[0]) * 0.5;
-    el[1] = -0.28 - Math.max(0, -sh[1]) * 0.5;
-    hipY += Math.abs(Math.cos(t * 8.5)) * 0.028;
-    lean = 0.07;
-    twist = s * 0.09;
-  } else if (mode === "sit" || mode === "type") {
-    hipY = AVATAR.sitHip;
-    th[0] = th[1] = -1.45;
-    kn[0] = kn[1] = 1.45;
-    spread[0] = -0.05;
-    spread[1] = 0.05;
-    lean = -0.05;
-    if (mode === "type") {
-      const tap = options.running ? Math.sin(t * 11) * 0.12 : Math.sin(t * 2.2) * 0.03;
-      sh[0] = -0.95 + tap;
-      sh[1] = -0.95 - tap;
-      el[0] = el[1] = -0.6;
-      lean = 0.08;
-    } else {
-      sh[0] = sh[1] = -0.5;
-      el[0] = el[1] = -0.6;
-    }
-  } else {
-    const sway = Math.sin(t * 1.2) * 0.035;
-    sh[0] = 0.05 + sway;
-    sh[1] = 0.05 - sway;
+  let pose = avatarPose(mode, t, options);
+  if (options.from && options.blend !== undefined && options.blend < 1) {
+    const k = Math.max(0, options.blend);
+    const eased = k * k * (3 - 2 * k);
+    pose = mixPose(avatarPose(options.from, t, options), pose, eased);
   }
-  a.hips.position.y = hipY + (mode === "walk" ? 0 : breath * 0.004);
-  a.spine.rotation.x = lean;
-  a.spine.rotation.y = twist;
+  const resting = mode !== "walk";
+  a.hips.position.y = pose.hipY + (resting ? breath * 0.004 : 0);
+  a.spine.rotation.x = pose.lean;
+  a.spine.rotation.y = pose.twist;
   a.chest.scale.set(a.chestScale.x * (1 + breath * 0.012), a.chestScale.y * (1 + breath * 0.018), a.chestScale.z * (1 + breath * 0.02));
-  a.head.rotation.x = -lean * 0.6 + (mode === "idle" ? Math.sin(t * 0.7) * 0.03 : 0);
+  a.head.rotation.x = -pose.lean * 0.6 + (mode === "idle" ? Math.sin(t * 0.7) * 0.03 : 0);
   for (let i = 0; i < 2; i += 1) {
-    a.thighs[i].rotation.x = th[i];
-    a.thighs[i].rotation.z = mode === "walk" ? 0 : spread[i] * 0.4;
-    a.knees[i].rotation.x = kn[i];
-    a.shoulders[i].rotation.x = sh[i];
-    a.shoulders[i].rotation.z = spread[i];
-    a.elbows[i].rotation.x = el[i];
+    a.thighs[i].rotation.x = pose.th[i];
+    a.thighs[i].rotation.z = mode === "walk" ? 0 : pose.spread[i] * 0.4;
+    a.knees[i].rotation.x = pose.kn[i];
+    a.shoulders[i].rotation.x = pose.sh[i];
+    a.shoulders[i].rotation.z = pose.spread[i];
+    a.elbows[i].rotation.x = pose.el[i];
   }
 }
 
@@ -650,6 +670,7 @@ function buildStations() {
     const person = makePerson(station.cloth);
     person.position.set(id === "supervisor" ? -0.15 : 0, 0, id === "supervisor" ? -0.15 : 0.05);
     person.rotation.y = station.yaw;
+    person.userData.baseYaw = station.yaw;
     person.userData.kind = "agent";
     person.userData.agent = id;
     group.add(person);
@@ -2440,7 +2461,12 @@ function frame(now) {
   const view = document.getElementById("view-office");
   if (!view || view.classList.contains("hidden")) {
     if (pointerLocked()) releaseLook();
+    officeWasVisible = false;
     return;
+  }
+  if (!officeWasVisible) {
+    officeWasVisible = true;
+    onOfficeEntered();
   }
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const time = now * 0.001;
@@ -2469,7 +2495,16 @@ function frame(now) {
     const running = window.officeSnapshot && window.officeSnapshot().statuses[id] === "running";
     const base = id === "supervisor" ? -0.15 : 0.05;
     person.position.y = 0;
-    animateAvatar(person, "type", reduced ? 0 : time, { running, phase: index * 1.3 });
+    const greet = person.userData.greet;
+    if (greet && time >= greet.start && time <= greet.end) {
+      const blend = Math.min(1, (time - greet.start) / 0.45, (greet.end - time) / 0.45);
+      animateAvatar(person, "greet", time, { from: "type", blend: reduced ? 1 : blend, phase: index * 1.3 });
+      person.rotation.y = dampAngle(person.rotation.y, blend > 0.35 ? greet.yaw : person.userData.baseYaw, reduced ? 1 : 0.14);
+    } else {
+      if (greet && time > greet.end) person.userData.greet = null;
+      animateAvatar(person, "type", reduced ? 0 : time, { running, phase: index * 1.3 });
+      person.rotation.y = dampAngle(person.rotation.y, person.userData.baseYaw, reduced ? 1 : 0.12);
+    }
     person.position.z = base;
   });
   if (!screenCanvas.dataset.second || Number(screenCanvas.dataset.second) !== Math.floor(now / 1000)) {
@@ -2605,6 +2640,7 @@ async function bootOffice() {
     queuedMedia = null;
     window.officeApplyMedia(pending);
   }
+  officeBootAt = nowSeconds();
   if (typeof window.onOfficeReady === "function") window.onOfficeReady();
   requestAnimationFrame(frame);
 }
@@ -2812,6 +2848,69 @@ function ensureRemote(peer) {
   return entry;
 }
 
+// ---- Kurucu / yönetici odaya girince ajanların karşılaması ----
+// Aynı kişi odadayken tekrarlanmaz; 15 sn'den uzun ayrılıp geri dönerse yeniden karşılanır.
+const ADMIN_ROLES = new Set(["founder", "admin"]);
+const GREET_SECONDS = 2.9;
+const GREET_REARM_SECONDS = 15;
+const adminSeen = new Map();
+let officeBootAt = 0;
+let officeWasVisible = false;
+
+function isAdminRole(role) {
+  return ADMIN_ROLES.has(String(role || "").toLowerCase());
+}
+
+function nowSeconds() {
+  return performance.now() * 0.001;
+}
+
+function greetBubble(tag, text, ms) {
+  if (!tag) return;
+  tag.style.position = "relative";
+  let bubble = tag.querySelector(":scope > .avatar-bubble.is-greeting");
+  if (!bubble) {
+    bubble = document.createElement("span");
+    bubble.className = "avatar-bubble is-greeting";
+    tag.appendChild(bubble);
+  }
+  bubble.textContent = text;
+  bubble.classList.remove("is-out");
+  clearTimeout(bubble._hide);
+  clearTimeout(bubble._drop);
+  bubble._hide = setTimeout(() => {
+    bubble.classList.add("is-out");
+    bubble._drop = setTimeout(() => bubble.remove(), 480);
+  }, ms);
+}
+
+function greetAdmin(key, target) {
+  if (!key || !target || !Object.keys(people).length) return false;
+  const now = nowSeconds();
+  const last = adminSeen.get(key);
+  adminSeen.set(key, now);
+  if (last !== undefined && now - last < GREET_REARM_SECONDS) return false;
+  const at = target.getWorldPosition(new THREE.Vector3());
+  Object.entries(people).forEach(([id, person], index) => {
+    const from = person.getWorldPosition(new THREE.Vector3());
+    const start = now + index * 0.18;
+    person.userData.greet = { start, end: start + GREET_SECONDS, yaw: Math.atan2(at.x - from.x, at.z - from.z) };
+    const room = document.querySelector('#office-floor .office-room[data-agent="' + id + '"]');
+    const tag = room && room.querySelector(".role-tag");
+    setTimeout(() => greetBubble(tag, "Hoş geldiniz!", (GREET_SECONDS - 0.3) * 1000), index * 180);
+  });
+  return true;
+}
+
+function noteAdminPresence(key) {
+  if (key) adminSeen.set(key, nowSeconds());
+}
+
+function onOfficeEntered() {
+  if (!founder || !isAdminRole(window.officeRole)) return;
+  greetAdmin("self", founder);
+}
+
 function renderRemotes() {
   const seen = new Set();
   const seenUsers = new Set();
@@ -2823,7 +2922,14 @@ function renderRemotes() {
     if (userKey && seenUsers.has(userKey)) return;
     if (userKey) seenUsers.add(userKey);
     seen.add(peer.id);
+    const fresh = !remotes.has(peer.id);
     const entry = ensureRemote(peer);
+    if (isAdminRole(peer.role)) {
+      const key = "u:" + (userKey || peer.id);
+      // Sahne yeni açıldığında odada zaten olanlar karşılanmaz; yalnız sonradan gelenler.
+      if (fresh && officeBootAt && nowSeconds() - officeBootAt > 3) greetAdmin(key, entry.group);
+      else noteAdminPresence(key);
+    }
     entry.goal = peer;
     entry.speak.visible = Boolean(peer.speaking) && !peer.muted;
     entry.badge.classList.toggle("is-speaking", Boolean(peer.speaking) && !peer.muted);

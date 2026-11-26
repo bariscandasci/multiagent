@@ -31,7 +31,7 @@ def test_channel_page_and_script_are_served():
     assert 'id="nav-projeler"' in page.text
     assert "Genel Toplantı Odası" in page.text
     assert ">3D Oda</button>" in page.text
-    assert 'src="/collab.js?v=20261126-2"' in page.text
+    assert 'src="/collab.js?v=20261126-3"' in page.text
     assert "Kayıtlı Ekip Üyeleri" in page.text
     assert "← Odaya Dön (ESC)" in page.text
     assert "3D Odadan Çık" in page.text
@@ -380,3 +380,25 @@ def test_youtube_screen_survives_a_restart():
     assert view["video_id"] == "jNQXAC9IVRw"
     assert view["is_playing"] is False
     assert int(view["position_sec"]) == 42
+
+
+def test_typing_reaches_others_only_and_peers_carry_their_role():
+    with _client() as client:
+        with client.websocket_connect("/ws/office") as first:
+            first.send_json({"type": "hello", "name": "Ada", "title": "Ar-Ge", "status": "online"})
+            welcome = first.receive_json()
+            assert welcome["self"]["role"] == ""
+            with client.websocket_connect("/ws/office") as second:
+                second.send_json({"type": "hello", "name": "Deniz", "title": "Tasarım", "status": "online"})
+                second.receive_json()
+                joined = first.receive_json()
+                assert joined["type"] == "peer" and "role" in joined["peer"]
+                second.send_json({"type": "typing", "channel": "genel", "typing": True})
+                second.send_json({"type": "typing", "channel": "yok", "typing": True})
+                second.send_json({"type": "chat", "channel": "genel", "text": "selam"})
+                typing = first.receive_json()
+                assert typing == {"type": "typing", "channel": "genel", "id": joined["peer"]["id"], "name": "Deniz", "typing": True}
+                chat = first.receive_json()
+                assert chat["type"] == "chat"
+                echo = second.receive_json()
+                assert echo["type"] == "chat", "yazan kişiye kendi 'yazıyor' sinyali dönmemeli"

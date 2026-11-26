@@ -237,7 +237,7 @@
       .iso-bob, .iso-arm, .iso-screen, .role-dot { animation: none !important; }
     }
   </style>
-  <link rel="stylesheet" href="/style.css?v=20261126-4">
+  <link rel="stylesheet" href="/style.css?v=20261126-5">
 </head>
 <body data-mode="team" class="members-off">
   <div class="app">
@@ -557,6 +557,7 @@
                   <button type="button" data-emoji="🔥" aria-label="Harika">🔥</button>
                   <button type="button" data-emoji="✅" aria-label="Tamam">✅</button>
                 </div>
+                <div id="room-typing" class="typing-line is-compact" aria-live="polite"><span class="typing-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="typing-text"></span></div>
                 <form id="room-form">
                   <input id="room-text" type="text" placeholder="Bir şey yazın" aria-label="Oda mesajı" autocomplete="off" maxlength="500">
                   <button type="submit">Gönder</button>
@@ -649,6 +650,7 @@
             <div class="day-sep" id="channel-day">25 Kasım 2026 Çarşamba</div>
             <div id="channel-log" class="channel-log text-sm"></div>
           </div>
+          <div id="channel-typing" class="typing-line" aria-live="polite"><span class="typing-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="typing-text"></span></div>
           <form id="channel-form" class="composer">
             <button class="composer-plus" type="button" aria-label="Ekle">+</button>
             <input id="channel-text" placeholder="#genel kanalına mesaj gönder" aria-label="Kanal mesajı" maxlength="500" required>
@@ -2373,8 +2375,8 @@
     loadProjects();
     loadLedger();
   </script>
-  <script src="/collab.js?v=20261126-2"></script>
-  <script type="module" src="/office.js?v=20261126-5"></script>
+  <script src="/collab.js?v=20261126-3"></script>
+  <script type="module" src="/office.js?v=20261126-6"></script>
   <script src="/app.js?v=20261125-6"></script>
 </body>
 </html>
