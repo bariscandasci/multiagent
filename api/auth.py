@@ -309,6 +309,20 @@ def identity_from_scope(scope) -> dict | None:
     return authenticate(username, password)
 
 
+LOCAL_USERNAME = "yerel"
+
+
+def effective_account(scope) -> dict | None:
+    """Giriş yapan hesap. Kimlik doğrulaması kapalıysa (yerel geliştirme) yerel kurucu."""
+    account = identity_from_scope(scope)
+    if account is not None:
+        return account
+    if admin_credentials() is None:
+        profile = founder_profile()
+        return {"username": LOCAL_USERNAME, "name": profile["name"], "title": profile["title"], "role": "founder"}
+    return None
+
+
 def update_profile(account: dict, name: str, title: str) -> dict:
     person = _label(name, "Ad soyad")
     job = _label(title, "Unvan")

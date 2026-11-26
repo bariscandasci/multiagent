@@ -22,6 +22,7 @@ from api.auth import (
     COOKIE,
     MAX_AGE,
     delete_user,
+    effective_account,
     identity_from_scope,
     issue_token,
     list_directory,
@@ -440,6 +441,9 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     app.add_middleware(AdminAuthMiddleware)
     app.add_middleware(RobotsTagMiddleware)
     app.add_middleware(ForwardedProxyMiddleware)
+    from api.communities import router as communities_router
+
+    app.include_router(communities_router)
     runner = orchestrator or get_orchestrator()
     try:
         get_hub().load_persisted()
@@ -457,6 +461,10 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     @app.get("/office.js", include_in_schema=False)
     def office_scene() -> FileResponse:
         return FileResponse(OFFICE_JS, media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
+    @app.get("/communities.js", include_in_schema=False)
+    def communities_script() -> FileResponse:
+        return FileResponse(ROOT / "static" / "communities.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
 
     @app.get("/collab.js", include_in_schema=False)
     def collab_script() -> FileResponse:
@@ -602,19 +610,19 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
         return result
 
     @app.get("/api/channels", tags=["ofis"])
-    def channels() -> dict:
-        return get_hub().snapshot()
+    def channels(request: Request) -> dict:
+        account = effective_account(request.scope) or {}
+        return get_hub().snapshot(str(account.get("username") or ""), str(account.get("role") or ""))
 
     @app.post("/api/channels", tags=["ofis"])
-    async def create_channel(body: ChannelBody) -> dict:
-        from api.db import create_channel as store_channel
+    async def create_channel(body: ChannelBody, request: Request) -> dict:
+        from tools.communities import DEFAULT_ID, CommunityError, add_channel
 
         try:
-            row = store_channel(body.name, body.kind)
-        except ValueError as exc:
-            raise HTTPException(status_code=422, detail=str(exc)) from exc
-        except FileExistsError as exc:
-            raise HTTPException(status_code=409, detail="Bu kanal zaten var.") from exc
+            row = add_channel(effective_account(request.scope), DEFAULT_ID, body.name, body.kind)
+        except CommunityError as exc:
+            raise HTTPException(status_code=exc.status, detail=exc.detail) from exc
+        row = {key: row[key] for key in ("name", "label", "kind")}
         if row["kind"] == "text":
             get_hub().ensure_text_channel(row["name"])
         await get_hub().broadcast({"type": "channel", "channel": row})

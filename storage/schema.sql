@@ -152,6 +152,43 @@ begin
 end
 $$;
 
+-- Topluluklar (sunucular): roller, üyeler ve kanallar. Yetki denetimi uygulama katmanındadır.
+create table if not exists communities (
+    id text primary key,
+    name text not null,
+    icon text not null default '',
+    invite_code text unique,
+    owner text not null default '',
+    agents_enabled boolean not null default false,
+    created_at timestamptz,
+    extra jsonb not null default '{}'::jsonb
+);
+create table if not exists community_roles (
+    community_id text not null references communities (id) on delete cascade,
+    id text not null,
+    name text not null,
+    color text not null default '',
+    rank integer not null check (rank between 1 and 99),
+    permissions jsonb not null default '[]'::jsonb,
+    primary key (community_id, id)
+);
+create table if not exists community_members (
+    community_id text not null references communities (id) on delete cascade,
+    username text not null,
+    role_id text not null default 'member',
+    joined_at timestamptz,
+    primary key (community_id, username)
+);
+create index if not exists community_members_username on community_members (lower(username));
+create table if not exists community_channels (
+    community_id text not null references communities (id) on delete cascade,
+    name text not null,
+    label text not null,
+    kind text not null check (kind in ('text', 'voice')),
+    position integer not null default 0,
+    primary key (community_id, name)
+);
+
 -- LangGraph konuşma durumu (langgraph-checkpoint-postgres ile aynı yapı).
 create table if not exists checkpoint_migrations (v integer primary key);
 create table if not exists checkpoints (
@@ -205,7 +242,8 @@ begin
         'app_settings', 'app_users', 'expenses', 'crm_opportunities', 'agent_settings',
         'memory_notes', 'knowledge_documents', 'chat_sessions', 'chat_messages',
         'projects', 'documents', 'office_channels', 'office_messages',
-        'checkpoint_migrations', 'checkpoints', 'checkpoint_blobs', 'checkpoint_writes'
+        'checkpoint_migrations', 'checkpoints', 'checkpoint_blobs', 'checkpoint_writes',
+        'communities', 'community_roles', 'community_members', 'community_channels'
     ] loop
         execute format('alter table %I enable row level security', t);
         if exists (select 1 from pg_roles where rolname = 'anon') then

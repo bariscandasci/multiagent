@@ -1,0 +1,129 @@
+"""Topluluklar: oluşturma, davet, rol hiyerarşisi, yetkiler ve kanal yalıtımı."""
+
+from fastapi.testclient import TestClient
+
+from api.app import create_app
+from memory.session import Orchestrator
+
+
+def _lock(monkeypatch):
+    monkeypatch.setenv("ADMIN_USERNAME", "kurucu")
+    monkeypatch.setenv("ADMIN_PASSWORD", "gizli-sifre")
+    monkeypatch.setenv("TEAM_INVITE_CODE", "BCD-2026")
+
+
+def _person(app, username):
+    client = TestClient(app)
+    client.__enter__()
+    response = client.post("/api/auth/register", json={
+        "invite_code": "BCD-2026", "name": username.title(), "title": "Ekip", "username": username, "password": "uzun-sifre-1",
+    })
+    assert response.status_code == 200, response.text
+    return client
+
+
+def _founder(app):
+    client = TestClient(app)
+    client.__enter__()
+    assert client.post("/api/auth/login", json={"username": "kurucu", "password": "gizli-sifre"}).status_code == 200
+    return client
+
+
+def test_create_join_and_role_hierarchy(monkeypatch):
+    _lock(monkeypatch)
+    app = create_app(Orchestrator())
+    ada, deniz, ece = _person(app, "ada"), _person(app, "deniz"), _person(app, "ece")
+    try:
+        listed = ada.get("/api/communities").json()["communities"]
+        assert [item["id"] for item in listed] == ["bcd"]
+        assert listed[0]["role"]["id"] == "member"
+
+        made = ada.post("/api/communities", json={"name": "Tasarım Kulübü"})
+        assert made.status_code == 200
+        club = made.json()
+        assert club["role"]["id"] == "owner" and club["agents_enabled"] is False
+        detail = ada.get(f"/api/communities/{club['id']}").json()
+        code = detail["invite_code"]
+        assert [c["key"] for c in detail["channels"]] == [f"{club['id']}:genel", f"{club['id']}:sohbet"]
+
+        assert deniz.get(f"/api/communities/{club['id']}").status_code == 403
+        assert deniz.post("/api/communities/join", json={"invite_code": "YANLIS-1"}).status_code == 404
+        assert deniz.post("/api/communities/join", json={"invite_code": code.lower()}).json()["role"]["id"] == "member"
+        assert ece.post("/api/communities/join", json={"invite_code": code}).status_code == 200
+
+        # Üye yetkisiz işlem yapamaz ve davet kodunu göremez
+        assert "invite_code" not in deniz.get(f"/api/communities/{club['id']}").json()
+        assert deniz.post(f"/api/communities/{club['id']}/channels", json={"name": "duyuru", "kind": "text"}).status_code == 403
+        assert deniz.delete(f"/api/communities/{club['id']}/members/ece").status_code == 403
+
+        # Kurucu yönetici atar; yönetici kanal açar, ama kurucuya ve kendine dokunamaz
+        assert ada.patch(f"/api/communities/{club['id']}/members/deniz", json={"role": "admin"}).status_code == 200
+        assert deniz.post(f"/api/communities/{club['id']}/channels", json={"name": "Duyurular", "kind": "text"}).json()["key"] == f"{club['id']}:duyurular"
+        assert deniz.delete(f"/api/communities/{club['id']}/members/ada").status_code == 403
+        assert deniz.patch(f"/api/communities/{club['id']}/members/deniz", json={"role": "moderator"}).status_code == 403
+        assert deniz.patch(f"/api/communities/{club['id']}/members/ece", json={"role": "admin"}).status_code == 403
+        assert deniz.patch(f"/api/communities/{club['id']}/members/ece", json={"role": "moderator"}).status_code == 200
+
+        # Özel rol: yönetici kendi rütbesinin altında ve kendi yetkileriyle oluşturabilir
+        role = deniz.post(f"/api/communities/{club['id']}/roles", json={"name": "Editör", "permissions": ["delete_messages"], "rank": 40})
+        assert role.status_code == 200
+        assert deniz.post(f"/api/communities/{club['id']}/roles", json={"name": "Süper", "rank": 90}).status_code == 403
+
+        # Üye listesi rütbeye göre sıralı
+        members = ada.get(f"/api/communities/{club['id']}").json()["members"]
+        assert [(item["username"], item["role"]) for item in members] == [("ada", "owner"), ("deniz", "admin"), ("ece", "moderator")]
+
+        # Moderatör atabilir; atılan üye topluluğu göremez
+        assert ece.delete(f"/api/communities/{club['id']}/members/deniz").status_code == 403
+        assert deniz.delete(f"/api/communities/{club['id']}/members/ece").status_code == 200
+        assert ece.get(f"/api/communities/{club['id']}").status_code == 403
+        assert ada.delete(f"/api/communities/{club['id']}/members/me").status_code == 422
+    finally:
+        for client in (ada, deniz, ece):
+            client.__exit__(None, None, None)
+
+
+def test_only_bcd_founder_can_enable_agents_and_default_channels_need_permission(monkeypatch):
+    _lock(monkeypatch)
+    app = create_app(Orchestrator())
+    founder, ada = _founder(app), _person(app, "ada")
+    try:
+        club = ada.post("/api/communities", json={"name": "Kulüp"}).json()
+        assert ada.patch(f"/api/communities/{club['id']}/agents", json={"enabled": True}).status_code == 403
+        assert founder.patch(f"/api/communities/{club['id']}/agents", json={"enabled": True}).json()["agents_enabled"] is True
+        assert ada.post("/api/channels", json={"name": "Yeni", "kind": "text"}).status_code == 403
+        assert founder.post("/api/channels", json={"name": "Yeni", "kind": "text"}).status_code == 200
+        bcd = founder.get("/api/communities/bcd").json()
+        assert bcd["role"]["id"] == "owner"
+        assert [item["role"] for item in bcd["members"]][:1] == ["owner"]
+    finally:
+        for client in (founder, ada):
+            client.__exit__(None, None, None)
+
+
+def test_community_messages_reach_members_only(monkeypatch):
+    _lock(monkeypatch)
+    app = create_app(Orchestrator())
+    ada, deniz, ece = _person(app, "ada"), _person(app, "deniz"), _person(app, "ece")
+    try:
+        club = ada.post("/api/communities", json={"name": "Kulüp"}).json()
+        code = ada.get(f"/api/communities/{club['id']}").json()["invite_code"]
+        deniz.post("/api/communities/join", json={"invite_code": code})
+        key = f"{club['id']}:genel"
+        with ada.websocket_connect("/ws/office") as a, deniz.websocket_connect("/ws/office") as d, ece.websocket_connect("/ws/office") as e:
+            a.send_json({"type": "hello", "name": "Ada"}); a.receive_json()
+            d.send_json({"type": "hello", "name": "Deniz"}); d.receive_json(); a.receive_json()
+            e.send_json({"type": "hello", "name": "Ece"}); e.receive_json(); a.receive_json(); d.receive_json()
+            e.send_json({"type": "chat", "channel": key, "text": "sızma"})
+            a.send_json({"type": "chat", "channel": key, "text": "gizli plan"})
+            assert a.receive_json()["text"] == "gizli plan"
+            assert d.receive_json()["text"] == "gizli plan"
+            a.send_json({"type": "chat", "channel": "genel", "text": "herkese"})
+            assert a.receive_json()["text"] == "herkese"
+            assert d.receive_json()["text"] == "herkese"
+            assert e.receive_json()["text"] == "herkese", "üye olmayan kişi topluluk mesajını almamalı"
+        assert key in ada.get("/api/channels").json()["channels"]
+        assert key not in ece.get("/api/channels").json()["channels"]
+    finally:
+        for client in (ada, deniz, ece):
+            client.__exit__(None, None, None)

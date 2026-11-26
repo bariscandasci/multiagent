@@ -65,6 +65,10 @@ def offline_llm(monkeypatch, tmp_path):
     monkeypatch.setattr("tools.attachments.META_DIR", tmp_path / "ekler")
     monkeypatch.setattr("tools.attachments.BLOB_DIR", tmp_path / "ekler" / "dosyalar")
     monkeypatch.setattr("tools.attachments._recent", {})
+    monkeypatch.setattr("tools.communities.DIR", tmp_path / "topluluklar")
+    from tools.communities import reset_cache
+
+    reset_cache()
     monkeypatch.setenv("SUPABASE_URL", "")
     monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "")
     from tools.json_store import save_json_safe

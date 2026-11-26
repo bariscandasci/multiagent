@@ -237,23 +237,25 @@
       .iso-bob, .iso-arm, .iso-screen, .role-dot { animation: none !important; }
     }
   </style>
-  <link rel="stylesheet" href="/style.css?v=20261126-6">
+  <link rel="stylesheet" href="/style.css?v=20261126-7">
 </head>
 <body data-mode="team" class="members-off">
   <div class="app">
     <div class="shell">
       <nav class="rail" aria-label="Çalışma modları">
         <img class="rail-logo" src="/static/bcd-logo.jpeg" alt="BCD TECHNOLOGIES">
+        <div id="community-rail" class="community-rail" aria-label="Topluluklar"></div>
         <button id="mode-team" class="rail-btn is-on" type="button" data-mode="team" title="Ekip ve Sunucu" aria-label="Ekip ve Sunucu"><i data-lucide="messages-square" class="h-5 w-5"></i></button>
         <button id="mode-command" class="rail-btn" type="button" data-mode="command" title="AI Departmanları" aria-label="AI Departmanları"><i data-lucide="bot" class="h-5 w-5"></i></button>
         <button id="mode-finance" class="rail-btn" type="button" data-mode="finance" title="Canlı Finans Defteri" aria-label="Canlı Finans Defteri"><i data-lucide="wallet" class="h-5 w-5"></i></button>
         <button id="mode-repos" class="rail-btn" type="button" data-mode="repos" title="Kayıtlı Projeler" aria-label="Kayıtlı Projeler"><i data-lucide="folder-git-2" class="h-5 w-5"></i></button>
-        <button id="rail-add" class="rail-btn" type="button" title="Yeni Kanal" aria-label="Yeni Kanal"><i data-lucide="plus" class="h-5 w-5"></i></button>
+        <button id="rail-add" class="rail-btn" type="button" title="Topluluk oluştur veya katıl" aria-label="Topluluk oluştur veya katıl"><i data-lucide="plus" class="h-5 w-5"></i></button>
         <button id="rail-help" class="rail-btn" type="button" title="Yardım ve indirme" aria-label="Yardım ve indirme"><i data-lucide="circle-help" class="h-5 w-5"></i></button>
       </nav>
       <aside class="channels">
         <header class="channel-brand">
-          <p class="text-sm">BCD TECHNOLOGIES</p>
+          <p id="community-name" class="text-sm">BCD TECHNOLOGIES</p>
+          <button id="community-settings" class="community-settings-btn" type="button" aria-label="Topluluk ayarları" title="Topluluk ayarları" hidden>⚙</button>
           <h1 class="sr-only">AI Command Center</h1>
           <p class="sr-only">Çoklu Ajan Komuta Merkezi</p>
           <div id="model-badge" class="sr-only">
@@ -266,6 +268,8 @@
             <button id="goal-level" class="goal" type="button"><span>Hedef: Seviye 1</span><span class="goal-bar" aria-hidden="true"><span></span></span></button>
             <button id="week-rank" class="nav-btn goal-link" type="button">Sıralama · Bu hafta</button>
             <button id="nav-members" class="nav-btn" type="button">Üyeler</button>
+            <div id="community-channels" class="community-channels" hidden></div>
+            <div id="default-channels">
             <p class="side-kicker">Metin Kanalları <button class="channel-add" type="button" data-channel-kind="text" aria-label="Metin kanalı ekle">+</button></p>
             <button id="nav-genel" class="nav-btn is-on" type="button" data-channel-nav="genel"><span class="ch">#</span> genel</button>
             <button id="nav-projeler" class="nav-btn" type="button" data-channel-nav="projeler"><span class="ch">#</span> projeler</button>
@@ -273,6 +277,7 @@
             <button id="nav-office" class="nav-btn" type="button"><span class="ch">🔊</span> Genel <span id="room-count" class="ml-auto text-[11px] text-zinc-500">1</span></button>
             <p class="sr-only">Genel Toplantı Odası</p>
             <ul id="voice-roster" class="voice-roster"></ul>
+            </div>
             <p id="room-note" class="px-2 text-[11px] text-zinc-500" role="status"></p>
           </div>
           <div id="pane-command" class="hidden">
@@ -710,10 +715,9 @@
         </section>
       </main>
       <aside id="member-panel" class="members" aria-label="Üye listesi">
-        <p class="side-kicker">Çevrimiçi</p>
+        <p class="side-kicker">Üyeler</p>
         <ul id="member-list" class="member-list"></ul>
-        <p class="side-kicker">Çevrimdışı</p>
-        <ul id="member-offline" class="member-list"></ul>
+        <ul id="member-offline" class="member-list" hidden></ul>
       </aside>
     </div>
   </div>
@@ -744,7 +748,7 @@
     <button id="sound-effect" type="button">Kısa ses efekti</button>
   </div>
   <div id="channel-modal" class="hidden fixed inset-0 z-40 grid place-items-center bg-black/60 p-4">
-    <form id="channel-form" action="javascript:void(0)" method="post" class="w-full max-w-sm space-y-3 rounded-2xl bg-[#1e1f22] p-4 text-white">
+    <form id="channel-create-form" action="javascript:void(0)" method="post" class="w-full max-w-sm space-y-3 rounded-2xl bg-[#1e1f22] p-4 text-white">
       <h2 class="text-base font-semibold">Yeni Kanal Oluştur</h2>
       <label class="block text-sm">Kanal Adı
         <input id="channel-name" name="name" required maxlength="40" class="mt-1 w-full rounded-lg bg-[#121316] px-3 py-2" autocomplete="off">
@@ -2377,7 +2381,8 @@
     loadProjects();
     loadLedger();
   </script>
-  <script src="/collab.js?v=20261126-4"></script>
+  <script src="/collab.js?v=20261126-5"></script>
+  <script src="/communities.js?v=20261126-1"></script>
   <script type="module" src="/office.js?v=20261126-6"></script>
   <script src="/app.js?v=20261125-6"></script>
 </body>

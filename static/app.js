@@ -86,8 +86,8 @@
     if (input) input.focus();
   }
 
-  const add = document.getElementById("rail-add");
-  if (add) add.addEventListener("click", () => openChannelModal("text"));
+  // Sol çubuktaki + artık topluluk oluştur/katıl penceresini açar (communities.js).
+  window.openChannelModal = openChannelModal;
   document.querySelectorAll("[data-channel-kind]").forEach((button) => {
     button.addEventListener("click", () => openChannelModal(button.dataset.channelKind || "text"));
   });
@@ -97,7 +97,7 @@
       document.getElementById("channel-modal").classList.add("hidden");
     });
   }
-  const channelForm = document.getElementById("channel-form");
+  const channelForm = document.getElementById("channel-create-form");
   if (channelForm) {
     channelForm.addEventListener("submit", async (event) => {
       event.preventDefault();
@@ -105,7 +105,9 @@
       const name = document.getElementById("channel-name").value;
       const kind = document.getElementById("channel-kind").value;
       try {
-        const response = await fetch("/api/channels", {
+        const community = window.bcdCommunities ? window.bcdCommunities.active() : "bcd";
+        const target = community && community !== "bcd" ? "/api/communities/" + encodeURIComponent(community) + "/channels" : "/api/channels";
+        const response = await fetch(target, {
           method: "POST",
           credentials: "same-origin",
           headers: { "content-type": "application/json" },
@@ -118,6 +120,11 @@
         }
         document.getElementById("channel-name").value = "";
         document.getElementById("channel-modal").classList.add("hidden");
+        if (window.bcdCommunities && community !== "bcd") {
+          await window.bcdCommunities.refresh();
+          if (body.kind === "text" && window.openChannel) window.openChannel(body.key);
+          return;
+        }
         if (window.rememberOfficeChannel) window.rememberOfficeChannel(body);
         if (body.kind === "voice" && window.joinVoice) window.joinVoice();
         else if (window.openChannel) window.openChannel(body.name);

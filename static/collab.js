@@ -236,6 +236,10 @@
       onTyping(payload);
       return;
     }
+    if (payload.type === "community") {
+      window.dispatchEvent(new CustomEvent("bcd:community", { detail: payload }));
+      return;
+    }
     if (payload.type === "chat") {
       appendChat(payload);
       if (payload.id === selfId && payload.mentions && payload.mentions.length && !payload.agent) {
@@ -438,7 +442,7 @@
     const count = document.getElementById("room-count");
     if (count) count.textContent = String(heard.length);
     paintStage(heard);
-    if (members) {
+    if (members && !window.bcdCommunities) {
       members.replaceChildren();
       online.forEach((person) => {
         const title = String(person.title || "").toLocaleLowerCase("tr");
@@ -447,7 +451,7 @@
       ROOM_AGENTS.forEach((agent) => members.appendChild(personRow(agent, "BOT")));
     }
     const offline = document.getElementById("member-offline");
-    if (offline) {
+    if (offline && !window.bcdCommunities) {
       const onlineKeys = new Set(online.map((person) => personKey(person)));
       offline.replaceChildren();
       directory.forEach((person) => {
@@ -614,6 +618,9 @@
     const visible = visiblePeers();
     if (window.syncOfficePeers) window.syncOfficePeers(visible);
     paintRoster();
+    const online = [accountUser].concat(visible.map((peer) => peer.userId || "")).filter(Boolean);
+    window.bcdOnline = online;
+    window.dispatchEvent(new CustomEvent("bcd:presence", { detail: { online } }));
   }
 
   function paintChannels(channels) {
@@ -1168,13 +1175,14 @@
   function openChannel(name) {
     stopTyping();
     const asked = String(name || "genel");
-    channel = /^[a-z0-9][a-z0-9-]{0,31}$/.test(asked) ? asked : "genel";
+    channel = /^((c-[a-f0-9]{10}):)?[a-z0-9][a-z0-9-]{0,31}$/.test(asked) ? asked : "genel";
+    const shown = channel.includes(":") ? channel.split(":")[1] : channel;
     const title = document.getElementById("channel-title");
-    if (title) title.textContent = "# " + channel;
+    if (title) title.textContent = "# " + shown;
     const welcome = document.getElementById("channel-welcome");
-    if (welcome) welcome.textContent = "#" + channel + " kanalına hoş geldiniz";
+    if (welcome) welcome.textContent = "#" + shown + " kanalına hoş geldiniz";
     const input = document.getElementById("channel-text");
-    if (input) input.placeholder = "#" + channel + " kanalına mesaj gönder";
+    if (input) input.placeholder = "#" + shown + " kanalına mesaj gönder";
     paintTyping();
     if (voiceOn) {
       document.body.classList.add("chat-open");
