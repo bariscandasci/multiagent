@@ -10,6 +10,7 @@ from urllib.parse import quote
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -816,6 +817,47 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     @app.get("/api/knowledge", response_model=KnowledgeLibrary, tags=["bilgi-bankasi"])
     def read_knowledge() -> KnowledgeLibrary:
         return KnowledgeLibrary(documents=[KnowledgeDocument(**row) for row in list_documents()])
+
+    @app.post("/api/attachments", tags=["sohbet"])
+    async def upload_attachment(request: Request, file: UploadFile = File(...)) -> dict:
+        from tools.attachments import MAX_BYTES, AttachmentError, public_view, save_attachment
+
+        chunks: list[bytes] = []
+        total = 0
+        while True:
+            chunk = await file.read(256 * 1024)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > MAX_BYTES:
+                raise HTTPException(status_code=413, detail="Dosya 10 MB sınırını aşıyor.")
+            chunks.append(chunk)
+        account = identity_from_scope(request.scope)
+        uploader = str(account["username"]) if account else ""
+        try:
+            record = await run_in_threadpool(save_attachment, file.filename or "dosya", b"".join(chunks), uploader)
+        except AttachmentError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return public_view(record)
+
+    @app.get("/api/attachments/{attachment_id}", include_in_schema=False)
+    def read_attachment(attachment_id: str, download: int = 0) -> Response:
+        from tools.attachments import load_attachment, read_blob
+
+        record = load_attachment(attachment_id)
+        payload = read_blob(record) if record else None
+        if payload is None:
+            raise HTTPException(status_code=404, detail="Ek bulunamadı.")
+        name = str(record.get("name") or "dosya")
+        inline = record.get("kind") == "image" and not download
+        disposition = ("inline" if inline else "attachment") + f"; filename*=UTF-8''{quote(name)}"
+        headers = {
+            "Content-Disposition": disposition,
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "private, max-age=86400",
+            "Content-Security-Policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox",
+        }
+        return Response(content=payload, media_type=str(record.get("mime") or "application/octet-stream"), headers=headers)
 
     @app.post("/api/knowledge/upload", response_model=KnowledgeDocument, tags=["bilgi-bankasi"])
     async def upload_knowledge(

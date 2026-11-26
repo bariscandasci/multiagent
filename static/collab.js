@@ -894,6 +894,17 @@
     const who = document.createElement("strong");
     who.textContent = item.name || "Ekip";
     row.append(who, document.createTextNode(" " + (item.text || "")));
+    (Array.isArray(item.attachments) ? item.attachments : []).forEach((entry) => {
+      const url = safeAttachmentUrl(entry);
+      if (!url) return;
+      const link = document.createElement("a");
+      link.className = "room-attachment";
+      link.href = url;
+      link.target = "_blank";
+      link.rel = "noopener";
+      link.textContent = "📎 " + (entry.name || "dosya");
+      row.append(" ", link);
+    });
     return row;
   }
 
@@ -920,11 +931,111 @@
       tag.textContent = "BOT";
       head.append(tag);
     }
-    const text = document.createElement("p");
-    text.textContent = item.text || "";
-    body.append(head, text);
+    body.append(head);
+    if (item.text) {
+      const text = document.createElement("p");
+      text.textContent = item.text;
+      body.append(text);
+    }
+    const files = attachmentBlock(item.attachments);
+    if (files) body.append(files);
     row.append(avatar, body);
     box.appendChild(row);
+  }
+
+  // ---- Ekler: gösterim ----
+  function formatBytes(size) {
+    const value = Number(size) || 0;
+    if (value >= 1048576) return (value / 1048576).toFixed(1) + " MB";
+    if (value >= 1024) return Math.round(value / 1024) + " KB";
+    return value + " B";
+  }
+
+  function safeAttachmentUrl(entry) {
+    const id = String((entry && entry.id) || "");
+    return /^att-[a-f0-9]{24}$/.test(id) ? "/api/attachments/" + id : "";
+  }
+
+  function attachmentBlock(list) {
+    const items = Array.isArray(list) ? list.filter((entry) => safeAttachmentUrl(entry)) : [];
+    if (!items.length) return null;
+    const wrap = document.createElement("div");
+    wrap.className = "msg-attachments";
+    items.forEach((entry) => {
+      const url = safeAttachmentUrl(entry);
+      if (entry.kind === "image") {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "att-image";
+        button.title = entry.name || "Görsel";
+        const img = document.createElement("img");
+        img.src = url;
+        img.alt = entry.name || "Görsel";
+        img.loading = "lazy";
+        img.addEventListener("load", () => {
+          const scroller = FEEDS.channel.scroller();
+          if (scroller && FEEDS.channel.pinned) scroller.scrollTop = scroller.scrollHeight;
+        }, { once: true });
+        button.append(img);
+        button.addEventListener("click", () => openLightbox(url, entry.name || "Görsel"));
+        wrap.append(button);
+        return;
+      }
+      const card = document.createElement("div");
+      card.className = "att-file";
+      const icon = document.createElement("span");
+      icon.className = "att-file-icon";
+      icon.textContent = (String(entry.name || "").split(".").pop() || "dosya").slice(0, 4).toUpperCase();
+      const meta = document.createElement("div");
+      meta.className = "att-file-meta";
+      const name = document.createElement("strong");
+      name.textContent = entry.name || "dosya";
+      const size = document.createElement("span");
+      size.textContent = formatBytes(entry.size);
+      meta.append(name, size);
+      const link = document.createElement("a");
+      link.className = "att-download";
+      link.href = url + "?download=1";
+      link.setAttribute("download", entry.name || "dosya");
+      link.setAttribute("aria-label", (entry.name || "Dosya") + " indir");
+      link.textContent = "İndir";
+      card.append(icon, meta, link);
+      wrap.append(card);
+    });
+    return wrap;
+  }
+
+  function openLightbox(url, label) {
+    let box = document.getElementById("att-lightbox");
+    if (!box) {
+      box = document.createElement("div");
+      box.id = "att-lightbox";
+      box.className = "att-lightbox";
+      box.setAttribute("role", "dialog");
+      box.setAttribute("aria-modal", "true");
+      const img = document.createElement("img");
+      const close = document.createElement("button");
+      close.type = "button";
+      close.className = "att-lightbox-close";
+      close.setAttribute("aria-label", "Kapat");
+      close.textContent = "×";
+      const open = document.createElement("a");
+      open.className = "att-lightbox-open";
+      open.target = "_blank";
+      open.rel = "noopener";
+      open.textContent = "Orijinali aç";
+      box.append(img, close, open);
+      const hide = () => { box.hidden = true; };
+      box.addEventListener("click", (event) => { if (event.target === box || event.target === close) hide(); });
+      document.addEventListener("keydown", (event) => { if (event.key === "Escape" && !box.hidden) hide(); });
+      document.body.appendChild(box);
+    }
+    box.querySelector("img").src = url;
+    box.querySelector("img").alt = label;
+    box.querySelector(".att-lightbox-open").href = url;
+    box.setAttribute("aria-label", label);
+    box.hidden = false;
+    box.querySelector(".att-lightbox-close").focus();
   }
 
   function appendRoomLine(item) {
@@ -934,16 +1045,109 @@
     if (window.showOfficeChatBubble) window.showOfficeChatBubble(item);
   }
 
-  function say(target, text, agent, agentName) {
+  function say(target, text, agent, agentName, attachments) {
     const clean = String(text || "").trim();
-    if (!clean) return;
+    const files = Array.isArray(attachments) ? attachments : [];
+    if (!clean && !files.length) return false;
     send({
       type: "chat",
       channel: target,
       text: clean,
       agent: Boolean(agent),
-      name: agentName || ""
+      name: agentName || "",
+      attachments: files
     });
+    return true;
+  }
+
+  // ---- Ekler: seçme, yapıştırma, önizleme, yükleme ----
+  const ATTACH_MAX = 4;
+  const ATTACH_BYTES = 10 * 1024 * 1024;
+  const pendingFiles = [];
+
+  function paintTray() {
+    const tray = document.getElementById("attach-tray");
+    if (!tray) return;
+    tray.replaceChildren();
+    tray.hidden = !pendingFiles.length;
+    pendingFiles.forEach((entry) => {
+      const chip = document.createElement("div");
+      chip.className = "attach-chip is-" + entry.state;
+      if (entry.preview) {
+        const img = document.createElement("img");
+        img.src = entry.preview;
+        img.alt = "";
+        chip.append(img);
+      } else {
+        const icon = document.createElement("span");
+        icon.className = "att-file-icon";
+        icon.textContent = (entry.file.name.split(".").pop() || "dosya").slice(0, 4).toUpperCase();
+        chip.append(icon);
+      }
+      const label = document.createElement("span");
+      label.className = "attach-chip-name";
+      label.textContent = entry.state === "error" ? entry.error : entry.file.name;
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "attach-chip-remove";
+      remove.setAttribute("aria-label", entry.file.name + " ekini kaldır");
+      remove.textContent = "×";
+      remove.addEventListener("click", () => dropPending(entry));
+      chip.append(label, remove);
+      tray.append(chip);
+    });
+  }
+
+  function dropPending(entry) {
+    const index = pendingFiles.indexOf(entry);
+    if (index >= 0) pendingFiles.splice(index, 1);
+    if (entry.preview) URL.revokeObjectURL(entry.preview);
+    if (entry.abort) entry.abort.abort();
+    paintTray();
+  }
+
+  async function uploadPending(entry) {
+    const form = new FormData();
+    form.append("file", entry.file, entry.file.name);
+    entry.abort = new AbortController();
+    try {
+      const response = await fetch("/api/attachments", { method: "POST", body: form, credentials: "same-origin", signal: entry.abort.signal });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.detail || "Yüklenemedi.");
+      entry.uploaded = body;
+      entry.state = "ready";
+    } catch (error) {
+      if (error && error.name === "AbortError") return;
+      entry.state = "error";
+      entry.error = (error && error.message) || "Yüklenemedi.";
+    }
+    paintTray();
+  }
+
+  function addFiles(list) {
+    Array.from(list || []).forEach((file) => {
+      if (pendingFiles.length >= ATTACH_MAX) {
+        note("Bir mesaja en fazla " + ATTACH_MAX + " dosya eklenebilir.");
+        return;
+      }
+      const entry = { file, state: "uploading", preview: "", uploaded: null, error: "" };
+      if (file.size > ATTACH_BYTES) {
+        entry.state = "error";
+        entry.error = "10 MB sınırını aşıyor";
+      } else if (/^image\/(png|jpeg|webp|gif)$/.test(file.type)) {
+        entry.preview = URL.createObjectURL(file);
+      }
+      pendingFiles.push(entry);
+      if (entry.state === "uploading") uploadPending(entry);
+    });
+    paintTray();
+  }
+
+  function takeReadyAttachments() {
+    if (pendingFiles.some((entry) => entry.state === "uploading")) return null;
+    const ids = pendingFiles.filter((entry) => entry.state === "ready").map((entry) => entry.uploaded.id);
+    pendingFiles.slice().forEach(dropPending);
+    return ids;
   }
 
   async function askMention(item) {
@@ -1364,9 +1568,31 @@
   document.getElementById("channel-form").addEventListener("submit", (event) => {
     event.preventDefault();
     const input = document.getElementById("channel-text");
+    const files = takeReadyAttachments();
+    if (files === null) {
+      note("Dosyalar yükleniyor, birazdan tekrar deneyin.");
+      return;
+    }
     stopTyping();
-    say(channel, input.value, false);
-    input.value = "";
+    if (say(channel, input.value, false, "", files)) input.value = "";
+  });
+  const attachButton = document.getElementById("attach-button");
+  const attachInput = document.getElementById("attach-input");
+  if (attachButton && attachInput) {
+    attachButton.addEventListener("click", () => attachInput.click());
+    attachInput.addEventListener("change", () => {
+      addFiles(attachInput.files);
+      attachInput.value = "";
+    });
+  }
+  document.getElementById("channel-text").addEventListener("paste", (event) => {
+    const items = Array.from((event.clipboardData && event.clipboardData.files) || []);
+    const images = items.filter((file) => /^image\//.test(file.type));
+    if (!images.length) return;
+    event.preventDefault();
+    addFiles(images.map((file, index) => (file.name && file.name !== "image.png"
+      ? file
+      : new File([file], "yapistirilan-" + Date.now() + "-" + index + "." + (file.type.split("/")[1] || "png").replace("jpeg", "jpg"), { type: file.type }))));
   });
   document.getElementById("channel-text").addEventListener("input", (event) => noteTyping(channel, event.target.value));
   document.getElementById("room-text").addEventListener("input", (event) => noteTyping("room", event.target.value));

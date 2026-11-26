@@ -128,6 +128,29 @@ create table if not exists office_messages (
     at text not null default ''
 );
 create index if not exists office_messages_channel_id on office_messages (channel, id desc);
+alter table office_messages add column if not exists attachments jsonb not null default '[]'::jsonb;
+
+-- Sohbet ekleri: gizli bucket. Politika yok; yalnız sunucu (service role) okur/yazar.
+do $$
+begin
+    if exists (select 1 from pg_namespace where nspname = 'storage')
+       and exists (select 1 from pg_tables where schemaname = 'storage' and tablename = 'buckets') then
+        insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+        values (
+            'chat-attachments', 'chat-attachments', false, 10485760,
+            array[
+                'image/png', 'image/jpeg', 'image/webp', 'image/gif', 'application/pdf', 'application/zip',
+                'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+                'text/plain', 'text/csv', 'text/markdown'
+            ]
+        )
+        on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit,
+            allowed_mime_types = excluded.allowed_mime_types;
+    end if;
+end
+$$;
 
 -- LangGraph konuşma durumu (langgraph-checkpoint-postgres ile aynı yapı).
 create table if not exists checkpoint_migrations (v integer primary key);
