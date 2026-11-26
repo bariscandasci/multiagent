@@ -159,35 +159,6 @@ function woodTexture() {
   });
 }
 
-function nightTexture() {
-  return canvasTexture(768, 384, (ctx, width, height) => {
-    const sky = ctx.createLinearGradient(0, 0, 0, height);
-    sky.addColorStop(0, "#141a3a");
-    sky.addColorStop(0.55, "#24325d");
-    sky.addColorStop(1, "#0c101c");
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, width, height);
-    ctx.fillStyle = "rgba(255,255,255,0.85)";
-    for (let i = 0; i < 70; i += 1) {
-      const x = (i * 97) % width;
-      const y = (i * 53) % (height * 0.55);
-      ctx.fillRect(x, y, i % 5 === 0 ? 2 : 1, i % 5 === 0 ? 2 : 1);
-    }
-    const towers = [40, 110, 190, 280, 360, 470, 560, 650];
-    towers.forEach((x, index) => {
-      const h = 90 + (index % 4) * 38;
-      ctx.fillStyle = "#070910";
-      ctx.fillRect(x, height - h, 54 + (index % 3) * 10, h);
-      ctx.fillStyle = index % 2 ? "#f0d48a" : "#d7e4ff";
-      for (let row = height - h + 10; row < height - 8; row += 14) {
-        for (let col = x + 8; col < x + 48; col += 12) {
-          if ((row + col) % 28 !== 0) ctx.fillRect(col, row, 4, 6);
-        }
-      }
-    });
-  });
-}
-
 function signTexture() {
   return canvasTexture(1024, 160, (ctx, width, height) => {
     ctx.clearRect(0, 0, width, height);
@@ -402,22 +373,6 @@ function buildShell() {
     scene.add(spot, spot.target);
   });
 
-  const night = nightTexture();
-  const windowMesh = addMesh(
-    scene,
-    new THREE.PlaneGeometry(7.4, 2.2),
-    new THREE.MeshBasicMaterial({ map: night, toneMapped: false }),
-    0,
-    2.7,
-    -8.93,
-    false,
-  );
-  windowMesh.castShadow = false;
-  const frame = standard(0xe8c99a, { roughness: 0.4, metalness: 0.35, emissive: 0x5a4630, emissiveIntensity: 0.2 });
-  addMesh(scene, new THREE.BoxGeometry(7.6, 0.08, 0.06), frame, 0, 3.84, -8.9, false);
-  addMesh(scene, new THREE.BoxGeometry(7.6, 0.08, 0.06), frame, 0, 1.56, -8.9, false);
-  addMesh(scene, new THREE.BoxGeometry(0.08, 2.36, 0.06), frame, -3.76, 2.7, -8.9, false);
-  addMesh(scene, new THREE.BoxGeometry(0.08, 2.36, 0.06), frame, 3.76, 2.7, -8.9, false);
   const curtain = standard(0x6a3140, { roughness: 0.78, metalness: 0.02 });
   [-4.45, 4.45].forEach((x) => {
     addMesh(scene, new THREE.BoxGeometry(1.35, 3.15, 0.07), curtain, x, 2.55, -8.85, false).castShadow = false;
@@ -434,13 +389,10 @@ function buildShell() {
     false,
   );
   sign.castShadow = false;
-  addWallLogo(scene, frame, 0.2);
+  addWallLogo(scene, 0.2);
   const signLight = new THREE.PointLight(0xe8c99a, 2.2, 8, 1.4);
   signLight.position.set(0.2, 4.1, -7.2);
   scene.add(signLight);
-  const moon = new THREE.PointLight(0xb9c8ff, 1.8, 16, 1.5);
-  moon.position.set(0, 3.1, -6.4);
-  scene.add(moon);
 
   makePlant(scene, -9.4, -7.5);
   makePlant(scene, 9.4, -7.5);
@@ -448,42 +400,50 @@ function buildShell() {
   makePlant(scene, 9.4, 7.4);
 }
 
-// Şirket logosu: tabelanın altında, pencerenin üst ortasında, altın çerçeveli kare plaka.
-// Pencere çerçevesinin önü z=-8.87. Plaka (0.04 kalınlık) onun 0.005 önünden başlar, logo plakanın 0.02 önündedir.
+// Şirket logosu: tabelanın altında, doğrudan krem duvarın üstünde.
+// PNG'nin siyah arka planı alfa kanalında saydamdır; yalnız altın çizgiler, bronz yazı ve hafif gölge kalır.
+// Arka duvarın yüzü z=-8.95; logo 0.02 önde durur, duvarla titreşmez.
 const WALL_LOGO_URL = "/images/bcd-logo.png";
-const WALL_LOGO_SIZE = 0.9;
+const WALL_LOGO_HEIGHT = 2.7;
+const WALL_LOGO_TOP = 4.06;
+const WALL_FACE_Z = -8.95;
 
-function addWallLogo(parent, frameMaterial, x) {
-  const top = 3.88;
-  const border = 0.05;
-  const outer = WALL_LOGO_SIZE + border * 2;
-  const y = top - outer / 2;
-  const plate = addMesh(parent, new THREE.BoxGeometry(outer, outer, 0.04), frameMaterial, x, y, -8.845, false);
-  plate.castShadow = false;
+function addWallLogo(parent, x) {
   const material = new THREE.MeshStandardMaterial({
-    color: 0x111111,
-    roughness: 0.4,
-    emissive: 0x000000,
-    emissiveIntensity: 0.55,
+    transparent: true,
+    alphaTest: 0.02,
+    depthWrite: false,
+    roughness: 0.45,
+    metalness: 0.25,
+    emissive: 0xffffff,
+    emissiveIntensity: 0.18,
+    opacity: 0,
   });
-  const logo = addMesh(parent, new THREE.PlaneGeometry(WALL_LOGO_SIZE, WALL_LOGO_SIZE), material, x, y, -8.805, false);
+  const logo = addMesh(
+    parent,
+    new THREE.PlaneGeometry(1, 1),
+    material,
+    x,
+    WALL_LOGO_TOP - WALL_LOGO_HEIGHT / 2,
+    WALL_FACE_Z + 0.02,
+    false,
+  );
   logo.castShadow = false;
   logo.receiveShadow = false;
+  logo.renderOrder = 1;
+  logo.scale.set(WALL_LOGO_HEIGHT, WALL_LOGO_HEIGHT, 1);
   new THREE.TextureLoader().load(
     WALL_LOGO_URL,
     (texture) => {
       texture.colorSpace = THREE.SRGBColorSpace;
       texture.anisotropy = 8;
       const image = texture.image;
-      // Kare olmayan bir görsel gelirse oranı korunur: düzlem görselin oranına göre ölçeklenir.
-      if (image && image.width && image.height && image.width !== image.height) {
-        const ratio = image.width / image.height;
-        logo.scale.set(ratio >= 1 ? 1 : ratio, ratio >= 1 ? 1 / ratio : 1, 1);
-      }
-      material.color.set(0xffffff);
-      material.emissive.set(0xffffff);
+      const ratio = image && image.width && image.height ? image.width / image.height : 1;
+      // Oran korunur: yükseklik sabit, genişlik görselin oranından gelir.
+      logo.scale.set(WALL_LOGO_HEIGHT * ratio, WALL_LOGO_HEIGHT, 1);
       material.map = texture;
       material.emissiveMap = texture;
+      material.opacity = 1;
       material.needsUpdate = true;
     },
     undefined,
