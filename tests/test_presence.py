@@ -363,3 +363,20 @@ def test_failed_send_drops_the_ghost_and_tells_the_room():
     asyncio.run(hub.broadcast({"type": "ping"}))
     assert ghost_id not in hub.peers
     assert {"type": "peer-left", "id": ghost_id} in live.sent
+
+
+def test_youtube_screen_survives_a_restart():
+    from api.presence import PresenceHub, flush_writes
+
+    hub = PresenceHub()
+    peer_id, _, _ = hub.admit({"type": "hello", "name": "Ada"})
+    hub.apply(peer_id, {"type": "youtube", "mode": "youtube", "video_id": "jNQXAC9IVRw", "timestamp": 30})
+    hub.apply(peer_id, {"type": "screen_control", "action": "pause", "current_time": 42})
+    flush_writes()
+    restarted = PresenceHub()
+    restarted.load_persisted()
+    view = restarted.media_view()
+    assert view["mode"] == "youtube"
+    assert view["video_id"] == "jNQXAC9IVRw"
+    assert view["is_playing"] is False
+    assert int(view["position_sec"]) == 42

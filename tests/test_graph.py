@@ -92,3 +92,21 @@ def test_github_link_coordinates_one_executive_report(monkeypatch):
     assert "Kamu ve yerel yönetimler" in result["answer"]
     assert "Ar-Ge yol haritası" in result["answer"]
     assert "45.000 TL" in result["answer"]
+
+
+def test_graph_state_is_kept_by_the_configured_checkpointer():
+    from memory.session import Orchestrator
+    from tools.json_store import using_database
+
+    runner = Orchestrator()
+    if using_database():
+        from langgraph.checkpoint.postgres import PostgresSaver
+
+        assert isinstance(runner.checkpointer, PostgresSaver)
+    runner.ask("Aylık sabit giderleri çıkar", "kalici-1")
+    again = Orchestrator()
+    state = again.graph.get_state({"configurable": {"thread_id": "kalici-1"}})
+    if using_database():
+        assert state.values.get("messages"), "yeni süreç Postgres'teki durumu okuyabilmeli"
+    else:
+        assert not state.values.get("messages")

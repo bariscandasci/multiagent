@@ -57,13 +57,58 @@ def get_pool(url: str):
         return _pool
 
 
+_saver = None
+_saver_pool = None
+_saver_url = ""
+
+
+def get_checkpointer(url: str):
+    """LangGraph konuşma durumunu Postgres'te tutan checkpointer. Süreçte bir kez kurulur."""
+    global _saver, _saver_pool, _saver_url
+    with _pool_lock:
+        if _saver is None or _saver_url != url:
+            from langgraph.checkpoint.postgres import PostgresSaver
+            from psycopg.rows import dict_row
+            from psycopg_pool import ConnectionPool
+
+            if _saver_pool is not None:
+                _saver_pool.close()
+            # PostgresSaver autocommit ister; ayrı ve küçük bir havuz kullanılır.
+            _saver_pool = ConnectionPool(
+                url,
+                min_size=1,
+                max_size=3,
+                timeout=10,
+                kwargs={
+                    "autocommit": True,
+                    "row_factory": dict_row,
+                    "prepare_threshold": None,
+                    "options": "-c timezone=UTC",
+                    "connect_timeout": 5,
+                },
+                open=True,
+            )
+            saver = PostgresSaver(_saver_pool)
+            # Tablolar schema.sql ile kurulur; yeni paket sürümü göç eklerse burada uygulanır.
+            saver.setup()
+            _saver = saver
+            _saver_url = url
+            atexit.register(close_pool)
+        return _saver
+
+
 def close_pool() -> None:
-    global _pool, _pool_url
+    global _pool, _pool_url, _saver, _saver_pool, _saver_url
     with _pool_lock:
         if _pool is not None:
             _pool.close()
+        if _saver_pool is not None:
+            _saver_pool.close()
         _pool = None
         _pool_url = ""
+        _saver = None
+        _saver_pool = None
+        _saver_url = ""
 
 
 def apply_schema(url: str) -> None:
@@ -447,6 +492,9 @@ def list_dir(url: str, directory: Path) -> list[tuple[str, Any]]:
 
 
 TABLES = (
+    "checkpoint_writes",
+    "checkpoint_blobs",
+    "checkpoints",
     "office_messages",
     "office_channels",
     "documents",

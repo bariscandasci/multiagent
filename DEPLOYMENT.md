@@ -91,6 +91,14 @@ Arşiv `data/` köküyle açılır. Komut proje dizininde çalıştırılmalıd�
 
 ## Notlar
 
+### Mevcut veriyi Supabase'e taşıma (bir kez)
+
+1. `.env` içine `DATABASE_URL` satırını yazın (Supabase: Connect → Session pooler).
+2. Uygulamayı durdurun ve proje klasöründe çalıştırın:
+   - Docker: `docker compose run --rm app python -m storage.migrate --schema --import`
+   - Python: `pip install -r requirements.txt` ardından `python -m storage.migrate --schema --import`
+3. Uygulamayı yeniden başlatın. `data/` klasörü yedek olarak kalır; uygulama artık ondan okumaz.
+
 `DATABASE_URL` doluyken veri Supabase'dedir ve `backup` servisi yalnız `data/` klasörünü arşivler. Veritabanı yedeği için Supabase panelindeki yedekleri veya `pg_dump "$DATABASE_URL"` komutunu kullanın.
 
 Uvicorn tek süreçtir. Hız sınırı ve JSON kilitleri bu süreçte durur. `./data:/app/data` bağlantısı `hafiza.json`, `ajan_ayarlari.json`, `crm.json`, `finans/giderler.json` ve `projeler/` kayıtlarını taşır. Her yanıt `X-Robots-Tag: noindex, nofollow` taşır.
