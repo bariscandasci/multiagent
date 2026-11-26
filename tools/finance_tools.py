@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import re
 from datetime import datetime, timezone
 from pathlib import Path
@@ -10,7 +9,7 @@ from pathlib import Path
 from langchain_core.tools import tool
 
 from tools.common import COMPANY, fold, pct, tl
-from tools.json_store import json_lock, save_json_safe
+from tools.json_store import json_lock, read_json, save_json_safe
 
 ROOT = Path(__file__).resolve().parents[1]
 LEDGER_PATH = ROOT / "data" / "finans" / "giderler.json"
@@ -27,9 +26,9 @@ def empty_ledger() -> dict:
 
 
 def load_ledger() -> dict:
-    if not LEDGER_PATH.exists():
+    payload = read_json(LEDGER_PATH)
+    if not isinstance(payload, dict):
         return empty_ledger()
-    payload = json.loads(LEDGER_PATH.read_text(encoding="utf-8"))
     payload.setdefault("company", COMPANY)
     payload.setdefault("currency", "TRY")
     payload.setdefault("fixed_monthly", [])

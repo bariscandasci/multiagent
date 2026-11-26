@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 import api.auth as auth
 from api.app import create_app
 from memory.session import Orchestrator
+from tools.json_store import read_json
 
 
 def _client():
@@ -101,10 +102,10 @@ def test_wrong_invite_is_rejected_and_password_is_hashed(monkeypatch):
     assert rejected.status_code == 403
     assert created.status_code == 200
     assert "httponly" in created.headers["set-cookie"].lower()
-    stored = json.loads(auth.USERS_PATH.read_text(encoding="utf-8"))
+    stored = read_json(auth.USERS_PATH)
     assert stored["users"][0]["username"] == "deniz"
     assert stored["users"][0]["password_hash"].startswith("pbkdf2_sha256$")
-    assert "calisan-sifre" not in auth.USERS_PATH.read_text(encoding="utf-8")
+    assert "calisan-sifre" not in json.dumps(stored, ensure_ascii=False)
 
 
 def test_session_cookie_opens_the_page_and_the_office_socket(monkeypatch):

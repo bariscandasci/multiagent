@@ -1,4 +1,8 @@
-"""Kalıcı ofis kaydı. Testler `DB_PATH` yolunu geçici bir dosyaya çevirir."""
+"""Kalıcı ofis kaydı: kanallar ve ofis sohbeti.
+
+`DATABASE_URL` boşsa SQLite (`DB_PATH`), doluysa PostgreSQL (Supabase) kullanılır.
+Testler `DB_PATH` yolunu geçici bir dosyaya çevirir.
+"""
 
 from __future__ import annotations
 
@@ -8,6 +12,7 @@ import sqlite3
 from typing import Any
 
 from config import ROOT
+from tools.json_store import database_url
 
 DB_PATH = ROOT / "data" / "bcd_ofis.db"
 MESSAGE_LIMIT = 100
@@ -72,7 +77,20 @@ def slugify(value: str) -> str:
     return text[:32]
 
 
+def _pg():
+    """Postgres havuzu; dosya arka ucunda None."""
+    url = database_url()
+    if not url:
+        return None
+    from storage.postgres import get_pool
+
+    return get_pool(url)
+
+
 def init_db() -> int:
+    if _pg() is not None:
+        # Şema storage/schema.sql ile kurulur; kullanıcılar zaten app_users tablosundadır.
+        return 0
     with connect() as conn:
         conn.executescript(_SCHEMA)
         conn.executemany(
@@ -88,6 +106,8 @@ def init_db() -> int:
 
 def migrate_users() -> int:
     """`kullanicilar.json` kayıtlarını users tablosuna taşır. Parola özeti olduğu gibi kalır."""
+    if _pg() is not None:
+        return 0
     from api.auth import USERS_PATH
 
     path = USERS_PATH
@@ -140,6 +160,17 @@ def migrate_users() -> int:
 
 
 def list_users() -> list[dict[str, Any]]:
+    pool = _pg()
+    if pool is not None:
+        with pool.connection() as conn:
+            rows = conn.execute(
+                "SELECT username, coalesce(name, '') AS name, coalesce(title, '') AS title, "
+                "coalesce(password_hash, '') AS password_hash, coalesce(role, 'employee') AS role, "
+                "CASE WHEN disabled THEN 1 ELSE 0 END AS disabled, "
+                "coalesce(to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"+00:00\"'), '') AS created_at "
+                "FROM app_users ORDER BY username"
+            ).fetchall()
+        return [dict(row) for row in rows]
     init_db()
     with connect() as conn:
         rows = conn.execute(
@@ -149,6 +180,11 @@ def list_users() -> list[dict[str, Any]]:
 
 
 def list_channels() -> list[dict[str, str]]:
+    pool = _pg()
+    if pool is not None:
+        with pool.connection() as conn:
+            rows = conn.execute("SELECT name, label, kind FROM office_channels ORDER BY name").fetchall()
+        return [{"name": row["name"], "label": row["label"], "kind": row["kind"]} for row in rows]
     init_db()
     with connect() as conn:
         rows = conn.execute("SELECT name, label, kind FROM channels ORDER BY name").fetchall()
@@ -167,6 +203,17 @@ def create_channel(name: str, kind: str) -> dict[str, str]:
         raise ValueError("Kanal türü metin veya sesli olmalı.")
     if len(slug) < 2:
         raise ValueError("Kanal adı en az 2 karakter olmalı.")
+    pool = _pg()
+    if pool is not None:
+        with pool.connection() as conn:
+            created = conn.execute(
+                "INSERT INTO office_channels (name, label, kind) VALUES (%s, %s, %s) "
+                "ON CONFLICT (name) DO NOTHING RETURNING name",
+                (slug, label, stored),
+            ).fetchone()
+        if created is None:
+            raise FileExistsError(slug)
+        return {"name": slug, "label": label, "kind": stored}
     init_db()
     with connect() as conn:
         existing = conn.execute("SELECT name FROM channels WHERE name = ?", (slug,)).fetchone()
@@ -183,6 +230,30 @@ def save_message(item: dict[str, Any]) -> None:
     channel = str(item.get("channel") or "")
     text = str(item.get("text") or "")
     if not channel or not text:
+        return
+    pool = _pg()
+    if pool is not None:
+        from psycopg.types.json import Jsonb
+
+        with pool.connection() as conn:
+            conn.execute(
+                "INSERT INTO office_messages (channel, author, name, text, mentions, agent, at) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                (
+                    channel,
+                    str(item.get("id") or ""),
+                    str(item.get("name") or ""),
+                    text,
+                    Jsonb(list(item.get("mentions") or [])),
+                    bool(item.get("agent")),
+                    str(item.get("at") or ""),
+                ),
+            )
+            conn.execute(
+                "DELETE FROM office_messages WHERE channel = %s AND id NOT IN "
+                "(SELECT id FROM office_messages WHERE channel = %s ORDER BY id DESC LIMIT %s)",
+                (channel, channel, MESSAGE_LIMIT),
+            )
         return
     init_db()
     with connect() as conn:
@@ -211,6 +282,27 @@ def save_message(item: dict[str, Any]) -> None:
 
 
 def load_messages() -> dict[str, list[dict[str, Any]]]:
+    pool = _pg()
+    if pool is not None:
+        grouped_pg: dict[str, list[dict[str, Any]]] = {}
+        with pool.connection() as conn:
+            rows = conn.execute(
+                "SELECT channel, author, name, text, mentions, agent, at FROM office_messages ORDER BY id ASC"
+            ).fetchall()
+        for row in rows:
+            mentions = row["mentions"]
+            grouped_pg.setdefault(row["channel"], []).append(
+                {
+                    "channel": row["channel"],
+                    "id": row["author"],
+                    "name": row["name"],
+                    "text": row["text"],
+                    "mentions": mentions if isinstance(mentions, list) else [],
+                    "agent": bool(row["agent"]),
+                    "at": row["at"],
+                }
+            )
+        return grouped_pg
     init_db()
     grouped: dict[str, list[dict[str, Any]]] = {}
     with connect() as conn:

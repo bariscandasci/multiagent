@@ -218,6 +218,7 @@ class PresenceHub:
             "state": peer.get("state") or ("sit" if peer["sitting"] else "stand"),
             "speaking": peer["speaking"],
             "muted": bool(peer.get("muted")),
+            "deaf": bool(peer.get("deaf")),
             "voice": peer["voice"],
         }
 
@@ -282,6 +283,8 @@ class PresenceHub:
             "yaw": 3.1416,
             "sitting": False,
             "speaking": False,
+            "muted": False,
+            "deaf": False,
             "voice": False,
         }
         if user_key:
@@ -348,9 +351,13 @@ class PresenceHub:
             peer["muted"] = bool(payload.get("muted"))
             return {"type": "pose", **self._motion(peer_id)}
         if kind == "voice":
-            self.peers[peer_id]["voice"] = bool(payload.get("voice"))
-            if not payload.get("voice"):
-                self.peers[peer_id]["speaking"] = False
+            peer = self.peers[peer_id]
+            peer["voice"] = bool(payload.get("voice"))
+            for field in ("muted", "deaf", "speaking"):
+                if field in payload:
+                    peer[field] = bool(payload.get(field))
+            if not peer["voice"]:
+                peer["speaking"] = False
             return {"type": "peer", "peer": self.peer_view(peer_id)}
         if kind == "profile":
             name = _label(payload.get("name"), 48)
@@ -571,16 +578,31 @@ class PresenceHub:
         try:
             await socket.send_json(event)
         except Exception:
-            self.detach_conn(conn_id)
+            await self._drop([conn_id])
 
     async def broadcast(self, event: dict[str, Any], skip: str = "") -> None:
+        failed: list[str] = []
         for conn_id, socket in list(self.sockets.items()):
             if skip and self.conn_peer.get(conn_id) == skip:
                 continue
             try:
                 await socket.send_json(event)
             except Exception:
-                self.detach_conn(conn_id)
+                failed.append(conn_id)
+        if failed:
+            await self._drop(failed)
+
+    async def _drop(self, conn_ids: list[str]) -> None:
+        """Gönderimi başarısız soketleri bırakır; son soketi kopan kişiyi herkese bildirir."""
+        gone: list[tuple[str, bool]] = []
+        for conn_id in conn_ids:
+            peer_id, removed, owned_media = self.detach_conn(conn_id)
+            if removed and peer_id:
+                gone.append((peer_id, owned_media))
+        for peer_id, owned_media in gone:
+            await self.broadcast({"type": "peer-left", "id": peer_id})
+            if owned_media:
+                await self.broadcast(_board_event())
 
     async def kick(self, username: str) -> None:
         """Hesabı kapanan kişinin açık sekmelerini odadan düşürür."""

@@ -1,6 +1,22 @@
-import json
+import os
 
 import pytest
+
+# TEST_DATABASE_URL doluysa aynı testler PostgreSQL arka ucunda çalışır.
+TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL", "").strip()
+
+
+def pytest_configure(config):
+    config.addinivalue_line("markers", "file_backend: JSON/SQLite dosyalarını doğrudan okur veya yazar")
+
+
+def pytest_collection_modifyitems(config, items):
+    if not TEST_DATABASE_URL:
+        return
+    skip = pytest.mark.skip(reason="dosya arka ucuna özgü test")
+    for item in items:
+        if "file_backend" in item.keywords:
+            item.add_marker(skip)
 
 
 @pytest.fixture(autouse=True)
@@ -17,23 +33,22 @@ def offline_llm(monkeypatch, tmp_path):
     monkeypatch.setenv("OPENAI_MODEL", "gpt-4o-mini")
     monkeypatch.setenv("OPENAI_BASE_URL", "https://api.openai.com/v1")
     monkeypatch.setenv("GITHUB_TOKEN", "")
+    monkeypatch.setenv("DATABASE_URL", TEST_DATABASE_URL)
+    if TEST_DATABASE_URL:
+        from storage.postgres import truncate_all
+
+        truncate_all(TEST_DATABASE_URL)
     projects = tmp_path / "projeler"
     projects.mkdir()
     ledger = tmp_path / "giderler.json"
-    ledger.write_text(
-        json.dumps(
-            {
-                "company": "BCD TECHNOLOGIES",
-                "currency": "TRY",
-                "fixed_monthly": [
-                    {"id": "ofis", "name": "Ofis ve altyapı", "category": "sabit", "amount": 45000}
-                ],
-                "project_costs": [],
-            },
-            ensure_ascii=False,
-        ),
-        encoding="utf-8",
-    )
+    ledger_seed = {
+        "company": "BCD TECHNOLOGIES",
+        "currency": "TRY",
+        "fixed_monthly": [
+            {"id": "ofis", "name": "Ofis ve altyapı", "category": "sabit", "amount": 45000}
+        ],
+        "project_costs": [],
+    }
     monkeypatch.setattr("tools.github_tools.PROJECTS_DIR", projects)
     monkeypatch.setattr("tools.finance_tools.LEDGER_PATH", ledger)
     monkeypatch.setattr("tools.crm.CRM_PATH", tmp_path / "crm.json")
@@ -46,6 +61,9 @@ def offline_llm(monkeypatch, tmp_path):
     sessions.mkdir()
     monkeypatch.setattr("memory.conversations.SESSIONS_DIR", sessions)
     monkeypatch.setattr("api.db.DB_PATH", tmp_path / "bcd_ofis.db")
+    from tools.json_store import save_json_safe
+
+    save_json_safe(ledger, ledger_seed)
     from memory.session import reset_orchestrator
     from api.presence import reset_hub
 

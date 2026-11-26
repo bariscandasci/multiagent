@@ -9,7 +9,7 @@ from io import BytesIO
 from pathlib import Path
 
 from tools.common import fold
-from tools.json_store import json_lock, save_json_safe
+from tools.json_store import json_lock, read_json, save_json_safe
 
 ROOT = Path(__file__).resolve().parents[1]
 INDEX_PATH = ROOT / "data" / "bilgi_bankasi" / "index.json"
@@ -46,12 +46,7 @@ class KnowledgeError(ValueError):
 
 
 def _read_index() -> dict:
-    path = INDEX_PATH
-    if not path.is_file():
-        return {"documents": []}
-    import json
-
-    payload = json.loads(path.read_text(encoding="utf-8"))
+    payload = read_json(INDEX_PATH)
     if not isinstance(payload, dict):
         return {"documents": []}
     documents = [item for item in payload.get("documents") or [] if isinstance(item, dict)]

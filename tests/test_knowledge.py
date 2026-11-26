@@ -8,6 +8,7 @@ from agents.context import compose_prompt
 from memory.session import Orchestrator
 import tools.knowledge as knowledge
 from tools.knowledge import reference_block
+from tools.json_store import read_json
 
 
 def _client() -> TestClient:
@@ -59,8 +60,8 @@ def test_markdown_upload_is_retrieved_only_for_its_department():
     assert "yuzde onikidir" not in market_prompt
     assert "alti haftadir" in shared_prompt
     assert "yuzde onikidir" not in shared_prompt
-    stored = knowledge.INDEX_PATH.read_text(encoding="utf-8")
-    assert "chunks" in stored
+    stored = read_json(knowledge.INDEX_PATH)
+    assert all(document["chunks"] for document in stored["documents"])
 
 
 def test_pdf_upload_reaches_the_rnd_prompt_and_can_be_deleted():

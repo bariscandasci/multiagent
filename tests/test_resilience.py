@@ -1,6 +1,5 @@
 """Hız sınırı, anahtar sırası ve yedek model."""
 
-import json
 import time
 
 import pytest
@@ -15,6 +14,7 @@ from config import (
     reset_llm_runtime,
     resilient_chain,
 )
+from tools.json_store import save_json_safe
 
 
 def _gemini(monkeypatch, **env):
@@ -65,12 +65,9 @@ def test_fallback_uses_the_saved_temperature(monkeypatch):
     _gemini(monkeypatch, GEMINI_FALLBACK_MODEL="gemini-3.5-flash-lite")
     from agents import context
 
-    context.CONFIG_PATH.write_text(
-        json.dumps(
-            {"agents": [{"id": "market", "directive": "Satış metnini kısa tut.", "temperature": 0.4}]},
-            ensure_ascii=False,
-        ),
-        encoding="utf-8",
+    save_json_safe(
+        context.CONFIG_PATH,
+        {"agents": [{"id": "market", "directive": "Satış metnini kısa tut.", "temperature": 0.4}]},
     )
     temperature = context.agent_temperature("market")
     assert temperature == 0.4

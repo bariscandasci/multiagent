@@ -106,20 +106,12 @@ def _clip(text: object, limit: int) -> str:
 
 
 def _project_briefs() -> str:
-    import json
-
     from tools.github_tools import list_projects
 
     blocks: list[str] = []
-    for path in list_projects():
-        try:
-            record = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            continue
-        if not isinstance(record, dict):
-            continue
+    for name, record in list_projects():
         owner = str(record.get("owner") or "").strip()
-        repo = str(record.get("repo") or path.stem).strip()
+        repo = str(record.get("repo") or name).strip()
         name = f"{owner}/{repo}" if owner else repo
         languages = ", ".join(str(item) for item in (record.get("languages") or []) if item)
         if not languages:
@@ -188,11 +180,8 @@ def _knowledge_brief() -> str:
 
     import tools.knowledge as knowledge
 
-    path = knowledge.INDEX_PATH
-    if not path.is_file():
-        return "Yüklü kurumsal doküman yok."
     try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload = knowledge._read_index()
     except (OSError, json.JSONDecodeError):
         return "Yüklü kurumsal doküman yok."
     documents = [item for item in (payload.get("documents") or []) if isinstance(item, dict)]

@@ -1,6 +1,8 @@
 import json
 import time
 
+import pytest
+
 from fastapi.testclient import TestClient
 
 from api.app import create_app
@@ -9,6 +11,7 @@ from api.presence import get_hub, live_position, playback_offset
 from config import ROOT
 
 
+@pytest.mark.file_backend
 def test_sqlite_migrates_users_from_json(tmp_path, monkeypatch):
     users = tmp_path / "kullanicilar.json"
     users.write_text(

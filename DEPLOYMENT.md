@@ -41,6 +41,7 @@ Ayrıca doldurun:
 - `GEMINI_API_KEY` veya virgüllü `GEMINI_API_KEYS`
 - `GEMINI_FALLBACK_MODEL`
 - `LLM_RPM` ve `LLM_FALLBACK_RPM`
+- `DATABASE_URL` — Supabase "Session pooler" adresi. Boş bırakılırsa veri `data/` dosyalarında kalır. Doluysa ilk açılıştan önce `docker compose run --rm app python -m storage.migrate --schema --import` çalıştırın.
 - `BIND_IP` — yalnız bu makine için `127.0.0.1`. Telefonda veya başka bilgisayarda açacaksanız `tailscale ip -4` çıktısı.
 
 `data/` ve `backups/` uid 1000 ile yazılabilir olmalıdır:
@@ -89,5 +90,7 @@ docker compose start app
 Arşiv `data/` köküyle açılır. Komut proje dizininde çalıştırılmalıdır. `YYYYMMDDTHHMMSSZ` yerine dosya adındaki damgayı yazın.
 
 ## Notlar
+
+`DATABASE_URL` doluyken veri Supabase'dedir ve `backup` servisi yalnız `data/` klasörünü arşivler. Veritabanı yedeği için Supabase panelindeki yedekleri veya `pg_dump "$DATABASE_URL"` komutunu kullanın.
 
 Uvicorn tek süreçtir. Hız sınırı ve JSON kilitleri bu süreçte durur. `./data:/app/data` bağlantısı `hafiza.json`, `ajan_ayarlari.json`, `crm.json`, `finans/giderler.json` ve `projeler/` kayıtlarını taşır. Her yanıt `X-Robots-Tag: noindex, nofollow` taşır.

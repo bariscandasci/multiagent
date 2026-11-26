@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-import json
 from datetime import datetime, timezone
 from pathlib import Path
 
 from tools import finance_tools
-from tools.json_store import json_lock, save_json_safe
+from tools.json_store import json_lock, read_json, save_json_safe
 
 ROOT = Path(__file__).resolve().parents[1]
 CRM_PATH = ROOT / "data" / "crm.json"
@@ -20,9 +19,7 @@ def empty_crm() -> dict:
 
 
 def load_crm() -> dict:
-    if not CRM_PATH.is_file():
-        return empty_crm()
-    payload = json.loads(CRM_PATH.read_text(encoding="utf-8"))
+    payload = read_json(CRM_PATH)
     if not isinstance(payload, dict):
         return empty_crm()
     rows = payload.get("opportunities")

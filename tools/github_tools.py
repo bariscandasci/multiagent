@@ -13,7 +13,7 @@ from langchain_core.tools import tool
 
 from config import get_settings
 from tools.common import COMPANY
-from tools.json_store import save_json_safe
+from tools.json_store import list_json, save_json_safe
 
 ROOT = Path(__file__).resolve().parents[1]
 PROJECTS_DIR = ROOT / "data" / "projeler"
@@ -176,25 +176,24 @@ def save_project(record: dict) -> Path:
     return path
 
 
-def list_projects() -> list[Path]:
-    if not PROJECTS_DIR.exists():
-        return []
-    return sorted(PROJECTS_DIR.glob("*.json"), key=lambda item: item.stat().st_mtime)
+def list_projects() -> list[tuple[str, dict]]:
+    """Kayıtlı projeler (slug, kayıt), eskiden yeniye."""
+    return [(name, record) for name, record in list_json(PROJECTS_DIR) if isinstance(record, dict)]
 
 
 def load_project(query: str = "") -> dict | None:
-    files = list_projects()
-    if not files:
+    records = list_projects()
+    if not records:
         return None
     needle = (query or "").strip().lower().replace("\\", "/")
     parsed = parse_repo_url(needle)
     if parsed:
         needle = slug_for(*parsed).lower()
     if needle:
-        for path in files:
-            if needle in path.stem.lower() or needle in path.read_text(encoding="utf-8").lower():
-                return json.loads(path.read_text(encoding="utf-8"))
-    return json.loads(files[-1].read_text(encoding="utf-8"))
+        for name, record in records:
+            if needle in name.lower() or needle in json.dumps(record, ensure_ascii=False, indent=2).lower():
+                return record
+    return records[-1][1]
 
 
 def format_project(record: dict) -> str:
