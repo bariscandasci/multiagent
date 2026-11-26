@@ -118,6 +118,7 @@ SERVICE_WORKER = ROOT / "static" / "sw.js"
 ICON_192 = ROOT / "static" / "icon-192.png"
 ICON_512 = ROOT / "static" / "icon-512.png"
 LOGO = ROOT / "static" / "bcd-logo.jpeg"
+WALL_LOGO = ROOT / "static" / "images" / "bcd-logo.png"
 INSTALLER_NAME = "BCD-Ofis-Setup.exe"
 INSTALLER = ROOT / "static" / "downloads" / INSTALLER_NAME
 
@@ -478,6 +479,10 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     @app.get("/icon-512.png", include_in_schema=False)
     def icon_512() -> FileResponse:
         return FileResponse(ICON_512, media_type="image/png")
+
+    @app.get("/images/bcd-logo.png", include_in_schema=False)
+    def wall_logo() -> FileResponse:
+        return FileResponse(WALL_LOGO, media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
 
     @app.get("/bcd-logo.jpeg", include_in_schema=False)
     @app.get("/static/bcd-logo.jpeg", include_in_schema=False)
