@@ -31,7 +31,7 @@ def test_channel_page_and_script_are_served():
     assert 'id="nav-projeler"' in page.text
     assert "Genel Toplantı Odası" in page.text
     assert ">3D Oda</button>" in page.text
-    assert 'src="/collab.js?v=20261125-8"' in page.text
+    assert 'src="/collab.js?v=20261126-1"' in page.text
     assert "Kayıtlı Ekip Üyeleri" in page.text
     assert "← Odaya Dön (ESC)" in page.text
     assert "3D Odadan Çık" in page.text
@@ -304,3 +304,62 @@ def test_office_socket_uses_the_same_admin_gate(monkeypatch):
         with client.websocket_connect("/ws/office", headers={"Authorization": "Basic " + token}) as socket:
             socket.send_json({"type": "hello", "name": "Deniz", "title": "Tasarım"})
             assert socket.receive_json()["type"] == "welcome"
+
+
+def test_voice_state_reaches_every_participant_and_leaves_on_disconnect():
+    with _client() as client:
+        with client.websocket_connect("/ws/office") as first:
+            first.send_json({"type": "hello", "name": "Ada", "title": "Ar-Ge", "status": "online"})
+            ada = first.receive_json()["self"]
+            with client.websocket_connect("/ws/office") as second:
+                second.send_json({"type": "hello", "name": "Deniz", "title": "Tasarım", "status": "online"})
+                welcome = second.receive_json()
+                assert first.receive_json()["type"] == "peer"
+                second.send_json({"type": "voice", "voice": True, "muted": True, "deaf": False, "speaking": False})
+                joined = first.receive_json()
+                assert joined["type"] == "peer"
+                assert joined["peer"]["voice"] is True
+                assert joined["peer"]["muted"] is True
+                assert joined["peer"]["deaf"] is False
+                assert second.receive_json()["peer"]["voice"] is True
+                second.send_json({"type": "voice", "voice": True, "muted": False, "deaf": True, "speaking": True})
+                update = first.receive_json()["peer"]
+                assert (update["muted"], update["deaf"], update["speaking"]) == (False, True, True)
+                second.receive_json()
+                first.send_json({"type": "voice", "voice": True})
+                assert first.receive_json()["peer"]["id"] == ada["id"]
+                listed = second.receive_json()["peer"]
+                assert listed["voice"] is True and listed["deaf"] is False
+                second.send_json({"type": "voice", "voice": False, "speaking": True})
+                off = first.receive_json()["peer"]
+                assert off["voice"] is False and off["speaking"] is False
+                second.receive_json()
+            left = first.receive_json()
+            assert left == {"type": "peer-left", "id": welcome["self"]["id"]}
+
+
+def test_failed_send_drops_the_ghost_and_tells_the_room():
+    import asyncio
+
+    from api.presence import PresenceHub
+
+    class Live:
+        def __init__(self):
+            self.sent = []
+
+        async def send_json(self, event):
+            self.sent.append(event)
+
+    class Dead:
+        async def send_json(self, event):
+            raise RuntimeError("kapandı")
+
+    hub = PresenceHub()
+    alive_id, alive_conn, _ = hub.admit({"type": "hello", "name": "Ada"})
+    ghost_id, ghost_conn, _ = hub.admit({"type": "hello", "name": "Deniz"})
+    live = Live()
+    hub.attach(alive_conn, alive_id, live)
+    hub.attach(ghost_conn, ghost_id, Dead())
+    asyncio.run(hub.broadcast({"type": "ping"}))
+    assert ghost_id not in hub.peers
+    assert {"type": "peer-left", "id": ghost_id} in live.sent

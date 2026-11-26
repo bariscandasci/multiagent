@@ -18,6 +18,7 @@
   let channel = "genel";
   let reconnectTimer = 0;
   let speaking = false;
+  let lastVoiceState = "";
   let analyserTick = 0;
   let directory = [];
   let accountUser = "";
@@ -162,6 +163,10 @@
       if (socket !== opened) return;
       socket = null;
       selfId = "";
+      lastVoiceState = "";
+      Array.from(pcs.keys()).forEach((id) => closePeer(id));
+      peers.clear();
+      publishPeers();
       note("Bağlantı koptu. Yeniden denenecek.");
       scheduleReconnect();
     });
@@ -192,6 +197,8 @@
       if (selfPose && window.placeOfficeSelf) window.placeOfficeSelf(selfPose);
       const screen = payload.office_screen_state || payload.media;
       if (screen && (screen.mode === "youtube" || screen.mode === "share")) applyRoomMedia(screen);
+      lastVoiceState = "";
+      sendVoiceState();
       if (voiceOn) (payload.peers || []).forEach((peer) => maybeOffer(peer));
       refreshDirectory();
       refreshTeam();
@@ -200,6 +207,7 @@
     if (payload.type === "peer" && payload.peer) {
       if (payload.peer.id === selfId) return;
       peers.set(payload.peer.id, Object.assign(peers.get(payload.peer.id) || {}, payload.peer));
+      if (!payload.peer.voice) closePeer(payload.peer.id);
       publishPeers();
       if (voiceOn) maybeOffer(payload.peer);
       if (shareStream) attachShare(shareStream);
@@ -311,6 +319,96 @@
     return !!(selfId && person && person.id === selfId);
   }
 
+  function localMuted() {
+    const track = localStream && localStream.getAudioTracks()[0];
+    return Boolean(voiceOn && track && !track.enabled);
+  }
+
+  function voiceParticipants() {
+    const rows = [];
+    if (voiceOn) {
+      const current = profile();
+      if (accountUser) current.username = accountUser;
+      rows.push({
+        key: "self",
+        id: selfId,
+        name: current.name || "Ben",
+        title: current.title || "",
+        muted: localMuted(),
+        deaf: deaf,
+        speaking: speaking,
+        self: true
+      });
+    }
+    const seen = new Set();
+    peers.forEach((peer) => {
+      if (!peer || !peer.voice || !peer.name || sameAccount(peer)) return;
+      const key = personKey(peer);
+      if (seen.has(key)) return;
+      seen.add(key);
+      rows.push({
+        key: key,
+        id: peer.id,
+        name: peer.name,
+        title: peer.title || "",
+        muted: Boolean(peer.muted),
+        deaf: Boolean(peer.deaf),
+        speaking: Boolean(peer.speaking) && !peer.muted,
+        self: false
+      });
+    });
+    return rows;
+  }
+
+  const ICON_MIC = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12z"/></svg>';
+  const ICON_EAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 0 0-9 9v6a3 3 0 0 0 3 3h2v-8H5v-1a7 7 0 0 1 14 0v1h-3v8h2a3 3 0 0 0 3-3v-6a9 9 0 0 0-9-9z"/></svg>';
+
+  function stateIcon(svg, off, onLabel, offLabel) {
+    const icon = document.createElement("span");
+    icon.className = "tile-icon" + (off ? " is-muted" : "");
+    icon.innerHTML = svg;
+    icon.title = off ? offLabel : onLabel;
+    icon.setAttribute("aria-label", icon.title);
+    return icon;
+  }
+
+  function participantTile(person) {
+    const tile = document.createElement("article");
+    tile.className = "voice-tile" + (person.speaking ? " is-speaking" : "") + (person.self ? " is-self" : "");
+    tile.dataset.participant = person.key;
+    const avatar = document.createElement("span");
+    avatar.className = "tile-avatar";
+    avatar.style.background = hue(person.name);
+    avatar.textContent = String(person.name || "E").trim().charAt(0).toLocaleUpperCase("tr");
+    const chip = document.createElement("div");
+    chip.className = "tile-chip";
+    const name = document.createElement("span");
+    name.className = "tile-name";
+    name.textContent = person.name + (person.self ? " (Sen)" : "");
+    chip.append(
+      name,
+      stateIcon(ICON_MIC, person.muted, "Mikrofon Açık", "Mikrofon Kapalı"),
+      stateIcon(ICON_EAR, person.deaf, "Kulaklık Açık", "Kulaklık Kapalı")
+    );
+    tile.append(avatar, chip);
+    return tile;
+  }
+
+  function paintStage(list) {
+    const card = document.getElementById("stage-card");
+    if (!card) return;
+    let grid = document.getElementById("stage-grid");
+    if (!grid) {
+      grid = document.createElement("div");
+      grid.id = "stage-grid";
+      grid.className = "stage-grid";
+      card.appendChild(grid);
+    }
+    grid.replaceChildren(...list.map(participantTile));
+    grid.dataset.count = String(Math.min(list.length, 10));
+    card.classList.toggle("has-grid", list.length > 0);
+  }
+
   function paintRoster() {
     const voice = document.getElementById("voice-roster");
     const members = document.getElementById("member-list");
@@ -322,24 +420,19 @@
       if (peer && peer.name && !sameAccount(peer)) people.push(peer);
     });
     const online = uniquePeople(people);
-    const voiced = [];
-    if (voiceOn && current.name) voiced.push(current);
-    peers.forEach((peer) => {
-      if (peer && peer.name && peer.voice && !sameAccount(peer)) voiced.push(peer);
-    });
-    const heard = uniquePeople(voiced);
+    const heard = voiceParticipants();
     if (voice) {
-      const track = localStream && localStream.getAudioTracks()[0];
-      const selfMuted = Boolean(voiceOn && track && !track.enabled);
       voice.replaceChildren();
       heard.forEach((person) => {
-        const mine = sameAccount(person) || person.id === selfId;
-        voice.appendChild(personRow(person.name, "", false, {
-          muted: mine ? selfMuted : Boolean(person.muted),
-          deaf: mine ? deaf : Boolean(person.deaf)
-        }));
+        const row = personRow(person.name, "", false, { muted: person.muted, deaf: person.deaf });
+        row.classList.toggle("is-speaking", person.speaking);
+        row.dataset.participant = person.key;
+        voice.appendChild(row);
       });
     }
+    const count = document.getElementById("room-count");
+    if (count) count.textContent = String(heard.length);
+    paintStage(heard);
     if (members) {
       members.replaceChildren();
       online.forEach((person) => {
@@ -515,8 +608,6 @@
   function publishPeers() {
     const visible = visiblePeers();
     if (window.syncOfficePeers) window.syncOfficePeers(visible);
-    const count = document.getElementById("room-count");
-    if (count) count.textContent = String(visible.length + (selfId ? 1 : 0));
     paintRoster();
   }
 
@@ -754,7 +845,6 @@
     if (button) button.setAttribute("aria-pressed", "true");
     document.getElementById("room-mic").disabled = false;
     paintDevices();
-    send({ type: "voice", voice: true });
     peers.forEach((peer) => maybeOffer(peer));
     watchSpeaking();
     paintVoiceStrip();
@@ -772,8 +862,7 @@
       localStream.getTracks().forEach((track) => track.stop());
       localStream = null;
     }
-    pcs.forEach((_, id) => closePeer(id));
-    send({ type: "voice", voice: false });
+    Array.from(pcs.keys()).forEach((id) => closePeer(id));
     const button = document.getElementById("room-join");
     if (button) button.setAttribute("aria-pressed", "false");
     paintDevices();
@@ -807,9 +896,16 @@
     button.title = muted ? offLabel : onLabel;
   }
 
+  function sendVoiceState() {
+    const state = { type: "voice", voice: voiceOn, muted: localMuted(), deaf: deaf, speaking: voiceOn && speaking && !localMuted() };
+    const blob = JSON.stringify(state);
+    if (blob === lastVoiceState || !socket || socket.readyState !== WebSocket.OPEN) return;
+    lastVoiceState = blob;
+    send(state);
+  }
+
   function paintDevices() {
-    const track = localStream && localStream.getAudioTracks()[0];
-    const micMuted = Boolean(voiceOn && track && !track.enabled);
+    const micMuted = localMuted();
     ["room-mic", "meet-mic", "stage-mic"].forEach((id) => paintAudio(document.getElementById(id), micMuted, "Mikrofon Açık", "Mikrofon Kapalı"));
     ["dock-deafen", "meet-deafen", "stage-deafen"].forEach((id) => paintAudio(document.getElementById(id), deaf, "Kulaklık Açık", "Kulaklık Kapalı"));
     const chipMic = document.getElementById("chip-mic");
@@ -817,6 +913,8 @@
     if (chipMic) chipMic.classList.toggle("is-muted", micMuted);
     if (chipDeaf) chipDeaf.classList.toggle("is-muted", deaf);
     if (window.syncOfficeDevices) window.syncOfficeDevices({ muted: micMuted });
+    sendVoiceState();
+    paintRoster();
   }
 
   function toggleDeafen() {
@@ -1021,6 +1119,8 @@
         const activity = document.getElementById("voice-activity");
         if (activity) activity.classList.toggle("is-live", next);
         if (window.paintOfficeBadge) window.paintOfficeBadge();
+        sendVoiceState();
+        paintRoster();
       }
       analyserTick = window.requestAnimationFrame(tick);
     };
