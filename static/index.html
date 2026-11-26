@@ -237,7 +237,7 @@
       .iso-bob, .iso-arm, .iso-screen, .role-dot { animation: none !important; }
     }
   </style>
-  <link rel="stylesheet" href="/style.css?v=20261126-5">
+  <link rel="stylesheet" href="/style.css?v=20261126-6">
 </head>
 <body data-mode="team" class="members-off">
   <div class="app">
@@ -651,9 +651,11 @@
             <div id="channel-log" class="channel-log text-sm"></div>
           </div>
           <div id="channel-typing" class="typing-line" aria-live="polite"><span class="typing-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="typing-text"></span></div>
+          <div id="attach-tray" class="attach-tray" hidden></div>
           <form id="channel-form" class="composer">
-            <button class="composer-plus" type="button" aria-label="Ekle">+</button>
-            <input id="channel-text" placeholder="#genel kanalına mesaj gönder" aria-label="Kanal mesajı" maxlength="500" required>
+            <button id="attach-button" class="composer-plus" type="button" aria-label="Dosya veya görsel ekle" title="Dosya veya görsel ekle">+</button>
+            <input id="attach-input" type="file" multiple hidden accept=".png,.jpg,.jpeg,.webp,.gif,.pdf,.zip,.docx,.xlsx,.pptx,.txt,.csv,.md">
+            <input id="channel-text" placeholder="#genel kanalına mesaj gönder" aria-label="Kanal mesajı" maxlength="500">
             <button type="submit">Gönder</button>
           </form>
         </section>
@@ -2375,7 +2377,7 @@
     loadProjects();
     loadLedger();
   </script>
-  <script src="/collab.js?v=20261126-3"></script>
+  <script src="/collab.js?v=20261126-4"></script>
   <script type="module" src="/office.js?v=20261126-6"></script>
   <script src="/app.js?v=20261125-6"></script>
 </body>

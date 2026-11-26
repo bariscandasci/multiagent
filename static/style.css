@@ -446,3 +446,61 @@ body.room-live .meet-bar .meet-sit, body.room-live .meet-bar .meet-exit { width:
 @media (prefers-reduced-motion: reduce) {
   .typing-dots i, .feed-jump { animation: none; }
 }
+
+/* Sohbet ekleri */
+.attach-tray { display: flex; flex-wrap: wrap; gap: 0.45rem; margin: 0 1rem 0.4rem; padding: 0.45rem; border-radius: 10px; background: #111216; }
+.attach-tray[hidden] { display: none; }
+.attach-chip {
+  position: relative; display: flex; align-items: center; gap: 0.45rem; max-width: 15rem; padding: 0.3rem 1.8rem 0.3rem 0.3rem;
+  border-radius: 8px; background: #2b2d31; color: #dbdee1; font-size: 0.74rem;
+}
+.attach-chip img { width: 44px; height: 44px; border-radius: 6px; object-fit: cover; flex: none; }
+.attach-chip .att-file-icon { width: 44px; height: 44px; }
+.attach-chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.attach-chip.is-uploading { opacity: 0.7; }
+.attach-chip.is-uploading::after {
+  content: ""; position: absolute; left: 0.3rem; right: 0.3rem; bottom: 0.15rem; height: 2px; border-radius: 2px;
+  background: linear-gradient(90deg, transparent, #5865f2, transparent); animation: attach-load 1s linear infinite;
+}
+.attach-chip.is-error { background: #3b1d20; color: #f8b4b4; }
+.attach-chip-remove {
+  position: absolute; top: 0.2rem; right: 0.25rem; width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center;
+  border: 0; border-radius: 50%; background: rgba(0,0,0,0.45); color: #fff; font-size: 0.85rem; line-height: 1; cursor: pointer;
+}
+.attach-chip-remove:hover { background: #da373c; }
+@keyframes attach-load { from { background-position: -10rem 0; } to { background-position: 10rem 0; } }
+.msg-attachments { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.45rem; margin-top: 0.35rem; }
+.att-image {
+  display: block; padding: 0; border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; overflow: hidden; cursor: zoom-in;
+  background: #111216; max-width: min(22rem, 100%);
+}
+.att-image img { display: block; max-width: 100%; max-height: 18rem; object-fit: contain; }
+.att-image:hover { border-color: rgba(232,201,154,0.5); }
+.att-file {
+  display: flex; align-items: center; gap: 0.6rem; width: min(20rem, 100%); padding: 0.55rem 0.65rem;
+  border-radius: 10px; background: #2b2d31; border: 1px solid rgba(255,255,255,0.06);
+}
+.att-file-icon {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 8px;
+  background: #1e66f5; color: #fff; font-size: 0.62rem; font-weight: 800; letter-spacing: 0.02em;
+}
+.att-file-meta { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.att-file-meta strong { color: #f2f3f5; font-size: 0.82rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.att-file-meta span { color: #949ba4; font-size: 0.72rem; }
+.att-download {
+  flex: none; padding: 0.3rem 0.6rem; border-radius: 7px; background: rgba(255,255,255,0.08); color: #f2f3f5;
+  font-size: 0.74rem; font-weight: 600; text-decoration: none;
+}
+.att-download:hover { background: #5865f2; }
+.att-lightbox {
+  position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center;
+  background: rgba(0,0,0,0.85); padding: 3rem 1rem;
+}
+.att-lightbox[hidden] { display: none; }
+.att-lightbox img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 8px; box-shadow: 0 20px 60px rgba(0,0,0,0.5); }
+.att-lightbox-close {
+  position: absolute; top: 1rem; right: 1rem; width: 40px; height: 40px; border: 0; border-radius: 50%;
+  background: rgba(255,255,255,0.12); color: #fff; font-size: 1.4rem; cursor: pointer;
+}
+.att-lightbox-open { position: absolute; bottom: 1rem; color: #dbdee1; font-size: 0.8rem; }
+.room-attachment { color: #9ec1ff; text-decoration: underline; pointer-events: auto; }

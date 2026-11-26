@@ -62,6 +62,11 @@ def offline_llm(monkeypatch, tmp_path):
     monkeypatch.setattr("memory.conversations.SESSIONS_DIR", sessions)
     monkeypatch.setattr("api.db.DB_PATH", tmp_path / "bcd_ofis.db")
     monkeypatch.setattr("api.presence.SCREEN_PATH", tmp_path / "ofis" / "ekran.json")
+    monkeypatch.setattr("tools.attachments.META_DIR", tmp_path / "ekler")
+    monkeypatch.setattr("tools.attachments.BLOB_DIR", tmp_path / "ekler" / "dosyalar")
+    monkeypatch.setattr("tools.attachments._recent", {})
+    monkeypatch.setenv("SUPABASE_URL", "")
+    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "")
     from tools.json_store import save_json_safe
 
     save_json_safe(ledger, ledger_seed)

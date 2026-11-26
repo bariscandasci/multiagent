@@ -468,9 +468,14 @@ class PresenceHub:
         if channel not in self.channels:
             return None
         text = _label(payload.get("text"), 500)
-        if not text:
-            return None
         agent = bool(payload.get("agent"))
+        attachments: list[dict[str, Any]] = []
+        if not agent and payload.get("attachments"):
+            from tools.attachments import resolve_for_message
+
+            attachments = resolve_for_message(payload.get("attachments"), str(self.peers[peer_id].get("user_id") or ""))
+        if not text and not attachments:
+            return None
         item = {
             "channel": channel,
             "id": peer_id,
@@ -480,6 +485,8 @@ class PresenceHub:
             "agent": agent,
             "at": _now(),
         }
+        if attachments:
+            item["attachments"] = attachments
         if agent:
             item["name"] = _label(payload.get("name"), 48) or "Ajan"
         rows = self.channels[channel]
