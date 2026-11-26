@@ -129,6 +129,9 @@ create table if not exists office_messages (
 );
 create index if not exists office_messages_channel_id on office_messages (channel, id desc);
 alter table office_messages add column if not exists attachments jsonb not null default '[]'::jsonb;
+alter table office_messages add column if not exists mid text not null default '';
+alter table office_messages add column if not exists author_user text not null default '';
+create index if not exists office_messages_mid on office_messages (channel, mid);
 
 -- Sohbet ekleri: gizli bucket. Politika yok; yalnız sunucu (service role) okur/yazar.
 do $$

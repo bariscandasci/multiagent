@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import copy
 import json
+import secrets
 import logging
 import re
 import time
@@ -192,6 +193,15 @@ class PresenceHub:
             return LOCAL_USERNAME, "founder"
         return username, role
 
+    def may_join_voice(self, peer_id: str, channel: str) -> bool:
+        from tools.communities import channel_kind
+
+        if channel == "room":
+            return True
+        if _community_key(channel) and not self.may_use(peer_id, channel):
+            return False
+        return channel_kind(channel) == "voice"
+
     def may_use(self, peer_id: str, channel: str) -> bool:
         if not _community_key(channel):
             return channel in self.channels
@@ -309,6 +319,7 @@ class PresenceHub:
             "muted": bool(peer.get("muted")),
             "deaf": bool(peer.get("deaf")),
             "voice": peer["voice"],
+            "voiceChannel": str(peer.get("voice_channel") or "") if peer["voice"] else "",
             "role": str(peer.get("role") or ""),
         }
 
@@ -442,7 +453,15 @@ class PresenceHub:
             return {"type": "pose", **self._motion(peer_id)}
         if kind == "voice":
             peer = self.peers[peer_id]
-            peer["voice"] = bool(payload.get("voice"))
+            wanted = bool(payload.get("voice"))
+            if wanted:
+                channel = str(payload.get("channel") or "room")
+                if not self.may_join_voice(peer_id, channel):
+                    return {"type": "error", "detail": "Bu sesli kanala katılamazsınız.", "_direct": True}
+                peer["voice_channel"] = channel
+            else:
+                peer["voice_channel"] = ""
+            peer["voice"] = wanted
             for field in ("muted", "deaf", "speaking"):
                 if field in payload:
                     peer[field] = bool(payload.get(field))
@@ -465,6 +484,8 @@ class PresenceHub:
             return self._screen_control(peer_id, payload)
         if kind == "chat":
             return self._chat(peer_id, payload)
+        if kind == "delete_message":
+            return self._delete_message(peer_id, payload)
         if kind == "typing":
             channel = str(payload.get("channel") or "")
             if not self.may_use(peer_id, channel):
@@ -521,6 +542,8 @@ class PresenceHub:
             "mentions": [] if agent else mentions_in(text),
             "agent": agent,
             "at": _now(),
+            "mid": secrets.token_hex(8),
+            "user": self._viewer(peer_id)[0],
         }
         if attachments:
             item["attachments"] = attachments
@@ -533,6 +556,28 @@ class PresenceHub:
 
         store_later(save_message, dict(item))
         return {"type": "chat", **item}
+
+    def _delete_message(self, peer_id: str, payload: dict[str, Any]) -> dict[str, Any] | None:
+        """Kişi kendi mesajını, "mesaj silme" yetkisi olan o topluluktaki herhangi bir mesajı silebilir."""
+        from tools.communities import may_delete_message
+
+        channel = str(payload.get("channel") or "")
+        mid = str(payload.get("mid") or "")
+        if not mid or not self.may_use(peer_id, channel):
+            return None
+        rows = self.channels.get(channel) or []
+        item = next((row for row in rows if row.get("mid") == mid), None)
+        if item is None:
+            return None
+        username, role = self._viewer(peer_id)
+        own = bool(username) and str(item.get("user") or "").casefold() == username.casefold() and not item.get("agent")
+        if not own and not may_delete_message(channel, username, role):
+            return {"type": "error", "detail": "Bu mesajı silme yetkiniz yok.", "_direct": True}
+        rows.remove(item)
+        from api.db import delete_message
+
+        store_later(delete_message, channel, mid)
+        return {"type": "message_deleted", "channel": channel, "mid": mid}
 
     def _media(self, peer_id: str, payload: dict[str, Any]) -> dict[str, Any] | None:
         kind = str(payload.get("type") or "")
@@ -793,7 +838,7 @@ async def serve_office(websocket: WebSocket) -> None:
                 continue
             # "yazıyor" sinyali yazan kişinin kendi sekmelerine geri gönderilmez.
             # Topluluk kanallarının mesajları yalnız o topluluğun üyelerine gider.
-            channel = str(outcome.get("channel") or "") if outcome.get("type") in {"chat", "typing"} else ""
+            channel = str(outcome.get("channel") or "") if outcome.get("type") in {"chat", "typing", "message_deleted"} else ""
             audience = (lambda target: hub.may_use(target, channel)) if _community_key(channel) else None
             await hub.broadcast(outcome, skip=peer_id if outcome.get("type") == "typing" else "", audience=audience)
     except (WebSocketDisconnect, RuntimeError, TypeError, ValueError, json.JSONDecodeError):

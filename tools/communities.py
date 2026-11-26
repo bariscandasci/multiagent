@@ -222,6 +222,27 @@ def split_channel_key(key: str) -> tuple[str, str]:
     return DEFAULT_ID, text
 
 
+def channel_kind(key: str) -> str:
+    """Kanal türü ("text" / "voice"); yoksa boş."""
+    community_id, name = split_channel_key(key)
+    if community_id == DEFAULT_ID:
+        if name == "room":
+            return "voice"
+        from api.db import list_channels
+
+        return next((item["kind"] for item in list_channels() if item["name"] == name), "")
+    doc = load(community_id)
+    if doc is None:
+        return ""
+    return next((item["kind"] for item in doc["channels"] if item["name"] == name), "")
+
+
+def may_delete_message(key: str, username: str, role: str = "") -> bool:
+    community_id, _ = split_channel_key(key)
+    doc = load(community_id)
+    return doc is not None and can(doc, {"username": username, "role": role}, "delete_messages")
+
+
 def may_use_channel(key: str, username: str, role: str = "") -> bool:
     community_id, name = split_channel_key(key)
     if community_id == DEFAULT_ID:

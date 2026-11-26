@@ -127,3 +127,54 @@ def test_community_messages_reach_members_only(monkeypatch):
     finally:
         for client in (ada, deniz, ece):
             client.__exit__(None, None, None)
+
+
+def test_community_voice_rooms_and_message_deletion(monkeypatch):
+    _lock(monkeypatch)
+    app = create_app(Orchestrator())
+    ada, deniz, ece = _person(app, "ada"), _person(app, "deniz"), _person(app, "ece")
+    try:
+        club = ada.post("/api/communities", json={"name": "Kulüp"}).json()
+        code = ada.get(f"/api/communities/{club['id']}").json()["invite_code"]
+        deniz.post("/api/communities/join", json={"invite_code": code})
+        ece.post("/api/communities/join", json={"invite_code": code})
+        voice, text = f"{club['id']}:sohbet", f"{club['id']}:genel"
+        with ada.websocket_connect("/ws/office") as a, deniz.websocket_connect("/ws/office") as d:
+            a.send_json({"type": "hello", "name": "Ada"}); a.receive_json()
+            d.send_json({"type": "hello", "name": "Deniz"}); d.receive_json(); a.receive_json()
+            # Sesli: yazı kanalına "sesli" girilemez; sesli kanala girilir ve kanal bilgisi yayılır
+            d.send_json({"type": "voice", "voice": True, "channel": text})
+            assert d.receive_json()["type"] == "error"
+            d.send_json({"type": "voice", "voice": True, "channel": voice})
+            joined = a.receive_json()["peer"]
+            assert joined["voice"] is True and joined["voiceChannel"] == voice
+            d.receive_json()
+            # Silme: kendi mesajı silinir; başkasınınki yetki ister
+            a.send_json({"type": "chat", "channel": text, "text": "ilk"})
+            first = a.receive_json(); d.receive_json()
+            assert first["mid"] and first["user"] == "ada"
+            d.send_json({"type": "delete_message", "channel": text, "mid": first["mid"]})
+            assert d.receive_json() == {"type": "error", "detail": "Bu mesajı silme yetkiniz yok."}
+            d.send_json({"type": "chat", "channel": text, "text": "benim"})
+            mine = d.receive_json(); a.receive_json()
+            d.send_json({"type": "delete_message", "channel": text, "mid": mine["mid"]})
+            gone = {"type": "message_deleted", "channel": text, "mid": mine["mid"]}
+            assert d.receive_json() == gone and a.receive_json() == gone
+            # Moderatör başkasının mesajını silebilir
+            assert ada.patch(f"/api/communities/{club['id']}/members/deniz", json={"role": "moderator"}).status_code == 200
+            assert a.receive_json()["type"] == "community" and d.receive_json()["type"] == "community"
+            d.send_json({"type": "delete_message", "channel": text, "mid": first["mid"]})
+            assert d.receive_json()["type"] == "message_deleted"
+            assert a.receive_json()["mid"] == first["mid"]
+        history = ada.get("/api/channels").json()["channels"][text]
+        assert history == []
+        # Üye olmayan sesli kanala giremez
+        with TestClient(app) as stranger:
+            stranger.post("/api/auth/register", json={"invite_code": "BCD-2026", "name": "Fırat", "title": "Ekip", "username": "firat", "password": "uzun-sifre-1"})
+            with stranger.websocket_connect("/ws/office") as f:
+                f.send_json({"type": "hello", "name": "Fırat"}); f.receive_json()
+                f.send_json({"type": "voice", "voice": True, "channel": voice})
+                assert f.receive_json()["type"] == "error"
+    finally:
+        for client in (ada, deniz, ece):
+            client.__exit__(None, None, None)

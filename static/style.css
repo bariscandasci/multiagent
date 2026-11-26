@@ -576,3 +576,13 @@ body.room-live .meet-bar .meet-sit, body.room-live .meet-bar .meet-exit { width:
   transition: opacity 160ms ease, transform 160ms ease;
 }
 .community-toast.is-on { opacity: 1; transform: translate(-50%, 0); }
+
+/* Mesaj silme */
+.channel-log .msg { position: relative; }
+.msg-delete {
+  position: absolute; top: 0.1rem; right: 0.3rem; width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center;
+  border: 0; border-radius: 7px; background: #2b2d31; color: #f38b8b; font-size: 0.85rem; cursor: pointer; opacity: 0; transition: opacity 120ms ease;
+}
+.channel-log .msg:hover .msg-delete, .msg-delete:focus-visible { opacity: 1; }
+.msg-delete:hover { background: #da373c; color: #fff; }
+@media (hover: none) { .msg-delete { opacity: 0.7; } }
