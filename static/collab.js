@@ -12,6 +12,8 @@
   const iceQueues = new Map();
   let socket = null;
   let selfId = "";
+  // Her topluluğun kendi 3D ofisi var; avatarlar yalnız aynı ofistekilere görünür.
+  let office = "bcd";
   let voiceOn = false;
   // Hangi sesli kanaldayız: ana topluluğun "room"u veya "<topluluk>:<kanal>".
   let voiceChannel = "room";
@@ -62,7 +64,7 @@
     fetch("/api/office/screen", {
       method: "POST",
       credentials: "same-origin",
-      headers: { "content-type": "application/json" },
+      headers: Object.assign({ "content-type": "application/json" }, office !== "bcd" ? { "x-community": office } : {}),
       body: JSON.stringify(message),
     }).catch(() => note("Ekran odadaki diğer kişilere iletilemedi."));
   }
@@ -175,6 +177,19 @@
     });
   }
 
+  window.addEventListener("bcd:community-changed", (event) => {
+    const detail = (event.detail && event.detail.detail) || null;
+    const next = (event.detail && event.detail.id) || "bcd";
+    const role = detail && detail.role ? detail.role.id : "";
+    window.officeCommunityRole = next === "bcd" ? "" : (role === "owner" || role === "admin" ? "admin" : "member");
+    window.officeAgentsEnabled = !detail || detail.agents_enabled !== false;
+    if (window.setOfficeAgents) window.setOfficeAgents(window.officeAgentsEnabled);
+    if (next === office) return;
+    office = next;
+    if (socket && socket.readyState === WebSocket.OPEN) send({ type: "office", community: office });
+    publishPeers();
+  });
+
   function scheduleReconnect() {
     window.clearTimeout(reconnectTimer);
     reconnectTimer = window.setTimeout(connect, 2000);
@@ -202,13 +217,21 @@
       if (screen && (screen.mode === "youtube" || screen.mode === "share")) applyRoomMedia(screen);
       lastVoiceState = "";
       sendVoiceState();
+      if (office !== "bcd") send({ type: "office", community: office });
       if (voiceOn) (payload.peers || []).forEach((peer) => maybeOffer(peer));
       refreshDirectory();
       refreshTeam();
       return;
     }
     if (payload.type === "peer" && payload.peer) {
-      if (payload.peer.id === selfId) return;
+      if (payload.peer.id === selfId) {
+        // Sunucu bizi başka ofise taşıdıysa (ör. topluluktan çıkarıldık) onu izle.
+        if (payload.peer.office && payload.peer.office !== office) {
+          office = payload.peer.office;
+          publishPeers();
+        }
+        return;
+      }
       peers.set(payload.peer.id, Object.assign(peers.get(payload.peer.id) || {}, payload.peer));
       if (!payload.peer.voice || (payload.peer.voiceChannel || "room") !== voiceChannel) closePeer(payload.peer.id);
       publishPeers();
@@ -629,7 +652,7 @@
 
   function publishPeers() {
     const visible = visiblePeers();
-    if (window.syncOfficePeers) window.syncOfficePeers(visible);
+    if (window.syncOfficePeers) window.syncOfficePeers(visible.filter((peer) => (peer.office || "bcd") === office));
     paintRoster();
     const online = [accountUser].concat(visible.map((peer) => peer.userId || "")).filter(Boolean);
     window.bcdOnline = online;
@@ -1603,7 +1626,7 @@
       send({ type: "ping" });
       return;
     }
-    fetch("/api/office/screen", { credentials: "same-origin" })
+    fetch("/api/office/screen", { credentials: "same-origin", headers: office !== "bcd" ? { "x-community": office } : {} })
       .then((response) => (response.ok ? response.json() : null))
       .then((body) => { if (body) absorbScreen(body.office_screen_state); })
       .catch(() => {});

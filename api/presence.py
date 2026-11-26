@@ -14,6 +14,7 @@ import logging
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import Any
 
@@ -176,6 +177,10 @@ def _clamp(value: Any, bounds: tuple[float, float], fallback: float) -> float:
     return min(bounds[1], max(bounds[0], number))
 
 
+DEFAULT_OFFICE = "bcd"
+OFFICE_EVENTS = {"pose", "screen_media", "screen_sync", "media"}
+
+
 def _community_key(channel: str) -> bool:
     return ":" in str(channel or "")
 
@@ -229,8 +234,30 @@ class PresenceHub:
         self.peer_conns: dict[str, list[str]] = {}
         self.user_peer: dict[str, str] = {}
         self.channels: dict[str, list[dict[str, Any]]] = {name: [] for name in CHANNELS}
-        self.office_screen_state: dict[str, Any] = _blank_media()
+        # Her topluluğun kendi 3D ofisi ve ofis ekranı vardır. `_office`, o an işlenen olayın ofisidir.
+        self.screens: dict[str, dict[str, Any]] = {DEFAULT_OFFICE: _blank_media()}
+        self._restored: set[str] = set()
+        self._office = DEFAULT_OFFICE
         self._n = 0
+
+    @contextmanager
+    def _at(self, office: str):
+        previous = self._office
+        self._office = office or DEFAULT_OFFICE
+        try:
+            yield
+        finally:
+            self._office = previous
+
+    def office_of(self, peer_id: str) -> str:
+        return str((self.peers.get(peer_id) or {}).get("office") or DEFAULT_OFFICE)
+
+    def in_office(self, office: str):
+        return lambda peer_id: self.office_of(peer_id) == office
+
+    @property
+    def office_screen_state(self) -> dict[str, Any]:
+        return self.media
 
     def load_persisted(self) -> None:
         from api.db import channel_state
@@ -245,23 +272,31 @@ class PresenceHub:
             channels.setdefault(name, [])
             channels[name] = list(rows[-MAX_MESSAGES:])
         self.channels = channels
-        self._restore_media()
+        self.screens = {DEFAULT_OFFICE: _blank_media()}
+        self._restored = set()
+        self._restore_media(DEFAULT_OFFICE)
 
-    def _restore_media(self) -> None:
-        """Yeniden başlatmadan önce oynayan YouTube yayınını geri yükler."""
+    def _screen_path(self, office: str):
+        from tools.workspace import scoped
+
+        return scoped(SCREEN_PATH, office)
+
+    def _restore_media(self, office: str) -> None:
+        """Yeniden başlatmadan önce o ofiste oynayan YouTube yayınını geri yükler."""
         from tools.json_store import read_json
 
+        self._restored.add(office)
         try:
-            saved = read_json(SCREEN_PATH)
+            saved = read_json(self._screen_path(office))
         except Exception:
             return
         if isinstance(saved, dict) and saved.get("mode") == "youtube" and YOUTUBE_ID.fullmatch(str(saved.get("video_id") or "")):
-            self.office_screen_state = saved
+            self.screens[office] = saved
 
     def _persist_media(self) -> None:
         from tools.json_store import save_json_safe
 
-        store_later(save_json_safe, SCREEN_PATH, copy.deepcopy(self.office_screen_state))
+        store_later(save_json_safe, self._screen_path(self._office), copy.deepcopy(self.media))
 
     def ensure_text_channel(self, name: str) -> None:
         if name and name not in self.channels:
@@ -281,11 +316,15 @@ class PresenceHub:
 
     @property
     def media(self) -> dict[str, Any]:
-        return self.office_screen_state
+        office = self._office
+        if office not in self._restored:
+            self.screens.setdefault(office, _blank_media())
+            self._restore_media(office)
+        return self.screens.setdefault(office, _blank_media())
 
     @media.setter
     def media(self, value: dict[str, Any]) -> None:
-        self.office_screen_state = value
+        self.screens[self._office] = value
         self._persist_media()
 
     def reset(self) -> None:
@@ -295,7 +334,10 @@ class PresenceHub:
         self.peer_conns.clear()
         self.user_peer.clear()
         self.channels = {name: [] for name in CHANNELS}
+        self._office = DEFAULT_OFFICE
         self.media = _blank_media()
+        self.screens = {DEFAULT_OFFICE: self.screens[DEFAULT_OFFICE]}
+        self._restored = {DEFAULT_OFFICE}
         self._n = 0
         try:
             self.load_persisted()
@@ -321,9 +363,13 @@ class PresenceHub:
             "voice": peer["voice"],
             "voiceChannel": str(peer.get("voice_channel") or "") if peer["voice"] else "",
             "role": str(peer.get("role") or ""),
+            "office": str(peer.get("office") or DEFAULT_OFFICE),
         }
 
-    def media_view(self) -> dict[str, Any]:
+    def media_view(self, office: str | None = None) -> dict[str, Any]:
+        if office is not None and office != self._office:
+            with self._at(office):
+                return self.media_view()
         view = dict(self.media)
         view["is_playing"] = bool(view.get("is_playing") if "is_playing" in view else view.get("playing"))
         if view.get("mode") == "youtube":
@@ -414,14 +460,17 @@ class PresenceHub:
         user_key = str(self.peers[peer_id].get("user_key") or "")
         if user_key and self.user_peer.get(user_key) == peer_id:
             self.user_peer.pop(user_key, None)
-        owned_media = self.media.get("from") == peer_id
-        self.peers.pop(peer_id, None)
-        if owned_media:
-            self.media = _blank_media()
-        return peer_id, True, owned_media
+        office = self.office_of(peer_id)
+        with self._at(office):
+            owned_media = self.media.get("from") == peer_id
+            self.peers.pop(peer_id, None)
+            if owned_media:
+                self.media = _blank_media()
+        # Yayını kapanan ofisin kimliği (boş dize: yayın sahibi değildi).
+        return peer_id, True, office if owned_media else ""
 
     def welcome(self, peer_id: str) -> dict[str, Any]:
-        screen = self.media_view()
+        screen = self.media_view(self.office_of(peer_id))
         return {
             "type": "welcome",
             "self": self.peer_view(peer_id),
@@ -435,7 +484,40 @@ class PresenceHub:
     def apply(self, peer_id: str, payload: Any) -> dict[str, Any] | None:
         if peer_id not in self.peers or not isinstance(payload, dict):
             return None
+        office = self.office_of(peer_id)
+        with self._at(office):
+            outcome = self._apply(peer_id, payload)
+        # Ofis içi olaylar (hareket, ekran) yalnız aynı ofistekilere gider.
+        if outcome and outcome.get("type") in OFFICE_EVENTS and not outcome.get("_direct"):
+            outcome["_office"] = office
+        return outcome
+
+    def enter_office(self, peer_id: str, community_id: str) -> dict[str, Any] | None:
+        """Kişiyi bir topluluğun 3D ofisine taşır. Yalnız üyeler girebilir."""
+        from tools.communities import ID_RE, is_member_username
+
+        target = str(community_id or DEFAULT_OFFICE)
+        if not ID_RE.fullmatch(target):
+            return None
+        if target != DEFAULT_OFFICE:
+            username, role = self._viewer(peer_id)
+            if not username or not is_member_username(target, username, role):
+                return {"type": "error", "detail": "Bu topluluğun ofisine giremezsiniz.", "_direct": True}
+        previous = self.office_of(peer_id)
+        peer = self.peers[peer_id]
+        peer["office"] = target
+        if previous != target:
+            peer["sitting"] = False
+            peer["state"] = "stand"
+            with self._at(previous):
+                if self.media.get("from") == peer_id:
+                    self.media = _blank_media()
+        return {"type": "peer", "peer": self.peer_view(peer_id), "_screen": target}
+
+    def _apply(self, peer_id: str, payload: dict[str, Any]) -> dict[str, Any] | None:
         kind = payload.get("type")
+        if kind == "office":
+            return self.enter_office(peer_id, str(payload.get("community") or ""))
         if kind == "pose":
             peer = self.peers[peer_id]
             peer["x"] = round(_clamp(payload.get("x"), ROOM_X, peer["x"]), 3)
@@ -713,11 +795,12 @@ class PresenceHub:
         self._persist_media()
         return {"type": "screen_sync", "action": action, "office_screen_state": self.media_view()}
 
-    def publish_screen(self, payload: dict[str, Any]) -> dict[str, Any] | None:
-        """HTTP yedeği: açık bir soket olmasa da oda ekranını günceller."""
+    def publish_screen(self, payload: dict[str, Any], office: str = DEFAULT_OFFICE) -> dict[str, Any] | None:
+        """HTTP yedeği: açık bir soket olmasa da o ofisin ekranını günceller."""
         if not isinstance(payload, dict):
             return None
-        return self._media("http", payload)
+        with self._at(office):
+            return self._media("http", payload)
 
     async def send_to(self, peer_id: str, event: dict[str, Any]) -> None:
         conns = self.peer_conns.get(peer_id) or []
@@ -756,13 +839,20 @@ class PresenceHub:
         for peer_id, owned_media in gone:
             await self.broadcast({"type": "peer-left", "id": peer_id})
             if owned_media:
-                await self.broadcast(_board_event())
+                await self.broadcast(_board_event(), audience=self.in_office(owned_media))
 
     async def broadcast_community(self, community_id: str) -> None:
         """İstemcilere topluluk listesini yenilemelerini söyler; veri içermez."""
         await self.broadcast({"type": "community", "id": community_id})
 
     async def drop_from_community(self, community_id: str, username: str) -> None:
+        # Çıkarılan kişi o topluluğun ofisindeyse ana ofise döner.
+        for peer_id, peer in list(self.peers.items()):
+            if str(peer.get("user_id") or "").casefold() == str(username).casefold() and self.office_of(peer_id) == community_id:
+                moved = self.enter_office(peer_id, DEFAULT_OFFICE)
+                if moved:
+                    moved.pop("_screen", None)
+                    await self.broadcast(moved)
         await self.broadcast(
             {"type": "community", "id": community_id, "removed": True},
             audience=lambda peer_id: str((self.peers.get(peer_id) or {}).get("user_id") or "").casefold() == str(username).casefold(),
@@ -775,7 +865,7 @@ class PresenceHub:
             return
         sockets = [self.sockets.get(conn_id) for conn_id in list(self.peer_conns.get(peer_id, []))]
         removed = False
-        owned_media = False
+        owned_media = ""
         for conn_id in list(self.peer_conns.get(peer_id, [])):
             _, gone, media = self.detach_conn(conn_id)
             removed = removed or gone
@@ -783,7 +873,7 @@ class PresenceHub:
         if removed:
             await self.broadcast({"type": "peer-left", "id": peer_id})
             if owned_media:
-                await self.broadcast(_board_event())
+                await self.broadcast(_board_event(), audience=self.in_office(owned_media))
         for socket in sockets:
             if socket is None:
                 continue
@@ -836,6 +926,15 @@ async def serve_office(websocket: WebSocket) -> None:
                 target = str(outcome.pop("to"))
                 await hub.send_to(target, outcome)
                 continue
+            office = outcome.pop("_office", None)
+            screen = outcome.pop("_screen", None)
+            if office is not None:
+                await hub.broadcast(outcome, audience=hub.in_office(office))
+                continue
+            if screen is not None:
+                await hub.broadcast(outcome)
+                await websocket.send_json({"type": "screen_sync", "office_screen_state": hub.media_view(screen)})
+                continue
             # "yazıyor" sinyali yazan kişinin kendi sekmelerine geri gönderilmez.
             # Topluluk kanallarının mesajları yalnız o topluluğun üyelerine gider.
             channel = str(outcome.get("channel") or "") if outcome.get("type") in {"chat", "typing", "message_deleted"} else ""
@@ -849,4 +948,4 @@ async def serve_office(websocket: WebSocket) -> None:
             if gone and removed_id:
                 await hub.broadcast({"type": "peer-left", "id": removed_id})
                 if owned_media:
-                    await hub.broadcast(_board_event())
+                    await hub.broadcast(_board_event(), audience=hub.in_office(owned_media))

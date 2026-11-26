@@ -52,6 +52,13 @@ python -m storage.migrate --schema --import   # ayrıca mevcut data/ içeriğini
 
 Aktarım JSON dosyalarını silmez. Tablolarda RLS açıktır ve `anon`/`authenticated` rollerinin yetkisi yoktur; Supabase REST API bu verileri göstermez. Uygulama tek süreç olarak çalıştığı için yazma kilitleri süreç içindedir.
 
+## Topluluk çalışma alanları
+
+Her topluluğun kendi finans defteri, CRM'i, ajan ayarları, hafızası, bilgi bankası, sohbet geçmişi, projeleri ve 3D ofisi (avatarlar ve ortak ekran) vardır. BCD'nin verisi `data/` altında kalır; diğer topluluklarınki `data/alanlar/<topluluk>/` altına, `DATABASE_URL` doluysa `documents` tablosuna `ws/<topluluk>/...` anahtarıyla yazılır. Arayüz seçili topluluğu `X-Community` başlığıyla gönderir; üye olmayan kişinin isteği 403 alır.
+
+- Finans defterini ve ajan ayarlarını yalnız "Sunucuyu yönet" yetkisi olanlar (sahip, yönetici) değiştirir; diğer üyeler görür.
+- Ajanlar yalnız BCD'de ve BCD kurucusunun ajanları açtığı topluluklarda çalışır; kapalı toplulukta ajan sekmesi gizlenir, ofisteki ajan masaları boş kalır.
+
 ## Çalıştırma
 
 ```bash

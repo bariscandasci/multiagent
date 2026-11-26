@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextvars
 import json
 import queue
 import threading
@@ -108,6 +109,7 @@ from tools.finance_tools import (
     update_expense_row,
 )
 from tools.github_tools import PROJECTS_DIR, list_projects, load_project
+from tools import workspace
 from tools.json_store import read_json
 from tools.knowledge import KnowledgeError, add_document, delete_document, list_documents
 
@@ -426,6 +428,84 @@ def _require_founder(request: Request) -> dict:
     return account
 
 
+WORKSPACE_HEADER = b"x-community"
+
+
+def _header(scope, name: bytes) -> str:
+    for key, value in scope.get("headers") or []:
+        if key.lower() == name:
+            return value.decode("latin-1").strip()
+    return ""
+
+
+class WorkspaceMiddleware:
+    """`X-Community` başlığındaki topluluğun çalışma alanını isteğe bağlar.
+
+    Üye olmayan kişi başka bir topluluğun verisine erişemez (403).
+    """
+
+    def __init__(self, app) -> None:
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        wanted = _header(scope, WORKSPACE_HEADER)
+        community_id = workspace.clean(wanted)
+        if wanted and community_id != wanted:
+            await _plain(send, 400, "Topluluk kimliği geçersiz.")
+            return
+        if community_id != workspace.DEFAULT_ID:
+            from tools.communities import is_member_username
+
+            account = effective_account(scope)
+            username = str((account or {}).get("username") or "")
+            if not username or not is_member_username(community_id, username, str(account.get("role") or "")):
+                await _plain(send, 403, "Bu topluluğun üyesi değilsiniz.")
+                return
+        token = workspace.activate(community_id)
+        try:
+            await self.app(scope, receive, send)
+        finally:
+            workspace.reset(token)
+
+
+async def _plain(send, status: int, text: str) -> None:
+    body = json.dumps({"detail": text}, ensure_ascii=False).encode("utf-8")
+    await send(
+        {
+            "type": "http.response.start",
+            "status": status,
+            "headers": [[b"content-type", b"application/json"], [b"content-length", str(len(body)).encode()]],
+        }
+    )
+    await send({"type": "http.response.body", "body": body})
+
+
+def _workspace_doc() -> dict:
+    from tools.communities import load
+
+    doc = load(workspace.current())
+    if doc is None:
+        raise HTTPException(status_code=404, detail="Topluluk bulunamadı.")
+    return doc
+
+
+def _require_agents() -> None:
+    """Ajanlar yalnız BCD'de ve kurucunun ajanları açtığı topluluklarda çalışır."""
+    if not _workspace_doc().get("agents_enabled"):
+        raise HTTPException(status_code=403, detail="Bu toplulukta ajanlar kapalı.")
+
+
+def _require_manage(request: Request) -> None:
+    """Finans defteri ve ajan ayarlarını yalnız "sunucuyu yönet" yetkisi olanlar değiştirir."""
+    from tools.communities import can
+
+    if not can(_workspace_doc(), effective_account(request.scope), "manage_server"):
+        raise HTTPException(status_code=403, detail="Bu işlem için yönetici yetkisi gerekli.")
+
+
 def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     app = FastAPI(
         title="BCD TECHNOLOGIES — Çoklu Ajan Komuta Merkezi",
@@ -438,6 +518,7 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    app.add_middleware(WorkspaceMiddleware)
     app.add_middleware(AdminAuthMiddleware)
     app.add_middleware(RobotsTagMiddleware)
     app.add_middleware(ForwardedProxyMiddleware)
@@ -644,15 +725,17 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
 
     @app.get("/api/office/screen", tags=["ofis"])
     def office_screen_state() -> dict:
-        return {"office_screen_state": get_hub().media_view()}
+        return {"office_screen_state": get_hub().media_view(workspace.current())}
 
     @app.post("/api/office/screen", tags=["ofis"])
     async def office_screen(body: ScreenBody) -> dict:
-        event = get_hub().publish_screen(body.model_dump())
+        office = workspace.current()
+        hub = get_hub()
+        event = hub.publish_screen(body.model_dump(), office)
         if event is None:
             raise HTTPException(status_code=422, detail="YouTube videosu okunamadı.")
-        await get_hub().broadcast(event)
-        return {"office_screen_state": get_hub().media_view()}
+        await hub.broadcast(event, audience=hub.in_office(office))
+        return {"office_screen_state": hub.media_view(office)}
 
     @app.websocket("/ws/office")
     async def office_ws(websocket: WebSocket) -> None:
@@ -710,10 +793,13 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
 
     @app.post("/api/chat", response_model=ChatResponse, tags=["sohbet"])
     def chat(payload: ChatRequest) -> ChatResponse:
+        _require_agents()
         return _chat_payload(runner.ask(payload.message, payload.session_id))
 
     @app.post("/api/chat/stream", tags=["sohbet"])
     def chat_stream(payload: ChatRequest) -> StreamingResponse:
+        _require_agents()
+
         def events():
             yield _sse({"phase": "supervisor", "id": "supervisor", "label": "Yönetici isteği ayırıyor", "status": "running"})
             mailbox: queue.Queue = queue.Queue()
@@ -738,7 +824,9 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
                     reset_progress(token)
                     mailbox.put(None)
 
-            threading.Thread(target=work, daemon=True).start()
+            # Ajan iş parçacığı isteğin topluluk alanında çalışmalı.
+            context = contextvars.copy_context()
+            threading.Thread(target=context.run, args=(work,), daemon=True).start()
             while True:
                 try:
                     item = mailbox.get(timeout=10)
@@ -786,7 +874,8 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
         return _ledger()
 
     @app.post("/api/expenses", response_model=LedgerResponse, tags=["finans"])
-    def create_expense(payload: ExpenseCreate) -> LedgerResponse:
+    def create_expense(payload: ExpenseCreate, request: Request) -> LedgerResponse:
+        _require_manage(request)
         message = str(
             add_expense.invoke(
                 {
@@ -802,12 +891,14 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
         return _ledger(message)
 
     @app.patch("/api/expenses/{expense_id}", response_model=LedgerResponse, tags=["finans"])
-    def update_expense(expense_id: str, payload: ExpenseUpdate) -> LedgerResponse:
+    def update_expense(expense_id: str, payload: ExpenseUpdate, request: Request) -> LedgerResponse:
+        _require_manage(request)
         fields = payload.model_dump(exclude_unset=True)
         return _apply_expense(update_expense_row(expense_id, **fields))
 
     @app.delete("/api/expenses/{expense_id}", response_model=LedgerResponse, tags=["finans"])
-    def remove_expense(expense_id: str) -> LedgerResponse:
+    def remove_expense(expense_id: str, request: Request) -> LedgerResponse:
+        _require_manage(request)
         return _apply_expense(delete_expense_row(expense_id))
 
     @app.get("/api/agents/config", response_model=AgentConfigDocument, tags=["ajanlar"])
@@ -815,7 +906,8 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
         return _config_document()
 
     @app.post("/api/agents/config", response_model=AgentConfigDocument, tags=["ajanlar"])
-    def write_agent_config(payload: AgentConfigUpdate) -> AgentConfigDocument:
+    def write_agent_config(payload: AgentConfigUpdate, request: Request) -> AgentConfigDocument:
+        _require_manage(request)
         ids = [agent.id for agent in payload.agents]
         if set(ids) != {"supervisor", "market", "rnd", "finance"}:
             raise HTTPException(status_code=422, detail="Dört ajanın tamamı gerekli.")
@@ -944,6 +1036,7 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
 
     @app.post("/api/agents/draft-email", response_model=EmailDraftResponse, tags=["ajanlar"])
     def draft_email(payload: EmailDraftRequest) -> EmailDraftResponse:
+        _require_agents()
         drafted = draft_sales_email(payload.project_name, payload.customer_profile, payload.sections.model_dump())
         return EmailDraftResponse(**drafted)
 

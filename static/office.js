@@ -72,6 +72,8 @@ const trackedLabels = [];
 const labelPoint = new THREE.Vector3();
 const remotes = new Map();
 let pendingPeers = [];
+// Ajanlar kapalı toplulukların ofisinde masalar boş kalır.
+let agentsOn = window.officeAgentsEnabled !== false;
 let founderLabel = null;
 let applyingRemote = false;
 let mediaOwner = false;
@@ -673,6 +675,7 @@ function buildStations() {
     person.userData.baseYaw = station.yaw;
     person.userData.kind = "agent";
     person.userData.agent = id;
+    person.visible = agentsOn;
     group.add(person);
     const lamp = makeLamp(group, id === "market" ? 1.15 : -1.05, 0.85, station.cloth);
     scene.add(group);
@@ -2680,6 +2683,10 @@ window.officeSyncScreen = (screen) => {
     applyingRemote = false;
   }
 };
+window.setOfficeAgents = (on) => {
+  agentsOn = Boolean(on);
+  Object.values(people).forEach((person) => { person.visible = agentsOn; });
+};
 window.syncOfficePeers = (peers) => {
   pendingPeers = Array.isArray(peers) ? peers : [];
   if (scene) renderRemotes();
@@ -2885,7 +2892,7 @@ function greetBubble(tag, text, ms) {
 }
 
 function greetAdmin(key, target) {
-  if (!key || !target || !Object.keys(people).length) return false;
+  if (!agentsOn || !key || !target || !Object.keys(people).length) return false;
   const now = nowSeconds();
   const last = adminSeen.get(key);
   adminSeen.set(key, now);
@@ -2907,7 +2914,9 @@ function noteAdminPresence(key) {
 }
 
 function onOfficeEntered() {
-  if (!founder || !isAdminRole(window.officeRole)) return;
+  // BCD dışında "yönetici", o topluluktaki rolüdür (sahip veya yönetici).
+  const role = window.officeCommunityRole || window.officeRole;
+  if (!founder || !isAdminRole(role)) return;
   greetAdmin("self", founder);
 }
 

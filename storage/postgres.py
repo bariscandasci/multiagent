@@ -524,6 +524,11 @@ def _save_community(conn, community_id: str, doc: dict) -> None:
 
 
 def _route(path: Path) -> tuple[str, Any]:
+    from tools.workspace import area_key
+
+    area = area_key(path)
+    if area:
+        return "document", area
     parent = path.parent.name
     if parent == "oturumlar":
         return "session", path.stem
@@ -581,8 +586,21 @@ def save(url: str, path: Path, payload: Any) -> None:
 
 def list_dir(url: str, directory: Path) -> list[tuple[str, Any]]:
     """Dizindeki belgeleri eskiden yeniye (dosya mtime sırası gibi) döndürür."""
+    from tools.workspace import area_key
+
     name = directory.name
+    area = area_key(directory / "_")
     with get_pool(url).connection() as conn:
+        if area:
+            prefix = area.removesuffix("_")
+            rows = conn.execute(
+                "select key, body from documents where key like %s order by updated_at, key",
+                (prefix.replace("%", r"\%").replace("_", r"\_") + "%",),
+            ).fetchall()
+            return [
+                (row["key"][len(prefix):].removesuffix(".json"), row["body"])
+                for row in rows if "/" not in row["key"][len(prefix):]
+            ]
         if name == "oturumlar":
             return _load_sessions(conn)
         if name == "topluluklar":
