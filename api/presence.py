@@ -273,6 +273,7 @@ class PresenceHub:
             "muted": bool(peer.get("muted")),
             "deaf": bool(peer.get("deaf")),
             "voice": peer["voice"],
+            "role": str(peer.get("role") or ""),
         }
 
     def media_view(self) -> dict[str, Any]:
@@ -428,6 +429,17 @@ class PresenceHub:
             return self._screen_control(peer_id, payload)
         if kind == "chat":
             return self._chat(peer_id, payload)
+        if kind == "typing":
+            channel = payload.get("channel")
+            if channel not in self.channels:
+                return None
+            return {
+                "type": "typing",
+                "channel": channel,
+                "id": peer_id,
+                "name": self.peers[peer_id]["name"],
+                "typing": bool(payload.get("typing")),
+            }
         if payload.get("action") == "screen_media" or kind in {"media", "youtube", "media_sync", "screen_media", "media_update"}:
             return self._media(peer_id, payload)
         if kind == "signal":
@@ -723,7 +735,8 @@ async def serve_office(websocket: WebSocket) -> None:
                 target = str(outcome.pop("to"))
                 await hub.send_to(target, outcome)
                 continue
-            await hub.broadcast(outcome)
+            # "yazıyor" sinyali yazan kişinin kendi sekmelerine geri gönderilmez.
+            await hub.broadcast(outcome, skip=peer_id if outcome.get("type") == "typing" else "")
     except (WebSocketDisconnect, RuntimeError, TypeError, ValueError, json.JSONDecodeError):
         return
     finally:

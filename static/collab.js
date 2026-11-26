@@ -224,11 +224,16 @@
       return;
     }
     if (payload.type === "peer-left") {
+      clearPeerTyping(payload.id);
       peers.delete(payload.id);
       closePeer(payload.id);
       publishPeers();
       refreshDirectory();
       refreshTeam();
+      return;
+    }
+    if (payload.type === "typing") {
+      onTyping(payload);
       return;
     }
     if (payload.type === "chat") {
@@ -634,6 +639,8 @@
         list.forEach(appendChannelLine);
       }
     }
+    scrollFeed("room", false);
+    scrollFeed("channel", false);
   }
 
   const catalog = [];
@@ -710,9 +717,176 @@
     box.dataset.day = day;
   }
 
+  // ---- Sohbet akışı: en alttaysa yumuşakça aşağı iner, yukarıdaysa "Yeni mesajlar" butonu çıkar ----
+  // pinned: kullanıcı en altta mı? Yalnız kullanıcının kendi kaydırması değiştirir; programla yapılan
+  // yumuşak kaydırma sürerken gelen yeni mesajlar takibi bozmaz.
+  const FEEDS = {
+    channel: { scroller: () => document.querySelector("#view-channels .channel-feed"), host: () => document.getElementById("view-channels"), pinned: true, autoUntil: 0 },
+    room: { scroller: () => document.getElementById("room-log"), host: () => document.getElementById("room-chat-body"), pinned: true, autoUntil: 0 },
+  };
+
+  function nearBottom(el) {
+    return el.scrollHeight - el.scrollTop - el.clientHeight < 56;
+  }
+
+  function feedButton(name) {
+    const host = FEEDS[name].host();
+    if (!host) return null;
+    let button = host.querySelector(":scope > .feed-jump");
+    if (!button) {
+      button = document.createElement("button");
+      button.type = "button";
+      button.className = "feed-jump feed-jump-" + name;
+      button.hidden = true;
+      button.textContent = "Yeni mesajlar ↓";
+      button.addEventListener("click", () => scrollFeed(name, true));
+      host.appendChild(button);
+      watchFeed(name);
+    }
+    return button;
+  }
+
+  function watchFeed(name) {
+    const feed = FEEDS[name];
+    const scroller = feed.scroller();
+    if (!scroller || scroller.dataset.feedWatch) return;
+    scroller.dataset.feedWatch = "1";
+    const userIntent = () => { feed.autoUntil = 0; };
+    scroller.addEventListener("wheel", userIntent, { passive: true });
+    scroller.addEventListener("touchstart", userIntent, { passive: true });
+    scroller.addEventListener("keydown", userIntent);
+    scroller.addEventListener("scroll", () => {
+      if (nearBottom(scroller)) {
+        feed.pinned = true;
+        const button = feed.host() && feed.host().querySelector(":scope > .feed-jump");
+        if (button) button.hidden = true;
+      } else if (Date.now() > feed.autoUntil) {
+        feed.pinned = false;
+      }
+    }, { passive: true });
+  }
+
+  function scrollFeed(name, smooth) {
+    const scroller = FEEDS[name].scroller();
+    if (!scroller) return;
+    const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    watchFeed(name);
+    FEEDS[name].pinned = true;
+    FEEDS[name].autoUntil = Date.now() + 900;
+    scroller.scrollTo({ top: scroller.scrollHeight, behavior: smooth && !reduced ? "smooth" : "auto" });
+    const button = feedButton(name);
+    if (button) button.hidden = true;
+  }
+
+  // append() içeriği ekler; kullanıcı en alttaysa ya da mesaj kendisininse aşağı iner.
+  function withFeed(name, own, append) {
+    const scroller = FEEDS[name].scroller();
+    if (scroller) watchFeed(name);
+    const stick = !scroller || own || FEEDS[name].pinned;
+    append();
+    if (!scroller) return;
+    if (stick) {
+      scrollFeed(name, true);
+      return;
+    }
+    const button = feedButton(name);
+    if (button) button.hidden = false;
+  }
+
+  // ---- "yazıyor..." ----
+  const typingPeers = new Map();
+  const TYPING_TTL = 3500;
+  const TYPING_IDLE = 2500;
+  const typingOut = { channel: "", sentAt: 0, timer: 0 };
+
+  function typingNames(target) {
+    const box = typingPeers.get(target);
+    return box ? Array.from(box.values()).map((entry) => entry.name) : [];
+  }
+
+  function typingLabel(names) {
+    if (!names.length) return "";
+    if (names.length === 1) return names[0] + " yazıyor...";
+    if (names.length === 2) return names[0] + " ve " + names[1] + " yazıyor...";
+    return names[0] + ", " + names[1] + " ve " + (names.length - 2) + " kişi daha yazıyor...";
+  }
+
+  function paintTyping() {
+    [["channel-typing", channel], ["room-typing", "room"]].forEach(([id, target]) => {
+      const node = document.getElementById(id);
+      if (!node) return;
+      const text = typingLabel(typingNames(target));
+      const label = node.querySelector(".typing-text");
+      if (label) label.textContent = text;
+      node.classList.toggle("is-on", Boolean(text));
+    });
+  }
+
+  function clearTyping(target, peerId) {
+    const box = typingPeers.get(target);
+    if (!box || !box.has(peerId)) return;
+    clearTimeout(box.get(peerId).timer);
+    box.delete(peerId);
+    paintTyping();
+  }
+
+  function clearPeerTyping(peerId) {
+    typingPeers.forEach((box, target) => clearTyping(target, peerId));
+  }
+
+  function onTyping(payload) {
+    if (!payload.channel || !payload.id || payload.id === selfId) return;
+    if (!payload.typing) {
+      clearTyping(payload.channel, payload.id);
+      return;
+    }
+    let box = typingPeers.get(payload.channel);
+    if (!box) {
+      box = new Map();
+      typingPeers.set(payload.channel, box);
+    }
+    const previous = box.get(payload.id);
+    if (previous) clearTimeout(previous.timer);
+    box.set(payload.id, {
+      name: String(payload.name || "Biri"),
+      timer: setTimeout(() => clearTyping(payload.channel, payload.id), TYPING_TTL),
+    });
+    paintTyping();
+  }
+
+  function sendTyping(target, typing) {
+    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+    send({ type: "typing", channel: target, typing: Boolean(typing) });
+  }
+
+  function stopTyping() {
+    clearTimeout(typingOut.timer);
+    if (typingOut.channel) sendTyping(typingOut.channel, false);
+    typingOut.channel = "";
+    typingOut.sentAt = 0;
+  }
+
+  function noteTyping(target, value) {
+    if (!String(value || "").trim()) {
+      stopTyping();
+      return;
+    }
+    const now = Date.now();
+    if (typingOut.channel && typingOut.channel !== target) stopTyping();
+    if (typingOut.channel !== target || now - typingOut.sentAt > 1500) {
+      typingOut.channel = target;
+      typingOut.sentAt = now;
+      sendTyping(target, true);
+    }
+    clearTimeout(typingOut.timer);
+    typingOut.timer = setTimeout(stopTyping, TYPING_IDLE);
+  }
+
   function appendChat(item) {
-    if (item.channel === "room") appendRoomLine(item);
-    else if (item.channel === channel) appendChannelLine(item);
+    const own = Boolean(selfId) && item.id === selfId && !item.agent;
+    clearTyping(item.channel, item.id);
+    if (item.channel === "room") withFeed("room", own, () => appendRoomLine(item));
+    else if (item.channel === channel) withFeed("channel", own, () => appendChannelLine(item));
   }
 
   function line(item) {
@@ -751,14 +925,12 @@
     body.append(head, text);
     row.append(avatar, body);
     box.appendChild(row);
-    box.scrollTop = box.scrollHeight;
   }
 
   function appendRoomLine(item) {
     const box = document.getElementById("room-log");
     if (!box) return;
     box.appendChild(line(item));
-    box.scrollTop = box.scrollHeight;
     if (window.showOfficeChatBubble) window.showOfficeChatBubble(item);
   }
 
@@ -790,6 +962,7 @@
   }
 
   function openChannel(name) {
+    stopTyping();
     const asked = String(name || "genel");
     channel = /^[a-z0-9][a-z0-9-]{0,31}$/.test(asked) ? asked : "genel";
     const title = document.getElementById("channel-title");
@@ -798,6 +971,7 @@
     if (welcome) welcome.textContent = "#" + channel + " kanalına hoş geldiniz";
     const input = document.getElementById("channel-text");
     if (input) input.placeholder = "#" + channel + " kanalına mesaj gönder";
+    paintTyping();
     if (voiceOn) {
       document.body.classList.add("chat-open");
       paintChannelNav();
@@ -1190,9 +1364,12 @@
   document.getElementById("channel-form").addEventListener("submit", (event) => {
     event.preventDefault();
     const input = document.getElementById("channel-text");
+    stopTyping();
     say(channel, input.value, false);
     input.value = "";
   });
+  document.getElementById("channel-text").addEventListener("input", (event) => noteTyping(channel, event.target.value));
+  document.getElementById("room-text").addEventListener("input", (event) => noteTyping("room", event.target.value));
   const ROOM_CHAT_KEY = "bcd-room-chat-collapsed";
 
   function setRoomChatCollapsed(collapsed) {
@@ -1221,6 +1398,7 @@
   document.getElementById("room-form").addEventListener("submit", (event) => {
     event.preventDefault();
     const input = document.getElementById("room-text");
+    stopTyping();
     say("room", input.value, false);
     input.value = "";
   });
