@@ -41,6 +41,17 @@ copy .env.example .env
 
 LLM için `LLM_PROVIDER` değerini `gemini` yapın ve `GEMINI_API_KEY` doldurun. Model `gemini-2.5-flash-lite` olarak ayarlıdır. İstekler dakikada `LLM_RPM` (varsayılan 4) ile sınırlanır, geçici hatalarda dört kez yeniden denenir. Ana model yine de hata verirse aynı sıcaklıkla `gemini-3.5-flash-lite` yedeği devreye girer; yedek model kendi `LLM_FALLBACK_RPM` tavanını kullanır. `GEMINI_API_KEYS` birden fazla anahtar içerirse anahtarlar sırayla kullanılır. `ADMIN_USERNAME` ve `ADMIN_PASSWORD` birlikte doluysa komuta merkezi HTTP Basic Auth ister.
 
+## Veritabanı (Supabase / PostgreSQL)
+
+`DATABASE_URL` boşsa veri `data/` altındaki JSON ve SQLite dosyalarında durur. Doluysa kullanıcılar, finans defteri, CRM, ajan ayarları, hafıza, bilgi bankası, sohbet geçmişi, proje kayıtları ve ofis kanalları PostgreSQL tablolarına yazılır. Şema `storage/schema.sql` dosyasındadır.
+
+```bash
+python -m storage.migrate --schema            # tabloları kurar (tekrar çalıştırılabilir)
+python -m storage.migrate --schema --import   # ayrıca mevcut data/ içeriğini aktarır
+```
+
+Aktarım JSON dosyalarını silmez. Tablolarda RLS açıktır ve `anon`/`authenticated` rollerinin yetkisi yoktur; Supabase REST API bu verileri göstermez. Uygulama tek süreç olarak çalıştığı için yazma kilitleri süreç içindedir.
+
 ## Çalıştırma
 
 ```bash
@@ -63,3 +74,9 @@ pytest
 ```
 
 Testler GitHub'a ve modele çıkmaz. Finans hesabı geçici bir defter kopyasıyla yapılır.
+
+Aynı testler boş bir PostgreSQL veritabanında da çalışır. Testler her seferinde tabloları boşaltır; canlı veritabanını vermeyin:
+
+```bash
+TEST_DATABASE_URL=postgresql://postgres@127.0.0.1:5432/bcd_test pytest
+```

@@ -6,6 +6,7 @@ from agents.dialogue import CHAT_DIRECTIVE, CHAT_TEMPERATURE, SupervisorTurn
 from api.app import create_app
 from memory.conversations import load_session
 from memory.session import Orchestrator
+from tools.json_store import save_json_safe
 
 BANNED = ("Anladığım niyet", "Netleştirmem gereken noktalar", "İcra Planı")
 
@@ -69,51 +70,40 @@ def test_smalltalk_and_ideas_stay_buttonless(monkeypatch):
 
 
 def test_chat_prompt_carries_saved_company_context(monkeypatch):
-    import json
-
     from agents.context import MEMORY_PATH
     from tools.github_tools import PROJECTS_DIR
     import tools.knowledge as knowledge
 
-    (PROJECTS_DIR / "bariscandasci__ankaras.json").write_text(
-        json.dumps(
-            {
-                "owner": "bariscandasci",
-                "repo": "ankaras",
-                "description": "Ankara dolmuş hatları",
-                "default_branch": "main",
-                "languages": ["JavaScript", "Python"],
-                "tree": ["Code.gs", "server.py", "dolmus_lines.json"],
-                "readme": "",
-                "aciklama": "Ankara dolmuş hatlarını canlı izler.",
-                "is_ozeti": "Yolcu, hattın nereden geçtiğini haritada görür.",
-                "hedef_kitle": "Toplu taşıma yolcusu",
-                "temel_ozellikler": ["Canlı hat geometrisi"],
-                "ticari_konumlandirma": "Haritalama paketi",
-            },
-            ensure_ascii=False,
-        ),
-        encoding="utf-8",
+    save_json_safe(
+        (PROJECTS_DIR / "bariscandasci__ankaras.json"),
+        {
+            "owner": "bariscandasci",
+            "repo": "ankaras",
+            "description": "Ankara dolmuş hatları",
+            "default_branch": "main",
+            "languages": ["JavaScript", "Python"],
+            "tree": ["Code.gs", "server.py", "dolmus_lines.json"],
+            "readme": "",
+            "aciklama": "Ankara dolmuş hatlarını canlı izler.",
+            "is_ozeti": "Yolcu, hattın nereden geçtiğini haritada görür.",
+            "hedef_kitle": "Toplu taşıma yolcusu",
+            "temel_ozellikler": ["Canlı hat geometrisi"],
+            "ticari_konumlandirma": "Haritalama paketi",
+        },
     )
-    MEMORY_PATH.write_text(
-        json.dumps({"notes": [{"id": "mem-1", "text": "Müşteri adı uydurma.", "created_at": ""}]}, ensure_ascii=False),
-        encoding="utf-8",
-    )
-    knowledge.INDEX_PATH.write_text(
-        json.dumps(
-            {
-                "documents": [
-                    {
-                        "id": "kb-5",
-                        "title": "BCD Hizmet ve Fiyatlandırma Kataloğu",
-                        "department": "all",
-                        "summary": "İK ve saha paketi 110.000 TL.",
-                    }
-                ]
-            },
-            ensure_ascii=False,
-        ),
-        encoding="utf-8",
+    save_json_safe(MEMORY_PATH, {"notes": [{"id": "mem-1", "text": "Müşteri adı uydurma.", "created_at": ""}]})
+    save_json_safe(
+        knowledge.INDEX_PATH,
+        {
+            "documents": [
+                {
+                    "id": "kb-5",
+                    "title": "BCD Hizmet ve Fiyatlandırma Kataloğu",
+                    "department": "all",
+                    "summary": "İK ve saha paketi 110.000 TL.",
+                }
+            ]
+        },
     )
     seen = _scripted_chat(monkeypatch, lambda text: ("Kayıtlara bakıyorum.", False))
     with _client() as client:

@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-import json
 from datetime import datetime, timezone
 from pathlib import Path
 
 from config import get_settings
 from tools.common import COMPANY
-from tools.json_store import json_lock, save_json_safe
+from tools.json_store import json_lock, read_json, save_json_safe
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG_PATH = ROOT / "data" / "ajan_ayarlari.json"
@@ -56,9 +55,7 @@ def _clamp_temperature(value: object) -> float:
 
 
 def _read_json(path: Path) -> dict | None:
-    if not path.is_file():
-        return None
-    payload = json.loads(path.read_text(encoding="utf-8"))
+    payload = read_json(path)
     return payload if isinstance(payload, dict) else None
 
 

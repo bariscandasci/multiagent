@@ -103,6 +103,7 @@ from tools.finance_tools import (
     update_expense_row,
 )
 from tools.github_tools import PROJECTS_DIR, list_projects, load_project
+from tools.json_store import read_json
 from tools.knowledge import KnowledgeError, add_document, delete_document, list_documents
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -184,11 +185,11 @@ def _read_record(slug: str) -> dict:
         raise HTTPException(status_code=404, detail="Proje bulunamadı")
     record = load_project(slug)
     if record is None or str(record.get("slug") or "") != slug:
-        path = PROJECTS_DIR / f"{slug}.json"
-        if not path.is_file():
-            raise HTTPException(status_code=404, detail="Proje bulunamadı")
-        record = json.loads(path.read_text(encoding="utf-8"))
-    if str(record.get("slug") or "") != slug:
+        try:
+            record = read_json(PROJECTS_DIR / f"{slug}.json")
+        except (OSError, json.JSONDecodeError):
+            record = None
+    if not isinstance(record, dict) or str(record.get("slug") or "") != slug:
         raise HTTPException(status_code=404, detail="Proje bulunamadı")
     return record
 
@@ -740,10 +741,8 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     @app.get("/api/projects", response_model=list[ProjectSummary], tags=["projeler"])
     def projects() -> list[ProjectSummary]:
         found: list[ProjectSummary] = []
-        for path in reversed(list_projects()):
-            record = json.loads(path.read_text(encoding="utf-8"))
-            if isinstance(record, dict):
-                found.append(_summary(record))
+        for _, record in reversed(list_projects()):
+            found.append(_summary(record))
         return found
 
     @app.get("/api/projects/{slug}", response_model=ProjectDetail, tags=["projeler"])

@@ -56,6 +56,7 @@ class Settings:
     admin_password: str
     allow_public_proxy: bool
     team_invite_code: str
+    database_url: str = ""
 
     @property
     def configured(self) -> bool:
@@ -157,6 +158,7 @@ def get_settings() -> Settings:
         admin_password=os.getenv("ADMIN_PASSWORD", "").strip(),
         allow_public_proxy=_flag_env("ALLOW_PUBLIC_PROXY"),
         team_invite_code=os.getenv("TEAM_INVITE_CODE", "BCD-2026").strip() or "BCD-2026",
+        database_url=os.getenv("DATABASE_URL", "").strip(),
     )
 
 

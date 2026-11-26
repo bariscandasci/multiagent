@@ -1,6 +1,5 @@
 """Canlı yayın, atomik yazma, yedek hız sınırı ve yönetici kimliği."""
 
-import json
 import threading
 
 import pytest
@@ -14,7 +13,7 @@ from api.app import create_app
 from config import get_fallback_rate_limiter, get_rate_limiter, reset_llm_runtime
 from fastapi.testclient import TestClient
 from memory.session import Orchestrator
-from tools.json_store import json_lock, save_json_safe
+from tools.json_store import json_lock, read_json, save_json_safe
 
 
 def test_compact_handoff_keeps_numbers_and_caps_words():
@@ -63,7 +62,7 @@ def test_parallel_json_updates_stay_intact(tmp_path):
     def bump() -> None:
         try:
             with json_lock(path):
-                current = json.loads(path.read_text(encoding="utf-8"))
+                current = read_json(path)
                 current["n"] += 1
                 save_json_safe(path, current)
         except BaseException as exc:
@@ -75,7 +74,7 @@ def test_parallel_json_updates_stay_intact(tmp_path):
     for worker in workers:
         worker.join()
     assert errors == []
-    assert json.loads(path.read_text(encoding="utf-8"))["n"] == 12
+    assert read_json(path)["n"] == 12
     assert list(tmp_path.glob("*.tmp")) == []
 
 

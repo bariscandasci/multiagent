@@ -18,7 +18,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from config import ROOT, admin_credentials, get_settings
-from tools.json_store import json_lock, save_json_safe
+from tools.json_store import json_lock, read_json, save_json_safe
 
 USERS_PATH = ROOT / "data" / "kullanicilar.json"
 COOKIE = "bcd_session"
@@ -45,13 +45,12 @@ def _blank_store() -> dict:
 
 
 def load_store() -> dict:
-    path = USERS_PATH
-    if not path.exists():
-        return _blank_store()
     try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload = read_json(USERS_PATH)
     except (OSError, json.JSONDecodeError) as exc:
         raise AuthError(500, "Kullanıcı kaydı okunamadı.") from exc
+    if payload is None:
+        return _blank_store()
     if not isinstance(payload, dict):
         raise AuthError(500, "Kullanıcı kaydı okunamadı.")
     payload.setdefault("invite_code", "")

@@ -6,7 +6,7 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 
-from tools.json_store import json_lock, save_json_safe
+from tools.json_store import json_lock, list_json, read_json, save_json_safe
 
 ROOT = Path(__file__).resolve().parents[1]
 SESSIONS_DIR = ROOT / "data" / "oturumlar"
@@ -37,12 +37,10 @@ def _path(session_id: str) -> Path:
 
 
 def _read(session_id: str) -> dict:
-    path = _path(session_id)
-    if not path.is_file():
-        return _empty(session_id)
-    import json
+    return _normalize(session_id, read_json(_path(session_id)))
 
-    payload = json.loads(path.read_text(encoding="utf-8"))
+
+def _normalize(session_id: str, payload: object) -> dict:
     if not isinstance(payload, dict):
         return _empty(session_id)
     payload.setdefault("id", session_id)
@@ -60,12 +58,9 @@ def load_session(session_id: str | None) -> dict:
 
 
 def list_sessions() -> list[dict]:
-    directory = SESSIONS_DIR
-    if not directory.is_dir():
-        return []
     rows = []
-    for path in directory.glob("*.json"):
-        session = _read(path.stem)
+    for name, payload in list_json(SESSIONS_DIR):
+        session = _normalize(name, payload)
         rows.append(
             {
                 "id": session["id"],
