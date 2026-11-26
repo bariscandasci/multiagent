@@ -44,6 +44,14 @@ def build_checkpointer():
     return get_checkpointer(url)
 
 
+def checkpoint_thread(thread_id: str) -> str:
+    """BCD dışındaki toplulukların sohbet durumu kendi alanında tutulur."""
+    from tools.workspace import DEFAULT_ID, current
+
+    workspace = current()
+    return thread_id if workspace == DEFAULT_ID else f"{workspace}/{thread_id}"
+
+
 class Orchestrator:
     """Oturumları thread_id ile ayırır; durum checkpointer'da tutulur."""
 
@@ -57,7 +65,7 @@ class Orchestrator:
         try:
             result = self.graph.invoke(
                 {"messages": [HumanMessage(content=message)], "session_id": thread_id},
-                config={"configurable": {"thread_id": thread_id}},
+                config={"configurable": {"thread_id": checkpoint_thread(thread_id)}},
             )
         except Exception as exc:
             logger.exception("Grafik çalıştırılamadı: %s", exc.__class__.__name__)

@@ -911,10 +911,19 @@
     let officeAgents = [];
     let chart;
     let isRunning = false;
-    let sessionId = localStorage.getItem("bcd-session");
+    // Her topluluğun kendi finansı, CRM'i, ajanları ve sohbet geçmişi vardır.
+    function activeCommunity() {
+      if (window.bcdCommunities) return window.bcdCommunities.active();
+      try { return localStorage.getItem("bcd-community") || "bcd"; } catch (error) { return "bcd"; }
+    }
+    function sessionKey(community) {
+      return community && community !== "bcd" ? "bcd-session:" + community : "bcd-session";
+    }
+    let loadedCommunity = activeCommunity();
+    let sessionId = localStorage.getItem(sessionKey(loadedCommunity));
     if (!sessionId) {
       sessionId = generateId().replace(/-/g, "").slice(0, 16);
-      localStorage.setItem("bcd-session", sessionId);
+      localStorage.setItem(sessionKey(loadedCommunity), sessionId);
     }
     document.getElementById("session").textContent = "Oturum " + sessionId;
 
@@ -983,7 +992,7 @@
 
     async function openSession(id) {
       sessionId = id;
-      localStorage.setItem("bcd-session", sessionId);
+      localStorage.setItem(sessionKey(loadedCommunity), sessionId);
       document.getElementById("session").textContent = "Oturum " + sessionId;
       try {
         const response = await apiFetch("/api/sessions/" + encodeURIComponent(id));
@@ -1017,7 +1026,10 @@
       const url = new URL(path, window.location.href);
       url.username = "";
       url.password = "";
-      return fetch(url.href, Object.assign({}, options || {}, { credentials: "same-origin" }));
+      const init = Object.assign({}, options || {}, { credentials: "same-origin" });
+      const community = activeCommunity();
+      if (community && community !== "bcd") init.headers = Object.assign({}, init.headers || {}, { "x-community": community });
+      return fetch(url.href, init);
     }
     window.apiFetch = apiFetch;
     window.askChannel = async function (message) {
@@ -2171,7 +2183,7 @@
     });
     document.getElementById("new-session").addEventListener("click", () => {
       sessionId = generateId().replace(/-/g, "").slice(0, 16);
-      localStorage.setItem("bcd-session", sessionId);
+      localStorage.setItem(sessionKey(loadedCommunity), sessionId);
       document.getElementById("session").textContent = "Oturum " + sessionId;
       document.getElementById("chat-log").replaceChildren();
       loadSessions();
@@ -2372,6 +2384,30 @@
       }
     });
 
+    function paintAgentAccess(enabled) {
+      const rail = document.getElementById("mode-command");
+      if (rail) rail.hidden = !enabled;
+      if (!enabled && ["command", "studio", "crm"].includes(document.body.dataset.view)) showView("channels");
+    }
+    window.addEventListener("bcd:community-changed", (event) => {
+      const detail = (event.detail && event.detail.detail) || null;
+      const next = (event.detail && event.detail.id) || "bcd";
+      paintAgentAccess(!detail || detail.agents_enabled !== false);
+      if (next === loadedCommunity) return;
+      loadedCommunity = next;
+      sessionId = localStorage.getItem(sessionKey(next)) || generateId().replace(/-/g, "").slice(0, 16);
+      localStorage.setItem(sessionKey(next), sessionId);
+      document.getElementById("session").textContent = "Oturum " + sessionId;
+      document.getElementById("chat-log").replaceChildren();
+      loadSessions();
+      openSession(sessionId);
+      loadProjects();
+      loadLedger();
+      const view = document.body.dataset.view;
+      if (view === "crm") loadCrm();
+      if (view === "studio") loadStudio();
+    });
+
     renderPipeline();
     showPanel();
     icons();
@@ -2381,9 +2417,9 @@
     loadProjects();
     loadLedger();
   </script>
-  <script src="/collab.js?v=20261126-6"></script>
+  <script src="/collab.js?v=20261126-7"></script>
   <script src="/communities.js?v=20261126-2"></script>
-  <script type="module" src="/office.js?v=20261126-6"></script>
+  <script type="module" src="/office.js?v=20261126-7"></script>
   <script src="/app.js?v=20261125-6"></script>
 </body>
 </html>

@@ -40,7 +40,7 @@ def offline_llm(monkeypatch, tmp_path):
         truncate_all(TEST_DATABASE_URL)
     projects = tmp_path / "projeler"
     projects.mkdir()
-    ledger = tmp_path / "giderler.json"
+    ledger = tmp_path / "finans" / "giderler.json"
     ledger_seed = {
         "company": "BCD TECHNOLOGIES",
         "currency": "TRY",

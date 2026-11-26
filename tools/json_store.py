@@ -15,6 +15,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+from tools.workspace import scoped, scoped_dir
+
 _guard = threading.Lock()
 _locks: dict[str, threading.RLock] = {}
 
@@ -31,7 +33,7 @@ def using_database() -> bool:
 
 
 def json_lock(path: Path | str) -> threading.RLock:
-    key = str(Path(path).resolve())
+    key = str(scoped(path).resolve())
     with _guard:
         lock = _locks.get(key)
         if lock is None:
@@ -42,7 +44,7 @@ def json_lock(path: Path | str) -> threading.RLock:
 
 def read_json(path: Path | str) -> Any | None:
     """Belge yoksa None. Bozuk JSON dosyası json.JSONDecodeError fırlatır."""
-    target = Path(path)
+    target = scoped(path)
     url = database_url()
     if url:
         from storage import postgres
@@ -55,7 +57,7 @@ def read_json(path: Path | str) -> Any | None:
 
 def list_json(directory: Path | str) -> list[tuple[str, Any]]:
     """Dizindeki belgeler (ad, içerik), eskiden yeniye. Okunamayan dosya atlanır."""
-    folder = Path(directory)
+    folder = scoped_dir(directory)
     url = database_url()
     if url:
         from storage import postgres
@@ -74,7 +76,7 @@ def list_json(directory: Path | str) -> list[tuple[str, Any]]:
 
 def save_json_safe(path: Path | str, payload: object) -> None:
     """Aynı belgeye eşzamanlı yazmayı sıraya alır ve yarım kayıt bırakmaz."""
-    target = Path(path)
+    target = scoped(path)
     lock = json_lock(target)
     url = database_url()
     if url:
