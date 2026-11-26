@@ -119,8 +119,8 @@
         button.addEventListener("click", () => {
           if (kind === "text") {
             if (window.openChannel) window.openChannel(channel.key);
-          } else {
-            toast("Topluluk sesli kanalları bir sonraki güncellemede açılacak.");
+          } else if (window.joinVoice) {
+            window.joinVoice(channel.key, channel.label);
           }
         });
         row.append(button);
@@ -139,6 +139,20 @@
           row.append(remove);
         }
         box.append(row);
+        if (kind === "voice" && window.bcdVoicePeople) {
+          const people = window.bcdVoicePeople(channel.key);
+          if (people.length) {
+            const roster = el("ul", "voice-roster");
+            people.forEach((person) => {
+              const item = el("li", person.speaking ? "is-speaking" : "");
+              const avatar = el("span", "avatar sm", initials(person.name).charAt(0));
+              avatar.style.background = hue(person.name);
+              item.append(avatar, el("span", "", person.name + (person.muted ? " 🔇" : "")));
+              roster.append(item);
+            });
+            box.append(roster);
+          }
+        }
       });
     });
   }
@@ -568,6 +582,7 @@
   window.addEventListener("bcd:presence", (event) => {
     state.online = new Set(((event.detail && event.detail.online) || []).map((name) => String(name).toLocaleLowerCase("tr")));
     paintMembers();
+    if (state.active !== DEFAULT_ID) paintChannels();
   });
   window.addEventListener("bcd:community", (event) => {
     const payload = event.detail || {};

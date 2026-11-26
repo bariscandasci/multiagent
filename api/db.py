@@ -96,6 +96,10 @@ def init_db() -> int:
         columns = {row[1] for row in conn.execute("PRAGMA table_info(messages)").fetchall()}
         if "attachments" not in columns:
             conn.execute("ALTER TABLE messages ADD COLUMN attachments TEXT NOT NULL DEFAULT '[]'")
+        if "mid" not in columns:
+            conn.execute("ALTER TABLE messages ADD COLUMN mid TEXT NOT NULL DEFAULT ''")
+        if "author_user" not in columns:
+            conn.execute("ALTER TABLE messages ADD COLUMN author_user TEXT NOT NULL DEFAULT ''")
         conn.executemany(
             "INSERT OR IGNORE INTO channels (name, label, kind) VALUES (?, ?, ?)",
             (
@@ -241,8 +245,8 @@ def save_message(item: dict[str, Any]) -> None:
 
         with pool.connection() as conn:
             conn.execute(
-                "INSERT INTO office_messages (channel, author, name, text, mentions, agent, at, attachments) "
-                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+                "INSERT INTO office_messages (channel, author, name, text, mentions, agent, at, attachments, mid, author_user) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
                 (
                     channel,
                     str(item.get("id") or ""),
@@ -252,6 +256,8 @@ def save_message(item: dict[str, Any]) -> None:
                     bool(item.get("agent")),
                     str(item.get("at") or ""),
                     Jsonb(attachments),
+                    str(item.get("mid") or ""),
+                    str(item.get("user") or ""),
                 ),
             )
             conn.execute(
@@ -263,7 +269,7 @@ def save_message(item: dict[str, Any]) -> None:
     init_db()
     with connect() as conn:
         conn.execute(
-            "INSERT INTO messages (channel, author, name, text, mentions, agent, at, attachments) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO messages (channel, author, name, text, mentions, agent, at, attachments, mid, author_user) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 channel,
                 str(item.get("id") or ""),
@@ -273,6 +279,8 @@ def save_message(item: dict[str, Any]) -> None:
                 1 if item.get("agent") else 0,
                 str(item.get("at") or ""),
                 json.dumps(attachments, ensure_ascii=False),
+                str(item.get("mid") or ""),
+                str(item.get("user") or ""),
             ),
         )
         conn.execute(
@@ -287,13 +295,26 @@ def save_message(item: dict[str, Any]) -> None:
         )
 
 
+def delete_message(channel: str, mid: str) -> None:
+    if not channel or not mid:
+        return
+    pool = _pg()
+    if pool is not None:
+        with pool.connection() as conn:
+            conn.execute("DELETE FROM office_messages WHERE channel = %s AND mid = %s", (channel, mid))
+        return
+    init_db()
+    with connect() as conn:
+        conn.execute("DELETE FROM messages WHERE channel = ? AND mid = ?", (channel, mid))
+
+
 def load_messages() -> dict[str, list[dict[str, Any]]]:
     pool = _pg()
     if pool is not None:
         grouped_pg: dict[str, list[dict[str, Any]]] = {}
         with pool.connection() as conn:
             rows = conn.execute(
-                "SELECT channel, author, name, text, mentions, agent, at, attachments FROM office_messages ORDER BY id ASC"
+                "SELECT channel, author, name, text, mentions, agent, at, attachments, mid, author_user FROM office_messages ORDER BY id ASC"
             ).fetchall()
         for row in rows:
             mentions = row["mentions"]
@@ -308,13 +329,16 @@ def load_messages() -> dict[str, list[dict[str, Any]]]:
             }
             if isinstance(row.get("attachments"), list) and row["attachments"]:
                 message["attachments"] = row["attachments"]
+            if row.get("mid"):
+                message["mid"] = row["mid"]
+                message["user"] = row.get("author_user") or ""
             grouped_pg.setdefault(row["channel"], []).append(message)
         return grouped_pg
     init_db()
     grouped: dict[str, list[dict[str, Any]]] = {}
     with connect() as conn:
         rows = conn.execute(
-            "SELECT channel, author, name, text, mentions, agent, at, attachments FROM messages ORDER BY id ASC"
+            "SELECT channel, author, name, text, mentions, agent, at, attachments, mid, author_user FROM messages ORDER BY id ASC"
         ).fetchall()
     for row in rows:
         try:
@@ -336,6 +360,9 @@ def load_messages() -> dict[str, list[dict[str, Any]]]:
         }
         if isinstance(attachments, list) and attachments:
             message["attachments"] = attachments
+        if row["mid"]:
+            message["mid"] = row["mid"]
+            message["user"] = row["author_user"] or ""
         grouped.setdefault(row["channel"], []).append(message)
     return grouped
 

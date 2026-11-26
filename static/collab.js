@@ -13,6 +13,9 @@
   let socket = null;
   let selfId = "";
   let voiceOn = false;
+  // Hangi sesli kanaldayız: ana topluluğun "room"u veya "<topluluk>:<kanal>".
+  let voiceChannel = "room";
+  let voiceLabel = "Genel";
   let localStream = null;
   let shareStream = null;
   let channel = "genel";
@@ -207,7 +210,7 @@
     if (payload.type === "peer" && payload.peer) {
       if (payload.peer.id === selfId) return;
       peers.set(payload.peer.id, Object.assign(peers.get(payload.peer.id) || {}, payload.peer));
-      if (!payload.peer.voice) closePeer(payload.peer.id);
+      if (!payload.peer.voice || (payload.peer.voiceChannel || "room") !== voiceChannel) closePeer(payload.peer.id);
       publishPeers();
       if (voiceOn) maybeOffer(payload.peer);
       if (shareStream) attachShare(shareStream);
@@ -234,6 +237,14 @@
     }
     if (payload.type === "typing") {
       onTyping(payload);
+      return;
+    }
+    if (payload.type === "message_deleted") {
+      const box = document.getElementById("channel-log");
+      if (box && payload.channel === channel && payload.mid) {
+        const node = box.querySelector('[data-mid="' + String(payload.mid).replace(/[^a-f0-9]/g, "") + '"]');
+        if (node) node.remove();
+      }
       return;
     }
     if (payload.type === "community") {
@@ -333,9 +344,10 @@
     return Boolean(voiceOn && track && !track.enabled);
   }
 
-  function voiceParticipants() {
+  function voiceParticipants(target) {
+    const where = target || (voiceOn ? voiceChannel : "room");
     const rows = [];
-    if (voiceOn) {
+    if (voiceOn && voiceChannel === where) {
       const current = profile();
       if (accountUser) current.username = accountUser;
       rows.push({
@@ -352,6 +364,7 @@
     const seen = new Set();
     peers.forEach((peer) => {
       if (!peer || !peer.voice || !peer.name || sameAccount(peer)) return;
+      if ((peer.voiceChannel || "room") !== where) return;
       const key = personKey(peer);
       if (seen.has(key)) return;
       seen.add(key);
@@ -429,7 +442,7 @@
       if (peer && peer.name && !sameAccount(peer)) people.push(peer);
     });
     const online = uniquePeople(people);
-    const heard = voiceParticipants();
+    const heard = voiceParticipants("room");
     if (voice) {
       voice.replaceChildren();
       heard.forEach((person) => {
@@ -441,7 +454,7 @@
     }
     const count = document.getElementById("room-count");
     if (count) count.textContent = String(heard.length);
-    paintStage(heard);
+    paintStage(voiceParticipants());
     if (members && !window.bcdCommunities) {
       members.replaceChildren();
       online.forEach((person) => {
@@ -668,16 +681,20 @@
       button.type = "button";
       button.className = "nav-btn";
       button.dataset.extraChannel = item.name;
+      const mark = document.createElement("span");
+      mark.className = "ch";
       if (item.kind === "voice") {
-        button.innerHTML = "<span class=\"ch\">🔊</span> " + (item.label || item.name);
-        button.addEventListener("click", () => { if (window.joinVoice) window.joinVoice(); });
+        mark.textContent = "🔊";
+        button.append(mark, document.createTextNode(" " + (item.label || item.name)));
+        button.addEventListener("click", () => { if (window.joinVoice) window.joinVoice(item.name, item.label || item.name); });
         if (voiceCursor) {
           voiceCursor.insertAdjacentElement("afterend", button);
           voiceCursor = button;
         }
       } else {
         button.dataset.channelNav = item.name;
-        button.innerHTML = "<span class=\"ch\">#</span> " + (item.label || item.name);
+        mark.textContent = "#";
+        button.append(mark, document.createTextNode(" " + (item.label || item.name)));
         button.addEventListener("click", () => openChannel(item.name));
         if (textCursor) {
           textCursor.insertAdjacentElement("afterend", button);
@@ -921,6 +938,7 @@
     ensureDay(box, item.at);
     const row = document.createElement("article");
     row.className = "msg";
+    if (item.mid) row.dataset.mid = item.mid;
     const avatar = document.createElement("span");
     avatar.className = "avatar";
     avatar.style.background = hue(item.name || "E");
@@ -947,7 +965,28 @@
     const files = attachmentBlock(item.attachments);
     if (files) body.append(files);
     row.append(avatar, body);
+    if (item.mid && canDeleteMessage(item)) {
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "msg-delete";
+      remove.title = "Mesajı sil";
+      remove.setAttribute("aria-label", "Mesajı sil");
+      remove.textContent = "🗑";
+      remove.addEventListener("click", () => {
+        if (!window.confirm("Bu mesaj silinsin mi?")) return;
+        send({ type: "delete_message", channel: item.channel || channel, mid: item.mid });
+      });
+      row.append(remove);
+    }
     box.appendChild(row);
+  }
+
+  function canDeleteMessage(item) {
+    const own = item.user && accountUser && String(item.user).toLocaleLowerCase("tr") === String(accountUser).toLocaleLowerCase("tr") && !item.agent;
+    if (own) return true;
+    const community = String(item.channel || channel).includes(":") ? String(item.channel || channel).split(":")[0] : "bcd";
+    const detail = window.bcdCommunities && window.bcdCommunities.detail();
+    return Boolean(detail && detail.id === community && (detail.permissions || []).includes("delete_messages"));
   }
 
   // ---- Ekler: gösterim ----
@@ -1209,11 +1248,33 @@
     });
   }
 
-  async function joinVoice() {
+  function paintStageTitle() {
+    const title = document.getElementById("stage-title");
+    if (title) title.textContent = voiceLabel;
+  }
+
+  async function joinVoice(target, label) {
+    const wanted = typeof target === "string" && target ? target : "room";
+    const wantedLabel = typeof label === "string" && label ? label : (wanted === "room" ? "Genel" : wanted.split(":").pop());
+    if (voiceOn && wanted !== voiceChannel) {
+      // Başka bir sesli kanala geçiş: eski odadaki bağlantılar kapanır.
+      Array.from(pcs.keys()).forEach((id) => closePeer(id));
+      voiceChannel = wanted;
+      voiceLabel = wantedLabel;
+      lastVoiceState = "";
+      sendVoiceState();
+      peers.forEach((peer) => maybeOffer(peer));
+      paintStageTitle();
+      paintRoster();
+      note("Sesli kanal: " + voiceLabel);
+    }
     if (voiceOn) {
       if (window.showView) window.showView("voice");
       return;
     }
+    voiceChannel = wanted;
+    voiceLabel = wantedLabel;
+    paintStageTitle();
     if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       note("Sesli görüşme için localhost veya Tailscale HTTPS/Serve adresi gerekir.");
       if (window.showView) window.showView("voice");
@@ -1283,7 +1344,7 @@
   }
 
   function sendVoiceState() {
-    const state = { type: "voice", voice: voiceOn, muted: localMuted(), deaf: deaf, speaking: voiceOn && speaking && !localMuted() };
+    const state = { type: "voice", voice: voiceOn, channel: voiceOn ? voiceChannel : "", muted: localMuted(), deaf: deaf, speaking: voiceOn && speaking && !localMuted() };
     const blob = JSON.stringify(state);
     if (blob === lastVoiceState || !socket || socket.readyState !== WebSocket.OPEN) return;
     lastVoiceState = blob;
@@ -1360,6 +1421,9 @@
 
   function maybeOffer(peer) {
     if (!voiceOn || !peer || !peer.voice || peer.id === selfId) return;
+    if ((peer.voiceChannel || "room") !== voiceChannel) return;
+    // Bağlantı zaten varsa her durum güncellemesinde (konuşuyor, sessiz...) yeniden teklif gönderilmez.
+    if (pcs.has(peer.id)) return;
     if (!selfId || selfId < peer.id) return;
     negotiate(peer.id, true);
   }
@@ -1409,16 +1473,24 @@
   async function onSignal(from, data) {
     const pc = await ensurePc(from);
     if (data.sdp) {
-      await pc.setRemoteDescription(data.sdp);
+      try {
+        await pc.setRemoteDescription(data.sdp);
+      } catch (error) {
+        return;
+      }
       const queued = iceQueues.get(from) || [];
       iceQueues.delete(from);
       for (const candidate of queued) {
         try { await pc.addIceCandidate(candidate); } catch (error) { /* aday geçersiz */ }
       }
-      if (data.sdp.type === "offer") {
-        const answer = await pc.createAnswer();
-        await pc.setLocalDescription(answer);
-        send({ type: "signal", to: from, data: { sdp: pc.localDescription } });
+      if (data.sdp.type === "offer" && pc.signalingState === "have-remote-offer") {
+        try {
+          const answer = await pc.createAnswer();
+          await pc.setLocalDescription(answer);
+          send({ type: "signal", to: from, data: { sdp: pc.localDescription } });
+        } catch (error) {
+          /* eşzamanlı teklif: bir sonraki teklif bağlantıyı tamamlar */
+        }
       }
       return;
     }
@@ -1464,6 +1536,7 @@
     paintDevices();
   };
   window.joinVoice = joinVoice;
+  window.bcdVoicePeople = (target) => voiceParticipants(target).map((person) => ({ name: person.name, speaking: person.speaking, muted: person.muted }));
 
   async function attachShare(stream) {
     shareStream = stream;
