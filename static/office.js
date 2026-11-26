@@ -104,7 +104,6 @@ const obstacles = [];
 const seats = [];
 const SEAT_POSITIONS = [];
 let ownSeatId = "";
-const SIT_Y = -0.18;
 const held = { f: false, b: false, l: false, r: false };
 const raycaster = new THREE.Raycaster();
 const pointer = new THREE.Vector2();
@@ -230,55 +229,188 @@ function addMesh(parent, geometry, material, x, y, z, shadow = true) {
   return mesh;
 }
 
-function makePerson(color) {
+// ---- Stilize avatar ----
+// Kök grup ayak tabanındadır ve +z yönüne bakar. Eklemler pivot gruplarıdır:
+// kalça → uyluk → diz → baldır/bot; gövde → omuz → dirsek → el; boyun → baş.
+// Döndürme kuralı: pivotun x ekseninde negatif açı uzvu ileri (+z) taşır.
+const AVATAR = { hip: 0.9, thigh: 0.42, shin: 0.4, upper: 0.27, fore: 0.24, sitHip: 0.575 };
+
+function pivot(parent, x, y, z) {
   const group = new THREE.Group();
-  const skin = standard(0xf0c2a0, { roughness: 0.58 });
-  const cloth = standard(color, { roughness: 0.5 });
-  const dark = standard(0x2a241f, { roughness: 0.8 });
-  const torso = addMesh(group, new THREE.CapsuleGeometry(0.2, 0.26, 4, 12), cloth, 0, 0.78, 0);
-  torso.name = "torso";
-  addMesh(group, new THREE.SphereGeometry(0.15, 22, 16), skin, 0, 1.16, 0.02);
-  const hair = addMesh(group, new THREE.SphereGeometry(0.158, 18, 14), dark, 0, 1.24, -0.01);
-  hair.scale.set(1.02, 0.62, 1.05);
-  const arm = new THREE.CapsuleGeometry(0.045, 0.2, 3, 8);
-  const left = addMesh(group, arm, cloth, -0.24, 0.82, 0.12);
-  left.rotation.set(0.9, 0, 0.7);
-  const right = addMesh(group, arm, cloth, 0.24, 0.82, 0.12);
-  right.rotation.set(0.9, 0, -0.7);
-  const leg = new THREE.CapsuleGeometry(0.065, 0.18, 3, 8);
-  const legMat = standard(0x2c3140, { roughness: 0.78 });
-  const legL = addMesh(group, leg, legMat, -0.1, 0.46, 0.16);
-  legL.rotation.x = Math.PI / 2.15;
-  const legR = addMesh(group, leg, legMat, 0.1, 0.46, 0.16);
-  legR.rotation.x = Math.PI / 2.15;
-  group.userData.arms = [left, right];
+  group.position.set(x, y, z);
+  parent.add(group);
   return group;
 }
 
+function limb(parent, radius, length, material) {
+  const mesh = new THREE.Mesh(new THREE.CapsuleGeometry(radius, Math.max(0.01, length - radius * 2), 6, 14), material);
+  mesh.position.y = -length / 2;
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+function blob(parent, radius, material, x, y, z, sx = 1, sy = 1, sz = 1, segments = 18) {
+  const mesh = addMesh(parent, new THREE.SphereGeometry(radius, segments, Math.max(10, segments - 4)), material, x, y, z);
+  mesh.scale.set(sx, sy, sz);
+  return mesh;
+}
+
+function makeAvatar(options = {}) {
+  const tone = {
+    cloth: 0x2563eb, pants: 0x262a36, hair: 0x1f1610, skin: 0xf0c2a0, shoe: 0x17120e, founder: false,
+    clothRoughness: 0.7, clothMetalness: 0.04, ...options,
+  };
+  const mats = {
+    skin: standard(tone.skin, { roughness: 0.55, metalness: 0.0 }),
+    cloth: standard(tone.cloth, { roughness: tone.clothRoughness, metalness: tone.clothMetalness }),
+    pants: standard(tone.pants, { roughness: 0.82, metalness: 0.02 }),
+    shoe: standard(tone.shoe, { roughness: 0.36, metalness: 0.18 }),
+    hair: standard(tone.hair, { roughness: 0.6, metalness: 0.05 }),
+    white: standard(0xf8f6f2, { roughness: 0.25 }),
+    pupil: standard(0x1d1b22, { roughness: 0.12, metalness: 0.1 }),
+    brow: standard(tone.hair, { roughness: 0.7 }),
+    lip: standard(0xb46b5e, { roughness: 0.5 }),
+    accent: tone.founder
+      ? standard(0xe8c99a, { roughness: 0.32, metalness: 0.62, emissive: 0xe8c99a, emissiveIntensity: 0.22 })
+      : standard(0xf3efe7, { roughness: 0.6 }),
+  };
+  const root = new THREE.Group();
+  const hips = pivot(root, 0, AVATAR.hip, 0);
+  blob(hips, 0.15, mats.pants, 0, 0.02, 0, 1.25, 0.72, 0.9);
+
+  const thighs = [];
+  const knees = [];
+  [-1, 1].forEach((side) => {
+    const thigh = pivot(hips, side * 0.1, -0.02, 0);
+    limb(thigh, 0.072, AVATAR.thigh, mats.pants);
+    const knee = pivot(thigh, 0, -AVATAR.thigh, 0);
+    limb(knee, 0.06, AVATAR.shin, mats.pants);
+    const boot = blob(knee, 0.07, mats.shoe, 0, -AVATAR.shin + 0.005, 0.045, 0.92, 0.62, 1.55, 16);
+    boot.castShadow = true;
+    thighs.push(thigh);
+    knees.push(knee);
+  });
+
+  const spine = pivot(hips, 0, 0.04, 0);
+  const chest = blob(spine, 0.2, mats.cloth, 0, 0.3, 0, 1.12, 1.18, 0.78, 22);
+  blob(spine, 0.17, mats.cloth, 0, 0.12, 0, 1.0, 0.8, 0.74, 20);
+  if (tone.founder) {
+    addMesh(spine, new THREE.BoxGeometry(0.06, 0.3, 0.03), mats.accent, 0, 0.3, 0.155, false);
+    addMesh(spine, new THREE.BoxGeometry(0.13, 0.035, 0.07), mats.accent, -0.19, 0.5, 0, false);
+    addMesh(spine, new THREE.BoxGeometry(0.13, 0.035, 0.07), mats.accent, 0.19, 0.5, 0, false);
+  }
+  const collar = addMesh(spine, new THREE.TorusGeometry(0.075, 0.022, 8, 22), mats.accent, 0, 0.555, 0.0, false);
+  collar.rotation.x = Math.PI / 2;
+  const neck = addMesh(spine, new THREE.CylinderGeometry(0.052, 0.058, 0.1, 14), mats.skin, 0, 0.6, 0);
+
+  const head = pivot(spine, 0, 0.77, 0.01);
+  blob(head, 0.145, mats.skin, 0, 0, 0, 1, 1.08, 0.98, 26);
+  blob(head, 0.152, mats.hair, 0, 0.055, -0.014, 1.04, 0.7, 1.06, 22);
+  blob(head, 0.11, mats.hair, 0, 0.0, -0.075, 1.15, 1.0, 0.8, 16);
+  [-1, 1].forEach((side) => {
+    blob(head, 0.03, mats.skin, side * 0.143, -0.005, 0, 0.5, 1, 0.8, 10);
+    blob(head, 0.026, mats.white, side * 0.052, 0.018, 0.122, 1, 1.1, 0.55, 12);
+    blob(head, 0.014, mats.pupil, side * 0.052, 0.016, 0.137, 1, 1.1, 0.6, 10);
+    const brow = addMesh(head, new THREE.BoxGeometry(0.05, 0.012, 0.014), mats.brow, side * 0.054, 0.062, 0.133, false);
+    brow.rotation.z = side * -0.12;
+  });
+  blob(head, 0.018, mats.skin, 0, -0.012, 0.145, 1, 1.1, 1, 10);
+  addMesh(head, new THREE.BoxGeometry(0.045, 0.009, 0.008), mats.lip, 0, -0.058, 0.134, false);
+
+  const shoulders = [];
+  const elbows = [];
+  [-1, 1].forEach((side) => {
+    blob(spine, 0.082, mats.cloth, side * 0.21, 0.49, 0, 1, 0.9, 0.95, 16);
+    const shoulder = pivot(spine, side * 0.235, 0.49, 0);
+    limb(shoulder, 0.054, AVATAR.upper, mats.cloth);
+    const elbow = pivot(shoulder, 0, -AVATAR.upper, 0);
+    limb(elbow, 0.047, AVATAR.fore, mats.cloth);
+    blob(elbow, 0.05, mats.skin, 0, -AVATAR.fore - 0.025, 0.008, 0.9, 1.15, 0.75, 14);
+    shoulders.push(shoulder);
+    elbows.push(elbow);
+  });
+
+  root.userData.avatar = { hips, spine, chest, head, neck, shoulders, elbows, thighs, knees, chestScale: chest.scale.clone() };
+  root.userData.arms = shoulders;
+  root.userData.legs = thighs;
+  root.userData.cloth = mats.cloth;
+  return root;
+}
+
+// mode: "idle" | "walk" | "sit" | "type". Kök grubun y konumuna dokunmaz; oturmayı kalça yüksekliği taşır.
+function animateAvatar(root, mode, time, options = {}) {
+  const a = root && root.userData.avatar;
+  if (!a) return;
+  const t = time + (options.phase || 0);
+  const breath = Math.sin(t * 1.9);
+  let hipY = AVATAR.hip;
+  let lean = 0.02;
+  let twist = 0;
+  const th = [0.04, 0.04];
+  const kn = [0.05, 0.05];
+  const sh = [0.06, 0.06];
+  const el = [-0.12, -0.12];
+  const spread = [-0.09, 0.09];
+  if (mode === "walk") {
+    const s = Math.sin(t * 8.5);
+    th[0] = -s * 0.55;
+    th[1] = s * 0.55;
+    kn[0] = 0.12 + Math.max(0, th[0]) * 1.25 + Math.max(0, Math.cos(t * 8.5)) * 0.25;
+    kn[1] = 0.12 + Math.max(0, th[1]) * 1.25 + Math.max(0, -Math.cos(t * 8.5)) * 0.25;
+    sh[0] = s * 0.5;
+    sh[1] = -s * 0.5;
+    el[0] = -0.28 - Math.max(0, -sh[0]) * 0.5;
+    el[1] = -0.28 - Math.max(0, -sh[1]) * 0.5;
+    hipY += Math.abs(Math.cos(t * 8.5)) * 0.028;
+    lean = 0.07;
+    twist = s * 0.09;
+  } else if (mode === "sit" || mode === "type") {
+    hipY = AVATAR.sitHip;
+    th[0] = th[1] = -1.45;
+    kn[0] = kn[1] = 1.45;
+    spread[0] = -0.05;
+    spread[1] = 0.05;
+    lean = -0.05;
+    if (mode === "type") {
+      const tap = options.running ? Math.sin(t * 11) * 0.12 : Math.sin(t * 2.2) * 0.03;
+      sh[0] = -0.95 + tap;
+      sh[1] = -0.95 - tap;
+      el[0] = el[1] = -0.6;
+      lean = 0.08;
+    } else {
+      sh[0] = sh[1] = -0.5;
+      el[0] = el[1] = -0.6;
+    }
+  } else {
+    const sway = Math.sin(t * 1.2) * 0.035;
+    sh[0] = 0.05 + sway;
+    sh[1] = 0.05 - sway;
+  }
+  a.hips.position.y = hipY + (mode === "walk" ? 0 : breath * 0.004);
+  a.spine.rotation.x = lean;
+  a.spine.rotation.y = twist;
+  a.chest.scale.set(a.chestScale.x * (1 + breath * 0.012), a.chestScale.y * (1 + breath * 0.018), a.chestScale.z * (1 + breath * 0.02));
+  a.head.rotation.x = -lean * 0.6 + (mode === "idle" ? Math.sin(t * 0.7) * 0.03 : 0);
+  for (let i = 0; i < 2; i += 1) {
+    a.thighs[i].rotation.x = th[i];
+    a.thighs[i].rotation.z = mode === "walk" ? 0 : spread[i] * 0.4;
+    a.knees[i].rotation.x = kn[i];
+    a.shoulders[i].rotation.x = sh[i];
+    a.shoulders[i].rotation.z = spread[i];
+    a.elbows[i].rotation.x = el[i];
+  }
+}
+
+function makePerson(color) {
+  return makeAvatar({ cloth: color, pants: 0x2c3140 });
+}
+
 function makeFounder() {
-  const group = new THREE.Group();
-  const skin = standard(0xf0c2a0, { roughness: 0.58 });
-  const jacket = standard(0x14110e, { roughness: 0.42, metalness: 0.22 });
-  const gold = standard(0xe8c99a, { roughness: 0.32, metalness: 0.62, emissive: 0xe8c99a, emissiveIntensity: 0.22 });
-  const dark = standard(0x1a120e, { roughness: 0.8 });
-  addMesh(group, new THREE.CapsuleGeometry(0.2, 0.32, 4, 12), jacket, 0, 1.05, 0);
-  addMesh(group, new THREE.BoxGeometry(0.08, 0.36, 0.045), gold, 0, 1.06, 0.16, false);
-  addMesh(group, new THREE.BoxGeometry(0.16, 0.05, 0.08), gold, -0.2, 1.28, 0, false);
-  addMesh(group, new THREE.BoxGeometry(0.16, 0.05, 0.08), gold, 0.2, 1.28, 0, false);
-  addMesh(group, new THREE.SphereGeometry(0.15, 22, 16), skin, 0, 1.42, 0.02);
-  const hair = addMesh(group, new THREE.SphereGeometry(0.158, 18, 14), dark, 0, 1.5, -0.01);
-  hair.scale.set(1.02, 0.62, 1.05);
-  const arm = new THREE.CapsuleGeometry(0.045, 0.22, 3, 8);
-  const left = addMesh(group, arm, jacket, -0.28, 1.02, 0.02);
-  const right = addMesh(group, arm, jacket, 0.28, 1.02, 0.02);
-  left.rotation.z = 0.28;
-  right.rotation.z = -0.28;
-  const leg = new THREE.CapsuleGeometry(0.065, 0.22, 3, 8);
-  const legMat = standard(0x1c140e, { roughness: 0.78 });
-  const legL = addMesh(group, leg, legMat, -0.1, 0.5, 0);
-  const legR = addMesh(group, leg, legMat, 0.1, 0.5, 0);
-  group.userData.arms = [left, right];
-  group.userData.legs = [legL, legR];
+  const group = makeAvatar({
+    cloth: 0x14110e, pants: 0x1c140e, hair: 0x1a120e, founder: true, clothRoughness: 0.42, clothMetalness: 0.22,
+  });
   group.userData.kind = "founder";
   return group;
 }
@@ -583,6 +715,7 @@ function resize() {
 }
 
 function animateCamera(position, target) {
+  forceThirdCamera();
   glide = {
     from: camera.position.clone(),
     to: position.clone(),
@@ -875,32 +1008,8 @@ function finishTravel() {
 }
 
 function poseFounder(time, moving) {
-  const arms = founder.userData.arms;
-  const legs = founder.userData.legs;
-  if (pose === "sit") {
-    legs.forEach((leg) => { leg.rotation.x = 1.25; });
-    arms.forEach((arm, index) => {
-      arm.rotation.x = 0.4;
-      arm.rotation.z = index ? -0.25 : 0.25;
-    });
-    founder.position.y = SIT_Y;
-    return;
-  }
-  if (moving) {
-    const swing = Math.sin(time * 9) * 0.7;
-    legs[0].rotation.x = swing;
-    legs[1].rotation.x = -swing;
-    arms[0].rotation.x = -swing * 0.75;
-    arms[1].rotation.x = swing * 0.75;
-    founder.position.y = Math.abs(Math.sin(time * 9)) * 0.03;
-    return;
-  }
-  legs.forEach((leg) => { leg.rotation.x = 0.08; });
-  arms.forEach((arm, index) => {
-    arm.rotation.x = 0.1;
-    arm.rotation.z = index ? -0.28 : 0.28;
-  });
   founder.position.y = 0;
+  animateAvatar(founder, pose === "sit" ? "sit" : moving ? "walk" : "idle", time);
 }
 
 function moveFounder(dx, dz, dt) {
@@ -927,7 +1036,7 @@ function officeVisible() {
 function updateFounder(time, reduced, dt) {
   if (!founder || !officeVisible()) return;
   const typing = document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
-  const keyMove = !typing && (held.f || held.b || held.l || held.r);
+  const keyMove = !typing && camMode !== "free" && (held.f || held.b || held.l || held.r);
   let moving = false;
   if (keyMove) {
     if (pose === "sit" || ownSeatId) standUp();
@@ -976,13 +1085,265 @@ function updateFounder(time, reduced, dt) {
   }
   poseFounder(time, moving);
   publishPose();
-  if (followFounder && !glide) {
+  if (followFounder && !glide && camMode === "third" && !camBlend) {
     const focus = founder.position.clone();
     focus.y = 1.2;
     const back = new THREE.Vector3(-Math.sin(founder.rotation.y) * 3.6, 2.6, -Math.cos(founder.rotation.y) * 3.6);
     camera.position.lerp(focus.clone().add(back), reduced ? 1 : 0.12);
     controls.target.lerp(focus, reduced ? 1 : 0.18);
   }
+}
+
+// ---- Kamera modları ----
+// third: OrbitControls (varsayılan, mevcut davranış) · first: göz hizası, sürükleyerek bakış
+// free: karakter yerinde kalır, kamera WASD + Q/E ile uçar. Geçişler konum lerp + yön slerp ile yumuşar.
+const CAMERA_LABELS = { third: "Üçüncü Şahıs", first: "Birinci Şahıs", free: "Serbest Kamera" };
+let camMode = "third";
+let charMode = "third";
+let camYaw = 0;
+let camPitch = -0.05;
+let freeYaw = 0;
+let freePitch = -0.2;
+const freePos = new THREE.Vector3();
+const freeHeld = { up: false, down: false };
+let camBlend = null;
+let savedOrbit = null;
+let thirdGoal = null;
+const rigPos = new THREE.Vector3();
+const rigQuat = new THREE.Quaternion();
+const rigEuler = new THREE.Euler(0, 0, 0, "YXZ");
+const rigMatrix = new THREE.Matrix4();
+
+function isTypingTarget(target) {
+  if (!target) return false;
+  const tag = target.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || Boolean(target.isContentEditable);
+}
+
+function lookQuaternion(yaw, pitch, out) {
+  rigEuler.set(pitch, yaw + Math.PI, 0, "YXZ");
+  return out.setFromEuler(rigEuler);
+}
+
+function eyePosition(out) {
+  founder.userData.avatar.head.getWorldPosition(out);
+  out.y += 0.03;
+  out.x += Math.sin(camYaw) * 0.13;
+  out.z += Math.cos(camYaw) * 0.13;
+  return out;
+}
+
+function behindFounder() {
+  const focus = founder.position.clone();
+  focus.y = pose === "sit" ? 0.95 : 1.2;
+  const yaw = founder.rotation.y;
+  return { position: focus.clone().add(new THREE.Vector3(-Math.sin(yaw) * 3.6, 1.6, -Math.cos(yaw) * 3.6)), target: focus };
+}
+
+function setFounderFirstPerson(on) {
+  if (!founder) return;
+  const avatar = founder.userData.avatar;
+  avatar.head.visible = !on;
+  avatar.neck.visible = !on;
+  if (founderLabel) founderLabel.classList.toggle("is-first-person", on);
+}
+
+function setCameraMode(next, options = {}) {
+  if (!camera || !controls || !founder || next === camMode) return;
+  const prev = camMode;
+  if (prev === "third") savedOrbit = { position: camera.position.clone(), target: controls.target.clone() };
+  if (next === "first") {
+    camYaw = founder.rotation.y;
+    camPitch = -0.05;
+    charMode = "first";
+  }
+  if (next === "third") {
+    charMode = "third";
+    thirdGoal = prev === "free" && savedOrbit ? savedOrbit : behindFounder();
+  }
+  if (next === "free") {
+    const dir = camera.getWorldDirection(new THREE.Vector3());
+    freePos.copy(camera.position);
+    freeYaw = Math.atan2(dir.x, dir.z);
+    freePitch = Math.asin(THREE.MathUtils.clamp(dir.y, -1, 1));
+    freeHeld.up = false;
+    freeHeld.down = false;
+  }
+  glide = null;
+  followFounder = false;
+  camMode = next;
+  controls.enabled = false;
+  setFounderFirstPerson(next === "first");
+  camBlend = options.instant ? null : { fromPos: camera.position.clone(), fromQuat: camera.quaternion.clone(), t: 0 };
+  if (!camBlend) finishCameraBlend();
+  paintCameraHud();
+}
+
+function forceThirdCamera() {
+  if (camMode === "third" && !camBlend) return;
+  camMode = "third";
+  charMode = "third";
+  camBlend = null;
+  setFounderFirstPerson(false);
+  if (controls) controls.enabled = true;
+  paintCameraHud();
+}
+
+function toggleFirstPerson() {
+  if (camMode === "free") {
+    setCameraMode(charMode === "first" ? "third" : "first");
+    return;
+  }
+  setCameraMode(camMode === "first" ? "third" : "first");
+}
+
+function toggleFreeCam() {
+  setCameraMode(camMode === "free" ? charMode : "free");
+}
+
+function cameraGoal(outPos, outQuat) {
+  if (camMode === "first") {
+    eyePosition(outPos);
+    lookQuaternion(camYaw, camPitch, outQuat);
+    return;
+  }
+  if (camMode === "free") {
+    outPos.copy(freePos);
+    lookQuaternion(freeYaw, freePitch, outQuat);
+    return;
+  }
+  const goal = thirdGoal || behindFounder();
+  outPos.copy(goal.position);
+  rigMatrix.lookAt(goal.position, goal.target, camera.up);
+  outQuat.setFromRotationMatrix(rigMatrix);
+}
+
+function finishCameraBlend() {
+  camBlend = null;
+  if (camMode !== "third") return;
+  const goal = thirdGoal || behindFounder();
+  camera.position.copy(goal.position);
+  controls.target.copy(goal.target);
+  controls.enabled = true;
+  controls.update();
+}
+
+function moveFreeCam(dt) {
+  const speed = 4.2 * dt;
+  const forward = new THREE.Vector3(Math.sin(freeYaw) * Math.cos(freePitch), Math.sin(freePitch), Math.cos(freeYaw) * Math.cos(freePitch));
+  const right = new THREE.Vector3(-Math.cos(freeYaw), 0, Math.sin(freeYaw));
+  const wish = new THREE.Vector3();
+  if (held.f) wish.add(forward);
+  if (held.b) wish.sub(forward);
+  if (held.r) wish.add(right);
+  if (held.l) wish.sub(right);
+  if (freeHeld.up) wish.y += 1;
+  if (freeHeld.down) wish.y -= 1;
+  if (wish.lengthSq() > 0) freePos.addScaledVector(wish.normalize(), speed);
+  freePos.x = THREE.MathUtils.clamp(freePos.x, -10.6, 10.6);
+  freePos.y = THREE.MathUtils.clamp(freePos.y, 0.35, WALL_HEIGHT - 0.3);
+  freePos.z = THREE.MathUtils.clamp(freePos.z, -8.7, 8.7);
+}
+
+function updateCameraRig(dt, reduced) {
+  if (camMode === "free") moveFreeCam(reduced ? 0.05 : dt);
+  if (camMode === "first" && founder) {
+    if (travel) camYaw = dampAngle(camYaw, founder.rotation.y, 0.12);
+    else if (pose !== "sit") founder.rotation.y = camYaw;
+  }
+  cameraGoal(rigPos, rigQuat);
+  if (camBlend) {
+    camBlend.t = Math.min(1, camBlend.t + (reduced ? 1 : dt / 0.45));
+    const eased = camBlend.t * camBlend.t * (3 - 2 * camBlend.t);
+    camera.position.lerpVectors(camBlend.fromPos, rigPos, eased);
+    camera.quaternion.slerpQuaternions(camBlend.fromQuat, rigQuat, eased);
+    if (camBlend.t >= 1) finishCameraBlend();
+    return;
+  }
+  camera.position.copy(rigPos);
+  camera.quaternion.copy(rigQuat);
+}
+
+function ensureCameraHud() {
+  const host = document.getElementById("office-floor");
+  if (!host || document.getElementById("camera-hud")) return;
+  const hud = document.createElement("div");
+  hud.id = "camera-hud";
+  hud.className = "camera-hud";
+  hud.setAttribute("aria-live", "polite");
+  host.appendChild(hud);
+  paintCameraHud();
+}
+
+function hint(key, text) {
+  const row = document.createElement("span");
+  row.className = "camera-hud-hint";
+  const kbd = document.createElement("kbd");
+  kbd.textContent = key;
+  row.append(kbd, document.createTextNode(" " + text));
+  return row;
+}
+
+function paintCameraHud() {
+  const hud = document.getElementById("camera-hud");
+  if (!hud) return;
+  hud.dataset.mode = camMode;
+  const title = document.createElement("strong");
+  title.className = "camera-hud-mode";
+  title.textContent = CAMERA_LABELS[camMode];
+  const rows = [hint("V", "Bakış Açısı"), hint("Orta Tık", "Serbest Kamera")];
+  if (camMode === "first") rows.push(hint("Sürükle", "Etrafa bak"));
+  if (camMode === "free") rows.push(hint("WASD", "Uç"), hint("Q / E", "Alçal / Yüksel"), hint("Sürükle", "Bak"));
+  hud.replaceChildren(title, ...rows);
+}
+
+function bindCameraInput(canvas) {
+  if (controls) controls.mouseButtons.MIDDLE = null;
+  let look = null;
+  canvas.addEventListener("pointerdown", (event) => {
+    if (event.button === 1) {
+      event.preventDefault();
+      if (officeVisible()) toggleFreeCam();
+      return;
+    }
+    if (event.button === 0 && camMode !== "third") look = { x: event.clientX, y: event.clientY };
+  });
+  canvas.addEventListener("mousedown", (event) => {
+    if (event.button === 1) event.preventDefault();
+  });
+  canvas.addEventListener("auxclick", (event) => {
+    if (event.button === 1) event.preventDefault();
+  });
+  window.addEventListener("pointermove", (event) => {
+    if (!look || camMode === "third") return;
+    const dx = event.clientX - look.x;
+    const dy = event.clientY - look.y;
+    look = { x: event.clientX, y: event.clientY };
+    if (camMode === "first") {
+      camYaw -= dx * 0.0042;
+      camPitch = THREE.MathUtils.clamp(camPitch - dy * 0.0036, -1.2, 1.2);
+    } else {
+      freeYaw -= dx * 0.0042;
+      freePitch = THREE.MathUtils.clamp(freePitch - dy * 0.0036, -1.45, 1.45);
+    }
+  });
+  window.addEventListener("pointerup", () => { look = null; });
+  window.addEventListener("keydown", (event) => {
+    if (!officeVisible() || isTypingTarget(event.target) || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.code === "KeyV" && !event.repeat) {
+      event.preventDefault();
+      toggleFirstPerson();
+      return;
+    }
+    if (camMode !== "free") return;
+    if (event.code === "KeyE") { freeHeld.up = true; event.preventDefault(); }
+    if (event.code === "KeyQ") { freeHeld.down = true; event.preventDefault(); }
+  });
+  window.addEventListener("keyup", (event) => {
+    if (event.code === "KeyE") freeHeld.up = false;
+    if (event.code === "KeyQ") freeHeld.down = false;
+  });
+  ensureCameraHud();
 }
 
 function lockRoomCamera() {
@@ -1074,7 +1435,7 @@ function keyFlag(code) {
 }
 
 window.addEventListener("keydown", (event) => {
-  if (event.code === "KeyE" && !event.repeat && officeVisible()) {
+  if (event.code === "KeyE" && !event.repeat && officeVisible() && camMode !== "free") {
     const typing = event.target && event.target.tagName;
     if (typing !== "INPUT" && typing !== "TEXTAREA" && typing !== "SELECT" && !event.metaKey && !event.ctrlKey && !event.altKey) {
       event.preventDefault();
@@ -1870,14 +2231,8 @@ function frame(now) {
   Object.entries(people).forEach(([id, person], index) => {
     const running = window.officeSnapshot && window.officeSnapshot().statuses[id] === "running";
     const base = id === "supervisor" ? -0.15 : 0.05;
-    if (!reduced) {
-      person.position.y = Math.sin(time * (running ? 6 : 1.6) + index) * (running ? 0.012 : 0.03);
-      person.userData.arms.forEach((arm, armIndex) => {
-        arm.rotation.x = 0.9 + (running ? Math.sin(time * 10 + armIndex) * 0.25 : 0);
-      });
-    } else {
-      person.position.y = 0;
-    }
+    person.position.y = 0;
+    animateAvatar(person, "type", reduced ? 0 : time, { running, phase: index * 1.3 });
     person.position.z = base;
   });
   if (!screenCanvas.dataset.second || Number(screenCanvas.dataset.second) !== Math.floor(now / 1000)) {
@@ -1888,10 +2243,14 @@ function frame(now) {
   updateFounder(time, reduced, dt);
   stepRemotes(time, reduced, dt);
   lastFrame = now;
-  clampCameraTarget();
-  controls.update();
-  clampCameraInside();
-  clampCameraTarget();
+  if (camMode === "third" && !camBlend) {
+    clampCameraTarget();
+    controls.update();
+    clampCameraInside();
+    clampCameraTarget();
+  } else {
+    updateCameraRig(dt, reduced);
+  }
   updateScreenPip();
   if (css3d) css3d.render(scene, camera);
   renderer.render(scene, camera);
@@ -1913,7 +2272,7 @@ function pinLabels() {
     if (group.parent) group.parent.localToWorld(labelPoint);
     labelPoint.project(camera);
     const bubble = el.querySelector(".avatar-bubble");
-    if (labelPoint.z > 1) {
+    if (labelPoint.z > 1 || (group === founder && camMode === "first")) {
       el.style.display = "none";
       if (bubble) bubble.style.display = "none";
       return;
@@ -1965,6 +2324,9 @@ async function bootOffice() {
   sun.shadow.camera.bottom = -12;
   sun.shadow.bias = -0.0015;
   scene.add(sun);
+  const rim = new THREE.DirectionalLight(0xbfd0ff, 0.38);
+  rim.position.set(-3.5, 4.2, -7.5);
+  scene.add(rim);
   buildShell();
   buildWallScreen();
   buildStations();
@@ -1991,6 +2353,7 @@ async function bootOffice() {
   lockRoomCamera();
   clampCameraTarget();
   controls.update();
+  bindCameraInput(renderer.domElement);
   ensureScreenPip(host);
   resize();
   if (typeof ResizeObserver !== "undefined") {
@@ -2177,23 +2540,7 @@ function publishPose() {
 }
 
 function poseRemote(group, mode, time) {
-  const legs = group.userData.legs || [];
-  const arms = group.userData.arms || [];
-  if (mode === "sit") {
-    legs.forEach((leg) => { leg.rotation.x = 1.25; });
-    arms.forEach((arm, index) => { arm.rotation.x = 0.4; arm.rotation.z = index ? -0.25 : 0.25; });
-    return;
-  }
-  if (mode === "walk") {
-    const swing = Math.sin(time * 9) * 0.7;
-    if (legs[0]) legs[0].rotation.x = swing;
-    if (legs[1]) legs[1].rotation.x = -swing;
-    if (arms[0]) arms[0].rotation.x = -swing * 0.75;
-    if (arms[1]) arms[1].rotation.x = swing * 0.75;
-    return;
-  }
-  legs.forEach((leg) => { leg.rotation.x = 0.08; });
-  arms.forEach((arm, index) => { arm.rotation.x = 0.1; arm.rotation.z = index ? -0.28 : 0.28; });
+  animateAvatar(group, mode === "idle" ? "idle" : mode, time, { phase: group.userData.phase || 0 });
 }
 
 function ensureRemote(peer) {
@@ -2203,13 +2550,9 @@ function ensureRemote(peer) {
     entry.badge.classList.toggle("is-speaking", Boolean(peer.speaking));
     return entry;
   }
-  const group = makeFounder();
+  const group = makeAvatar({ cloth: REMOTE_COLORS[(peer.id || "").length % REMOTE_COLORS.length] });
   group.userData.kind = "remote";
-  const jacket = group.children[0];
-  if (jacket && jacket.material && jacket.material.color) {
-    const color = REMOTE_COLORS[(peer.id || "").length % REMOTE_COLORS.length];
-    jacket.material.color.setHex(color);
-  }
+  group.userData.phase = ((peer.id || "").length % 7) * 0.9;
   group.position.set(peer.x || 0, 0, peer.z || 3);
   group.rotation.y = Number(peer.yaw) || Math.PI;
   scene.add(group);
@@ -2224,7 +2567,7 @@ function ensureRemote(peer) {
     new THREE.SphereGeometry(0.05, 12, 8),
     new THREE.MeshBasicMaterial({ color: 0x23a55a }),
   );
-  speak.position.set(0, 1.72, 0.12);
+  speak.position.set(0, 2.02, 0);
   speak.visible = Boolean(peer.speaking);
   group.add(speak);
   entry = { group, badge, speak, goal: peer };
@@ -2289,7 +2632,7 @@ function stepRemotes(time, reduced, dt) {
     }
     group.position.x = goal.x || group.position.x;
     group.position.z = goal.z || group.position.z;
-    group.position.y = remoteState === "sit" ? SIT_Y : 0;
+    group.position.y = 0;
     group.rotation.y = dampAngle(group.rotation.y, Number(goal.yaw) || group.rotation.y, reduced ? 1 : 0.2);
     poseRemote(group, remoteState === "sit" ? "sit" : "idle", time);
   });
