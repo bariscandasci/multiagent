@@ -102,3 +102,15 @@ Arşiv `data/` köküyle açılır. Komut proje dizininde çalıştırılmalıd�
 `DATABASE_URL` doluyken veri Supabase'dedir ve `backup` servisi yalnız `data/` klasörünü arşivler. Veritabanı yedeği için Supabase panelindeki yedekleri veya `pg_dump "$DATABASE_URL"` komutunu kullanın.
 
 Uvicorn tek süreçtir. Hız sınırı ve JSON kilitleri bu süreçte durur. `./data:/app/data` bağlantısı `hafiza.json`, `ajan_ayarlari.json`, `crm.json`, `finans/giderler.json` ve `projeler/` kayıtlarını taşır. Her yanıt `X-Robots-Tag: noindex, nofollow` taşır.
+
+## Masaüstü uygulaması (Windows) güncellemesi
+
+Uygulama açılışta `https://<ofis-adresi>/updates/latest.yml` dosyasını okur. Yeni sürüm varsa indirip kurar ve yeniden başlar. Sunucuya ulaşamazsa yaklaşık 3,5 saniye sonra ofisi açar.
+
+Yeni sürüm yayınlamak için:
+
+1. `desktop-app/package.json` içindeki `version` değerini artırın (ör. `1.1.0` → `1.2.0`).
+2. Windows'ta `desktop-app` klasöründe `npm install` ve `npm run dist` çalıştırın. Komut `BCD-Ofis-Setup.exe`, `latest.yml` ve `.blockmap` dosyalarını `static/downloads/` altına kopyalar.
+3. Sunucuyu yeniden başlatmaya gerek yoktur; açık uygulamalar bir sonraki açılışta güncellenir.
+
+Ofis adresi değişirse `desktop-app/package.json` → `build.publish[0].url` ve `desktop-app/main.js` → `START_URL` güncellenmelidir. Uygulama `BCD_UPDATE_URL` ortam değişkeniyle başka bir güncelleme sunucusuna da yönlendirilebilir.

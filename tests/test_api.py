@@ -110,7 +110,7 @@ def test_virtual_office_tab_is_on_the_home_page():
     assert "Kamerayı Sıfırla" in page
     assert "Sunum Ekranı" in page
     assert 'id="screen-panel"' in page
-    assert 'src="/office.js?v=20261126-4"' in page
+    assert 'src="/office.js?v=20261126-5"' in page
     assert "YÖNETİM" in page
     assert "FİNANS &amp; MUHASEBE" in page
     assert 'credentials: "same-origin"' in page
@@ -391,3 +391,23 @@ def test_wall_logo_is_served_as_png():
     assert response.status_code == 200
     assert response.headers["content-type"] == "image/png"
     assert response.content[:8] == b"\x89PNG\r\n\x1a\n"
+
+
+def test_desktop_update_feed_is_public_and_whitelisted(tmp_path, monkeypatch):
+    import api.app as app_module
+
+    downloads = tmp_path / "downloads"
+    downloads.mkdir()
+    (downloads / "latest.yml").write_text("version: 1.1.0\npath: BCD-Ofis-Setup.exe\n", encoding="utf-8")
+    (downloads / "secret.txt").write_text("gizli", encoding="utf-8")
+    monkeypatch.setattr(app_module, "INSTALLER", downloads / "BCD-Ofis-Setup.exe")
+    monkeypatch.setenv("ADMIN_USERNAME", "kurucu")
+    monkeypatch.setenv("ADMIN_PASSWORD", "gizli-sifre")
+    with TestClient(create_app(Orchestrator())) as client:
+        feed = client.get("/updates/latest.yml")
+        missing = client.get("/updates/BCD-Ofis-Setup.exe")
+        other = client.get("/updates/secret.txt")
+    assert feed.status_code == 200
+    assert "version: 1.1.0" in feed.text
+    assert missing.status_code == 404
+    assert other.status_code == 401

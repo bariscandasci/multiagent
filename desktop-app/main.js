@@ -1,102 +1,65 @@
-const { app, BrowserWindow, Menu, session, desktopCapturer, shell, dialog } = require("electron");
-const fs = require("fs");
-const http = require("http");
-const https = require("https");
+const { app, BrowserWindow, Menu, session, desktopCapturer, shell } = require("electron");
 const path = require("path");
 
 const START_URL = process.env.BCD_OFFICE_URL || "https://bariscandasci.tail18e31a.ts.net/giris";
+// Masaüstü kabuğunun güncellemeleri (latest.yml + kurulum dosyası) bu adresten okunur.
+// Varsayılan: ofis sunucusunun /updates/ yolu. Başka bir sunucu için BCD_UPDATE_URL tanımlanabilir.
+const UPDATE_URL = process.env.BCD_UPDATE_URL || new URL("/updates/", START_URL).toString();
 const MEDIA_PERMISSIONS = new Set(["media", "display-capture", "audioCapture", "videoCapture", "mediaKeySystem"]);
+const SPLASH_MIN_MS = 900;
+const CHECK_TIMEOUT_MS = 3500;
+const DOWNLOAD_STALL_MS = 20000;
 
 Menu.setApplicationMenu(null);
+
+let splash = null;
+let mainWindow = null;
+let launched = false;
 
 function allowMedia(_webContents, permission) {
   return MEDIA_PERMISSIONS.has(permission);
 }
 
-function versionParts(value) {
-  return String(value || "0").split(".").map((part) => parseInt(part, 10) || 0);
-}
-
-function versionIsNewer(remote, local) {
-  const left = versionParts(remote);
-  const right = versionParts(local);
-  const length = Math.max(left.length, right.length);
-  for (let index = 0; index < length; index += 1) {
-    const ahead = (left[index] || 0) - (right[index] || 0);
-    if (ahead > 0) return true;
-    if (ahead < 0) return false;
-  }
-  return false;
-}
-
-function officeOrigin() {
-  return new URL(START_URL).origin;
-}
-
-function downloadInstaller(url) {
-  const library = url.startsWith("https:") ? https : http;
-  const file = path.join(app.getPath("temp"), "BCD-Ofis-Setup.exe");
-  const request = library.get(url, (response) => {
-    if (response.statusCode >= 300 && response.statusCode < 400 && response.headers.location) {
-      response.resume();
-      downloadInstaller(new URL(response.headers.location, url).toString());
-      return;
-    }
-    if (response.statusCode !== 200) {
-      response.resume();
-      return;
-    }
-    const output = fs.createWriteStream(file);
-    response.pipe(output);
-    output.on("finish", () => {
-      output.close(() => {
-        shell.openPath(file);
-      });
-    });
+function createSplash() {
+  splash = new BrowserWindow({
+    width: 420,
+    height: 300,
+    frame: false,
+    resizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    show: false,
+    center: true,
+    backgroundColor: "#0b0b0d",
+    icon: path.join(__dirname, "icon.ico"),
+    title: "BCD Ofis",
+    webPreferences: {
+      preload: path.join(__dirname, "splash-preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
   });
-  request.on("error", () => {});
+  splash.once("ready-to-show", () => splash && splash.show());
+  splash.on("closed", () => { splash = null; });
+  splash.loadFile(path.join(__dirname, "splash.html"));
 }
 
-function checkDesktopUpdate() {
-  const target = officeOrigin() + "/api/desktop/version";
-  const library = target.startsWith("https:") ? https : http;
-  const request = library.get(target, (response) => {
-    if (response.statusCode !== 200) {
-      response.resume();
-      return;
-    }
-    const chunks = [];
-    response.on("data", (chunk) => chunks.push(chunk));
-    response.on("end", () => {
-      try {
-        const info = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-        if (!versionIsNewer(info.version, app.getVersion())) return;
-        dialog.showMessageBox({
-          type: "info",
-          title: "BCD Ofis",
-          message: "Yeni Güncelleme Mevcut — İndir ve Kur",
-          detail: String(info.release_notes || ""),
-          buttons: ["İndir ve Kur", "Daha sonra"],
-          defaultId: 0,
-          cancelId: 1,
-        }).then((choice) => {
-          if (choice.response !== 0) return;
-          downloadInstaller(new URL(info.download_url || "/download/windows", officeOrigin()).toString());
-        }).catch(() => {});
-      } catch (error) {
-        /* sürüm bilgisi okunamadı */
-      }
-    });
-  });
-  request.on("error", () => {});
+function splashStatus(payload) {
+  if (splash && !splash.isDestroyed()) splash.webContents.send("splash:status", payload);
+}
+
+function closeSplash() {
+  if (splash && !splash.isDestroyed()) splash.close();
 }
 
 function createWindow() {
-  const window = new BrowserWindow({
+  mainWindow = new BrowserWindow({
     width: 1280,
     height: 840,
     minWidth: 960,
     minHeight: 640,
+    show: false,
     backgroundColor: "#121316",
     icon: path.join(__dirname, "icon.ico"),
     autoHideMenuBar: true,
@@ -107,12 +70,106 @@ function createWindow() {
       sandbox: true,
     },
   });
-  window.setMenuBarVisibility(false);
-  window.webContents.setWindowOpenHandler(({ url }) => {
+  mainWindow.setMenuBarVisibility(false);
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     shell.openExternal(url);
     return { action: "deny" };
   });
-  window.loadURL(START_URL);
+  const reveal = () => {
+    if (!mainWindow || mainWindow.isDestroyed() || mainWindow.isVisible()) return;
+    mainWindow.show();
+    closeSplash();
+  };
+  mainWindow.once("ready-to-show", reveal);
+  // Sunucu yavaşsa kullanıcı splash ekranında beklemez.
+  setTimeout(reveal, 2500);
+  mainWindow.on("closed", () => { mainWindow = null; });
+  mainWindow.loadURL(START_URL);
+}
+
+function openMain() {
+  if (launched) return;
+  launched = true;
+  createWindow();
+}
+
+function startUpdateFlow() {
+  const started = Date.now();
+  const proceed = () => {
+    const wait = Math.max(0, SPLASH_MIN_MS - (Date.now() - started));
+    setTimeout(openMain, wait);
+  };
+  if (!app.isPackaged) {
+    splashStatus({ state: "dev" });
+    proceed();
+    return;
+  }
+  let autoUpdater;
+  try {
+    ({ autoUpdater } = require("electron-updater"));
+  } catch (error) {
+    proceed();
+    return;
+  }
+  let downloading = false;
+  let stallTimer = null;
+  const checkTimer = setTimeout(() => {
+    if (!downloading) {
+      splashStatus({ state: "offline" });
+      proceed();
+    }
+  }, CHECK_TIMEOUT_MS);
+  const watchStall = () => {
+    clearTimeout(stallTimer);
+    stallTimer = setTimeout(() => {
+      splashStatus({ state: "offline" });
+      proceed();
+    }, DOWNLOAD_STALL_MS);
+  };
+
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.allowDowngrade = false;
+  autoUpdater.setFeedURL({ provider: "generic", url: UPDATE_URL });
+
+  autoUpdater.on("checking-for-update", () => splashStatus({ state: "checking" }));
+  autoUpdater.on("update-available", (info) => {
+    if (launched) return;
+    downloading = true;
+    clearTimeout(checkTimer);
+    splashStatus({ state: "available", version: info && info.version });
+    watchStall();
+  });
+  autoUpdater.on("update-not-available", () => {
+    clearTimeout(checkTimer);
+    splashStatus({ state: "latest" });
+    proceed();
+  });
+  autoUpdater.on("download-progress", (progress) => {
+    watchStall();
+    splashStatus({
+      state: "downloading",
+      percent: progress.percent,
+      transferred: progress.transferred,
+      total: progress.total,
+    });
+  });
+  autoUpdater.on("update-downloaded", () => {
+    clearTimeout(stallTimer);
+    if (launched) return;
+    splashStatus({ state: "installing" });
+    setTimeout(() => autoUpdater.quitAndInstall(true, true), 900);
+  });
+  autoUpdater.on("error", () => {
+    clearTimeout(checkTimer);
+    clearTimeout(stallTimer);
+    splashStatus({ state: "offline" });
+    proceed();
+  });
+  autoUpdater.checkForUpdates().catch(() => {
+    clearTimeout(checkTimer);
+    proceed();
+  });
 }
 
 app.whenReady().then(() => {
@@ -125,8 +182,8 @@ app.whenReady().then(() => {
     const screen = sources.find((item) => String(item.id).startsWith("screen")) || sources[0];
     callback(screen ? { video: screen } : {});
   }, { useSystemPicker: true });
-  createWindow();
-  checkDesktopUpdate();
+  createSplash();
+  startUpdateFlow();
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });

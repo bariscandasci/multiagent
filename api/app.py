@@ -87,6 +87,9 @@ PUBLIC_PATHS = {
     "/api/auth/register",
     "/api/auth/me",
     "/download/windows",
+    "/updates/latest.yml",
+    "/updates/BCD-Ofis-Setup.exe",
+    "/updates/BCD-Ofis-Setup.exe.blockmap",
     "/api/download/info",
     "/api/desktop/version",
 }
@@ -121,6 +124,12 @@ LOGO = ROOT / "static" / "bcd-logo.jpeg"
 WALL_LOGO = ROOT / "static" / "images" / "bcd-logo.png"
 INSTALLER_NAME = "BCD-Ofis-Setup.exe"
 INSTALLER = ROOT / "static" / "downloads" / INSTALLER_NAME
+# Masaüstü uygulamasının otomatik güncellemesi (electron-updater, generic sağlayıcı).
+UPDATE_FILES = {
+    "latest.yml": "text/yaml",
+    INSTALLER_NAME: "application/octet-stream",
+    INSTALLER_NAME + ".blockmap": "application/octet-stream",
+}
 
 
 def installer_file() -> Path:
@@ -514,6 +523,15 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
                 },
             )
         return FileResponse(path, media_type="application/octet-stream", filename=INSTALLER_NAME)
+
+    @app.get("/updates/{name}", include_in_schema=False)
+    def desktop_update(name: str):
+        media_type = UPDATE_FILES.get(name)
+        path = INSTALLER.parent / name
+        if media_type is None or not path.is_file():
+            return JSONResponse(status_code=404, content={"detail": "Güncelleme dosyası yok."})
+        headers = {"Cache-Control": "no-cache"} if name == "latest.yml" else {}
+        return FileResponse(path, media_type=media_type, headers=headers)
 
     @app.post("/api/auth/login", tags=["kimlik"])
     def auth_login(body: LoginBody, request: Request) -> JSONResponse:

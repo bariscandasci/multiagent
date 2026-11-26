@@ -805,6 +805,16 @@ function hitsBlock(x, z) {
   return false;
 }
 
+// Engel çemberlerine en derin giriş miktarı; 0 ise karakter serbesttir.
+function overlapDepth(x, z) {
+  let depth = 0;
+  obstacles.forEach((item) => {
+    const reach = item.r + 0.22;
+    depth = Math.max(depth, reach - Math.hypot(x - item.x, z - item.z));
+  });
+  return depth;
+}
+
 function tryStep(x, z, nx, nz) {
   const next = clampRoom(nx, nz);
   if (!hitsBlock(next.x, next.z)) return next;
@@ -812,7 +822,34 @@ function tryStep(x, z, nx, nz) {
   if (!hitsBlock(slideX.x, slideX.z)) return slideX;
   const slideZ = clampRoom(x, nz);
   if (!hitsBlock(slideZ.x, slideZ.z)) return slideZ;
+  // Karakter zaten bir engelin içindeyse (ör. sandalyeden yeni kalktıysa) engelden
+  // uzaklaştıran adımlara izin verilir; güvenli mesafeye çıkınca normal çarpışma geri gelir.
+  const inside = overlapDepth(x, z);
+  if (inside > 0 && overlapDepth(next.x, next.z) < inside) return next;
   return null;
+}
+
+// Oturmadan önceki son serbest konum ve kalkışta kullanılacak güvenli nokta.
+let previousSafePosition = null;
+const SEAT_EXIT_DISTANCE = 1.1;
+
+function rememberSafePosition() {
+  if (!founder || pose === "sit") return;
+  if (!hitsBlock(founder.position.x, founder.position.z)) {
+    previousSafePosition = { x: founder.position.x, z: founder.position.z };
+  }
+}
+
+function seatExitPoint() {
+  const yaw = founder.rotation.y;
+  const base = { x: founder.position.x, z: founder.position.z };
+  const candidates = [0, Math.PI / 2, -Math.PI / 2].map((turn) => clampRoom(
+    base.x + Math.sin(yaw + turn) * SEAT_EXIT_DISTANCE,
+    base.z + Math.cos(yaw + turn) * SEAT_EXIT_DISTANCE,
+  ));
+  if (previousSafePosition) candidates.push(clampRoom(previousSafePosition.x, previousSafePosition.z));
+  candidates.push(clampRoom(base.x - Math.sin(yaw) * SEAT_EXIT_DISTANCE, base.z - Math.cos(yaw) * SEAT_EXIT_DISTANCE));
+  return candidates.find((spot) => !hitsBlock(spot.x, spot.z)) || candidates[0];
 }
 
 function dampAngle(current, target, amount) {
@@ -902,10 +939,18 @@ function releaseOwnSeat() {
 }
 
 function standUp() {
+  const wasSitting = pose === "sit";
   releaseOwnSeat();
   travel = null;
   pose = "stand";
-  if (founder) founder.position.y = 0;
+  if (!founder) return;
+  founder.position.y = 0;
+  if (wasSitting) {
+    const exit = seatExitPoint();
+    founder.position.x = exit.x;
+    founder.position.z = exit.z;
+    previousSafePosition = { x: exit.x, z: exit.z };
+  }
 }
 
 function toggleSit() {
@@ -994,6 +1039,7 @@ function finishTravel() {
   travel = null;
   if (!founder || !job) return;
   if (job.seat) {
+    rememberSafePosition();
     founder.position.set(job.seat.x, 0, job.seat.z);
     founder.rotation.y = job.seat.yaw;
     pose = "sit";
@@ -1014,7 +1060,7 @@ function poseFounder(time, moving) {
 
 function moveFounder(dx, dz, dt) {
   const length = Math.hypot(dx, dz) || 1;
-  const step = Math.min(1.85 * dt, Math.hypot(dx, dz));
+  const step = Math.min(1.85 * controlSettings.moveSpeed * dt, Math.hypot(dx, dz));
   const nx = founder.position.x + (dx / length) * step;
   const nz = founder.position.z + (dz / length) * step;
   const next = tryStep(founder.position.x, founder.position.z, nx, nz);
@@ -1174,6 +1220,8 @@ function setCameraMode(next, options = {}) {
   camMode = next;
   controls.enabled = false;
   setFounderFirstPerson(next === "first");
+  if (next === "first") requestLook();
+  else releaseLook();
   camBlend = options.instant ? null : { fromPos: camera.position.clone(), fromQuat: camera.quaternion.clone(), t: 0 };
   if (!camBlend) finishCameraBlend();
   paintCameraHud();
@@ -1185,6 +1233,7 @@ function forceThirdCamera() {
   charMode = "third";
   camBlend = null;
   setFounderFirstPerson(false);
+  releaseLook();
   if (controls) controls.enabled = true;
   paintCameraHud();
 }
@@ -1229,7 +1278,7 @@ function finishCameraBlend() {
 }
 
 function moveFreeCam(dt) {
-  const speed = 4.2 * dt;
+  const speed = 4.2 * controlSettings.moveSpeed * dt;
   const forward = new THREE.Vector3(Math.sin(freeYaw) * Math.cos(freePitch), Math.sin(freePitch), Math.cos(freeYaw) * Math.cos(freePitch));
   const right = new THREE.Vector3(-Math.cos(freeYaw), 0, Math.sin(freeYaw));
   const wish = new THREE.Vector3();
@@ -1292,13 +1341,78 @@ function paintCameraHud() {
   title.className = "camera-hud-mode";
   title.textContent = CAMERA_LABELS[camMode];
   const rows = [hint("V", "Bakış Açısı"), hint("Orta Tık", "Serbest Kamera")];
-  if (camMode === "first") rows.push(hint("Sürükle", "Etrafa bak"));
+  if (camMode === "first") {
+    rows.push(pointerLocked() ? hint("Fare", "Etrafa bak") : hint("Tıkla", "Fareyi kilitle"));
+    if (pointerLocked()) rows.push(hint("ESC", "İmleci serbest bırak"));
+  }
   if (camMode === "free") rows.push(hint("WASD", "Uç"), hint("Q / E", "Alçal / Yüksel"), hint("Sürükle", "Bak"));
   hud.replaceChildren(title, ...rows);
 }
 
+// ---- Kontrol ayarları (localStorage) ----
+const CONTROL_KEY = "bcd-3d-controls";
+const CONTROL_DEFAULTS = { sensitivity: 1, moveSpeed: 1, invertY: false };
+const controlSettings = { ...CONTROL_DEFAULTS };
+
+function loadControlSettings() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(CONTROL_KEY) || "{}");
+    if (Number.isFinite(saved.sensitivity)) controlSettings.sensitivity = THREE.MathUtils.clamp(saved.sensitivity, 0.2, 3);
+    if (Number.isFinite(saved.moveSpeed)) controlSettings.moveSpeed = THREE.MathUtils.clamp(saved.moveSpeed, 0.5, 2);
+    controlSettings.invertY = Boolean(saved.invertY);
+  } catch (error) {
+    Object.assign(controlSettings, CONTROL_DEFAULTS);
+  }
+}
+
+function saveControlSettings() {
+  try { localStorage.setItem(CONTROL_KEY, JSON.stringify(controlSettings)); } catch (error) { /* depolama kapalı */ }
+}
+
+loadControlSettings();
+
+function applyLook(dx, dy, scale) {
+  const sens = controlSettings.sensitivity * scale;
+  const vertical = (controlSettings.invertY ? -dy : dy) * 0.86;
+  if (camMode === "first") {
+    camYaw -= dx * sens;
+    camPitch = THREE.MathUtils.clamp(camPitch - vertical * sens, -1.2, 1.2);
+  } else if (camMode === "free") {
+    freeYaw -= dx * sens;
+    freePitch = THREE.MathUtils.clamp(freePitch - vertical * sens, -1.45, 1.45);
+  }
+}
+
+// ---- Birinci şahıs: imleç kilidi ----
+let officeCanvas = null;
+
+function pointerLocked() {
+  return Boolean(officeCanvas) && document.pointerLockElement === officeCanvas;
+}
+
+function settingsOpen() {
+  const panel = document.getElementById("control-settings");
+  return Boolean(panel && !panel.hidden);
+}
+
+function requestLook() {
+  if (!officeCanvas || camMode !== "first" || settingsOpen() || pointerLocked() || !officeVisible()) return;
+  if (!officeCanvas.requestPointerLock) return;
+  try {
+    const result = officeCanvas.requestPointerLock();
+    if (result && typeof result.catch === "function") result.catch(() => {});
+  } catch (error) {
+    /* tarayıcı izin vermedi; sürükleyerek bakma yedek olarak çalışır */
+  }
+}
+
+function releaseLook() {
+  if (pointerLocked() && document.exitPointerLock) document.exitPointerLock();
+}
+
 function bindCameraInput(canvas) {
   if (controls) controls.mouseButtons.MIDDLE = null;
+  officeCanvas = canvas;
   let look = null;
   canvas.addEventListener("pointerdown", (event) => {
     if (event.button === 1) {
@@ -1306,7 +1420,22 @@ function bindCameraInput(canvas) {
       if (officeVisible()) toggleFreeCam();
       return;
     }
-    if (event.button === 0 && camMode !== "third") look = { x: event.clientX, y: event.clientY };
+    if (event.button !== 0 || camMode === "third") return;
+    if (camMode === "first" && !pointerLocked() && !settingsOpen()) {
+      requestLook();
+      return;
+    }
+    if (!pointerLocked()) look = { x: event.clientX, y: event.clientY };
+  });
+  document.addEventListener("mousemove", (event) => {
+    if (pointerLocked() && camMode === "first") applyLook(event.movementX || 0, event.movementY || 0, 0.0024);
+  });
+  document.addEventListener("pointerlockchange", () => {
+    canvas.classList.toggle("is-look-locked", pointerLocked());
+    paintCameraHud();
+  });
+  document.addEventListener("focusin", (event) => {
+    if (isTypingTarget(event.target)) releaseLook();
   });
   canvas.addEventListener("mousedown", (event) => {
     if (event.button === 1) event.preventDefault();
@@ -1315,17 +1444,11 @@ function bindCameraInput(canvas) {
     if (event.button === 1) event.preventDefault();
   });
   window.addEventListener("pointermove", (event) => {
-    if (!look || camMode === "third") return;
+    if (!look || camMode === "third" || pointerLocked()) return;
     const dx = event.clientX - look.x;
     const dy = event.clientY - look.y;
     look = { x: event.clientX, y: event.clientY };
-    if (camMode === "first") {
-      camYaw -= dx * 0.0042;
-      camPitch = THREE.MathUtils.clamp(camPitch - dy * 0.0036, -1.2, 1.2);
-    } else {
-      freeYaw -= dx * 0.0042;
-      freePitch = THREE.MathUtils.clamp(freePitch - dy * 0.0036, -1.45, 1.45);
-    }
+    applyLook(dx, dy, 0.0042);
   });
   window.addEventListener("pointerup", () => { look = null; });
   window.addEventListener("keydown", (event) => {
@@ -1333,6 +1456,10 @@ function bindCameraInput(canvas) {
     if (event.code === "KeyV" && !event.repeat) {
       event.preventDefault();
       toggleFirstPerson();
+      return;
+    }
+    if (event.code === "Escape" && settingsOpen()) {
+      toggleControlSettings(false);
       return;
     }
     if (camMode !== "free") return;
@@ -1344,6 +1471,109 @@ function bindCameraInput(canvas) {
     if (event.code === "KeyQ") freeHeld.down = false;
   });
   ensureCameraHud();
+  ensureControlSettings();
+}
+
+// ---- 3D kontrol ayar paneli ----
+const GEAR_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.4-2.5 1a7.7 7.7 0 0 0-1.7-1L15 3.3h-4l-.3 2.7a7.7 7.7 0 0 0-1.7 1l-2.5-1-2 3.4L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.4 2.5-1a7.7 7.7 0 0 0 1.7 1l.3 2.7h4l.3-2.7a7.7 7.7 0 0 0 1.7-1l2.5 1 2-3.4zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>';
+
+function settingRow(labelText, input, valueText) {
+  const row = document.createElement("label");
+  row.className = "control-row";
+  const head = document.createElement("span");
+  head.className = "control-row-head";
+  const name = document.createElement("span");
+  name.textContent = labelText;
+  head.append(name);
+  if (valueText) head.append(valueText);
+  row.append(head, input);
+  return row;
+}
+
+function slider(min, max, step) {
+  const input = document.createElement("input");
+  input.type = "range";
+  input.min = String(min);
+  input.max = String(max);
+  input.step = String(step);
+  return input;
+}
+
+function ensureControlSettings() {
+  const host = document.getElementById("office-floor");
+  if (!host || document.getElementById("control-settings-toggle")) return;
+  const button = document.createElement("button");
+  button.id = "control-settings-toggle";
+  button.className = "control-settings-toggle";
+  button.type = "button";
+  button.title = "3D kontrol ayarları";
+  button.setAttribute("aria-label", "3D kontrol ayarları");
+  button.setAttribute("aria-expanded", "false");
+  button.setAttribute("aria-controls", "control-settings");
+  button.innerHTML = GEAR_ICON;
+
+  const panel = document.createElement("div");
+  panel.id = "control-settings";
+  panel.className = "control-settings";
+  panel.hidden = true;
+  panel.setAttribute("role", "dialog");
+  panel.setAttribute("aria-label", "3D kontrol ayarları");
+  const title = document.createElement("p");
+  title.className = "control-settings-title";
+  title.textContent = "Kontrol Ayarları";
+
+  const sens = slider(0.2, 3, 0.1);
+  const sensValue = document.createElement("output");
+  const speed = slider(0.5, 2, 0.1);
+  const speedValue = document.createElement("output");
+  const invert = document.createElement("input");
+  invert.type = "checkbox";
+  invert.className = "control-switch";
+  const reset = document.createElement("button");
+  reset.type = "button";
+  reset.className = "control-reset";
+  reset.textContent = "Varsayılanlara Sıfırla";
+
+  const paint = () => {
+    sens.value = String(controlSettings.sensitivity);
+    sensValue.textContent = controlSettings.sensitivity.toFixed(1) + "x";
+    speed.value = String(controlSettings.moveSpeed);
+    speedValue.textContent = controlSettings.moveSpeed.toFixed(1) + "x";
+    invert.checked = controlSettings.invertY;
+  };
+  sens.addEventListener("input", () => { controlSettings.sensitivity = Number(sens.value); saveControlSettings(); paint(); });
+  speed.addEventListener("input", () => { controlSettings.moveSpeed = Number(speed.value); saveControlSettings(); paint(); });
+  invert.addEventListener("change", () => { controlSettings.invertY = invert.checked; saveControlSettings(); paint(); });
+  reset.addEventListener("click", () => { Object.assign(controlSettings, CONTROL_DEFAULTS); saveControlSettings(); paint(); });
+
+  const invertRow = settingRow("Y Eksenini Ters Çevir", invert);
+  invertRow.classList.add("is-toggle");
+  panel.append(
+    title,
+    settingRow("Fare Hassasiyeti", sens, sensValue),
+    settingRow("Hareket Hızı", speed, speedValue),
+    invertRow,
+    reset,
+  );
+  paint();
+  button.addEventListener("click", () => toggleControlSettings());
+  document.addEventListener("pointerdown", (event) => {
+    if (!settingsOpen()) return;
+    if (panel.contains(event.target) || button.contains(event.target)) return;
+    toggleControlSettings(false);
+  });
+  host.append(button, panel);
+}
+
+function toggleControlSettings(force) {
+  const panel = document.getElementById("control-settings");
+  const button = document.getElementById("control-settings-toggle");
+  if (!panel || !button) return;
+  const open = typeof force === "boolean" ? force : panel.hidden;
+  panel.hidden = !open;
+  button.setAttribute("aria-expanded", open ? "true" : "false");
+  button.classList.toggle("is-on", open);
+  if (open) releaseLook();
 }
 
 function lockRoomCamera() {
@@ -1406,10 +1636,14 @@ function handleHits(hits) {
 function bindOfficeInput(canvas) {
   let down = null;
   canvas.addEventListener("pointerdown", (event) => {
-    down = { x: event.clientX, y: event.clientY };
+    down = { x: event.clientX, y: event.clientY, lockClick: camMode === "first" && document.pointerLockElement !== canvas };
   });
   canvas.addEventListener("pointerup", (event) => {
     if (!down || !camera) return;
+    if (document.pointerLockElement === canvas || (camMode === "first" && down.lockClick)) {
+      down = null;
+      return;
+    }
     const dx = event.clientX - down.x;
     const dy = event.clientY - down.y;
     down = null;
@@ -2204,7 +2438,10 @@ window.showOfficeChatBubble = showOfficeChatBubble;
 function frame(now) {
   requestAnimationFrame(frame);
   const view = document.getElementById("view-office");
-  if (!view || view.classList.contains("hidden")) return;
+  if (!view || view.classList.contains("hidden")) {
+    if (pointerLocked()) releaseLook();
+    return;
+  }
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const time = now * 0.001;
   if (glide) {
