@@ -1193,6 +1193,31 @@
     say(channel, input.value, false);
     input.value = "";
   });
+  const ROOM_CHAT_KEY = "bcd-room-chat-collapsed";
+
+  function setRoomChatCollapsed(collapsed) {
+    const box = document.getElementById("room-chat");
+    const toggle = document.getElementById("room-chat-toggle");
+    if (!box || !toggle) return;
+    box.classList.toggle("is-collapsed", collapsed);
+    toggle.setAttribute("aria-expanded", collapsed ? "false" : "true");
+    const label = collapsed ? "Oda sohbetini aç" : "Oda sohbetini daralt";
+    toggle.setAttribute("aria-label", label);
+    toggle.title = label;
+    try { localStorage.setItem(ROOM_CHAT_KEY, collapsed ? "1" : "0"); } catch (error) { /* depolama kapalı */ }
+  }
+
+  const roomChatToggle = document.getElementById("room-chat-toggle");
+  if (roomChatToggle) {
+    let collapsed = false;
+    try { collapsed = localStorage.getItem(ROOM_CHAT_KEY) === "1"; } catch (error) { collapsed = false; }
+    setRoomChatCollapsed(collapsed);
+    roomChatToggle.addEventListener("click", () => {
+      const box = document.getElementById("room-chat");
+      setRoomChatCollapsed(!(box && box.classList.contains("is-collapsed")));
+    });
+  }
+
   document.getElementById("room-form").addEventListener("submit", (event) => {
     event.preventDefault();
     const input = document.getElementById("room-text");
