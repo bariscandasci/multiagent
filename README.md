@@ -43,7 +43,7 @@ LLM için `LLM_PROVIDER` değerini `gemini` yapın ve `GEMINI_API_KEY` doldurun.
 
 ## Veritabanı (Supabase / PostgreSQL)
 
-`DATABASE_URL` boşsa veri `data/` altındaki JSON ve SQLite dosyalarında durur. Doluysa kullanıcılar, finans defteri, CRM, ajan ayarları, hafıza, bilgi bankası, sohbet geçmişi, proje kayıtları ve ofis kanalları PostgreSQL tablolarına yazılır. Şema `storage/schema.sql` dosyasındadır.
+`DATABASE_URL` boşsa veri `data/` altındaki JSON ve SQLite dosyalarında durur. Doluysa kullanıcılar, finans defteri, CRM, ajan ayarları, hafıza, bilgi bankası, sohbet geçmişi, proje kayıtları, ofis kanalları ve mesajları, ortak ekran (YouTube) durumu ve ajanların konuşma durumu (LangGraph checkpoint) PostgreSQL tablolarına yazılır; sunucu yeniden başlasa da kaybolmaz. Yalnız o an odada bağlı olan kişiler süreç belleğindedir; bağlantı kopunca istemciler kendiliğinden yeniden bağlanır. Şema `storage/schema.sql` dosyasındadır.
 
 ```bash
 python -m storage.migrate --schema            # tabloları kurar (tekrar çalıştırılabilir)

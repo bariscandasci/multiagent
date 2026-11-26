@@ -1,4 +1,8 @@
-"""Süreç içi grafik belleği ve diske yazılan konuşma geçmişi."""
+"""Grafik belleği (LangGraph checkpointer) ve kalıcı konuşma geçmişi.
+
+`DATABASE_URL` doluysa grafik durumu PostgreSQL'de (Supabase) tutulur ve
+sunucu yeniden başlasa da kaybolmaz. Boşsa süreç belleğinde kalır.
+"""
 
 from __future__ import annotations
 
@@ -11,6 +15,7 @@ from langgraph.checkpoint.memory import MemorySaver
 
 from agents.graph import build_graph
 from memory.conversations import append_message, set_pending_plan
+from tools.json_store import database_url
 
 logger = logging.getLogger(__name__)
 
@@ -30,11 +35,20 @@ def latest_answer(messages: list) -> str:
     return ""
 
 
+def build_checkpointer():
+    url = database_url()
+    if not url:
+        return MemorySaver()
+    from storage.postgres import get_checkpointer
+
+    return get_checkpointer(url)
+
+
 class Orchestrator:
-    """Tek süreçte oturumları MemorySaver ile tutar."""
+    """Oturumları thread_id ile ayırır; durum checkpointer'da tutulur."""
 
     def __init__(self) -> None:
-        self.checkpointer = MemorySaver()
+        self.checkpointer = build_checkpointer()
         self.graph = build_graph(checkpointer=self.checkpointer)
 
     def ask(self, message: str, session_id: str | None = None) -> dict:

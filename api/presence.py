@@ -1,17 +1,51 @@
 """Çalışan varlığı, ekip kanalları ve toplantı odası durumu.
 
-Durum süreç belleğindedir. Testler `reset_hub` ile sıfırlar; canlı deftere yazılmaz.
+Bağlı kişiler süreç belleğindedir. Kanallar, mesajlar ve ortak ekran (YouTube)
+durumu kalıcı depoya yazılır; `DATABASE_URL` doluysa Supabase'e.
+Testler `reset_hub` ile sıfırlar ve `SCREEN_PATH` yolunu geçici dosyaya çevirir.
 """
 
 from __future__ import annotations
 
+import copy
 import json
+import logging
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import WebSocket, WebSocketDisconnect
+
+from config import ROOT
+
+SCREEN_PATH = ROOT / "data" / "ofis" / "ekran.json"
+logger = logging.getLogger(__name__)
+# Kalıcı yazmalar olay döngüsünü bekletmesin: tek iş parçacığı, sıra korunur.
+_writer = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ofis-kayit")
+
+
+def _run_safely(func, *args) -> None:
+    try:
+        func(*args)
+    except Exception:
+        logger.exception("Ofis kaydı yazılamadı")
+
+
+def store_later(func, *args) -> None:
+    try:
+        _writer.submit(_run_safely, func, *args)
+    except RuntimeError:
+        _run_safely(func, *args)
+
+
+def flush_writes() -> None:
+    """Sıradaki bütün kalıcı yazmaların bitmesini bekler."""
+    try:
+        _writer.submit(lambda: None).result(timeout=30)
+    except RuntimeError:
+        pass
 
 CHANNELS = ("genel", "projeler", "room")
 STATUSES = ("online", "meeting", "busy")
@@ -155,6 +189,7 @@ class PresenceHub:
     def load_persisted(self) -> None:
         from api.db import channel_state
 
+        flush_writes()
         catalog, stored = channel_state()
         channels = {name: [] for name in CHANNELS}
         for item in catalog:
@@ -164,6 +199,23 @@ class PresenceHub:
             channels.setdefault(name, [])
             channels[name] = list(rows[-MAX_MESSAGES:])
         self.channels = channels
+        self._restore_media()
+
+    def _restore_media(self) -> None:
+        """Yeniden başlatmadan önce oynayan YouTube yayınını geri yükler."""
+        from tools.json_store import read_json
+
+        try:
+            saved = read_json(SCREEN_PATH)
+        except Exception:
+            return
+        if isinstance(saved, dict) and saved.get("mode") == "youtube" and YOUTUBE_ID.fullmatch(str(saved.get("video_id") or "")):
+            self.office_screen_state = saved
+
+    def _persist_media(self) -> None:
+        from tools.json_store import save_json_safe
+
+        store_later(save_json_safe, SCREEN_PATH, copy.deepcopy(self.office_screen_state))
 
     def ensure_text_channel(self, name: str) -> None:
         if name and name not in self.channels:
@@ -188,6 +240,7 @@ class PresenceHub:
     @media.setter
     def media(self, value: dict[str, Any]) -> None:
         self.office_screen_state = value
+        self._persist_media()
 
     def reset(self) -> None:
         self.peers.clear()
@@ -420,12 +473,9 @@ class PresenceHub:
         rows = self.channels[channel]
         rows.append(item)
         del rows[:-MAX_MESSAGES]
-        try:
-            from api.db import save_message
+        from api.db import save_message
 
-            save_message(item)
-        except Exception:
-            pass
+        store_later(save_message, dict(item))
         return {"type": "chat", **item}
 
     def _media(self, peer_id: str, payload: dict[str, Any]) -> dict[str, Any] | None:
@@ -559,6 +609,7 @@ class PresenceHub:
         elif action == "play":
             self.media["is_playing"] = True
             self.media["playing"] = True
+        self._persist_media()
         return {"type": "screen_sync", "action": action, "office_screen_state": self.media_view()}
 
     def publish_screen(self, payload: dict[str, Any]) -> dict[str, Any] | None:

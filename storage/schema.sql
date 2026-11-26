@@ -129,6 +129,44 @@ create table if not exists office_messages (
 );
 create index if not exists office_messages_channel_id on office_messages (channel, id desc);
 
+-- LangGraph konuşma durumu (langgraph-checkpoint-postgres ile aynı yapı).
+create table if not exists checkpoint_migrations (v integer primary key);
+create table if not exists checkpoints (
+    thread_id text not null,
+    checkpoint_ns text not null default '',
+    checkpoint_id text not null,
+    parent_checkpoint_id text,
+    type text,
+    checkpoint jsonb not null,
+    metadata jsonb not null default '{}'::jsonb,
+    primary key (thread_id, checkpoint_ns, checkpoint_id)
+);
+create table if not exists checkpoint_blobs (
+    thread_id text not null,
+    checkpoint_ns text not null default '',
+    channel text not null,
+    version text not null,
+    type text not null,
+    blob bytea,
+    primary key (thread_id, checkpoint_ns, channel, version)
+);
+create table if not exists checkpoint_writes (
+    thread_id text not null,
+    checkpoint_ns text not null default '',
+    checkpoint_id text not null,
+    task_id text not null,
+    idx integer not null,
+    channel text not null,
+    type text,
+    blob bytea not null,
+    task_path text not null default '',
+    primary key (thread_id, checkpoint_ns, checkpoint_id, task_id, idx)
+);
+create index if not exists checkpoints_thread_id_idx on checkpoints (thread_id);
+create index if not exists checkpoint_blobs_thread_id_idx on checkpoint_blobs (thread_id);
+create index if not exists checkpoint_writes_thread_id_idx on checkpoint_writes (thread_id);
+insert into checkpoint_migrations (v) select generate_series(0, 9) on conflict (v) do nothing;
+
 insert into office_channels (name, label, kind) values
     ('genel', 'genel', 'text'),
     ('projeler', 'projeler', 'text'),
@@ -143,7 +181,8 @@ begin
     foreach t in array array[
         'app_settings', 'app_users', 'expenses', 'crm_opportunities', 'agent_settings',
         'memory_notes', 'knowledge_documents', 'chat_sessions', 'chat_messages',
-        'projects', 'documents', 'office_channels', 'office_messages'
+        'projects', 'documents', 'office_channels', 'office_messages',
+        'checkpoint_migrations', 'checkpoints', 'checkpoint_blobs', 'checkpoint_writes'
     ] loop
         execute format('alter table %I enable row level security', t);
         if exists (select 1 from pg_roles where rolname = 'anon') then
