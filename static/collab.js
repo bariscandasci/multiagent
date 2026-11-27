@@ -563,6 +563,14 @@
       rememberChannel(payload.channel);
       return;
     }
+    if (payload.type === "channel_renamed" && payload.channel) {
+      onChannelRenamed(payload.channel);
+      return;
+    }
+    if (payload.type === "channel_removed" && payload.channel) {
+      onChannelRemoved(payload.channel);
+      return;
+    }
     if (payload.type === "pose") {
       if (!payload.id || payload.id === selfId || !peers.has(payload.id)) return;
       peers.set(payload.id, Object.assign(peers.get(payload.id), payload));
@@ -1207,6 +1215,7 @@
     const voiceAnchor = document.getElementById("voice-roster") || document.getElementById("nav-office");
     let textCursor = textAnchor;
     let voiceCursor = voiceAnchor;
+    paintDefaultNav();
     catalog.forEach((item) => {
       if (!item || item.name === "genel" || item.name === "projeler" || item.name === "room") return;
       const button = document.createElement("button");
@@ -1246,6 +1255,99 @@
     paintChannelNav();
     paintRoster();
     paintUnread();
+  }
+
+  // Sabit (HTML'deki) varsayılan kanallar: adları katalogdan gelir, silinmişse gizlenir.
+  const DEFAULT_NAV = { genel: "nav-genel", projeler: "nav-projeler", room: "nav-office" };
+
+  function setNavLabel(button, text) {
+    const mark = button.querySelector(".ch");
+    let node = mark ? mark.nextSibling : button.firstChild;
+    if (!node || node.nodeType !== Node.TEXT_NODE) {
+      node = document.createTextNode("");
+      if (mark) mark.after(node);
+      else button.prepend(node);
+    }
+    node.textContent = " " + text + (button.id === "nav-office" ? " " : "");
+  }
+
+  function paintDefaultNav() {
+    Object.keys(DEFAULT_NAV).forEach((name) => {
+      const button = document.getElementById(DEFAULT_NAV[name]);
+      if (!button || !catalog.length) return;
+      const row = catalog.find((item) => item.name === name);
+      button.hidden = !row;
+      if (row) setNavLabel(button, row.label || name);
+    });
+  }
+
+  // Kanalın görünen adı (topluluk kanalı: topluluk ayrıntısından; ana kanal: katalogdan).
+  function channelLabel(key) {
+    const text = String(key || "");
+    if (text.includes(":")) {
+      const detail = window.bcdCommunityDetail ? window.bcdCommunityDetail(text.split(":")[0]) : null;
+      const row = detail && (detail.channels || []).find((item) => item.key === text);
+      return row ? row.label : text.split(":")[1];
+    }
+    const row = catalog.find((item) => item.name === text);
+    return row ? row.label || text : text === "room" ? "Genel" : text;
+  }
+  window.bcdChannelLabel = channelLabel;
+  window.bcdChannelCatalog = () => catalog.map((item) => Object.assign({}, item));
+
+  function paintChannelHeader() {
+    const shown = channelLabel(channel);
+    const title = document.getElementById("channel-title");
+    if (title) title.textContent = "# " + shown;
+    const welcome = document.getElementById("channel-welcome");
+    if (welcome) welcome.textContent = "#" + shown + " kanalına hoş geldiniz";
+    const input = document.getElementById("channel-text");
+    if (input) input.placeholder = "#" + shown + " kanalına mesaj gönder";
+  }
+
+  function onChannelRenamed(item) {
+    const key = item.key || item.name;
+    if (!key.includes(":")) {
+      const row = catalog.find((entry) => entry.name === key);
+      if (row) row.label = item.label;
+      else catalog.push({ name: item.name, label: item.label, kind: item.kind });
+      paintCatalog(catalog.slice());
+    } else {
+      window.dispatchEvent(new CustomEvent("bcd:community", { detail: { type: "community", id: key.split(":")[0] } }));
+    }
+    if (voiceChannel === key) {
+      voiceLabel = item.label;
+      paintStageTitle();
+    }
+    if (channel === key) paintChannelHeader();
+  }
+
+  function onChannelRemoved(item) {
+    const key = item.key || item.name;
+    history.delete(key);
+    shownFrom.delete(key);
+    if (unread.delete(key)) paintUnread();
+    const community = key.includes(":") ? key.split(":")[0] : "";
+    if (!community) paintCatalog(catalog.filter((entry) => entry.name !== key));
+    if (voiceOn && voiceChannel === key) {
+      leaveVoice();
+      note("Bulunduğunuz sesli kanal kapatıldı.");
+      if (window.bcdNotify) window.bcdNotify.show({ key: "channel-removed:" + key, from: "Sistem", where: "Sesli kanal", text: (item.label || item.name) + " kanalı kapatıldı." });
+    }
+    if (channel === key) {
+      let next = "";
+      if (community) {
+        const detail = window.bcdCommunityDetail ? window.bcdCommunityDetail(community) : null;
+        const row = detail && (detail.channels || []).find((entry) => entry.kind === "text" && entry.key !== key);
+        next = row ? row.key : "";
+      } else {
+        const row = catalog.find((entry) => entry.kind === "text" && entry.name !== key);
+        next = row ? row.name : "";
+      }
+      openChannel(next || "genel", false);
+      note("#" + (item.label || item.name) + " kanalı kapatıldı.");
+    }
+    if (community) window.dispatchEvent(new CustomEvent("bcd:community", { detail: { type: "community", id: community } }));
   }
 
   function rememberChannel(item) {
@@ -1858,13 +1960,7 @@
     stopTyping();
     const asked = String(name || "genel");
     channel = /^((c-[a-f0-9]{10}):)?[a-z0-9][a-z0-9-]{0,31}$/.test(asked) ? asked : "genel";
-    const shown = channel.includes(":") ? channel.split(":")[1] : channel;
-    const title = document.getElementById("channel-title");
-    if (title) title.textContent = "# " + shown;
-    const welcome = document.getElementById("channel-welcome");
-    if (welcome) welcome.textContent = "#" + shown + " kanalına hoş geldiniz";
-    const input = document.getElementById("channel-text");
-    if (input) input.placeholder = "#" + shown + " kanalına mesaj gönder";
+    paintChannelHeader();
     paintTyping();
     if (voiceOn) {
       document.body.classList.add("chat-open");
@@ -1895,7 +1991,7 @@
 
   async function joinVoice(target, label) {
     const wanted = typeof target === "string" && target ? target : "room";
-    const wantedLabel = typeof label === "string" && label ? label : (wanted === "room" ? "Genel" : wanted.split(":").pop());
+    const wantedLabel = typeof label === "string" && label ? label : channelLabel(wanted);
     if (voiceOn && wanted !== voiceChannel) {
       stopOwnMedia("Kanal değişti: kamera ve ekran paylaşımı kapatıldı.");
       // Başka bir sesli kanala geçiş: eski odadaki bağlantılar kapanır.

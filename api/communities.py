@@ -132,7 +132,10 @@ async def add_channel(community_id: str, body: ChannelBody, request: Request) ->
 
 @router.delete("/{community_id}/channels/{name}")
 async def remove_channel(community_id: str, name: str, request: Request) -> dict:
-    _call(store.remove_channel, effective_account(request.scope), community_id, name)
+    row = _call(store.remove_channel, effective_account(request.scope), community_id, name)
+    from api.presence import get_hub
+
+    await get_hub().channel_removed(row, community_id)
     await _notify(community_id)
     return {"deleted": True}
 

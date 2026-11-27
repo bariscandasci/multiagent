@@ -131,6 +131,7 @@
         const button = el("button", "nav-btn");
         button.type = "button";
         button.dataset.channelNav = channel.key;
+        button.dataset.channelKind = kind;
         button.append(el("span", "ch", mark), document.createTextNode(" " + channel.label));
         button.addEventListener("click", () => {
           if (kind === "text") {
@@ -140,20 +141,6 @@
           }
         });
         row.append(button);
-        if (has("manage_channels")) {
-          const remove = el("button", "community-channel-remove", "×");
-          remove.type = "button";
-          remove.title = "Kanalı sil";
-          remove.setAttribute("aria-label", channel.label + " kanalını sil");
-          remove.addEventListener("click", async () => {
-            if (!window.confirm("#" + channel.label + " kanalı silinsin mi?")) return;
-            try {
-              await api("/api/communities/" + state.active + "/channels/" + encodeURIComponent(channel.name), { method: "DELETE" });
-              await refresh();
-            } catch (error) { toast(error.message); }
-          });
-          row.append(remove);
-        }
         box.append(row);
         if (kind === "voice" && window.bcdVoicePeople) {
           const people = window.bcdVoicePeople(channel.key);
@@ -689,6 +676,10 @@
     paintMembers();
     if (state.active !== DEFAULT_ID) paintChannels();
   });
+  // Kanal yönetimi (static/channels.js) için: yetki ve topluluk ayrıntısı.
+  window.bcdCanManageChannels = () => has("manage_channels");
+  window.bcdActiveCommunity = () => state.active;
+  window.bcdCommunityDetail = (id) => (id && id !== state.active ? details.get(id) || null : state.detail);
   window.addEventListener("bcd:community", (event) => {
     const payload = event.detail || {};
     if (payload.removed && payload.id === state.active) {

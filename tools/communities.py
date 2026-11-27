@@ -507,18 +507,62 @@ def add_channel(account: dict | None, community_id: str, name: str, kind: str) -
     return {**row, "key": channel_key(doc["id"], slug)}
 
 
-def remove_channel(account: dict | None, community_id: str, name: str) -> None:
+def _channel_label(value: object) -> str:
+    """Kullanıcının yazdığı ad: baştaki # atılır (arayüz # işaretini kendisi gösterir)."""
+    return _label(str(value or "").strip().lstrip("#").strip(), "Kanal adı", 2, 40)
+
+
+def rename_channel(account: dict | None, community_id: str, name: str, label: object) -> dict:
+    """Kanalın görünen adını değiştirir; kanal anahtarı ve mesaj geçmişi korunur."""
+    doc, _ = _require(load(community_id), account, "manage_channels")
+    text = _channel_label(label)
+    if doc["id"] == DEFAULT_ID:
+        from api.db import rename_channel as rename_row
+
+        try:
+            row = rename_row(name, text)
+        except LookupError as exc:
+            raise CommunityError(404, "Kanal bulunamadı.") from exc
+        return {**row, "key": row["name"]}
+    with json_lock(_path(doc["id"])):
+        row = next((item for item in doc["channels"] if item["name"] == name), None)
+        if row is None:
+            raise CommunityError(404, "Kanal bulunamadı.")
+        row["label"] = text
+        _save(doc)
+    return {**row, "key": channel_key(doc["id"], name)}
+
+
+def remove_channel(account: dict | None, community_id: str, name: str) -> dict:
+    """Kanalı ve mesaj geçmişini siler. En az bir metin kanalı kalmalı; varsayılan sesli oda silinmez."""
     doc, _ = _require(load(community_id), account, "manage_channels")
     if doc["id"] == DEFAULT_ID:
-        raise CommunityError(422, "Ana topluluğun kanalları buradan silinemez.")
+        from api.db import delete_channel, list_channels
+
+        rows = list_channels()
+        row = next((item for item in rows if item["name"] == name), None)
+        if row is None:
+            raise CommunityError(404, "Kanal bulunamadı.")
+        if name == "room":
+            raise CommunityError(422, "Varsayılan sesli kanal silinemez; adını değiştirebilirsiniz.")
+        if row["kind"] == "text" and not any(item["kind"] == "text" and item["name"] != name for item in rows):
+            raise CommunityError(422, "En az bir metin kanalı kalmalı.")
+        delete_channel(name)
+        return {**row, "key": name}
     with json_lock(_path(doc["id"])):
+        row = next((item for item in doc["channels"] if item["name"] == name), None)
         kept = [item for item in doc["channels"] if item["name"] != name]
-        if len(kept) == len(doc["channels"]):
+        if row is None:
             raise CommunityError(404, "Kanal bulunamadı.")
         if not any(item["kind"] == "text" for item in kept):
             raise CommunityError(422, "En az bir metin kanalı kalmalı.")
         doc["channels"] = kept
         _save(doc)
+    key = channel_key(doc["id"], name)
+    from api.db import delete_channel_messages
+
+    delete_channel_messages(key)
+    return {**row, "key": key}
 
 
 def _clean_permissions(values: object) -> list[str]:

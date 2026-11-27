@@ -26,12 +26,12 @@ def test_channel_page_and_script_are_served():
         script = client.get("/collab.js")
         channels = client.get("/api/channels")
     assert page.status_code == 200
-    assert 'id="employee-form"' in page.text
+    assert 'id="profile-modal"' in page.text and 'id="employee-name"' in page.text
     assert 'id="nav-genel"' in page.text
     assert 'id="nav-projeler"' in page.text
     assert "Genel Toplantı Odası" in page.text
     assert ">3D Oda</button>" in page.text
-    assert 'src="/collab.js?v=20261127-9"' in page.text
+    assert 'src="/collab.js?v=20261127-10"' in page.text
     assert "Kayıtlı Ekip Üyeleri" in page.text
     assert "← Odaya Dön (ESC)" in page.text
     assert "3D Odadan Çık" in page.text
