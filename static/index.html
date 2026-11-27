@@ -256,7 +256,7 @@
       .iso-bob, .iso-arm, .iso-screen, .role-dot { animation: none !important; }
     }
   </style>
-  <link rel="stylesheet" href="/style.css?v=20261127-5">
+  <link rel="stylesheet" href="/style.css?v=20261127-7">
 </head>
 <body data-mode="team" class="members-off">
   <div class="app">
@@ -855,6 +855,11 @@
           <option value="busy">Meşgul</option>
         </select>
         <button class="nav-btn mt-2" type="submit">Profili kaydet</button>
+        <fieldset class="notify-settings">
+          <legend class="block text-[11px] uppercase tracking-[0.14em] text-zinc-500">Bildirimler</legend>
+          <label><input id="notify-sound" type="checkbox"> Yeni mesajda bildirim sesi</label>
+          <label><input id="notify-desktop" type="checkbox"> Pencere arka plandayken masaüstü bildirimi</label>
+        </fieldset>
       </form>
       <div id="founder-tools" class="employee-card hidden" style="position:static">
         <p class="text-[11px] uppercase tracking-[0.14em] text-zinc-500">Kayıtlı Ekip Üyeleri</p>
@@ -2475,10 +2480,10 @@
     loadProjects();
     loadLedger();
   </script>
-  <script src="/collab.js?v=20261127-5"></script>
-  <script src="/communities.js?v=20261127-5"></script>
-  <script src="/social.js?v=20261127-5"></script>
-  <script type="module" src="/office.js?v=20261127-5"></script>
+  <script src="/collab.js?v=20261127-7"></script>
+  <script src="/communities.js?v=20261127-6"></script>
+  <script src="/social.js?v=20261127-7"></script>
+  <script type="module" src="/office.js?v=20261127-6"></script>
   <script src="/app.js?v=20261127-3"></script>
 </body>
 </html>

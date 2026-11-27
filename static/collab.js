@@ -12,8 +12,26 @@
   const iceQueues = new Map();
   let socket = null;
   let selfId = "";
-  // Her topluluğun kendi 3D ofisi var; avatarlar yalnız aynı ofistekilere görünür.
+  // 3D oda anahtarı: sesli kanaldaysan o kanalın odası (her kanal ayrı oda), değilsen
+  // açık topluluğun lobisi. Avatarlar ve ortak ekran yalnız aynı odadakilere görünür.
   let office = "bcd";
+  let communityRoom = "bcd";
+
+  function desiredOffice() {
+    return voiceOn ? voiceChannel : communityRoom;
+  }
+
+  function syncOffice() {
+    const next = desiredOffice();
+    if (next === office) return;
+    office = next;
+    if (socket && socket.readyState === WebSocket.OPEN) send({ type: "office", room: office });
+    publishPeers();
+  }
+
+  function screenUrl() {
+    return "/api/office/screen?room=" + encodeURIComponent(office);
+  }
   let voiceOn = false;
   // Hangi sesli kanaldayız: ana topluluğun "room"u veya "<topluluk>:<kanal>".
   let voiceChannel = "room";
@@ -62,10 +80,10 @@
       socket.send(JSON.stringify(message));
       return;
     }
-    fetch("/api/office/screen", {
+    fetch(screenUrl(), {
       method: "POST",
       credentials: "same-origin",
-      headers: Object.assign({ "content-type": "application/json" }, office !== "bcd" ? { "x-community": office } : {}),
+      headers: { "content-type": "application/json" },
       body: JSON.stringify(message),
     }).catch(() => note("Ekran odadaki diğer kişilere iletilemedi."));
   }
@@ -190,11 +208,206 @@
     if (window.setOfficeAgents) window.setOfficeAgents(window.officeAgentsEnabled);
     window.officeBotList = (detail && detail.bots) || [];
     if (window.setOfficeBots) window.setOfficeBots(window.officeBotList);
-    if (next === office) return;
-    office = next;
-    if (socket && socket.readyState === WebSocket.OPEN) send({ type: "office", community: office });
-    publishPeers();
+    communityRoom = next;
+    syncOffice();
   });
+
+  // ---- Bildirimler: toast, ses, işletim sistemi bildirimi ve okunmamış sayaçları ----
+  const NOTIFY_KEY = "bcd-notify";
+  const notifyPrefs = (() => {
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem(NOTIFY_KEY) || "{}"); } catch (error) { saved = {}; }
+    return { sound: saved.sound !== false, desktop: saved.desktop !== false };
+  })();
+  const unread = new Map();
+  let audioContext = null;
+
+  function saveNotifyPrefs() {
+    try { localStorage.setItem(NOTIFY_KEY, JSON.stringify(notifyPrefs)); } catch (error) { /* depolama kapalı */ }
+  }
+
+  // Harici dosya olmadan, Web Audio ile yumuşak iki notalı bildirim sesi.
+  function chime() {
+    if (!notifyPrefs.sound) return;
+    try {
+      const Context = window.AudioContext || window.webkitAudioContext;
+      if (!Context) return;
+      audioContext = audioContext || new Context();
+      if (audioContext.state === "suspended") audioContext.resume().catch(() => {});
+      const now = audioContext.currentTime;
+      [[880, 0], [1318.5, 0.11]].forEach(([frequency, offset]) => {
+        const oscillator = audioContext.createOscillator();
+        const gain = audioContext.createGain();
+        oscillator.type = "sine";
+        oscillator.frequency.value = frequency;
+        gain.gain.setValueAtTime(0.0001, now + offset);
+        gain.gain.exponentialRampToValueAtTime(0.18, now + offset + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.32);
+        oscillator.connect(gain).connect(audioContext.destination);
+        oscillator.start(now + offset);
+        oscillator.stop(now + offset + 0.35);
+      });
+    } catch (error) {
+      /* ses çalınamadı */
+    }
+  }
+
+  function toastStack() {
+    let stack = document.getElementById("notify-stack");
+    if (!stack) {
+      stack = document.createElement("div");
+      stack.id = "notify-stack";
+      stack.className = "notify-stack";
+      stack.setAttribute("aria-live", "polite");
+      document.body.appendChild(stack);
+    }
+    return stack;
+  }
+
+  function showToast(info) {
+    const stack = toastStack();
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = "notify-card";
+    const badge = document.createElement("span");
+    badge.className = "notify-avatar";
+    badge.style.background = hue(info.from);
+    badge.textContent = String(info.from || "?").trim().charAt(0).toLocaleUpperCase("tr");
+    const body = document.createElement("span");
+    body.className = "notify-body";
+    const where = document.createElement("small");
+    where.textContent = info.where;
+    const who = document.createElement("strong");
+    who.textContent = info.from;
+    const text = document.createElement("span");
+    text.textContent = String(info.text || "").slice(0, 140);
+    body.append(where, who, text);
+    card.append(badge, body);
+    const close = () => {
+      card.classList.add("is-out");
+      window.setTimeout(() => card.remove(), 250);
+    };
+    card.addEventListener("click", () => {
+      close();
+      if (info.open) info.open();
+    });
+    stack.prepend(card);
+    while (stack.children.length > 4) stack.lastChild.remove();
+    window.setTimeout(close, 6500);
+  }
+
+  function osNotify(info) {
+    if (!notifyPrefs.desktop || !("Notification" in window) || Notification.permission !== "granted") return;
+    try {
+      const item = new Notification(info.from + " • " + info.where, { body: String(info.text || "").slice(0, 180), tag: info.key, silent: true });
+      item.onclick = () => {
+        window.focus();
+        item.close();
+        if (info.open) info.open();
+      };
+    } catch (error) {
+      /* bildirim gösterilemedi */
+    }
+  }
+
+  function paintUnread() {
+    document.querySelectorAll("[data-channel-nav]").forEach((button) => {
+      const count = unread.get(button.dataset.channelNav) || 0;
+      let badge = button.querySelector(".nav-unread");
+      if (!count) {
+        if (badge) badge.remove();
+        return;
+      }
+      if (!badge) {
+        badge = document.createElement("span");
+        badge.className = "nav-unread";
+        button.appendChild(badge);
+      }
+      badge.textContent = count > 9 ? "9+" : String(count);
+    });
+    const logo = document.querySelector(".rail-logo");
+    if (logo) logo.classList.toggle("has-unread", Array.from(unread.keys()).some((key) => !key.includes(":") && unread.get(key)));
+    window.dispatchEvent(new CustomEvent("bcd:unread"));
+  }
+
+  function markRead(key) {
+    if (!unread.has(key)) return;
+    unread.delete(key);
+    paintUnread();
+  }
+
+  function channelVisible(key) {
+    const view = document.body.dataset.view;
+    return key === channel && (view === "channels" || document.body.classList.contains("chat-open"));
+  }
+
+  function communityName(id) {
+    const list = window.bcdCommunities && window.bcdCommunities.list ? window.bcdCommunities.list() : [];
+    const found = list.find((item) => item.id === id);
+    return (found && found.name) || (id === "bcd" ? "BCD Technologies" : "Topluluk");
+  }
+
+  async function openFromNotice(key) {
+    const owner = key.includes(":") ? key.split(":")[0] : "bcd";
+    if (window.bcdCommunities && window.bcdCommunities.active() !== owner) await window.bcdCommunities.select(owner);
+    openChannel(key);
+  }
+
+  function noticeChannelMessage(item) {
+    if (!item || item.channel === "room" || (item.id === selfId && !item.agent)) return;
+    const key = item.channel;
+    const visible = channelVisible(key);
+    if (!visible) {
+      unread.set(key, (unread.get(key) || 0) + 1);
+      paintUnread();
+    }
+    if (visible && !document.hidden) return;
+    const owner = key.includes(":") ? key.split(":")[0] : "bcd";
+    const info = {
+      key: "ch:" + key,
+      from: item.name || "Ekip",
+      where: communityName(owner) + " • #" + (key.includes(":") ? key.split(":")[1] : key),
+      text: item.text || ((item.attachments || []).length ? "📎 Dosya gönderdi" : ""),
+      open: () => openFromNotice(key),
+    };
+    window.bcdNotify.show(info);
+  }
+
+  window.bcdNotify = {
+    show(info) {
+      chime();
+      if (!document.hidden) showToast(info);
+      else osNotify(info);
+    },
+    prefs: notifyPrefs,
+    setPref(name, value) {
+      notifyPrefs[name] = Boolean(value);
+      saveNotifyPrefs();
+      if (name === "desktop" && value && "Notification" in window && Notification.permission === "default") Notification.requestPermission().catch(() => {});
+    },
+  };
+  window.bcdPaintUnread = paintUnread;
+  [["notify-sound", "sound"], ["notify-desktop", "desktop"]].forEach(([id, name]) => {
+    const box = document.getElementById(id);
+    if (!box) return;
+    box.checked = notifyPrefs[name];
+    box.addEventListener("change", () => {
+      window.bcdNotify.setPref(name, box.checked);
+      if (name === "sound" && box.checked) chime();
+    });
+  });
+  // Kanal görünümüne dönülünce açık kanal okunmuş sayılır.
+  new MutationObserver(() => {
+    if (document.body.dataset.view === "channels") markRead(channel);
+  }).observe(document.body, { attributes: true, attributeFilter: ["data-view"] });
+  window.bcdUnread = {
+    get: (key) => unread.get(key) || 0,
+    community: (id) => Array.from(unread.entries()).some(([key, count]) => count && key.startsWith(id + ":")),
+  };
+  // İlk kullanıcı etkileşiminde masaüstü bildirim izni istenir (tarayıcılar etkileşim olmadan izin sormaz).
+  window.addEventListener("pointerdown", () => {
+    if (notifyPrefs.desktop && "Notification" in window && Notification.permission === "default") Notification.requestPermission().catch(() => {});
+  }, { once: true });
 
   function scheduleReconnect() {
     window.clearTimeout(reconnectTimer);
@@ -223,7 +436,8 @@
       if (screen && (screen.mode === "youtube" || screen.mode === "share")) applyRoomMedia(screen);
       lastVoiceState = "";
       sendVoiceState();
-      if (office !== "bcd") send({ type: "office", community: office });
+      office = "bcd";
+      if (desiredOffice() !== "bcd") syncOffice();
       if (voiceOn) (payload.peers || []).forEach((peer) => maybeOffer(peer));
       refreshDirectory();
       refreshTeam();
@@ -287,6 +501,7 @@
     }
     if (payload.type === "chat") {
       appendChat(payload);
+      noticeChannelMessage(payload);
       if (payload.id === selfId && payload.mentions && payload.mentions.length && !payload.agent) {
         askMention(payload);
       }
@@ -319,6 +534,7 @@
         peers.forEach((peer) => maybeOffer(peer));
         paintStageTitle();
         paintRoster();
+        syncOffice();
       }
       note(payload.detail || "Oda isteği reddedildi.");
     }
@@ -913,6 +1129,7 @@
     });
     paintChannelNav();
     paintRoster();
+    paintUnread();
   }
 
   function rememberChannel(item) {
@@ -1518,6 +1735,7 @@
     } else if (window.showView) window.showView("channels");
     else paintChannelNav();
     if (!voiceOn) paintChannelNav();
+    markRead(channel);
     shownFrom.delete(channel);
     renderChannel(channel);
     syncChannel(channel, !history.has(channel));
@@ -1553,6 +1771,7 @@
       paintStageTitle();
       paintRoster();
       note("Sesli kanal: " + voiceLabel);
+      syncOffice();
     }
     if (voiceOn) {
       if (window.showView) window.showView("voice");
@@ -1584,6 +1803,7 @@
     paintVoiceStrip();
     paintRoster();
     note("Sesli odadasınız.");
+    syncOffice();
     document.body.classList.add("voice-on");
     if (window.showView) window.showView("voice");
   }
@@ -1604,6 +1824,7 @@
     paintRoster();
     note("Sesli odadan ayrıldınız.");
     document.body.classList.remove("voice-on");
+    syncOffice();
     if (window.releaseOfficeMedia) window.releaseOfficeMedia();
     if (window.showView) window.showView("voice");
   }
@@ -1894,7 +2115,7 @@
       send({ type: "ping" });
       return;
     }
-    fetch("/api/office/screen", { credentials: "same-origin", headers: office !== "bcd" ? { "x-community": office } : {} })
+    fetch(screenUrl(), { credentials: "same-origin" })
       .then((response) => (response.ok ? response.json() : null))
       .then((body) => { if (body) absorbScreen(body.office_screen_state); })
       .catch(() => {});

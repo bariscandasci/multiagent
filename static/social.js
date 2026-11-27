@@ -296,6 +296,12 @@
     }
     if (!visible && sender !== me()) state.unread.set(other, (state.unread.get(other) || 0) + 1);
     paintLists();
+    // Konuşma açık değilse ya da pencere arka plandaysa bildirim (toast/OS + ses).
+    if (sender !== me() && (!visible || document.hidden) && window.bcdNotify) {
+      const person = state.friends.find((row) => chatKey(row.username) === other);
+      const name = (person && person.name) || item.sender;
+      window.bcdNotify.show({ key: "dm:" + other, from: name, where: "Doğrudan Mesaj • " + name, text: item.text, open: () => openChat(person ? person.username : item.sender) });
+    }
   }
 
   // ---- olaylar ----

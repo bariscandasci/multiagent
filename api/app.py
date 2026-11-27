@@ -781,13 +781,32 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
             "release_notes": "BCD Ofis masaüstü istemcisinin yeni kurulumu hazır.",
         }
 
+    def _screen_office(request: Request) -> str:
+        """İstenen 3D oda (?room=); yoksa etkin topluluğun lobisi. Odaya giriş hakkı denetlenir."""
+        room = str(request.query_params.get("room") or "").strip()[:80]
+        if not room:
+            return workspace.current()
+        from tools.communities import ID_RE, channel_kind, is_member_username, may_use_channel
+
+        account = effective_account(request.scope) or {}
+        username, role = str(account.get("username") or ""), str(account.get("role") or "")
+        if ID_RE.fullmatch(room):
+            allowed = room == "bcd" or (username and is_member_username(room, username, role))
+        elif ":" in room:
+            allowed = bool(username) and may_use_channel(room, username, role) and channel_kind(room) == "voice"
+        else:
+            allowed = room == "room" or channel_kind(room) == "voice"
+        if not allowed:
+            raise HTTPException(status_code=403, detail="Bu 3D odaya erişiminiz yok.")
+        return room
+
     @app.get("/api/office/screen", tags=["ofis"])
-    def office_screen_state() -> dict:
-        return {"office_screen_state": get_hub().media_view(workspace.current())}
+    def office_screen_state(request: Request) -> dict:
+        return {"office_screen_state": get_hub().media_view(_screen_office(request))}
 
     @app.post("/api/office/screen", tags=["ofis"])
-    async def office_screen(body: ScreenBody) -> dict:
-        office = workspace.current()
+    async def office_screen(body: ScreenBody, request: Request) -> dict:
+        office = _screen_office(request)
         hub = get_hub()
         event = hub.publish_screen(body.model_dump(), office)
         if event is None:

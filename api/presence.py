@@ -279,9 +279,15 @@ class PresenceHub:
         self._restore_media(DEFAULT_OFFICE)
 
     def _screen_path(self, office: str):
+        """Ofis ekranının kaydı. Topluluk lobisi: ekran.json; ses kanalı odası: ekran-<kanal>.json."""
+        from tools.communities import DEFAULT_ID, ID_RE, split_channel_key
         from tools.workspace import scoped
 
-        return scoped(SCREEN_PATH, office)
+        if ID_RE.fullmatch(office):
+            return scoped(SCREEN_PATH, office)
+        community_id, name = split_channel_key(office)
+        safe = re.sub(r"[^a-z0-9-]", "-", name.lower())[:40] or "oda"
+        return scoped(SCREEN_PATH.parent / f"ekran-{safe}.json", community_id if ID_RE.fullmatch(community_id) else DEFAULT_ID)
 
     def _restore_media(self, office: str) -> None:
         """Yeniden başlatmadan önce o ofiste oynayan YouTube yayınını geri yükler."""
@@ -494,17 +500,25 @@ class PresenceHub:
             outcome["_office"] = office
         return outcome
 
-    def enter_office(self, peer_id: str, community_id: str) -> dict[str, Any] | None:
-        """Kişiyi bir topluluğun 3D ofisine taşır. Yalnız üyeler girebilir."""
+    def may_enter_office(self, peer_id: str, target: str) -> bool:
+        """3D oda anahtarı: topluluk lobisi (topluluk kimliği) ya da bir sesli kanal.
+        Her sesli kanalın kendi odası vardır; yalnız o kanala girebilenler girer."""
         from tools.communities import ID_RE, is_member_username
 
-        target = str(community_id or DEFAULT_OFFICE)
-        if not ID_RE.fullmatch(target):
-            return None
-        if target != DEFAULT_OFFICE:
+        if ID_RE.fullmatch(target):
+            if target == DEFAULT_OFFICE:
+                return True
             username, role = self._viewer(peer_id)
-            if not username or not is_member_username(target, username, role):
-                return {"type": "error", "detail": "Bu topluluğun ofisine giremezsiniz.", "_direct": True}
+            return bool(username) and is_member_username(target, username, role)
+        return self.may_join_voice(peer_id, target)
+
+    def enter_office(self, peer_id: str, community_id: str) -> dict[str, Any] | None:
+        """Kişiyi bir 3D odaya taşır (topluluk lobisi ya da sesli kanal odası)."""
+        target = str(community_id or DEFAULT_OFFICE)[:80]
+        if not target:
+            return None
+        if not self.may_enter_office(peer_id, target):
+            return {"type": "error", "detail": "Bu 3D odaya giremezsiniz.", "_direct": True}
         previous = self.office_of(peer_id)
         peer = self.peers[peer_id]
         peer["office"] = target
@@ -519,7 +533,7 @@ class PresenceHub:
     def _apply(self, peer_id: str, payload: dict[str, Any]) -> dict[str, Any] | None:
         kind = payload.get("type")
         if kind == "office":
-            return self.enter_office(peer_id, str(payload.get("community") or ""))
+            return self.enter_office(peer_id, str(payload.get("room") or payload.get("community") or ""))
         if kind == "pose":
             peer = self.peers[peer_id]
             peer["x"] = round(_clamp(payload.get("x"), ROOM_X, peer["x"]), 3)
@@ -881,7 +895,8 @@ class PresenceHub:
     async def drop_from_community(self, community_id: str, username: str) -> None:
         # Çıkarılan kişi o topluluğun ofisindeyse ana ofise döner.
         for peer_id, peer in list(self.peers.items()):
-            if str(peer.get("user_id") or "").casefold() == str(username).casefold() and self.office_of(peer_id) == community_id:
+            room = self.office_of(peer_id)
+            if str(peer.get("user_id") or "").casefold() == str(username).casefold() and (room == community_id or room.startswith(community_id + ":")):
                 moved = self.enter_office(peer_id, DEFAULT_OFFICE)
                 if moved:
                     moved.pop("_screen", None)
