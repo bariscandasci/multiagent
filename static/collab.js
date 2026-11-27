@@ -115,19 +115,27 @@
   }
   window.bcdSaveProfile = (change) => saveProfile(Object.assign(profile(), change));
   window.bcdProfile = () => profile();
+  window.bcdSetStatus = (status) => window.bcdSaveProfile({ status });
 
-  const STATUS_WORD = { online: "Çevrimiçi", meeting: "Toplantıda", busy: "Meşgul", invisible: "Görünmez" };
+  // Kullanıcı Ayarları (settings.js) profil değiştiğinde satırlarını bu yoldan tazeler.
+  const profileListeners = [];
+  window.bcdOnProfileChange = (fn) => { if (typeof fn === "function") profileListeners.push(fn); };
+  function notifyProfileListeners(next) {
+    profileListeners.forEach((fn) => {
+      try { fn(next); } catch (error) { /* dinleyici hatası sessiz geçilir */ }
+    });
+  }
+
+  const STATUS_WORD = { online: "Çevrimiçi", idle: "Boşta", busy: "Rahatsız Etmeyin", invisible: "Görünmez" };
   const ROOM_AGENTS = ["Sistem Yönetici", "Yazılım Mimarı", "Satış & CRM", "Muhasebeci"];
   let deaf = false;
 
   function paintProfile(next) {
     const name = document.getElementById("employee-name");
     const title = document.getElementById("employee-title");
-    const status = document.getElementById("employee-status");
     const dot = document.getElementById("employee-dot");
     if (name && document.activeElement !== name) name.value = next.name;
     if (title && document.activeElement !== title) title.value = next.title;
-    if (status) status.value = next.status || "online";
     if (dot) dot.dataset.status = next.status || "online";
     const label = document.getElementById("employee-label");
     if (label) {
@@ -137,12 +145,95 @@
       name.textContent = next.name;
       const state = document.createElement("span");
       state.className = "user-status";
-      state.textContent = STATUS_WORD[next.status] || "Çevrimiçi";
+      state.textContent = (next.statusText || "").trim() || STATUS_WORD[next.status] || "Çevrimiçi";
       label.append(name, state);
     }
     const stageName = document.getElementById("stage-name");
     if (stageName) stageName.textContent = next.name;
+    paintStatusPopover(next);
     paintRoster();
+    notifyProfileListeners(next);
+  }
+
+  // ---- Durum seçici: alt kullanıcı barının ve Kullanıcı Ayarları "Durum" satırının ortak popover'ı ----
+  function paintStatusPopover(next) {
+    const popover = document.getElementById("user-status-popover");
+    if (!popover) return;
+    const popName = document.getElementById("user-status-popover-name");
+    const popTitle = document.getElementById("user-status-popover-title");
+    if (popName) popName.textContent = next.name;
+    if (popTitle) popTitle.textContent = next.title;
+    const headDot = popover.querySelector(".user-status-popover-head .status-dot");
+    if (headDot) headDot.dataset.status = next.status || "online";
+    popover.querySelectorAll(".user-status-option").forEach((button) => {
+      button.classList.toggle("is-on", button.dataset.statusSet === (next.status || "online"));
+    });
+    const customInput = document.getElementById("custom-status-text");
+    if (customInput && document.activeElement !== customInput) customInput.value = next.statusText || "";
+  }
+
+  function closeStatusPopover() {
+    const popover = document.getElementById("user-status-popover");
+    if (!popover || popover.classList.contains("hidden")) return;
+    popover.classList.add("hidden");
+    const anchor = document.getElementById(popover.dataset.anchor || "");
+    if (anchor) anchor.setAttribute("aria-expanded", "false");
+    popover.removeAttribute("data-anchor");
+  }
+
+  const STATUS_POPOVER_WIDTH = 260;
+
+  function openStatusPopover(anchor) {
+    const popover = document.getElementById("user-status-popover");
+    if (!popover || !anchor) return;
+    if (!popover.classList.contains("hidden") && popover.dataset.anchor === anchor.id) {
+      closeStatusPopover();
+      return;
+    }
+    const rect = anchor.getBoundingClientRect();
+    popover.style.left = Math.max(12, Math.min(rect.left, window.innerWidth - STATUS_POPOVER_WIDTH - 12)) + "px";
+    popover.style.bottom = Math.max(12, window.innerHeight - rect.top + 8) + "px";
+    popover.style.top = "auto";
+    popover.classList.remove("hidden");
+    popover.dataset.anchor = anchor.id;
+    anchor.setAttribute("aria-expanded", "true");
+    paintStatusPopover(profile());
+  }
+  window.bcdOpenStatusPicker = openStatusPopover;
+  window.bcdCloseStatusPicker = closeStatusPopover;
+
+  document.addEventListener("click", (event) => {
+    const popover = document.getElementById("user-status-popover");
+    if (!popover || popover.classList.contains("hidden")) return;
+    if (popover.contains(event.target)) return;
+    const anchor = document.getElementById(popover.dataset.anchor || "");
+    if (anchor && anchor.contains(event.target)) return;
+    closeStatusPopover();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    const popover = document.getElementById("user-status-popover");
+    if (popover && !popover.classList.contains("hidden")) {
+      event.stopImmediatePropagation();
+      closeStatusPopover();
+    }
+  });
+  const userIdentity = document.getElementById("user-identity");
+  if (userIdentity) userIdentity.addEventListener("click", () => openStatusPopover(userIdentity));
+  document.querySelectorAll(".user-status-option").forEach((button) => {
+    button.addEventListener("click", () => {
+      window.bcdSetStatus(button.dataset.statusSet);
+      closeStatusPopover();
+    });
+  });
+  const customStatusForm = document.getElementById("custom-status-form");
+  if (customStatusForm) {
+    customStatusForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const input = document.getElementById("custom-status-text");
+      window.bcdSaveProfile({ statusText: (input.value || "").trim() });
+      closeStatusPopover();
+    });
   }
 
   function note(text) {
@@ -818,12 +909,16 @@
 
   function paintFounder(me) {
     const tab = document.getElementById("settings-tab-team");
+    const agentsTab = document.getElementById("settings-tab-agents");
+    const adminLabel = document.getElementById("settings-section-admin");
     const logout = document.getElementById("logout-button");
     if (logout) logout.classList.toggle("hidden", !(me && me.authenticated));
     const founder = !!(me && me.role === "founder");
     meRole = founder ? "founder" : (me && me.role) || "";
     window.officeRole = meRole;
     if (tab) tab.classList.toggle("hidden", !founder);
+    if (agentsTab) agentsTab.classList.toggle("hidden", !founder);
+    if (adminLabel) adminLabel.classList.toggle("hidden", !founder);
     if (!founder) {
       const box = document.getElementById("founder-tools");
       if (box) box.classList.add("hidden");
@@ -2273,17 +2368,8 @@
   window.openChannel = openChannel;
   window.paintChannelNav = paintChannelNav;
 
-  document.getElementById("employee-form").addEventListener("submit", (event) => {
-    event.preventDefault();
-    saveProfile({
-      name: document.getElementById("employee-name").value.trim() || "Barış Can Daşcı",
-      title: document.getElementById("employee-title").value.trim() || "Kurucu",
-      status: document.getElementById("employee-status").value
-    });
-    const modal = document.getElementById("profile-modal");
-    if (modal) modal.classList.add("hidden");
-    note("Profil güncellendi.");
-  });
+  // Görünen ad / unvan artık Kullanıcı Ayarları'ndaki satır-içi "Düzenle" alanlarından
+  // window.bcdSaveProfile ile anında kaydedilir (settings.js).
   const profileOpen = document.getElementById("profile-open");
   if (profileOpen) {
     profileOpen.addEventListener("click", () => {

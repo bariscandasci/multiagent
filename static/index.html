@@ -60,7 +60,7 @@
     };
   </script>
   <style>
-    html, body { height: 100%; background: #1c1d24; }
+    html, body { height: 100%; background: #1e1f22; }
     body { margin: 0; color: #dbdee1; font-family: Inter, "Segoe UI", sans-serif; }
     .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); border: 0; }
     .app { height: 100vh; min-height: 100vh; display: flex; flex-direction: column; }
@@ -92,9 +92,6 @@
     .voice-roster, .member-list { list-style: none; margin: 0.15rem 0 0.45rem; padding: 0 0.35rem; }
     .voice-roster li, .member-list li { display: flex; align-items: center; gap: 0.45rem; font-size: 0.84rem; color: #dbdee1; padding: 0.22rem 0.35rem; border-radius: 4px; }
     .member-list li.offline { opacity: 0.55; }
-    #settings-tabs { display: flex; gap: 0.35rem; margin-bottom: 0.75rem; }
-    #settings-tabs button { border: 0; border-radius: 8px; background: transparent; color: #dbdee1; padding: 0.4rem 0.7rem; font: inherit; cursor: pointer; }
-    #settings-tabs button[aria-selected="true"] { background: #3b3d46; color: white; }
     #team-admin { margin-top: 0.75rem; overflow: auto; max-height: 50vh; }
     #team-admin table { width: 100%; border-collapse: collapse; font-size: 0.78rem; }
     #team-admin th, #team-admin td { text-align: left; padding: 0.4rem; border-bottom: 1px solid rgba(255,255,255,0.06); white-space: nowrap; }
@@ -150,9 +147,10 @@
     .employee-card p { margin: 0; font-size: 0.78rem; }
     .employee-card input, .employee-card select { width: 100%; margin-top: 0.35rem; border-radius: 0.7rem; border: 1px solid rgba(255,255,255,0.12); background: rgba(0,0,0,0.35); color: #fafafa; padding: 0.4rem 0.55rem; font-size: 0.8rem; }
     .employee-row { display: flex; align-items: center; gap: 0.4rem; }
-    .status-dot { width: 0.55rem; height: 0.55rem; border-radius: 999px; background: #23a55a; flex: none; box-shadow: 0 0 0 3px #111216; }
-    .status-dot[data-status="meeting"] { background: #5865f2; }
+    .status-dot { width: 0.55rem; height: 0.55rem; border-radius: 999px; background: #23a55a; flex: none; box-shadow: 0 0 0 3px #232428; }
+    .status-dot[data-status="idle"] { background: #f0b232; }
     .status-dot[data-status="busy"] { background: #da373c; }
+    .status-dot[data-status="invisible"] { background: #80848e; }
     .channel-log { min-height: 8rem; display: flex; flex-direction: column; gap: 0.15rem; }
     .channel-log p, .room-log p { margin: 0; }
     .room-chat { position: absolute; right: 0.75rem; bottom: 0.75rem; z-index: 7; width: min(16rem, calc(100% - 1.5rem)); display: flex; flex-direction: column; gap: 0.35rem; padding: 0.55rem; border-radius: 0.9rem; border: 1px solid rgba(255,255,255,0.14); background: rgba(12,10,18,0.9); pointer-events: none; }
@@ -378,12 +376,36 @@
               <button id="room-3d" class="tip-btn" type="button" data-tip="3D oda" title="3D oda"><i data-lucide="box" class="h-4 w-4"></i>3D Oda</button>
             </div>
           </div>
+          <div id="user-status-popover" class="user-status-popover hidden" role="menu" aria-label="Durum seç">
+            <div class="user-status-popover-head">
+              <span class="user-avatar">
+                <img class="user-photo" src="/static/bcd-logo.png" alt="">
+                <span class="status-dot" data-status="online" aria-hidden="true"></span>
+              </span>
+              <div>
+                <strong id="user-status-popover-name" class="user-status-popover-name">Barış Can Daşcı</strong>
+                <span id="user-status-popover-title" class="user-status-popover-title">Kurucu</span>
+              </div>
+            </div>
+            <div class="user-status-options" role="group" aria-label="Durum">
+              <button type="button" class="user-status-option" data-status-set="online" role="menuitemradio"><span class="status-dot" data-status="online"></span>Çevrimiçi</button>
+              <button type="button" class="user-status-option" data-status-set="idle" role="menuitemradio"><span class="status-dot" data-status="idle"></span>Boşta</button>
+              <button type="button" class="user-status-option" data-status-set="busy" role="menuitemradio"><span class="status-dot" data-status="busy"></span>Rahatsız Etmeyin</button>
+              <button type="button" class="user-status-option" data-status-set="invisible" role="menuitemradio"><span class="status-dot" data-status="invisible"></span>Görünmez</button>
+            </div>
+            <form id="custom-status-form" class="custom-status-form">
+              <input id="custom-status-text" type="text" maxlength="60" placeholder="Özel durum mesajı yaz" aria-label="Özel durum mesajı" autocomplete="off">
+              <button type="submit" aria-label="Özel durumu kaydet" title="Kaydet"><i data-lucide="check" class="h-3.5 w-3.5"></i></button>
+            </form>
+          </div>
           <div class="user-row">
-            <span class="user-avatar">
-              <img class="user-photo" src="/static/bcd-logo.png" alt="">
-              <span id="employee-dot" class="status-dot" data-status="online"></span>
-            </span>
-            <p id="employee-label"><strong class="user-name">Barış Can Daşcı</strong><span class="user-status">Çevrimiçi</span></p>
+            <button id="user-identity" class="user-identity" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="user-status-popover">
+              <span class="user-avatar">
+                <img class="user-photo" src="/static/bcd-logo.png" alt="">
+                <span id="employee-dot" class="status-dot" data-status="online"></span>
+              </span>
+              <span id="employee-label"><strong class="user-name">Barış Can Daşcı</strong><span class="user-status">Çevrimiçi</span></span>
+            </button>
             <button id="room-mic" class="dock-icon" type="button" aria-label="Mikrofon Sustur"><i data-lucide="mic" class="h-4 w-4"></i></button>
             <button id="dock-deafen" class="dock-icon" type="button" aria-label="Kulaklık Kapat"><i data-lucide="headphones" class="h-4 w-4"></i></button>
             <button id="profile-open" class="dock-icon" type="button" aria-label="Ayarlar"><i data-lucide="settings" class="h-4 w-4"></i></button>
@@ -854,47 +876,160 @@
 
   <div id="profile-modal" class="hidden settings-overlay" role="dialog" aria-modal="true" aria-labelledby="settings-title">
     <div class="settings-shell">
-      <nav class="settings-nav" id="settings-tabs" role="tablist" aria-label="Ayar bölümleri">
-        <p id="settings-title" class="settings-nav-title">Kullanıcı Ayarları</p>
-        <button id="settings-tab-profile" type="button" role="tab" aria-selected="true" data-settings-tab="profile">Hesabım &amp; Profil</button>
-        <button type="button" role="tab" aria-selected="false" data-settings-tab="media">Ses &amp; Görüntü</button>
-        <button type="button" role="tab" aria-selected="false" data-settings-tab="look">Görünüm &amp; Uygulama</button>
-        <button type="button" role="tab" aria-selected="false" data-settings-tab="notify">Bildirimler</button>
-        <button id="settings-tab-team" class="hidden" type="button" role="tab" aria-selected="false" data-settings-tab="team">Kayıtlı Ekip Üyeleri</button>
-        <span class="settings-nav-gap"></span>
-        <a class="settings-link" href="/download/windows">Windows uygulamasını indir</a>
-        <button id="logout-button" class="settings-logout hidden" type="button">Çıkış yap</button>
+      <nav class="settings-nav" aria-label="Ayar kategorileri">
+        <button class="settings-mini-profile" type="button" data-settings-tab="profile" data-settings-subtab="info">
+          <span id="mini-avatar" class="settings-mini-avatar">
+            <img id="mini-avatar-img" alt="" hidden><b id="mini-avatar-initial">B</b>
+            <span id="mini-avatar-dot" class="status-dot" data-status="online" aria-hidden="true"></span>
+          </span>
+          <span class="settings-mini-info">
+            <strong id="mini-profile-name">Barış Can Daşcı</strong>
+            <span class="settings-mini-edit">Profili Düzenle</span>
+          </span>
+        </button>
+        <label class="settings-search">
+          <i data-lucide="search" class="h-3.5 w-3.5" aria-hidden="true"></i>
+          <input id="settings-search-input" type="search" placeholder="Ayarlarda ara" aria-label="Ayarlarda ara" autocomplete="off">
+        </label>
+        <div class="settings-nav-scroll" role="tablist" aria-label="Ayar bölümleri">
+          <p id="settings-title" class="settings-nav-title">Kullanıcı Ayarları</p>
+          <p class="settings-section-label" data-settings-group="account">Kullanıcı Ayarları</p>
+          <button type="button" role="tab" aria-selected="true" data-settings-tab="profile" data-settings-group="account" data-settings-search="hesabım hesap bilgileri şifre güvenlik parola kullanıcı adı e-posta">Hesabım</button>
+          <button type="button" role="tab" aria-selected="false" data-settings-tab="customize" data-settings-group="account" data-settings-search="profil özelleştirme banner renk görsel hakkımda biyografi">Profil Özelleştirme</button>
+          <button type="button" role="tab" aria-selected="false" data-settings-tab="privacy" data-settings-group="account" data-settings-search="veri gizlilik depolama">Veri ve Gizlilik</button>
+          <p class="settings-section-label" data-settings-group="system">Deneyimler &amp; Sistem</p>
+          <button type="button" role="tab" aria-selected="false" data-settings-tab="media" data-settings-group="system" data-settings-search="ses görüntü mikrofon kamera hoparlör cihaz gürültü">Ses ve Görüntü</button>
+          <button type="button" role="tab" aria-selected="false" data-settings-tab="look" data-settings-group="system" data-settings-search="görünüm tema yoğunluk yazı tipi ölçek vurgu renk">Görünüm</button>
+          <button type="button" role="tab" aria-selected="false" data-settings-tab="notify" data-settings-group="system" data-settings-search="bildirim ses masaüstü">Bildirimler</button>
+          <button type="button" role="tab" aria-selected="false" data-settings-tab="shortcuts" data-settings-group="system" data-settings-search="kısayol klavye">Kısayollar</button>
+          <p id="settings-section-admin" class="settings-section-label hidden" data-settings-group="admin">BCD Yönetim</p>
+          <button id="settings-tab-team" class="hidden" type="button" role="tab" aria-selected="false" data-settings-tab="team" data-settings-group="admin" data-settings-search="ekip üye rol yetki founder kurucu">Kayıtlı Ekip Üyeleri</button>
+          <button id="settings-tab-agents" class="hidden" type="button" role="tab" aria-selected="false" data-settings-tab="agents" data-settings-group="admin" data-settings-search="ai ajan bot model davranış direktif">AI Ajan Ayarları</button>
+          <p id="settings-search-empty" class="settings-search-empty hidden">Eşleşen ayar yok.</p>
+        </div>
+        <div class="settings-nav-foot">
+          <a class="settings-link" href="/download/windows">Windows uygulamasını indir</a>
+          <button id="logout-button" class="settings-logout hidden" type="button"><i data-lucide="log-out" class="h-4 w-4"></i>Çıkış Yap</button>
+          <p class="settings-version">BCD Command Center · v1.0.0</p>
+        </div>
       </nav>
       <div class="settings-body">
         <button id="settings-close" class="settings-close" type="button" aria-label="Ayarları kapat" title="Kapat (ESC)">✕</button>
 
         <section class="settings-pane" data-settings-pane="profile" role="tabpanel">
-          <h2>Hesabım &amp; Profil</h2>
-          <form id="employee-form" class="settings-form">
-            <div class="settings-avatar-row">
-              <span id="settings-avatar" class="settings-avatar"><img id="settings-avatar-img" alt="" hidden><b id="settings-avatar-initial">B</b></span>
-              <div class="settings-avatar-actions">
-                <label class="settings-button">Profil fotoğrafı yükle<input id="settings-avatar-input" type="file" accept=".png,.jpg,.jpeg,.webp,.gif" hidden></label>
-                <button id="settings-avatar-remove" class="settings-button is-ghost" type="button">Kaldır</button>
-                <small id="settings-avatar-note"></small>
+          <h2>Hesabım</h2>
+          <div class="settings-subtabs" role="tablist" aria-label="Hesabım alt sekmeleri">
+            <button type="button" class="settings-subtab is-on" role="tab" aria-selected="true" data-settings-subtab="info">Hesap Bilgileri</button>
+            <button type="button" class="settings-subtab" role="tab" aria-selected="false" data-settings-subtab="security">Şifre ve Güvenlik</button>
+          </div>
+
+          <div class="settings-subpane" data-settings-subpane="info">
+            <div id="settings-banner" class="settings-banner" style="--banner:#5865f2">
+              <div class="settings-banner-color"></div>
+              <div class="settings-banner-bottom">
+                <span id="settings-avatar" class="settings-avatar"><img id="settings-avatar-img" alt="" hidden><b id="settings-avatar-initial">B</b></span>
+                <button type="button" class="settings-button" data-settings-tab="customize">Kullanıcı Profilini Düzenle</button>
               </div>
             </div>
-            <label class="settings-field">Görünen ad<input id="employee-name" name="name" autocomplete="name" value="Barış Can Daşcı" maxlength="80"></label>
-            <label class="settings-field">Unvan<input id="employee-title" name="title" value="Kurucu" maxlength="80"></label>
-            <label class="settings-field">Durum
-              <select id="employee-status">
-                <option value="online">🟢 Çevrimiçi</option>
-                <option value="busy">⛔ Meşgul</option>
-                <option value="meeting">🟣 Toplantıda</option>
-                <option value="invisible">⚪ Görünmez</option>
-              </select>
-            </label>
-            <button class="settings-button is-primary" type="submit">Profili kaydet</button>
-          </form>
+            <div class="settings-avatar-actions">
+              <label class="settings-button">Profil fotoğrafı yükle<input id="settings-avatar-input" type="file" accept=".png,.jpg,.jpeg,.webp,.gif" hidden></label>
+              <button id="settings-avatar-remove" class="settings-button is-ghost" type="button">Kaldır</button>
+              <small id="settings-avatar-note"></small>
+            </div>
+
+            <div class="settings-card">
+              <div class="settings-row" data-row="name">
+                <div class="settings-row-text">
+                  <span class="settings-row-label">Görünen Ad</span>
+                  <span id="row-name-value" class="settings-row-value">Barış Can Daşcı</span>
+                  <input id="employee-name" class="settings-row-input hidden" autocomplete="name" value="Barış Can Daşcı" maxlength="80">
+                </div>
+                <button type="button" class="settings-row-edit" data-row-edit="name">Düzenle</button>
+              </div>
+              <div class="settings-row" data-row="username">
+                <div class="settings-row-text">
+                  <span class="settings-row-label">Kullanıcı Adı</span>
+                  <span id="row-username-value" class="settings-row-value">—</span>
+                </div>
+              </div>
+              <div class="settings-row" data-row="title">
+                <div class="settings-row-text">
+                  <span class="settings-row-label">Unvan</span>
+                  <span id="row-title-value" class="settings-row-value">Kurucu</span>
+                  <input id="employee-title" class="settings-row-input hidden" value="Kurucu" maxlength="80">
+                </div>
+                <button type="button" class="settings-row-edit" data-row-edit="title">Düzenle</button>
+              </div>
+              <div class="settings-row" data-row="email">
+                <div class="settings-row-text">
+                  <span class="settings-row-label">E-posta</span>
+                  <span id="row-email-value" class="settings-row-value">Tanımlı değil</span>
+                </div>
+                <button id="row-email-toggle" type="button" class="settings-row-edit" disabled title="Bu hesapta tanımlı e-posta yok.">Göster</button>
+              </div>
+              <div class="settings-row" data-row="status">
+                <div class="settings-row-text">
+                  <span class="settings-row-label">Durum</span>
+                  <span id="row-status-value" class="settings-row-value"><span class="status-dot" data-status="online"></span>Çevrimiçi</span>
+                </div>
+                <button id="row-status-edit" type="button" class="settings-row-edit">Düzenle</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="settings-subpane hidden" data-settings-subpane="security">
+            <div class="settings-card">
+              <div class="settings-row">
+                <div class="settings-row-text">
+                  <span class="settings-row-label">Kullanıcı Adı</span>
+                  <span id="row-username-value-2" class="settings-row-value">—</span>
+                </div>
+              </div>
+              <div class="settings-row">
+                <div class="settings-row-text">
+                  <span class="settings-row-label">Şifre</span>
+                  <span class="settings-row-value">••••••••</span>
+                </div>
+                <button type="button" class="settings-row-edit" disabled title="Şifre değiştirme bu sürümde desteklenmiyor.">Değiştir</button>
+              </div>
+            </div>
+            <p class="settings-note">Şifre değiştirme bu sürümde desteklenmiyor; bu alan sunucu tarafında henüz açılmadı. Şifrenizi unuttuysanız kurucudan yeni bir davet kodu isteyip hesabı yeniden oluşturabilirsiniz.</p>
+          </div>
+        </section>
+
+        <section class="settings-pane" data-settings-pane="customize" role="tabpanel" hidden>
+          <h2>Profil Özelleştirme</h2>
+          <div class="settings-field">Banner rengi
+            <div id="banner-color-picks" class="accent-picks" role="radiogroup" aria-label="Banner rengi">
+              <button type="button" class="accent-pick" data-banner-color="#5865f2" role="radio"><span style="background:#5865f2"></span>Blurple</button>
+              <button type="button" class="accent-pick" data-banner-color="#248046" role="radio"><span style="background:#248046"></span>Yeşil</button>
+              <button type="button" class="accent-pick" data-banner-color="#d4af37" role="radio"><span style="background:#d4af37"></span>Altın</button>
+              <button type="button" class="accent-pick" data-banner-color="#da373c" role="radio"><span style="background:#da373c"></span>Kırmızı</button>
+            </div>
+          </div>
+          <div class="settings-field">Banner görseli
+            <div class="settings-avatar-actions">
+              <label class="settings-button">Görsel yükle<input id="banner-image-input" type="file" accept=".png,.jpg,.jpeg,.webp,.gif" hidden></label>
+              <button id="banner-image-remove" class="settings-button is-ghost" type="button">Kaldır</button>
+              <small id="banner-image-note"></small>
+            </div>
+          </div>
+          <label class="settings-field" for="profile-bio">Hakkımda<textarea id="profile-bio" maxlength="190" rows="3" placeholder="Kendinizden kısaca bahsedin"></textarea></label>
+          <p class="settings-note">Unvan, Hesabım sekmesindeki "Görünen Ad" satırının altından düzenlenir. Banner ve hakkımda yalnız bu tarayıcıda saklanır; diğer cihazlarla senkronize edilmez.</p>
+        </section>
+
+        <section class="settings-pane" data-settings-pane="privacy" role="tabpanel" hidden>
+          <h2>Veri ve Gizlilik</h2>
+          <div class="settings-card settings-card-text">
+            <p><strong>Sunucuda saklanan:</strong> görünen ad, unvan, profil fotoğrafı, sohbet geçmişi ve ekip kaydı — BCD TECHNOLOGIES komuta merkezi veritabanında tutulur.</p>
+            <p><strong>Yalnız bu tarayıcıda saklanan:</strong> ses/görüntü cihaz tercihleri, vurgu rengi, mesaj yoğunluğu, yazı tipi ölçeği, banner/hakkımda metni ve bildirim tercihleri.</p>
+          </div>
+          <button id="privacy-clear-local" class="settings-button is-ghost" type="button">Bu tarayıcıdaki yerel tercihleri temizle</button>
+          <p id="privacy-clear-note" class="settings-note"></p>
         </section>
 
         <section class="settings-pane" data-settings-pane="media" role="tabpanel" hidden>
-          <h2>Ses &amp; Görüntü</h2>
+          <h2>Ses ve Görüntü</h2>
           <div class="settings-grid">
             <label class="settings-field">Mikrofon (giriş)<select id="media-input"></select></label>
             <label class="settings-field">Hoparlör / kulaklık (çıkış)<select id="media-output"></select></label>
@@ -912,11 +1047,12 @@
         </section>
 
         <section class="settings-pane" data-settings-pane="look" role="tabpanel" hidden>
-          <h2>Görünüm &amp; Uygulama</h2>
+          <h2>Görünüm</h2>
           <div class="settings-field">Vurgu rengi
             <div class="accent-picks" role="radiogroup" aria-label="Vurgu rengi">
+              <button type="button" class="accent-pick" data-accent="blurple" role="radio"><span style="background:#5865f2"></span>Blurple</button>
+              <button type="button" class="accent-pick" data-accent="green" role="radio"><span style="background:#248046"></span>Yeşil</button>
               <button type="button" class="accent-pick" data-accent="gold" role="radio"><span style="background:#d4af37"></span>Altın Sarısı</button>
-              <button type="button" class="accent-pick" data-accent="emerald" role="radio"><span style="background:#10b981"></span>Zümrüt Yeşili</button>
               <button type="button" class="accent-pick" data-accent="ice" role="radio"><span style="background:#38bdf8"></span>Buz Mavisi</button>
             </div>
           </div>
@@ -925,6 +1061,9 @@
               <option value="cozy">Rahat</option>
               <option value="compact">Sıkışık</option>
             </select>
+          </label>
+          <label class="settings-field">Yazı tipi ölçeği <span id="look-font-scale-read" class="settings-field-read">100%</span>
+            <input id="look-font-scale" type="range" min="0.85" max="1.25" step="0.05" value="1">
           </label>
           <label id="tray-row" class="settings-switch" hidden><input id="look-tray" type="checkbox"> <span>Kapat butonuna basınca sistem tepsisine küçült</span></label>
           <p class="settings-note" id="tray-note"></p>
@@ -935,6 +1074,18 @@
           <label class="settings-switch"><input id="notify-desktop" type="checkbox"> <span>Masaüstü bildirimleri (pencere arka plandayken)</span></label>
           <label class="settings-switch"><input id="notify-sound" type="checkbox"> <span>Bildirim sesleri</span></label>
           <p class="settings-note">Masaüstü bildirimi için tarayıcı ya da Windows izni gerekir.</p>
+        </section>
+
+        <section class="settings-pane" data-settings-pane="shortcuts" role="tabpanel" hidden>
+          <h2>Kısayollar</h2>
+          <div class="settings-card settings-shortcuts">
+            <div class="settings-shortcut-row"><span>Mesaj gönder</span><kbd>Enter</kbd></div>
+            <div class="settings-shortcut-row"><span>Mesaja yeni satır ekle</span><span><kbd>Shift</kbd> + <kbd>Enter</kbd></span></div>
+            <div class="settings-shortcut-row"><span>Ayarları veya açık pencereyi kapat</span><kbd>Esc</kbd></div>
+            <div class="settings-shortcut-row"><span>Durum değiştir</span><span>Alt kullanıcı barı → profil</span></div>
+            <div class="settings-shortcut-row"><span>Mikrofonu sustur / aç</span><span>Alt kullanıcı barı → mikrofon ikonu</span></div>
+            <div class="settings-shortcut-row"><span>Kulaklığı sağırlaştır</span><span>Alt kullanıcı barı → kulaklık ikonu</span></div>
+          </div>
         </section>
 
         <section id="founder-tools" class="settings-pane" data-settings-pane="team" role="tabpanel" hidden>
@@ -948,6 +1099,12 @@
           </form>
           <p id="team-note"></p>
           <div id="team-admin"></div>
+        </section>
+
+        <section class="settings-pane" data-settings-pane="agents" role="tabpanel" hidden>
+          <h2>AI Ajan Ayarları</h2>
+          <p class="settings-note">Yönetici, Operasyon &amp; Pazar, Teknik &amp; Ar-Ge ve Muhasebe &amp; Finans ajanlarının direktifleri, model sıcaklığı ve şirket hafızası "Ajan Eğitimi" çalışma alanında tek yerden yönetilir.</p>
+          <button id="open-agent-studio" class="settings-button is-primary" type="button">Ajan Eğitimine Git</button>
         </section>
       </div>
     </div>

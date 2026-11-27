@@ -3,14 +3,15 @@
   // Cihaz ve görünüm tercihleri bu tarayıcıda (localStorage) tutulur; profil sunucuya kaydedilir.
   const PREFS_KEY = "bcd-settings";
   const ACCENTS = {
+    blurple: { main: "#5865f2", alt: "#4752c4", soft: "rgba(88, 101, 242, 0.16)", rgb: "88, 101, 242" },
+    green: { main: "#248046", alt: "#1a6336", soft: "rgba(36, 128, 70, 0.16)", rgb: "36, 128, 70" },
     gold: { main: "#d4af37", alt: "#c9a23f", soft: "rgba(212, 175, 55, 0.14)", rgb: "212, 175, 55" },
-    emerald: { main: "#10b981", alt: "#059669", soft: "rgba(16, 185, 129, 0.14)", rgb: "16, 185, 129" },
     ice: { main: "#38bdf8", alt: "#0ea5e9", soft: "rgba(56, 189, 248, 0.14)", rgb: "56, 189, 248" },
   };
   const prefs = (() => {
     let saved = {};
     try { saved = JSON.parse(localStorage.getItem(PREFS_KEY) || "{}"); } catch (error) { saved = {}; }
-    return Object.assign({ input: "", output: "", camera: "", noise: true, echo: true, accent: "gold", density: "cozy" }, saved);
+    return Object.assign({ input: "", output: "", camera: "", noise: true, echo: true, accent: "blurple", density: "cozy", fontScale: 1 }, saved);
   })();
   const $ = (id) => document.getElementById(id);
 
@@ -32,24 +33,29 @@
 
   // ---- Görünüm ----
   function applyLook() {
-    const accent = ACCENTS[prefs.accent] || ACCENTS.gold;
+    const accent = ACCENTS[prefs.accent] || ACCENTS.blurple;
     const root = document.documentElement.style;
-    root.setProperty("--bcd-gold", accent.main);
-    root.setProperty("--bcd-gold-2", accent.alt);
-    root.setProperty("--bcd-gold-soft", accent.soft);
+    root.setProperty("--bcd-accent", accent.main);
+    root.setProperty("--bcd-accent-2", accent.alt);
+    root.setProperty("--bcd-accent-soft", accent.soft);
     root.setProperty("--bcd-accent-rgb", accent.rgb);
+    root.setProperty("--bcd-font-scale", prefs.fontScale || 1);
     document.documentElement.dataset.accent = prefs.accent;
     document.body.classList.toggle("density-compact", prefs.density === "compact");
-    document.querySelectorAll(".accent-pick").forEach((button) => {
+    document.querySelectorAll(".accent-pick[data-accent]").forEach((button) => {
       const on = button.dataset.accent === prefs.accent;
       button.classList.toggle("is-on", on);
       button.setAttribute("aria-checked", on ? "true" : "false");
     });
+    const scaleInput = $("look-font-scale");
+    const scaleRead = $("look-font-scale-read");
+    if (scaleInput && document.activeElement !== scaleInput) scaleInput.value = prefs.fontScale || 1;
+    if (scaleRead) scaleRead.textContent = Math.round((prefs.fontScale || 1) * 100) + "%";
   }
 
   // ---- Sekmeler ----
   function showTab(name) {
-    document.querySelectorAll("[data-settings-tab]").forEach((button) => {
+    document.querySelectorAll('[role="tab"][data-settings-tab]').forEach((button) => {
       button.setAttribute("aria-selected", button.dataset.settingsTab === name ? "true" : "false");
     });
     document.querySelectorAll("[data-settings-pane]").forEach((pane) => {
@@ -58,13 +64,27 @@
     if (name !== "media") stopMicTest();
     if (name === "media") loadDevices();
     if (name === "team" && window.bcdRefreshTeam) window.bcdRefreshTeam();
-    if (name === "profile") paintAvatar();
+    if (name === "profile") { paintAvatar(); syncAccountRows(); }
+    if (name === "customize") paintBanner();
+  }
+
+  // ---- Hesabım alt sekmeleri (Hesap Bilgileri / Şifre ve Güvenlik) ----
+  function showSubtab(name) {
+    document.querySelectorAll("[data-settings-subtab]").forEach((button) => {
+      const on = button.dataset.settingsSubtab === name;
+      button.classList.toggle("is-on", on);
+      button.setAttribute("aria-selected", on ? "true" : "false");
+    });
+    document.querySelectorAll("[data-settings-subpane]").forEach((pane) => {
+      pane.classList.toggle("hidden", pane.dataset.settingsSubpane !== name);
+    });
   }
 
   function closeModal() {
     const modal = $("profile-modal");
     if (modal) modal.classList.add("hidden");
     stopMicTest();
+    if (window.bcdCloseStatusPicker) window.bcdCloseStatusPicker();
   }
 
   // ---- Profil fotoğrafı ----
@@ -75,18 +95,139 @@
 
   function paintAvatar() {
     const current = window.bcdProfile ? window.bcdProfile() : {};
-    const img = $("settings-avatar-img");
-    const letter = $("settings-avatar-initial");
-    if (img) {
-      img.hidden = !current.avatar;
-      if (current.avatar) img.src = current.avatar;
-    }
-    if (letter) {
-      letter.hidden = Boolean(current.avatar);
-      letter.textContent = initial();
-    }
+    [["settings-avatar-img", "settings-avatar-initial"], ["mini-avatar-img", "mini-avatar-initial"]].forEach(([imgId, letterId]) => {
+      const img = $(imgId);
+      const letter = $(letterId);
+      if (img) {
+        img.hidden = !current.avatar;
+        if (current.avatar) img.src = current.avatar;
+      }
+      if (letter) {
+        letter.hidden = Boolean(current.avatar);
+        letter.textContent = initial();
+      }
+    });
     const dock = document.querySelector(".user-photo");
     if (dock) dock.src = current.avatar || "/static/bcd-logo.png";
+  }
+
+  // ---- Hesabım satırları: görünen ad, kullanıcı adı, unvan, durum ----
+  const STATUS_LABEL = { online: "Çevrimiçi", idle: "Boşta", busy: "Rahatsız Etmeyin", invisible: "Görünmez" };
+
+  function syncAccountRows(profileOverride) {
+    const current = profileOverride || (window.bcdProfile ? window.bcdProfile() : {});
+    const setText = (id, value) => { const el = $(id); if (el) el.textContent = value; };
+    setText("row-name-value", current.name || "—");
+    setText("row-title-value", current.title || "—");
+    setText("row-username-value", current.username || "—");
+    setText("row-username-value-2", current.username || "—");
+    setText("mini-profile-name", current.name || "—");
+    const statusValue = $("row-status-value");
+    if (statusValue) {
+      statusValue.replaceChildren();
+      const dot = document.createElement("span");
+      dot.className = "status-dot";
+      dot.dataset.status = current.status || "online";
+      statusValue.append(dot, document.createTextNode((current.statusText || "").trim() || STATUS_LABEL[current.status] || "Çevrimiçi"));
+    }
+    const miniDot = document.querySelector("#mini-avatar .status-dot");
+    if (miniDot) miniDot.dataset.status = current.status || "online";
+  }
+
+  // ---- Satır içi "Düzenle": görünen ad ve unvan yerinde düzenlenir ----
+  function wireRowEdit(fieldKey, inputId) {
+    const row = document.querySelector('.settings-row[data-row="' + fieldKey + '"]');
+    const input = $(inputId);
+    const button = row && row.querySelector('[data-row-edit="' + fieldKey + '"]');
+    if (!row || !input || !button) return;
+    function commit() {
+      const value = input.value.trim();
+      if (value && window.bcdSaveProfile) window.bcdSaveProfile({ [fieldKey]: value });
+      row.classList.remove("is-editing");
+      input.classList.add("hidden");
+      button.textContent = "Düzenle";
+    }
+    function cancel() {
+      const current = window.bcdProfile ? window.bcdProfile() : {};
+      input.value = current[fieldKey] || "";
+      row.classList.remove("is-editing");
+      input.classList.add("hidden");
+      button.textContent = "Düzenle";
+    }
+    button.addEventListener("click", () => {
+      if (row.classList.contains("is-editing")) { commit(); return; }
+      row.classList.add("is-editing");
+      input.classList.remove("hidden");
+      button.textContent = "Kaydet";
+      input.focus();
+      input.select();
+    });
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") { event.preventDefault(); commit(); }
+      else if (event.key === "Escape") { event.preventDefault(); cancel(); }
+    });
+  }
+
+  // ---- Profil Özelleştirme: banner rengi/görseli ve hakkımda ----
+  function paintBanner() {
+    const current = window.bcdProfile ? window.bcdProfile() : {};
+    const banner = $("settings-banner");
+    if (banner) {
+      banner.style.setProperty("--banner", current.bannerColor || "#5865f2");
+      const colorLayer = banner.querySelector(".settings-banner-color");
+      if (colorLayer) colorLayer.style.backgroundImage = current.bannerImage ? "url(" + JSON.stringify(current.bannerImage) + ")" : "none";
+    }
+    document.querySelectorAll("#banner-color-picks .accent-pick").forEach((button) => {
+      button.classList.toggle("is-on", button.dataset.bannerColor === (current.bannerColor || "#5865f2"));
+    });
+    const bio = $("profile-bio");
+    if (bio && document.activeElement !== bio) bio.value = current.bio || "";
+    const removeBtn = $("banner-image-remove");
+    if (removeBtn) removeBtn.hidden = !current.bannerImage;
+  }
+
+  async function uploadBanner(file) {
+    const note = $("banner-image-note");
+    if (!file) return;
+    if (!/^image\//.test(file.type)) {
+      if (note) note.textContent = "Lütfen bir görsel seçin.";
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      if (note) note.textContent = "Görsel 10 MB'tan küçük olmalı.";
+      return;
+    }
+    if (note) note.textContent = "Yükleniyor...";
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const response = await fetch("/api/attachments", { method: "POST", body: form, credentials: "same-origin" });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok || !body.url) throw new Error(body.detail || "Yüklenemedi.");
+      if (window.bcdSaveProfile) window.bcdSaveProfile({ bannerImage: body.url });
+      if (note) note.textContent = "Banner görseli güncellendi.";
+      paintBanner();
+    } catch (error) {
+      if (note) note.textContent = error.message || "Yüklenemedi.";
+    }
+  }
+
+  // ---- Sol menü arama filtresi ----
+  function applySearch(query) {
+    const needle = query.trim().toLocaleLowerCase("tr");
+    const groupHasMatch = new Map();
+    document.querySelectorAll('.settings-nav-scroll [role="tab"]').forEach((button) => {
+      const haystack = (button.textContent + " " + (button.dataset.settingsSearch || "")).toLocaleLowerCase("tr");
+      const match = !needle || haystack.includes(needle);
+      button.dataset.match = match ? "true" : "false";
+      const group = button.dataset.settingsGroup;
+      groupHasMatch.set(group, Boolean(groupHasMatch.get(group)) || match);
+    });
+    document.querySelectorAll(".settings-section-label").forEach((label) => {
+      label.classList.toggle("search-hide", Boolean(needle) && !groupHasMatch.get(label.dataset.settingsGroup));
+    });
+    const empty = $("settings-search-empty");
+    if (empty) empty.classList.toggle("hidden", !needle || Array.from(groupHasMatch.values()).some(Boolean));
   }
 
   async function uploadAvatar(file) {
@@ -221,7 +362,13 @@
 
   // ---- Bağlantılar ----
   document.querySelectorAll("[data-settings-tab]").forEach((button) => {
-    button.addEventListener("click", () => showTab(button.dataset.settingsTab));
+    button.addEventListener("click", () => {
+      showTab(button.dataset.settingsTab);
+      if (button.dataset.settingsSubtab) showSubtab(button.dataset.settingsSubtab);
+    });
+  });
+  document.querySelectorAll("[data-settings-subtab]").forEach((button) => {
+    button.addEventListener("click", () => showSubtab(button.dataset.settingsSubtab));
   });
   const close = $("settings-close");
   if (close) close.addEventListener("click", closeModal);
@@ -232,6 +379,17 @@
   const opener = $("profile-open");
   if (opener) opener.addEventListener("click", () => showTab("profile"));
 
+  const searchInput = $("settings-search-input");
+  if (searchInput) searchInput.addEventListener("input", () => applySearch(searchInput.value));
+
+  wireRowEdit("name", "employee-name");
+  wireRowEdit("title", "employee-title");
+  const statusRowEdit = $("row-status-edit");
+  if (statusRowEdit) statusRowEdit.addEventListener("click", () => {
+    if (window.bcdOpenStatusPicker) window.bcdOpenStatusPicker(statusRowEdit);
+  });
+  if (window.bcdOnProfileChange) window.bcdOnProfileChange(syncAccountRows);
+
   const avatarInput = $("settings-avatar-input");
   if (avatarInput) avatarInput.addEventListener("change", () => {
     uploadAvatar(avatarInput.files && avatarInput.files[0]);
@@ -241,6 +399,44 @@
   if (avatarRemove) avatarRemove.addEventListener("click", () => {
     if (window.bcdSaveProfile) window.bcdSaveProfile({ avatar: "" });
     paintAvatar();
+  });
+
+  document.querySelectorAll("#banner-color-picks .accent-pick").forEach((button) => {
+    button.addEventListener("click", () => {
+      if (window.bcdSaveProfile) window.bcdSaveProfile({ bannerColor: button.dataset.bannerColor });
+      paintBanner();
+    });
+  });
+  const bannerInput = $("banner-image-input");
+  if (bannerInput) bannerInput.addEventListener("change", () => {
+    uploadBanner(bannerInput.files && bannerInput.files[0]);
+    bannerInput.value = "";
+  });
+  const bannerRemove = $("banner-image-remove");
+  if (bannerRemove) bannerRemove.addEventListener("click", () => {
+    if (window.bcdSaveProfile) window.bcdSaveProfile({ bannerImage: "" });
+    paintBanner();
+  });
+  const bioInput = $("profile-bio");
+  if (bioInput) bioInput.addEventListener("blur", () => {
+    if (window.bcdSaveProfile) window.bcdSaveProfile({ bio: bioInput.value.trim() });
+  });
+
+  const clearLocal = $("privacy-clear-local");
+  if (clearLocal) clearLocal.addEventListener("click", () => {
+    Object.assign(prefs, { input: "", output: "", camera: "", noise: true, echo: true, accent: "blurple", density: "cozy", fontScale: 1 });
+    save();
+    applyLook();
+    if (window.bcdSaveProfile) window.bcdSaveProfile({ bannerColor: "", bannerImage: "", bio: "" });
+    paintBanner();
+    const note = $("privacy-clear-note");
+    if (note) note.textContent = "Yerel tercihler ve özelleştirmeler varsayılana döndürüldü.";
+  });
+
+  const openStudio = $("open-agent-studio");
+  if (openStudio) openStudio.addEventListener("click", () => {
+    closeModal();
+    if (window.showView) window.showView("studio");
   });
 
   [["media-input", "input", applyInput], ["media-output", "output", applyOutput], ["media-camera", "camera", null]].forEach(([id, key, after]) => {
@@ -269,7 +465,7 @@
   const testButton = $("mic-test");
   if (testButton) testButton.addEventListener("click", () => (test ? stopMicTest() : startMicTest()));
 
-  document.querySelectorAll(".accent-pick").forEach((button) => {
+  document.querySelectorAll(".accent-pick[data-accent]").forEach((button) => {
     button.addEventListener("click", () => {
       prefs.accent = button.dataset.accent;
       save();
@@ -281,6 +477,15 @@
     density.value = prefs.density;
     density.addEventListener("change", () => {
       prefs.density = density.value;
+      save();
+      applyLook();
+    });
+  }
+  const fontScale = $("look-font-scale");
+  if (fontScale) {
+    fontScale.value = prefs.fontScale || 1;
+    fontScale.addEventListener("input", () => {
+      prefs.fontScale = parseFloat(fontScale.value) || 1;
       save();
       applyLook();
     });
@@ -298,6 +503,8 @@
   }
 
   applyLook();
+  syncAccountRows();
+  paintBanner();
   // Açılış perdesi: sayfa ve topluluklar yüklenince yumuşakça kalkar (en fazla 4 sn).
   const boot = $("boot-splash");
   if (boot) {
