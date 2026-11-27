@@ -45,10 +45,14 @@ LLM için `LLM_PROVIDER` değerini `gemini` yapın ve `GEMINI_API_KEY` doldurun.
 
 `DATABASE_URL` boşsa veri `data/` altındaki JSON ve SQLite dosyalarında durur. Doluysa kullanıcılar, finans defteri, CRM, ajan ayarları, hafıza, bilgi bankası, sohbet geçmişi, proje kayıtları, ofis kanalları ve mesajları, ortak ekran (YouTube) durumu ve ajanların konuşma durumu (LangGraph checkpoint) PostgreSQL tablolarına yazılır; sunucu yeniden başlasa da kaybolmaz. Yalnız o an odada bağlı olan kişiler süreç belleğindedir; bağlantı kopunca istemciler kendiliğinden yeniden bağlanır. Şema `storage/schema.sql` dosyasındadır.
 
+Sunucu (`python -m deploy.private_server` veya `python main.py serve`) her açılışta şemayı kendiliğinden kurar; ilk kurulumda, veritabanı boşken `data/` içeriğini de aktarır. Veritabanında veri varsa hiçbir şey ezilmez. `.env` veya bağlantı sorunu varsa sunucu açılmadan anlaşılır bir mesaj verir. Elle çalıştırmak isterseniz:
+
 ```bash
 python -m storage.migrate --schema            # tabloları kurar (tekrar çalıştırılabilir)
-python -m storage.migrate --schema --import   # ayrıca mevcut data/ içeriğini aktarır
+python -m storage.migrate --schema --import   # data/ içeriğini yeniden aktarır (veritabanındakinin üzerine yazar)
 ```
+
+`BIND_IP` virgülle birden çok özel/Tailscale adresi alabilir; bu makinede bulunmayan adres uyarıyla atlanır, `127.0.0.1` her zaman dinlenir. Port doluysa sunucu açık olanı bildirir; `PORT` ile başka port seçilebilir.
 
 Aktarım JSON dosyalarını silmez. Tablolarda RLS açıktır ve `anon`/`authenticated` rollerinin yetkisi yoktur; Supabase REST API bu verileri göstermez. Uygulama tek süreç olarak çalıştığı için yazma kilitleri süreç içindedir.
 

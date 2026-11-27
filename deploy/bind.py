@@ -14,21 +14,22 @@ _ALLOWED = (
 
 
 def listen_hosts(bind_ip: str | None) -> list[str]:
-    """127.0.0.1 her zaman vardır. BIND_IP farklı ve özel bir adres ise ona da bağlanır."""
-    raw = (bind_ip or "").strip() or "127.0.0.1"
-    if raw.lower() == "localhost":
-        raw = "127.0.0.1"
-    try:
-        address = ipaddress.ip_address(raw)
-    except ValueError as exc:
-        raise SystemExit("BIND_IP geçerli bir IPv4 adresi olmalı.") from exc
-    if not isinstance(address, ipaddress.IPv4Address):
-        raise SystemExit("BIND_IP IPv4 olmalı.")
-    if address.is_unspecified or not _is_closed_network(address):
-        raise SystemExit("BIND_IP yalnız loopback, özel ağ veya Tailscale adresi olabilir.")
+    """127.0.0.1 her zaman vardır. BIND_IP'deki (virgülle birden çok) özel adreslere de bağlanır."""
     hosts = ["127.0.0.1"]
-    if str(address) != "127.0.0.1":
-        hosts.append(str(address))
+    for item in (bind_ip or "").split(","):
+        raw = item.strip() or "127.0.0.1"
+        if raw.lower() == "localhost":
+            raw = "127.0.0.1"
+        try:
+            address = ipaddress.ip_address(raw)
+        except ValueError as exc:
+            raise SystemExit(f"BIND_IP geçerli bir IPv4 adresi olmalı: {raw}") from exc
+        if not isinstance(address, ipaddress.IPv4Address):
+            raise SystemExit("BIND_IP IPv4 olmalı.")
+        if address.is_unspecified or not _is_closed_network(address):
+            raise SystemExit("BIND_IP yalnız loopback, özel ağ veya Tailscale adresi olabilir (0.0.0.0 kabul edilmez).")
+        if str(address) not in hosts:
+            hosts.append(str(address))
     return hosts
 
 
