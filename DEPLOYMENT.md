@@ -141,8 +141,12 @@ Uygulama açılışta `https://<ofis-adresi>/updates/latest.yml` dosyasını oku
 
 Yeni sürüm yayınlamak için:
 
-1. `desktop-app/package.json` içindeki `version` değerini artırın (ör. `1.1.0` → `1.2.0`).
-2. Windows'ta `desktop-app` klasöründe `npm install` ve `npm run dist` çalıştırın. Komut `BCD-Ofis-Setup.exe`, `latest.yml` ve `.blockmap` dosyalarını `static/downloads/` altına kopyalar.
-3. Sunucuyu yeniden başlatmaya gerek yoktur; açık uygulamalar bir sonraki açılışta güncellenir.
+1. `desktop-app/package.json` içindeki `version` değerini artırın (ör. `1.2.0` → `1.3.0`).
+2. Windows'ta `desktop-app` klasöründe `npm install` ve `npm run dist` çalıştırın. Komut `BCD-Ofis-Setup.exe`, `latest.yml` ve `BCD-Ofis-Setup.exe.blockmap` dosyalarını `static/downloads/` altına kopyalar.
+3. Sunucu bu bilgisayarda çalışıyorsa bu kadar; dosyalar `static/downloads/` altından sunulur.
+4. Bulut (Railway) için: GitHub'da depo → Releases → **Draft a new release** → etiket `desktop-v1.3.0` → üç dosyayı sürükleyip bırakın → **Publish release**. Sunucu `/download/windows` ve `/updates/...` isteklerini en yeni `desktop-v*` release'e yönlendirir.
+   Railway'de `GITHUB_TOKEN` tanımlı olmalıdır: GitHub → Settings → Developer settings → Fine-grained tokens → yalnız `bariscandasci/multiagent` deposu, **Contents: Read-only**.
 
-Ofis adresi değişirse `desktop-app/package.json` → `build.publish[0].url` ve `desktop-app/main.js` → `START_URL` güncellenmelidir. Uygulama `BCD_UPDATE_URL` ortam değişkeniyle başka bir güncelleme sunucusuna da yönlendirilebilir.
+Açık uygulamalar bir sonraki açılışta güncellenir. Ofis adresi değişirse `desktop-app/package.json` → `build.publish[0].url` ve `desktop-app/main.js` → `DEFAULT_SERVER_URL` güncellenmelidir. Uygulama `BCD_SERVER_URL` (ofis adresi) ve `BCD_UPDATE_URL` (güncelleme adresi) ortam değişkenleriyle başka sunucuya da yönlendirilebilir.
+
+1.1.0 sürümü eski Tailscale adresine bağlıdır. Bu sürümü kullananlar ya 1.2.0 kurulumunu bir kez elle indirip kurar (`https://web-production-a8fb4588.up.railway.app/download/windows`), ya da eski sunucu son bir kez açıkken `static/downloads/` altında 1.2.0 dosyaları bulunursa uygulama kendiliğinden güncellenir.

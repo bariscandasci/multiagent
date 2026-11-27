@@ -1,6 +1,6 @@
 {
   "name": "bcd-ofis",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "BCD TECHNOLOGIES sanal ofis masaüstü istemcisi",
   "author": "BCD TECHNOLOGIES",
@@ -48,7 +48,7 @@
     "publish": [
       {
         "provider": "generic",
-        "url": "https://bariscandasci.tail18e31a.ts.net/updates/"
+        "url": "https://web-production-a8fb4588.up.railway.app/updates/"
       }
     ]
   },

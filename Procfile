@@ -1,1 +1,1 @@
-web: DEPLOY_MODE=cloud sh start.sh
+web: sh start.sh cloud

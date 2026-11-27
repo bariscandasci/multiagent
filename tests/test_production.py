@@ -228,3 +228,46 @@ def test_cloud_mode_listens_on_all_interfaces(monkeypatch):
     monkeypatch.setenv("PORT", "8123")
     server.main()
     assert seen == {"hosts": ["0.0.0.0"], "port": 8123}
+
+
+def test_installer_falls_back_to_the_github_release(monkeypatch, tmp_path):
+    import api.app as app_module
+    from tools import releases
+
+    monkeypatch.setattr(app_module, "INSTALLER", tmp_path / "downloads" / app_module.INSTALLER_NAME)
+    monkeypatch.setenv("GITHUB_TOKEN", "test-token")
+    releases.reset_cache()
+    calls = []
+
+    class Reply:
+        def __init__(self, status, payload=None, headers=None):
+            self.status_code, self._payload, self.headers = status, payload, headers or {}
+
+        def json(self):
+            return self._payload
+
+    def fake_get(url, params=None, headers=None, timeout=None, follow_redirects=True):
+        calls.append((url, headers.get("Accept")))
+        if url.endswith("/releases"):
+            return Reply(200, [
+                {"tag_name": "v-baska", "draft": False, "assets": []},
+                {"tag_name": "desktop-v1.2.0", "draft": False, "assets": [
+                    {"name": "latest.yml", "size": 300, "url": "https://api.github.com/assets/1"},
+                    {"name": "BCD-Ofis-Setup.exe", "size": 90_000_000, "url": "https://api.github.com/assets/2"},
+                ]},
+            ])
+        return Reply(302, headers={"location": "https://objects.githubusercontent.com/signed/" + url[-1]})
+
+    monkeypatch.setattr(releases.httpx, "get", fake_get)
+    try:
+        with TestClient(create_app(Orchestrator())) as client:
+            info = client.get("/api/download/info").json()
+            assert info["available"] is True and info["bytes"] == 90_000_000
+            update = client.get("/updates/latest.yml", follow_redirects=False)
+            assert update.status_code == 302 and update.headers["location"].endswith("/signed/1")
+            download = client.get("/download/windows", follow_redirects=False)
+            assert download.headers["location"].endswith("/signed/2")
+            assert client.get("/updates/BCD-Ofis-Setup.exe.blockmap", follow_redirects=False).status_code == 404
+        assert ("https://api.github.com/assets/2", "application/octet-stream") in calls
+    finally:
+        releases.reset_cache()
