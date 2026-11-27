@@ -231,10 +231,14 @@ create index if not exists checkpoint_blobs_thread_id_idx on checkpoint_blobs (t
 create index if not exists checkpoint_writes_thread_id_idx on checkpoint_writes (thread_id);
 insert into checkpoint_migrations (v) select generate_series(0, 9) on conflict (v) do nothing;
 
-insert into office_channels (name, label, kind) values
+-- Varsayılan kanallar yalnız tablo boşken (ilk kurulum) eklenir; silinen kanal sonraki açılışta geri gelmez.
+insert into office_channels (name, label, kind)
+select name, label, kind from (values
     ('genel', 'genel', 'text'),
     ('projeler', 'projeler', 'text'),
     ('room', 'Genel', 'voice')
+) as seed (name, label, kind)
+where not exists (select 1 from office_channels)
 on conflict (name) do nothing;
 
 -- Topluluk dışı arkadaşlıklar. Çift (user_a < user_b) sırasıyla tek satır; requester isteği gönderen.

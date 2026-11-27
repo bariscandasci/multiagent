@@ -388,6 +388,10 @@ class InviteBody(BaseModel):
     code: str = Field(min_length=1, max_length=40)
 
 
+class ChannelRenameBody(BaseModel):
+    label: str = Field(min_length=1, max_length=64)
+
+
 class ChannelBody(BaseModel):
     name: str = Field(min_length=1, max_length=40)
     kind: str = "text"
@@ -568,6 +572,10 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     @app.get("/settings.js", include_in_schema=False)
     def settings_client() -> FileResponse:
         return FileResponse(ROOT / "static" / "settings.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
+    @app.get("/channels.js", include_in_schema=False)
+    def channels_script() -> FileResponse:
+        return FileResponse(ROOT / "static" / "channels.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
 
     @app.get("/social.js", include_in_schema=False)
     def social_client() -> FileResponse:
@@ -780,6 +788,36 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
             get_hub().ensure_text_channel(row["name"])
         await get_hub().broadcast({"type": "channel", "channel": row})
         return row
+
+    @app.patch("/api/channels/{channel}", tags=["ofis"])
+    async def rename_channel(channel: str, body: ChannelRenameBody, request: Request) -> dict:
+        """Kanal adını düzenler (ana topluluk ya da `c-…:ad` anahtarlı topluluk kanalı)."""
+        from tools.communities import CommunityError, rename_channel as rename, split_channel_key
+
+        community_id, name = split_channel_key(channel)
+        try:
+            row = rename(effective_account(request.scope), community_id, name, body.label)
+        except CommunityError as exc:
+            raise HTTPException(status_code=exc.status, detail=exc.detail) from exc
+        await get_hub().channel_renamed(row)
+        if ":" in channel:
+            await get_hub().broadcast_community(community_id)
+        return {key: row[key] for key in ("key", "name", "label", "kind")}
+
+    @app.delete("/api/channels/{channel}", tags=["ofis"])
+    async def delete_channel(channel: str, request: Request) -> dict:
+        """Kanalı ve mesaj geçmişini kalıcı olarak siler; sesli kanaldakilerin bağlantısı kapanır."""
+        from tools.communities import CommunityError, remove_channel, split_channel_key
+
+        community_id, name = split_channel_key(channel)
+        try:
+            row = remove_channel(effective_account(request.scope), community_id, name)
+        except CommunityError as exc:
+            raise HTTPException(status_code=exc.status, detail=exc.detail) from exc
+        await get_hub().channel_removed(row, community_id)
+        if ":" in channel:
+            await get_hub().broadcast_community(community_id)
+        return {"deleted": True, "key": row["key"]}
 
     @app.get("/api/desktop/version", tags=["sistem"])
     def desktop_version() -> dict:
