@@ -616,6 +616,8 @@ def list_dir(url: str, directory: Path) -> list[tuple[str, Any]]:
 
 
 TABLES = (
+    "direct_messages",
+    "friendships",
     "community_channels",
     "community_members",
     "community_roles",

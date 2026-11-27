@@ -539,8 +539,10 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     app.add_middleware(RobotsTagMiddleware)
     app.add_middleware(ForwardedProxyMiddleware)
     from api.communities import router as communities_router
+    from api.social import router as social_router
 
     app.include_router(communities_router)
+    app.include_router(social_router)
     runner = orchestrator or get_orchestrator()
     try:
         get_hub().load_persisted()
@@ -558,6 +560,10 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     @app.get("/office.js", include_in_schema=False)
     def office_scene() -> FileResponse:
         return FileResponse(OFFICE_JS, media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
+    @app.get("/social.js", include_in_schema=False)
+    def social_client() -> FileResponse:
+        return FileResponse(ROOT / "static" / "social.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
 
     @app.get("/communities.js", include_in_schema=False)
     def communities_script() -> FileResponse:

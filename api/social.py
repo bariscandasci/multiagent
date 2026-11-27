@@ -1,0 +1,89 @@
+"""Arkadaşlık ve özel mesaj API'si. Kurallar tools/social.py içindedir."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
+from pydantic import BaseModel, Field
+
+from api.auth import LOCAL_USERNAME, effective_account
+from tools import social
+
+router = APIRouter(prefix="/api/social", tags=["arkadaslar"])
+
+
+class RequestBody(BaseModel):
+    username: str = Field(min_length=1, max_length=64)
+
+
+class MessageBody(BaseModel):
+    text: str = Field(min_length=1, max_length=social.MAX_TEXT)
+
+
+def _user(request: Request) -> str:
+    account = effective_account(request.scope)
+    username = str((account or {}).get("username") or "")
+    if not username or username == LOCAL_USERNAME:
+        raise HTTPException(status_code=401, detail="Arkadaşlar ve özel mesajlar için giriş yapın.")
+    return username
+
+
+async def _call(func, *args):
+    try:
+        return await run_in_threadpool(func, *args)
+    except social.SocialError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.detail) from exc
+
+
+def _hub():
+    from api.presence import get_hub
+
+    return get_hub()
+
+
+@router.get("")
+async def overview(request: Request) -> dict:
+    return await _call(social.overview, _user(request), _hub().online_usernames())
+
+
+@router.post("/requests")
+async def send_request(body: RequestBody, request: Request) -> dict:
+    me = _user(request)
+    status = await _call(social.request, me, body.username)
+    await _hub().notify_users([body.username, me], {"type": "social", "event": "request"})
+    return {"status": status}
+
+
+@router.post("/requests/{username}/accept")
+async def accept(username: str, request: Request) -> dict:
+    me = _user(request)
+    await _call(social.accept, me, username)
+    await _hub().notify_users([username, me], {"type": "social", "event": "accepted"})
+    return {"status": "accepted"}
+
+
+@router.delete("/requests/{username}")
+async def decline(username: str, request: Request) -> dict:
+    me = _user(request)
+    await _call(social.remove, me, username)
+    await _hub().notify_users([username, me], {"type": "social", "event": "removed"})
+    return {"ok": True}
+
+
+@router.delete("/friends/{username}")
+async def unfriend(username: str, request: Request) -> dict:
+    return await decline(username, request)
+
+
+@router.get("/dm/{username}")
+async def history(username: str, request: Request, before: int = 0) -> dict:
+    return {"messages": await _call(social.messages, _user(request), username, max(0, before))}
+
+
+@router.post("/dm/{username}")
+async def send(username: str, body: MessageBody, request: Request) -> dict:
+    me = _user(request)
+    item = await _call(social.send, me, username, body.text)
+    # Gerçek zamanlı: yalnız iki tarafın açık sekmelerine gider.
+    await _hub().notify_users([username, me], {"type": "dm", "message": item})
+    return item

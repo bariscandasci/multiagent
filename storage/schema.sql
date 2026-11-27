@@ -236,6 +236,31 @@ insert into office_channels (name, label, kind) values
     ('room', 'Genel', 'voice')
 on conflict (name) do nothing;
 
+-- Topluluk dışı arkadaşlıklar. Çift (user_a < user_b) sırasıyla tek satır; requester isteği gönderen.
+create table if not exists friendships (
+    user_a text not null,
+    user_b text not null,
+    requester text not null,
+    status text not null default 'pending' check (status in ('pending', 'accepted')),
+    created_at timestamptz not null default now(),
+    accepted_at timestamptz,
+    primary key (user_a, user_b),
+    check (user_a < user_b)
+);
+create index if not exists friendships_user_b on friendships (user_b);
+
+-- Birebir özel mesajlar. pair = "user_a|user_b" (sıralı kullanıcı adları).
+create table if not exists direct_messages (
+    id bigserial primary key,
+    pair text not null,
+    sender text not null,
+    recipient text not null,
+    text text not null,
+    mid text not null unique,
+    at timestamptz not null default now()
+);
+create index if not exists direct_messages_pair on direct_messages (pair, id);
+
 -- Supabase: tablolar PostgREST üzerinden okunamaz. RLS açık, politika yok, anon/authenticated yetkisi yok.
 do $$
 declare
@@ -246,7 +271,8 @@ begin
         'memory_notes', 'knowledge_documents', 'chat_sessions', 'chat_messages',
         'projects', 'documents', 'office_channels', 'office_messages',
         'checkpoint_migrations', 'checkpoints', 'checkpoint_blobs', 'checkpoint_writes',
-        'communities', 'community_roles', 'community_members', 'community_channels'
+        'communities', 'community_roles', 'community_members', 'community_channels',
+        'friendships', 'direct_messages'
     ] loop
         execute format('alter table %I enable row level security', t);
         if exists (select 1 from pg_roles where rolname = 'anon') then
