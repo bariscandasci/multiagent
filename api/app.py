@@ -381,6 +381,7 @@ class RegisterBody(BaseModel):
 class ProfileBody(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     title: str = Field(min_length=1, max_length=80)
+    avatar: str | None = Field(default=None, max_length=80)
 
 
 class InviteBody(BaseModel):
@@ -564,6 +565,10 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     def office_scene() -> FileResponse:
         return FileResponse(OFFICE_JS, media_type="text/javascript", headers={"Cache-Control": "no-cache"})
 
+    @app.get("/settings.js", include_in_schema=False)
+    def settings_client() -> FileResponse:
+        return FileResponse(ROOT / "static" / "settings.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
     @app.get("/social.js", include_in_schema=False)
     def social_client() -> FileResponse:
         return FileResponse(ROOT / "static" / "social.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
@@ -706,7 +711,7 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
         account = identity_from_scope(request.scope)
         if account is None:
             raise HTTPException(status_code=401, detail="Oturum yok.")
-        saved = _call_auth(update_profile, account, body.name, body.title)
+        saved = _call_auth(update_profile, account, body.name, body.title, body.avatar)
         return public_account(saved)
 
     @app.get("/api/auth/directory", tags=["kimlik"])

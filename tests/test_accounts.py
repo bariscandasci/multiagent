@@ -272,3 +272,27 @@ def test_forwarded_https_marks_the_cookie_secure_only_when_enabled(monkeypatch):
     assert "secure" not in hidden.headers["set-cookie"].lower()
     assert "secure" in trusted.headers["set-cookie"].lower()
     assert trusted.json()["role"] == "founder"
+
+
+def test_profile_photo_is_saved_validated_and_shared(monkeypatch):
+    monkeypatch.setenv("ADMIN_USERNAME", "kurucu")
+    monkeypatch.setenv("ADMIN_PASSWORD", "gizli-sifre")
+    monkeypatch.setenv("TEAM_INVITE_CODE", "BCD-2026")
+    with TestClient(create_app(Orchestrator())) as client:
+        client.post("/api/auth/register", json={"invite_code": "BCD-2026", "name": "Ada", "title": "Ekip", "username": "ada", "password": "uzun-sifre-1"})
+        png = b"\x89PNG\r\n\x1a\n" + b"0" * 64
+        upload = client.post("/api/attachments", files={"file": ("ben.png", png, "image/png")}).json()
+        saved = client.patch("/api/auth/me", json={"name": "Ada", "title": "Ekip", "avatar": upload["url"]}).json()
+        assert saved["avatar"] == upload["url"]
+        assert client.get("/api/auth/me").json()["avatar"] == upload["url"]
+        people = client.get("/api/auth/directory").json()["people"]
+        assert next(row for row in people if row["username"] == "ada")["avatar"] == upload["url"]
+        # Yalnız uygulamaya yüklenmiş görsel adresi kabul edilir
+        bad = client.patch("/api/auth/me", json={"name": "Ada", "title": "Ekip", "avatar": "javascript:alert(1)"}).json()
+        assert bad["avatar"] == ""
+        with client.websocket_connect("/ws/office") as ws:
+            ws.send_json({"type": "hello", "name": "Ada"})
+            assert ws.receive_json()["self"]["avatar"] == ""
+            ws.send_json({"type": "profile", "status": "invisible", "avatar": upload["url"]})
+            peer = ws.receive_json()["peer"]
+            assert peer["status"] == "invisible" and peer["avatar"] == upload["url"]

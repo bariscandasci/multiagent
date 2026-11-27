@@ -27,6 +27,26 @@
     .download { display: block; margin-top: 0.85rem; border-radius: 8px; background: #5865f2; color: white; text-align: center; text-decoration: none; font-weight: 700; padding: 0.7rem; }
     .hidden { display: none; }
     .login-logo { display: block; width: 88px; height: 88px; margin: 0 auto 0.75rem; border-radius: 22px; box-shadow: 0 12px 30px rgba(0,0,0,0.45), 0 0 0 1px rgba(212,175,55,0.35); }
+    /* Modern kart: koyu zemin, hafif altın ambiyans, uygulamanın tasarım dili */
+    body { background: #0d0f12; position: relative; overflow-x: hidden; }
+    body::before { content: ""; position: fixed; inset: 0; pointer-events: none;
+      background: radial-gradient(45% 40% at 50% 22%, rgba(212, 175, 55, 0.14), transparent 70%), radial-gradient(30% 25% at 50% 18%, rgba(255,255,255,0.05), transparent 70%); }
+    main { position: relative; background: rgba(20, 23, 29, 0.92); border-color: rgba(255,255,255,0.07); border-radius: 20px; padding: 1.8rem 1.6rem 1.5rem;
+      box-shadow: 0 30px 70px rgba(0,0,0,0.5); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); animation: card-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1); }
+    h1, p.lead { text-align: center; }
+    h1 { color: #f2e3b3; letter-spacing: 0.12em; font-size: 1.05rem; }
+    .tabs { background: #0f1216; padding: 0.25rem; border-radius: 12px; border: 1px solid rgba(255,255,255,0.06); }
+    .tabs button { border-radius: 9px; transition: background 0.15s ease, color 0.15s ease; }
+    .tabs button[aria-selected="true"] { background: rgba(212, 175, 55, 0.14); color: #fff; box-shadow: inset 0 0 0 1px rgba(212, 175, 55, 0.35); }
+    input { background: #0f1216; border-radius: 10px; transition: border-color 0.15s ease, box-shadow 0.15s ease; }
+    input:focus { outline: none; border-color: #d4af37; box-shadow: 0 0 0 3px rgba(212, 175, 55, 0.14); }
+    button.submit { border-radius: 10px; background: #d4af37; color: #15171c; transition: filter 0.15s ease, transform 0.12s ease; }
+    button.submit:hover { filter: brightness(1.06); }
+    button.submit:active { transform: scale(0.98); }
+    .download { border-radius: 10px; background: transparent; border: 1px solid rgba(255,255,255,0.1); color: #dbdee1; font-weight: 600; }
+    .download:hover { border-color: rgba(212, 175, 55, 0.5); color: #fff; }
+    @keyframes card-in { from { opacity: 0; transform: translateY(10px) scale(0.99); } to { opacity: 1; transform: none; } }
+    @media (prefers-reduced-motion: reduce) { main { animation: none; } }
   </style>
 </head>
 <body>

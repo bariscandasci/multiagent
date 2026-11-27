@@ -1,4 +1,5 @@
-const { app, BrowserWindow, Menu, session, desktopCapturer, shell } = require("electron");
+const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, session, desktopCapturer, shell } = require("electron");
+const fs = require("fs");
 const path = require("path");
 
 // Sunucu adresi: BCD_SERVER_URL / NEXT_PUBLIC_SERVER_URL (ör. bulut adresi) veya eski BCD_OFFICE_URL.
@@ -21,6 +22,62 @@ if (process.platform === "win32") app.setAppUserModelId("com.bcdtechnologies.ofi
 let splash = null;
 let mainWindow = null;
 let launched = false;
+let tray = null;
+let quitting = false;
+
+// ---- Sistem tepsisi: X ile pencere gizlenir, uygulama tepside çalışmaya devam eder ----
+const SETTINGS_FILE = () => path.join(app.getPath("userData"), "desktop-settings.json");
+
+function readSettings() {
+  try {
+    return JSON.parse(fs.readFileSync(SETTINGS_FILE(), "utf8")) || {};
+  } catch (error) {
+    return {};
+  }
+}
+
+function writeSettings(change) {
+  const next = Object.assign(readSettings(), change);
+  try {
+    fs.writeFileSync(SETTINGS_FILE(), JSON.stringify(next));
+  } catch (error) {
+    /* ayar kaydedilemedi; varsayılan kullanılır */
+  }
+  return next;
+}
+
+function closeToTray() {
+  return readSettings().closeToTray !== false;
+}
+
+function showMain() {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    if (launched) createWindow();
+    return;
+  }
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
+
+function createTray() {
+  if (tray) return;
+  const image = nativeImage.createFromPath(path.join(__dirname, "icon.ico"));
+  tray = new Tray(image.isEmpty() ? nativeImage.createEmpty() : image);
+  tray.setToolTip("BCD TECHNOLOGIES");
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: "Uygulamayı Aç", click: showMain },
+    { type: "separator" },
+    { label: "Tamamen Çıkış Yap", click: () => { quitting = true; app.quit(); } },
+  ]));
+  tray.on("click", showMain);
+  tray.on("double-click", showMain);
+}
+
+ipcMain.on("desktop:show", showMain);
+ipcMain.on("desktop:close-to-tray", (_event, enabled) => writeSettings({ closeToTray: Boolean(enabled) }));
+ipcMain.handle("desktop:get-close-to-tray", () => closeToTray());
+app.on("before-quit", () => { quitting = true; });
 
 // 3D odada birinci şahıs bakış için imleç kilidi (pointerLock) de izinlidir.
 // Bildirimler (yeni mesaj) ve 3D odada birinci şahıs bakış için imleç kilidi de açıkça izinli.
@@ -75,12 +132,20 @@ function createWindow() {
     autoHideMenuBar: true,
     title: "BCD Ofis",
     webPreferences: {
+      preload: path.join(__dirname, "main-preload.js"),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      // Tepsideyken de bildirimler ve ses bağlantısı çalışsın.
+      backgroundThrottling: false,
     },
   });
   mainWindow.setMenuBarVisibility(false);
+  mainWindow.on("close", (event) => {
+    if (quitting || !closeToTray()) return;
+    event.preventDefault();
+    mainWindow.hide();
+  });
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     shell.openExternal(url);
     return { action: "deny" };
@@ -101,6 +166,7 @@ function openMain() {
   if (launched) return;
   launched = true;
   createWindow();
+  createTray();
 }
 
 function startUpdateFlow() {
@@ -207,3 +273,10 @@ app.whenReady().then(() => {
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
 });
+
+// İkinci kez açılınca yeni pencere yerine tepsideki pencere öne gelir.
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on("second-instance", showMain);
+}

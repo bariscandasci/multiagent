@@ -3185,6 +3185,11 @@ window.showWallYoutube = showWallYoutube;
 window.setWallMedia = setWallMedia;
 window.officePlayYoutube = showWallYoutube;
 window.officeScreenBoard = () => showBoard("Durum panosu açık.");
+// Kendi ekran paylaşımımızı kapatır (kanal değişimi, odadan çıkış); başkasının yayınına dokunmaz.
+window.officeStopMyShare = () => {
+  if (screenMode === "share" && (shareStream || mediaOwner)) showBoard("Ekran paylaşımı durdu.");
+  else stopShare();
+};
 window.officeCinema = focusCinema;
 window.officeMeeting = focusMeeting;
 window.officeYoutubeId = youtubeId;

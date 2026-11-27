@@ -99,11 +99,20 @@ def current_invite_code() -> str:
     return get_settings().team_invite_code
 
 
+AVATAR_RE = re.compile(r"^/api/attachments/att-[a-f0-9]{24}$")
+
+
+def clean_avatar(value: object) -> str:
+    """Profil fotoğrafı yalnız uygulamaya yüklenmiş bir görselin adresi olabilir (ya da boş)."""
+    text = str(value or "").strip()
+    return text if AVATAR_RE.fullmatch(text) else ""
+
+
 def founder_profile() -> dict[str, str]:
     founder = load_store().get("founder") or {}
     name = str(founder.get("name") or FOUNDER_NAME).strip() or FOUNDER_NAME
     title = str(founder.get("title") or FOUNDER_TITLE).strip() or FOUNDER_TITLE
-    return {"name": name, "title": title}
+    return {"name": name, "title": title, "avatar": clean_avatar(founder.get("avatar"))}
 
 
 def _fold_name(value: str) -> str:
@@ -159,6 +168,7 @@ def _public(account: dict) -> dict:
         "name": account["name"],
         "title": account["title"],
         "role": account["role"],
+        "avatar": clean_avatar(account.get("avatar")),
     }
 
 
@@ -204,7 +214,7 @@ def authenticate(username: str, password: str) -> dict | None:
     creds = admin_credentials()
     if creds and _same(given, creds[0]) and _same(secret, creds[1]):
         profile = founder_profile()
-        return {"username": creds[0], "name": profile["name"], "title": profile["title"], "role": "founder"}
+        return {"username": creds[0], "name": profile["name"], "title": profile["title"], "role": "founder", "avatar": profile["avatar"]}
     user = find_user(given)
     if not user or user.get("disabled"):
         return None
@@ -215,6 +225,7 @@ def authenticate(username: str, password: str) -> dict | None:
         "name": str(user.get("name") or given),
         "title": str(user.get("title") or ""),
         "role": "employee",
+        "avatar": clean_avatar(user.get("avatar")),
     }
 
 
@@ -293,7 +304,7 @@ def account_from_token(token: str) -> dict | None:
         if creds is None or not _same(username, creds[0]):
             return None
         profile = founder_profile()
-        return {"username": creds[0], "name": profile["name"], "title": profile["title"], "role": "founder"}
+        return {"username": creds[0], "name": profile["name"], "title": profile["title"], "role": "founder", "avatar": profile["avatar"]}
     if role != "employee":
         return None
     user = find_user(username)
@@ -304,6 +315,7 @@ def account_from_token(token: str) -> dict | None:
         "name": str(user.get("name") or username),
         "title": str(user.get("title") or ""),
         "role": "employee",
+        "avatar": clean_avatar(user.get("avatar")),
     }
 
 
@@ -349,21 +361,27 @@ def effective_account(scope) -> dict | None:
     return None
 
 
-def update_profile(account: dict, name: str, title: str) -> dict:
+def update_profile(account: dict, name: str, title: str, avatar: str | None = None) -> dict:
     person = _label(name, "Ad soyad")
     job = _label(title, "Unvan")
     with json_lock(USERS_PATH):
         store = load_store()
         if account["role"] == "founder":
-            store["founder"] = {"name": person, "title": job}
+            founder = dict(store.get("founder") or {})
+            founder.update({"name": person, "title": job})
+            if avatar is not None:
+                founder["avatar"] = clean_avatar(avatar)
+            store["founder"] = founder
             _save(store)
-            return {**account, "name": person, "title": job}
+            return {**account, "name": person, "title": job, "avatar": clean_avatar(founder.get("avatar"))}
         for user in store["users"]:
             if isinstance(user, dict) and user.get("username") == account["username"]:
                 user["name"] = person
                 user["title"] = job
+                if avatar is not None:
+                    user["avatar"] = clean_avatar(avatar)
                 _save(store)
-                return {**account, "name": person, "title": job}
+                return {**account, "name": person, "title": job, "avatar": clean_avatar(user.get("avatar"))}
     raise AuthError(404, "Hesap bulunamadı.")
 
 
@@ -491,6 +509,7 @@ def list_directory() -> list[dict]:
                 "name": profile["name"],
                 "title": profile["title"],
                 "role": "founder",
+                "avatar": profile["avatar"],
             }
         )
     for user in load_store()["users"]:
@@ -502,6 +521,7 @@ def list_directory() -> list[dict]:
                 "name": str(user.get("name") or user.get("username") or ""),
                 "title": str(user.get("title") or ""),
                 "role": "employee",
+                "avatar": clean_avatar(user.get("avatar")),
             }
         )
     online_users, online_names = _online_index()
