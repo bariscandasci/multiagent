@@ -634,7 +634,8 @@
         muted: localMuted(),
         deaf: deaf,
         speaking: speaking,
-        self: true
+        self: true,
+        video: cameraStream
       });
     }
     const seen = new Set();
@@ -652,7 +653,8 @@
         muted: Boolean(peer.muted),
         deaf: Boolean(peer.deaf),
         speaking: Boolean(peer.speaking) && !peer.muted,
-        self: false
+        self: false,
+        video: peer.camera ? remoteCams.get(peer.id) || null : null
       });
     });
     return rows;
@@ -689,6 +691,12 @@
       stateIcon(ICON_EAR, person.deaf, "Kulaklık Açık", "Kulaklık Kapalı")
     );
     tile.append(avatar, chip);
+    if (person.video && person.video.getVideoTracks().some((track) => track.readyState === "live")) {
+      const video = tileVideo(person.key, person.video, person.self);
+      tile.classList.add("has-video");
+      tile.prepend(video);
+      video.play().catch(() => {});
+    }
     return tile;
   }
 
@@ -1804,6 +1812,7 @@
     paintRoster();
     note("Sesli odadasınız.");
     syncOffice();
+    paintLegacyPreview();
     document.body.classList.add("voice-on");
     if (window.showView) window.showView("voice");
   }
@@ -1825,6 +1834,7 @@
     note("Sesli odadan ayrıldınız.");
     document.body.classList.remove("voice-on");
     syncOffice();
+    paintLegacyPreview();
     if (window.releaseOfficeMedia) window.releaseOfficeMedia();
     if (window.showView) window.showView("voice");
   }
@@ -1852,7 +1862,7 @@
   }
 
   function sendVoiceState() {
-    const state = { type: "voice", voice: voiceOn, channel: voiceOn ? voiceChannel : "", muted: localMuted(), deaf: deaf, speaking: voiceOn && speaking && !localMuted() };
+    const state = { type: "voice", voice: voiceOn, channel: voiceOn ? voiceChannel : "", muted: localMuted(), deaf: deaf, speaking: voiceOn && speaking && !localMuted(), camera: Boolean(cameraTrack) };
     const blob = JSON.stringify(state);
     if (blob === lastVoiceState || !socket || socket.readyState !== WebSocket.OPEN) return;
     lastVoiceState = blob;
@@ -1878,22 +1888,77 @@
     paintDevices();
   }
 
+  // ---- Kamera ----
+  // Kamera izi ses akışına (localStream) eklenir; karşı taraf aynı akıştan gelen görüntüyü kamera,
+  // ayrı akıştan geleni ekran paylaşımı sayar. Görüntü katılımcı kartında, baş harf yerine gösterilir.
+  let cameraTrack = null;
+  let cameraStream = null;
+  const remoteCams = new Map();
+  const tileVideos = new Map();
+
+  async function renegotiate(id, pc) {
+    if (!pc || pc.signalingState !== "stable") return;
+    try {
+      const description = await pc.createOffer();
+      await pc.setLocalDescription(description);
+      send({ type: "signal", to: id, data: { sdp: pc.localDescription } });
+    } catch (error) {
+      /* eşzamanlı teklif: bir sonraki teklif tamamlar */
+    }
+  }
+
+  function paintCameraButtons(on) {
+    ["voice-camera", "stage-camera", "meet-camera"].forEach((id) => {
+      const button = document.getElementById(id);
+      if (button) button.classList.toggle("is-on", on);
+    });
+  }
+
+  function paintLegacyPreview() {
+    // Sesli kanalda değilken kamera önizlemesi sahnenin tamamında gösterilir.
+    const host = document.getElementById("stage-card");
+    let preview = document.getElementById("camera-preview");
+    const show = Boolean(cameraStream) && !voiceOn;
+    if (!show) {
+      if (preview) preview.remove();
+      if (host) host.classList.remove("has-camera");
+      return;
+    }
+    if (!preview && host) {
+      preview = document.createElement("video");
+      preview.id = "camera-preview";
+      preview.autoplay = true;
+      preview.muted = true;
+      preview.playsInline = true;
+      preview.className = "stage-cam";
+      host.appendChild(preview);
+    }
+    if (preview && preview.srcObject !== cameraStream) preview.srcObject = cameraStream;
+    if (host) host.classList.add("has-camera");
+  }
+
   async function toggleCamera() {
     if (!window.isSecureContext || !navigator.mediaDevices) {
       note("Kamera için localhost veya Tailscale HTTPS/Serve adresi gerekir.");
       return;
     }
-    const existing = localStream && localStream.getVideoTracks()[0];
-    if (existing) {
-      existing.stop();
-      localStream.removeTrack(existing);
-      const preview = document.getElementById("camera-preview");
-      if (preview) preview.remove();
-      document.getElementById("stage-card") && document.getElementById("stage-card").classList.remove("has-camera");
-      ["voice-camera", "stage-camera", "meet-camera"].forEach((id) => {
-        const button = document.getElementById(id);
-        if (button) button.classList.remove("is-on");
+    if (cameraTrack) {
+      const track = cameraTrack;
+      cameraTrack = null;
+      cameraStream = null;
+      track.stop();
+      if (localStream) localStream.removeTrack(track);
+      pcs.forEach((pc, id) => {
+        const sender = pc.getSenders().find((item) => item.track === track);
+        if (sender) {
+          try { pc.removeTrack(sender); } catch (error) { /* bağlantı kapanmış */ }
+          renegotiate(id, pc);
+        }
       });
+      paintCameraButtons(false);
+      paintLegacyPreview();
+      sendVoiceState();
+      paintRoster();
       return;
     }
     let video;
@@ -1903,28 +1968,34 @@
       note("Kamera izni verilmedi.");
       return;
     }
-    const track = video.getVideoTracks()[0];
+    cameraTrack = video.getVideoTracks()[0];
+    cameraStream = new MediaStream([cameraTrack]);
     if (!localStream) localStream = new MediaStream();
-    localStream.addTrack(track);
-    pcs.forEach((pc) => pc.addTrack(track, localStream));
-    let preview = document.getElementById("camera-preview");
-    const host = document.getElementById("stage-card") || document.body;
-    if (!preview) {
-      preview = document.createElement("video");
-      preview.id = "camera-preview";
-      preview.autoplay = true;
-      preview.muted = true;
-      preview.playsInline = true;
-      preview.className = host.id === "stage-card" ? "stage-cam" : "";
-      if (!preview.className) preview.style.cssText = "position:fixed;right:1rem;bottom:6.5rem;z-index:41;width:160px;border-radius:12px;";
-      host.appendChild(preview);
-    }
-    host.classList.add("has-camera");
-    ["voice-camera", "stage-camera", "meet-camera"].forEach((id) => {
-      const button = document.getElementById(id);
-      if (button) button.classList.add("is-on");
+    localStream.addTrack(cameraTrack);
+    pcs.forEach((pc, id) => {
+      pc.addTrack(cameraTrack, localStream);
+      renegotiate(id, pc);
     });
-    preview.srcObject = new MediaStream([track]);
+    paintCameraButtons(true);
+    paintLegacyPreview();
+    sendVoiceState();
+    paintRoster();
+  }
+
+  function tileVideo(key, stream, local) {
+    let entry = tileVideos.get(key);
+    if (!entry || entry.stream !== stream) {
+      const video = document.createElement("video");
+      video.className = "tile-video";
+      video.autoplay = true;
+      video.playsInline = true;
+      video.muted = true; // ses ayrı <audio> öğesinden gelir; kart yalnız görüntü
+      video.srcObject = stream;
+      entry = { video, stream };
+      tileVideos.set(key, entry);
+    }
+    if (local) entry.video.dataset.local = "1";
+    return entry.video;
   }
 
   function maybeOffer(peer) {
@@ -1953,6 +2024,16 @@
     pc.addEventListener("track", (event) => {
       const stream = event.streams[0] || new MediaStream([event.track]);
       if (event.track.kind === "video") {
+        // Sesle aynı akıştan gelen görüntü kameradır (katılımcı kartı); ayrı akış ekran paylaşımıdır.
+        if (stream.getAudioTracks().length) {
+          remoteCams.set(id, stream);
+          const repaint = () => paintRoster();
+          event.track.addEventListener("ended", repaint);
+          event.track.addEventListener("unmute", repaint);
+          stream.addEventListener("removetrack", repaint);
+          paintRoster();
+          return;
+        }
         if (window.officeShowRemoteStream) window.officeShowRemoteStream(stream);
         event.track.addEventListener("ended", () => {
           if (window.officeApplyMedia) window.officeApplyMedia({ mode: "default", playing: false });
@@ -2021,6 +2102,7 @@
     if (pc) pc.close();
     pcs.delete(id);
     iceQueues.delete(id);
+    remoteCams.delete(id);
     const audio = document.getElementById("voice-" + id);
     if (audio) audio.remove();
   }
@@ -2048,6 +2130,7 @@
     paintDevices();
   };
   window.joinVoice = joinVoice;
+  window.bcdVoiceState = () => ({ on: voiceOn, channel: voiceChannel });
   window.bcdVoicePeople = (target) => voiceParticipants(target).map((person) => ({ name: person.name, speaking: person.speaking, muted: person.muted }));
 
   async function attachShare(stream) {
@@ -2057,7 +2140,7 @@
     for (const id of peers.keys()) {
       if (!id || id === selfId) continue;
       const pc = await ensurePc(id);
-      const sender = pc.getSenders().find((item) => item.track && item.track.kind === "video");
+      const sender = pc.getSenders().find((item) => item.track && item.track.kind === "video" && item.track !== cameraTrack);
       if (sender) await sender.replaceTrack(video);
       else pc.addTrack(video, stream);
       if (pc.signalingState === "stable") {

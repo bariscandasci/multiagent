@@ -315,12 +315,20 @@
       detail = await refresh();
     }
     if (!window.openChannel) return;
-    if (id === DEFAULT_ID) {
-      window.openChannel("genel");
-      return;
+    if (id === DEFAULT_ID) window.openChannel("genel");
+    else {
+      const first = detail && detail.channels.find((channel) => channel.kind === "text");
+      if (first) window.openChannel(first.key);
     }
-    const first = detail && detail.channels.find((channel) => channel.kind === "text");
-    if (first) window.openChannel(first.key);
+    // Ses bağlantısı başka bir sunucudaysa arka planda sürer; ortada yeni sunucunun metin kanalı açılır.
+    const voice = window.bcdVoiceState ? window.bcdVoiceState() : null;
+    if (voice && voice.on) {
+      const owner = voice.channel.includes(":") ? voice.channel.split(":")[0] : DEFAULT_ID;
+      if (owner !== id && window.showView) {
+        document.body.classList.remove("chat-open");
+        window.showView("channels");
+      }
+    }
   }
 
   // ---- Bildirim ----

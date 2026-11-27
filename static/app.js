@@ -249,13 +249,43 @@
 
   const expand = document.getElementById("stage-expand");
   if (expand) expand.addEventListener("click", () => document.body.classList.toggle("stage-wide"));
+  // Tam ekran: sesli sahnenin tamamı (kontrol barı dahil). Tarayıcı ya da masaüstü kabuğu
+  // Fullscreen API'yi reddederse uygulama içi tam sahne moduna (kenar çubuksuz) geçilir. ESC ikisinden de çıkar.
   const full = document.getElementById("stage-full");
+  function paintFull() {
+    const on = Boolean(document.fullscreenElement) || document.body.classList.contains("stage-full");
+    document.body.classList.toggle("is-fullscreen", on);
+    if (full) {
+      full.setAttribute("aria-label", on ? "Tam ekrandan çık" : "Tam ekran");
+      full.title = on ? "Tam ekrandan çık (ESC)" : "Tam ekran";
+    }
+  }
   if (full) {
-    full.addEventListener("click", () => {
-      const card = document.getElementById("stage-card") || document.getElementById("office-floor");
-      if (!card) return;
-      if (document.fullscreenElement) document.exitFullscreen();
-      else card.requestFullscreen().catch(() => {});
+    full.addEventListener("click", async () => {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen().catch(() => {});
+        return;
+      }
+      if (document.body.classList.contains("stage-full")) {
+        document.body.classList.remove("stage-full");
+        paintFull();
+        return;
+      }
+      const target = document.getElementById("view-voice") || document.documentElement;
+      try {
+        if (!target.requestFullscreen) throw new Error("desteklenmiyor");
+        await target.requestFullscreen();
+      } catch (error) {
+        document.body.classList.add("stage-full");
+      }
+      paintFull();
+    });
+    document.addEventListener("fullscreenchange", paintFull);
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && document.body.classList.contains("stage-full")) {
+        document.body.classList.remove("stage-full");
+        paintFull();
+      }
     });
   }
 

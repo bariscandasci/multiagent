@@ -88,6 +88,7 @@ PUBLIC_PATHS = {
     "/bcd-logo.jpeg",
     "/static/bcd-logo.jpeg",
     "/static/bcd-logo.png",
+    "/favicon.ico",
     "/api/auth/login",
     "/api/auth/register",
     "/api/auth/me",
@@ -613,6 +614,10 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     @app.get("/images/bcd-logo.png", include_in_schema=False)
     def wall_logo() -> FileResponse:
         return FileResponse(WALL_LOGO, media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
+
+    @app.get("/favicon.ico", include_in_schema=False)
+    def favicon() -> FileResponse:
+        return FileResponse(ROOT / "static" / "favicon.ico", media_type="image/x-icon", headers={"Cache-Control": "public, max-age=86400"})
 
     @app.get("/static/bcd-logo.png", include_in_schema=False)
     def logo_png() -> FileResponse:

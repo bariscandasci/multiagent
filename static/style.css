@@ -853,3 +853,52 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 .screen-pip.is-theater .screen-pip-frame { aspect-ratio: 16 / 9; }
 /* ==============================================================
+/* ---- Sol alt ses kartı: kenar çubuğuna tam sığar, hiçbir ikon kesilmez ---- */
+.voice-strip.voice-card { overflow: hidden; max-width: calc(100% - 0.9rem); box-sizing: border-box; }
+.voice-card-top { display: flex; align-items: center; gap: 0.35rem; min-width: 0; width: 100%; }
+.voice-card-top > div:not(.voice-icons) { flex: 1 1 auto; min-width: 0; }
+.voice-card-top > div:not(.voice-icons) strong, .voice-card-top > div:not(.voice-icons) span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.voice-card-top .voice-icons { flex: none; margin-left: 0; gap: 0.15rem; }
+.voice-card-top .voice-icons button, .voice-card-top #sound-open {
+  width: 28px; height: 28px; flex: none; padding: 0; border-radius: 8px; background: transparent; color: #b5bac1;
+  display: inline-flex; align-items: center; justify-content: center; font-size: inherit;
+}
+.voice-card-top .voice-icons button:hover { background: rgba(255, 255, 255, 0.07); color: #fff; }
+.voice-card-top #room-leave { color: #f87171; }
+
+/* ---- Sesli sahne: boş oda (koyu, sade) ---- */
+.stage-card {
+  background: #14171d; border: 1px solid var(--bcd-line, rgba(255,255,255,0.06));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.03);
+}
+.stage-empty {
+  display: flex; flex-direction: column; align-items: center; gap: 0.85rem; text-align: center; padding: 1.5rem;
+}
+.stage-empty .stage-mark { width: 84px; height: 84px; border-radius: 22px; object-fit: cover; background: transparent; box-shadow: 0 12px 30px rgba(0,0,0,0.4); }
+.stage-empty p { margin: 0; color: #e4e4e7; font-weight: 650; font-size: 1rem; }
+.stage-empty small { color: #8b8f98; font-size: 0.8rem; }
+.stage-card.has-grid .stage-empty, .stage-card.has-media .stage-empty, .stage-card.has-camera .stage-empty { display: none; }
+#room-join.stage-join {
+  border: 1px solid rgba(212, 175, 55, 0.45); border-radius: 12px; background: rgba(212, 175, 55, 0.12); color: #f5e6b8;
+  padding: 0.6rem 1.2rem; font-weight: 700; transition: background 0.16s ease, transform 0.12s ease;
+}
+#room-join.stage-join:hover { background: rgba(212, 175, 55, 0.22); transform: translateY(-1px); }
+/* Görüşmede değilken alttaki kontrol barı ve kişi çipi gizli */
+body:not(.voice-on) #stage-pill, body:not(.voice-on) #stage-self { display: none; }
+body.voice-on #room-join { display: none; }
+
+/* ---- Tam ekran: sesli sahne tüm ekranı kaplar, kontroller görünür kalır ---- */
+#view-voice:fullscreen, body.stage-full #view-voice { background: var(--bcd-main, #181b21); padding: 1rem; }
+body.stage-full .rail, body.stage-full .channels, body.stage-full .members { display: none !important; }
+#stage-full .icon-exit { display: none; }
+body.is-fullscreen #stage-full .icon-enter { display: none; }
+body.is-fullscreen #stage-full .icon-exit { display: inline-flex; }
+
+/* ---- Katılımcı kartında kamera görüntüsü ---- */
+.voice-tile { position: relative; overflow: hidden; }
+.voice-tile video.tile-video {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; background: #000;
+}
+.voice-tile.has-video .tile-avatar { display: none; }
+.voice-tile .tile-chip { position: absolute; z-index: 2; }
+.voice-tile.is-self video.tile-video { transform: scaleX(-1); }
