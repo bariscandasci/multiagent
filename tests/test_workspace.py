@@ -135,3 +135,35 @@ def test_each_community_has_its_own_office(monkeypatch):
     finally:
         for client in (ada, deniz, ece):
             client.__exit__(None, None, None)
+
+
+def test_each_voice_channel_has_its_own_3d_room():
+    from api.app import create_app as make
+    from memory.session import Orchestrator as Orch
+
+    with TestClient(make(Orch())) as client:
+        assert client.post("/api/channels", json={"name": "oyun", "kind": "voice"}).status_code == 200
+        with client.websocket_connect("/ws/office") as a, client.websocket_connect("/ws/office") as b:
+            a.send_json({"type": "hello", "name": "Ada"}); a.receive_json()
+            b.send_json({"type": "hello", "name": "Deniz"}); b.receive_json(); a.receive_json()
+            # Ada "oyun" sesli kanalının odasına, Deniz "Genel" (room) odasına geçer
+            a.send_json({"type": "office", "room": "oyun"})
+            assert a.receive_json()["peer"]["office"] == "oyun"
+            assert a.receive_json()["type"] == "screen_sync"
+            b.receive_json()
+            b.send_json({"type": "office", "room": "room"})
+            b.receive_json(); b.receive_json(); a.receive_json()
+            # Hareket yalnız aynı odadakilere gider
+            a.send_json({"type": "pose", "x": 1, "z": 1, "yaw": 0})
+            assert a.receive_json()["type"] == "pose"
+            b.send_json({"type": "ping"})
+            assert b.receive_json()["type"] == "screen_sync", "farklı ses kanalındaki kişi hareketi almamalı"
+            # Ekran da oda başına ayrı
+            a.send_json({"type": "youtube", "video_id": "dQw4w9WgXcQ"})
+            assert a.receive_json()["video_id"] == "dQw4w9WgXcQ"
+            b.send_json({"type": "ping"})
+            assert b.receive_json()["office_screen_state"]["mode"] != "youtube"
+            assert client.get("/api/office/screen", params={"room": "oyun"}).json()["office_screen_state"]["video_id"] == "dQw4w9WgXcQ"
+            # Var olmayan sesli kanal odasına girilemez
+            a.send_json({"type": "office", "room": "yok"})
+            assert a.receive_json()["type"] == "error"

@@ -15,13 +15,16 @@ const CHECK_TIMEOUT_MS = 3500;
 const DOWNLOAD_STALL_MS = 20000;
 
 Menu.setApplicationMenu(null);
+// Windows bildirimlerinin (toast) uygulama adıyla görünmesi için.
+if (process.platform === "win32") app.setAppUserModelId("com.bcdtechnologies.ofis");
 
 let splash = null;
 let mainWindow = null;
 let launched = false;
 
 // 3D odada birinci şahıs bakış için imleç kilidi (pointerLock) de izinlidir.
-const ALLOWED_PERMISSIONS = new Set([...MEDIA_PERMISSIONS, "pointerLock", "fullscreen"]);
+// Bildirimler (yeni mesaj) ve 3D odada birinci şahıs bakış için imleç kilidi de açıkça izinli.
+const ALLOWED_PERMISSIONS = new Set([...MEDIA_PERMISSIONS, "pointerLock", "fullscreen", "notifications"]);
 
 function allowMedia(_webContents, permission) {
   return ALLOWED_PERMISSIONS.has(permission);
@@ -182,6 +185,11 @@ function startUpdateFlow() {
 app.whenReady().then(() => {
   session.defaultSession.setPermissionCheckHandler(allowMedia);
   session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
+    // 3D odada birinci şahıs bakış: imleç kilidi her zaman verilir.
+    if (permission === "pointerLock") {
+      callback(true);
+      return;
+    }
     callback(allowMedia(null, permission));
   });
   session.defaultSession.setDisplayMediaRequestHandler(async (_request, callback) => {

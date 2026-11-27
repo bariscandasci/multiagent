@@ -63,6 +63,8 @@
     state.list.forEach((item) => {
       if (item.default) return;
       const button = el("button", "community-bubble" + (item.id === state.active ? " is-on" : ""));
+      button.dataset.community = item.id;
+      if (window.bcdUnread && window.bcdUnread.community(item.id)) button.classList.add("has-unread");
       button.type = "button";
       button.title = item.name;
       button.setAttribute("aria-label", item.name);
@@ -92,6 +94,18 @@
 
   // ---- Kanallar ----
   function paintChannels() {
+    paintChannelList();
+    if (window.bcdPaintUnread) window.bcdPaintUnread();
+  }
+
+  // Okunmamış mesajı olan topluluğun baloncuğunda nokta.
+  window.addEventListener("bcd:unread", () => {
+    document.querySelectorAll(".community-bubble[data-community]").forEach((button) => {
+      button.classList.toggle("has-unread", Boolean(window.bcdUnread && window.bcdUnread.community(button.dataset.community)));
+    });
+  });
+
+  function paintChannelList() {
     const defaults = document.getElementById("default-channels");
     const box = document.getElementById("community-channels");
     const detail = state.detail;
