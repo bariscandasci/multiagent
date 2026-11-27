@@ -257,9 +257,17 @@
       .iso-bob, .iso-arm, .iso-screen, .role-dot { animation: none !important; }
     }
   </style>
-  <link rel="stylesheet" href="/style.css?v=20261127-8">
+  <link rel="stylesheet" href="/style.css?v=20261127-9">
 </head>
 <body data-mode="team" class="members-off">
+  <!-- Açılış perdesi: uygulama hazır olunca kaybolur (settings.js). -->
+  <div id="boot-splash" class="boot-splash" aria-hidden="true">
+    <div class="boot-glow"></div>
+    <img src="/static/bcd-logo.png" alt="">
+    <p class="boot-title">BCD TECHNOLOGIES</p>
+    <div class="boot-bar"><span></span></div>
+    <p class="boot-status">BCD Command Center başlatılıyor...</p>
+  </div>
   <div class="app">
     <div class="shell">
       <nav class="rail" aria-label="Çalışma modları">
@@ -844,43 +852,104 @@
     <ol id="rank-list"></ol>
   </div>
 
-  <div id="profile-modal" class="hidden fixed inset-0 z-30 grid place-items-center bg-black/60 p-4">
-    <div class="w-full max-w-4xl space-y-3">
-      <div id="settings-tabs" role="tablist">
-        <button id="settings-tab-profile" type="button" role="tab" aria-selected="true" aria-controls="employee-form">Profil</button>
-        <button id="settings-tab-team" class="hidden" type="button" role="tab" aria-selected="false" aria-controls="founder-tools">Kayıtlı Ekip Üyeleri</button>
-      </div>
-      <form id="employee-form" class="employee-card" style="position:static">
-        <label class="block text-[11px] uppercase tracking-[0.14em] text-zinc-500" for="employee-name">Profil</label>
-        <input id="employee-name" name="name" autocomplete="name" value="Barış Can Daşcı" aria-label="Çalışan adı">
-        <input id="employee-title" name="title" value="Kurucu" aria-label="Ünvan">
-        <select id="employee-status" aria-label="Çevrimiçi durumu">
-          <option value="online">Çevrimiçi</option>
-          <option value="meeting">Toplantıda</option>
-          <option value="busy">Meşgul</option>
-        </select>
-        <button class="nav-btn mt-2" type="submit">Profili kaydet</button>
-        <fieldset class="notify-settings">
-          <legend class="block text-[11px] uppercase tracking-[0.14em] text-zinc-500">Bildirimler</legend>
-          <label><input id="notify-sound" type="checkbox"> Yeni mesajda bildirim sesi</label>
-          <label><input id="notify-desktop" type="checkbox"> Pencere arka plandayken masaüstü bildirimi</label>
-        </fieldset>
-      </form>
-      <div id="founder-tools" class="employee-card hidden" style="position:static">
-        <p class="text-[11px] uppercase tracking-[0.14em] text-zinc-500">Kayıtlı Ekip Üyeleri</p>
-        <form id="invite-form">
-          <label class="block text-[11px] uppercase tracking-[0.14em] text-zinc-500" for="invite-code">Davet kodu</label>
-          <input id="invite-code" aria-label="Davet kodu" autocomplete="off">
-          <div class="mt-2 flex gap-2">
-            <button class="nav-btn" type="submit">Davet kodunu kaydet</button>
-            <button id="invite-copy" type="button">Kopyala</button>
+  <div id="profile-modal" class="hidden settings-overlay" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div class="settings-shell">
+      <nav class="settings-nav" id="settings-tabs" role="tablist" aria-label="Ayar bölümleri">
+        <p id="settings-title" class="settings-nav-title">Kullanıcı Ayarları</p>
+        <button id="settings-tab-profile" type="button" role="tab" aria-selected="true" data-settings-tab="profile">Hesabım &amp; Profil</button>
+        <button type="button" role="tab" aria-selected="false" data-settings-tab="media">Ses &amp; Görüntü</button>
+        <button type="button" role="tab" aria-selected="false" data-settings-tab="look">Görünüm &amp; Uygulama</button>
+        <button type="button" role="tab" aria-selected="false" data-settings-tab="notify">Bildirimler</button>
+        <button id="settings-tab-team" class="hidden" type="button" role="tab" aria-selected="false" data-settings-tab="team">Kayıtlı Ekip Üyeleri</button>
+        <span class="settings-nav-gap"></span>
+        <a class="settings-link" href="/download/windows">Windows uygulamasını indir</a>
+        <button id="logout-button" class="settings-logout hidden" type="button">Çıkış yap</button>
+      </nav>
+      <div class="settings-body">
+        <button id="settings-close" class="settings-close" type="button" aria-label="Ayarları kapat" title="Kapat (ESC)">✕</button>
+
+        <section class="settings-pane" data-settings-pane="profile" role="tabpanel">
+          <h2>Hesabım &amp; Profil</h2>
+          <form id="employee-form" class="settings-form">
+            <div class="settings-avatar-row">
+              <span id="settings-avatar" class="settings-avatar"><img id="settings-avatar-img" alt="" hidden><b id="settings-avatar-initial">B</b></span>
+              <div class="settings-avatar-actions">
+                <label class="settings-button">Profil fotoğrafı yükle<input id="settings-avatar-input" type="file" accept=".png,.jpg,.jpeg,.webp,.gif" hidden></label>
+                <button id="settings-avatar-remove" class="settings-button is-ghost" type="button">Kaldır</button>
+                <small id="settings-avatar-note"></small>
+              </div>
+            </div>
+            <label class="settings-field">Görünen ad<input id="employee-name" name="name" autocomplete="name" value="Barış Can Daşcı" maxlength="80"></label>
+            <label class="settings-field">Unvan<input id="employee-title" name="title" value="Kurucu" maxlength="80"></label>
+            <label class="settings-field">Durum
+              <select id="employee-status">
+                <option value="online">🟢 Çevrimiçi</option>
+                <option value="busy">⛔ Meşgul</option>
+                <option value="meeting">🟣 Toplantıda</option>
+                <option value="invisible">⚪ Görünmez</option>
+              </select>
+            </label>
+            <button class="settings-button is-primary" type="submit">Profili kaydet</button>
+          </form>
+        </section>
+
+        <section class="settings-pane" data-settings-pane="media" role="tabpanel" hidden>
+          <h2>Ses &amp; Görüntü</h2>
+          <div class="settings-grid">
+            <label class="settings-field">Mikrofon (giriş)<select id="media-input"></select></label>
+            <label class="settings-field">Hoparlör / kulaklık (çıkış)<select id="media-output"></select></label>
+            <label class="settings-field">Kamera<select id="media-camera"></select></label>
           </div>
-        </form>
-        <p id="team-note"></p>
-        <div id="team-admin"></div>
+          <div class="settings-field">Mikrofon testi
+            <div class="mic-test">
+              <button id="mic-test" class="settings-button" type="button">Testi başlat</button>
+              <div class="mic-meter" aria-hidden="true"><span id="mic-meter-fill"></span></div>
+            </div>
+          </div>
+          <label class="settings-switch"><input id="media-noise" type="checkbox"> <span>Gürültü engelleme (noise suppression)</span></label>
+          <label class="settings-switch"><input id="media-echo" type="checkbox"> <span>Yankı engelleme</span></label>
+          <p id="media-note" class="settings-note"></p>
+        </section>
+
+        <section class="settings-pane" data-settings-pane="look" role="tabpanel" hidden>
+          <h2>Görünüm &amp; Uygulama</h2>
+          <div class="settings-field">Vurgu rengi
+            <div class="accent-picks" role="radiogroup" aria-label="Vurgu rengi">
+              <button type="button" class="accent-pick" data-accent="gold" role="radio"><span style="background:#d4af37"></span>Altın Sarısı</button>
+              <button type="button" class="accent-pick" data-accent="emerald" role="radio"><span style="background:#10b981"></span>Zümrüt Yeşili</button>
+              <button type="button" class="accent-pick" data-accent="ice" role="radio"><span style="background:#38bdf8"></span>Buz Mavisi</button>
+            </div>
+          </div>
+          <label class="settings-field">Mesaj yoğunluğu
+            <select id="look-density">
+              <option value="cozy">Rahat</option>
+              <option value="compact">Sıkışık</option>
+            </select>
+          </label>
+          <label id="tray-row" class="settings-switch" hidden><input id="look-tray" type="checkbox"> <span>Kapat butonuna basınca sistem tepsisine küçült</span></label>
+          <p class="settings-note" id="tray-note"></p>
+        </section>
+
+        <section class="settings-pane" data-settings-pane="notify" role="tabpanel" hidden>
+          <h2>Bildirimler</h2>
+          <label class="settings-switch"><input id="notify-desktop" type="checkbox"> <span>Masaüstü bildirimleri (pencere arka plandayken)</span></label>
+          <label class="settings-switch"><input id="notify-sound" type="checkbox"> <span>Bildirim sesleri</span></label>
+          <p class="settings-note">Masaüstü bildirimi için tarayıcı ya da Windows izni gerekir.</p>
+        </section>
+
+        <section id="founder-tools" class="settings-pane" data-settings-pane="team" role="tabpanel" hidden>
+          <h2>Kayıtlı Ekip Üyeleri</h2>
+          <form id="invite-form" class="settings-form">
+            <label class="settings-field" for="invite-code">Davet kodu<input id="invite-code" autocomplete="off"></label>
+            <div class="flex gap-2">
+              <button class="settings-button is-primary" type="submit">Davet kodunu kaydet</button>
+              <button id="invite-copy" class="settings-button" type="button">Kopyala</button>
+            </div>
+          </form>
+          <p id="team-note"></p>
+          <div id="team-admin"></div>
+        </section>
       </div>
-      <a class="desktop-download" href="/download/windows">Windows Uygulamasını İndir (.exe)</a>
-      <button id="logout-button" class="hidden" type="button">Çıkış</button>
     </div>
   </div>
 
@@ -2485,10 +2554,11 @@
     loadProjects();
     loadLedger();
   </script>
-  <script src="/collab.js?v=20261127-8"></script>
+  <script src="/collab.js?v=20261127-9"></script>
   <script src="/communities.js?v=20261127-8"></script>
   <script src="/social.js?v=20261127-7"></script>
-  <script type="module" src="/office.js?v=20261127-6"></script>
+  <script src="/settings.js?v=20261127-1"></script>
+  <script type="module" src="/office.js?v=20261127-9"></script>
   <script src="/app.js?v=20261127-8"></script>
 </body>
 </html>

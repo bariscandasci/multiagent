@@ -105,16 +105,18 @@
     window.officeIdentity = next;
     paintProfile(next);
     if (window.setOfficeIdentity) window.setOfficeIdentity(next.name, next.title);
-    send({ type: "profile", name: next.name, title: next.title, status: next.status });
+    send({ type: "profile", name: next.name, title: next.title, status: next.status, avatar: next.avatar || "" });
     fetch("/api/auth/me", {
       method: "PATCH",
       credentials: "same-origin",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ name: next.name, title: next.title })
+      body: JSON.stringify({ name: next.name, title: next.title, avatar: next.avatar || "" })
     }).catch(() => {});
   }
+  window.bcdSaveProfile = (change) => saveProfile(Object.assign(profile(), change));
+  window.bcdProfile = () => profile();
 
-  const STATUS_WORD = { online: "Çevrimiçi", meeting: "Toplantıda", busy: "Meşgul" };
+  const STATUS_WORD = { online: "Çevrimiçi", meeting: "Toplantıda", busy: "Meşgul", invisible: "Görünmez" };
   const ROOM_AGENTS = ["Sistem Yönetici", "Yazılım Mimarı", "Satış & CRM", "Muhasebeci"];
   let deaf = false;
 
@@ -301,6 +303,7 @@
     try {
       const item = new Notification(info.from + " • " + info.where, { body: String(info.text || "").slice(0, 180), tag: info.key, silent: true });
       item.onclick = () => {
+        if (window.bcdDesktop) window.bcdDesktop.show();
         window.focus();
         item.close();
         if (info.open) info.open();
@@ -444,6 +447,12 @@
       return;
     }
     if (payload.type === "peer" && payload.peer) {
+      const before = peers.get(payload.peer.id);
+      const joined = voiceOn && payload.peer.voice && (payload.peer.voiceChannel || "room") === voiceChannel
+        && !(before && before.voice && (before.voiceChannel || "room") === voiceChannel) && payload.peer.id !== selfId;
+      if (joined && document.hidden && window.bcdNotify) {
+        window.bcdNotify.show({ key: "voice:" + payload.peer.id, from: payload.peer.name || "Biri", where: "Sesli kanal • " + voiceLabel, text: "kanala katıldı", open: () => window.showView && window.showView("voice") });
+      }
       if (payload.peer.id === selfId) {
         // Sunucu bizi başka ofise taşıdıysa (ör. topluluktan çıkarıldık) onu izle.
         if (payload.peer.office && payload.peer.office !== office) {
@@ -635,7 +644,8 @@
         deaf: deaf,
         speaking: speaking,
         self: true,
-        video: cameraStream
+        video: cameraStream,
+        avatar: current.avatar || ""
       });
     }
     const seen = new Set();
@@ -654,7 +664,8 @@
         deaf: Boolean(peer.deaf),
         speaking: Boolean(peer.speaking) && !peer.muted,
         self: false,
-        video: peer.camera ? remoteCams.get(peer.id) || null : null
+        video: peer.camera ? remoteCams.get(peer.id) || null : null,
+        avatar: peer.avatar || ""
       });
     });
     return rows;
@@ -680,6 +691,7 @@
     avatar.className = "tile-avatar";
     avatar.style.background = hue(person.name);
     avatar.textContent = String(person.name || "E").trim().charAt(0).toLocaleUpperCase("tr");
+    if (person.avatar) setAvatarImage(avatar, person.avatar);
     const chip = document.createElement("div");
     chip.className = "tile-chip";
     const name = document.createElement("span");
@@ -934,7 +946,8 @@
   function visiblePeers() {
     const rows = [];
     peers.forEach((peer) => {
-      if (peer && peer.name && !sameAccount(peer)) rows.push(peer);
+      // "Görünmez" kişiler çevrimiçi listelerinde görünmez (sesli kanaldaysa kanal listesinde görünür).
+      if (peer && peer.name && !sameAccount(peer) && peer.status !== "invisible") rows.push(peer);
     });
     return uniquePeople(rows);
   }
@@ -1385,6 +1398,25 @@
     return row;
   }
 
+  // Profil fotoğrafı: kişi listesindeki (directory) ya da odadaki kişinin fotoğrafı.
+  function avatarFor(username) {
+    const key = String(username || "").toLocaleLowerCase("tr");
+    if (!key) return "";
+    if (accountUser && key === String(accountUser).toLocaleLowerCase("tr")) return profile().avatar || "";
+    const person = directory.find((row) => String(row.username || "").toLocaleLowerCase("tr") === key);
+    if (person && person.avatar) return person.avatar;
+    for (const peer of peers.values()) {
+      if (String(peer.userId || "").toLocaleLowerCase("tr") === key && peer.avatar) return peer.avatar;
+    }
+    return "";
+  }
+
+  function setAvatarImage(node, url) {
+    node.textContent = "";
+    node.classList.add("has-photo");
+    node.style.backgroundImage = "url(\"" + String(url).replace(/["\\]/g, "") + "\")";
+  }
+
   function appendChannelLine(item, replace, fresh) {
     const box = document.getElementById("channel-log");
     if (!box) return;
@@ -1397,6 +1429,8 @@
     avatar.className = "avatar";
     avatar.style.background = hue(item.name || "E");
     avatar.textContent = String(item.name || "E").trim().charAt(0).toUpperCase();
+    const photo = item.agent ? "" : avatarFor(item.user);
+    if (photo) setAvatarImage(avatar, photo);
     const body = document.createElement("div");
     const head = document.createElement("p");
     const who = document.createElement("strong");
@@ -1725,7 +1759,7 @@
     say(item.channel, answer, true, "Yönetici");
   }
 
-  function openChannel(name) {
+  function openChannel(name, userNavigation = true) {
     stopTyping();
     const asked = String(name || "genel");
     channel = /^((c-[a-f0-9]{10}):)?[a-z0-9][a-z0-9-]{0,31}$/.test(asked) ? asked : "genel";
@@ -1744,6 +1778,7 @@
     else paintChannelNav();
     if (!voiceOn) paintChannelNav();
     markRead(channel);
+    if (voiceOn && userNavigation) stopOwnMedia("Metin kanalına geçildi: kamera ve ekran paylaşımı kapatıldı.");
     shownFrom.delete(channel);
     renderChannel(channel);
     syncChannel(channel, !history.has(channel));
@@ -1767,6 +1802,7 @@
     const wanted = typeof target === "string" && target ? target : "room";
     const wantedLabel = typeof label === "string" && label ? label : (wanted === "room" ? "Genel" : wanted.split(":").pop());
     if (voiceOn && wanted !== voiceChannel) {
+      stopOwnMedia("Kanal değişti: kamera ve ekran paylaşımı kapatıldı.");
       // Başka bir sesli kanala geçiş: eski odadaki bağlantılar kapanır.
       voiceRevert = { channel: voiceChannel, label: voiceLabel };
       window.setTimeout(() => { voiceRevert = null; }, 4000);
@@ -1794,7 +1830,8 @@
       return;
     }
     try {
-      localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      const audioPrefs = window.bcdMediaPrefs ? window.bcdMediaPrefs.audio() : true;
+      localStream = await navigator.mediaDevices.getUserMedia({ audio: audioPrefs, video: false });
       applyMicState();
     } catch (error) {
       note("Mikrofon izni verilmedi.");
@@ -1818,6 +1855,7 @@
   }
 
   function leaveVoice() {
+    stopOwnMedia();
     voiceOn = false;
     speaking = false;
     window.officeSpeaking = false;
@@ -1937,6 +1975,32 @@
     if (host) host.classList.add("has-camera");
   }
 
+  // Oda değişince, odadan çıkınca ya da metin kanalına geçince kamera ve ekran paylaşımı kapanır.
+  function stopOwnMedia(reason) {
+    let stopped = false;
+    if (cameraTrack) {
+      toggleCamera();
+      stopped = true;
+    }
+    if (shareStream) {
+      const stream = shareStream;
+      shareStream = null;
+      const video = stream.getVideoTracks()[0];
+      pcs.forEach((pc, id) => {
+        const sender = pc.getSenders().find((item) => item.track && item.track === video);
+        if (sender) {
+          try { pc.removeTrack(sender); } catch (error) { /* bağlantı kapanmış */ }
+          renegotiate(id, pc);
+        }
+      });
+      stream.getTracks().forEach((track) => track.stop());
+      if (window.officeStopMyShare) window.officeStopMyShare();
+      stopped = true;
+    }
+    if (stopped && reason) note(reason);
+  }
+  window.bcdStopOwnMedia = stopOwnMedia;
+
   async function toggleCamera() {
     if (!window.isSecureContext || !navigator.mediaDevices) {
       note("Kamera için localhost veya Tailscale HTTPS/Serve adresi gerekir.");
@@ -1963,7 +2027,7 @@
     }
     let video;
     try {
-      video = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      video = await navigator.mediaDevices.getUserMedia({ video: window.bcdMediaPrefs ? window.bcdMediaPrefs.video() : true, audio: false });
     } catch (error) {
       note("Kamera izni verilmedi.");
       return;
@@ -2049,6 +2113,8 @@
       }
       // Kulaklık kapalıyken odaya yeni gelen kişinin sesi de kapalı başlar.
       audio.muted = deaf;
+      const sink = window.bcdMediaPrefs ? window.bcdMediaPrefs.output() : "";
+      if (sink && audio.setSinkId) audio.setSinkId(sink).catch(() => {});
       audio.srcObject = stream;
     });
     return pc;
@@ -2348,19 +2414,8 @@
       done();
     });
   }
-  const profileTab = document.getElementById("settings-tab-profile");
-  const teamTab = document.getElementById("settings-tab-team");
-  function showSettingsTab(team) {
-    const form = document.getElementById("employee-form");
-    const tools = document.getElementById("founder-tools");
-    if (form) form.classList.toggle("hidden", team);
-    if (tools) tools.classList.toggle("hidden", !team);
-    if (profileTab) profileTab.setAttribute("aria-selected", team ? "false" : "true");
-    if (teamTab) teamTab.setAttribute("aria-selected", team ? "true" : "false");
-    if (team) refreshTeam();
-  }
-  if (profileTab) profileTab.addEventListener("click", () => showSettingsTab(false));
-  if (teamTab) teamTab.addEventListener("click", () => showSettingsTab(true));
+  // Ayar sekmeleri settings.js'te; ekip sekmesi açılınca liste yenilenir.
+  window.bcdRefreshTeam = refreshTeam;
   const logout = document.getElementById("logout-button");
   if (logout) {
     logout.addEventListener("click", () => {
