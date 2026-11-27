@@ -1219,3 +1219,58 @@ body.density-compact .channel-log .msg .avatar { width: 30px; height: 30px; font
 .community-channel .channel-edit { flex: 1; min-width: 0; }
 .nav-btn[hidden], .community-channel .nav-btn[hidden] { display: none !important; }
 .channel-tools[hidden], .channel-menu[hidden] { display: none !important; }
+
+/* ---- Metin kanalında ekran paylaşımı ---- */
+.composer-share { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 8px;
+  background: transparent; color: #b5bac1; cursor: pointer; transition: background 0.15s ease, color 0.15s ease; }
+.composer .composer-share { padding: 0; }
+.composer-share:hover { background: rgba(255,255,255,0.07); color: #fff; }
+.composer-share.is-on { background: rgba(237, 66, 69, 0.16); color: #ff6b6e; }
+.chat-share { flex: none; margin: 10px 16px 0; border-radius: 12px; overflow: hidden; background: #0b0c0f;
+  border: 1px solid rgba(255,255,255,0.07); box-shadow: 0 10px 30px rgba(0,0,0,0.35); animation: cs-in 0.18s ease-out; }
+.chat-share[hidden] { display: none !important; }
+.cs-stage { position: relative; width: 100%; aspect-ratio: 16 / 9; max-height: 42vh; margin: 0 auto; background: #000; }
+.chat-share[data-mode="expanded"] .cs-stage { max-height: 72vh; }
+.cs-video { width: 100%; height: 100%; object-fit: contain; background: #000; display: block; }
+.cs-wait { position: absolute; inset: 0; display: none; place-items: center; margin: 0; color: #b5bac1; font-size: 0.9rem; }
+.chat-share.is-waiting .cs-wait { display: grid; }
+.cs-top { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; opacity: 0; transition: opacity 0.15s ease; }
+.cs-bottom { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 8px; padding: 10px;
+  background: linear-gradient(transparent, rgba(0,0,0,0.72)); }
+.cs-stage:hover .cs-top, .cs-stage:focus-within .cs-top, .chat-share.is-waiting .cs-top { opacity: 1; }
+.cs-top button, .cs-audio button { width: 30px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 8px;
+  background: rgba(17, 19, 24, 0.78); color: #e3e5e8; cursor: pointer; }
+.cs-top button:hover, .cs-audio button:hover { background: rgba(40, 43, 50, 0.95); color: #fff; }
+.cs-badge { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 60%; padding: 4px 9px; border-radius: 999px;
+  background: rgba(17, 19, 24, 0.82); color: #f2f3f5; font-size: 0.78rem; }
+.cs-badge b { color: #fff; background: #da373c; border-radius: 4px; padding: 0 5px; font-size: 0.66rem; letter-spacing: 0.06em; }
+.cs-who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #ed4245; box-shadow: 0 0 0 0 rgba(237, 66, 69, 0.6); animation: cs-pulse 1.6s infinite; }
+.cs-badge .cs-dot { display: none; }
+.cs-audio { display: none; align-items: center; gap: 6px; padding: 0 6px 0 0; border-radius: 9px; background: rgba(17, 19, 24, 0.6); }
+.chat-share.has-audio .cs-audio { display: inline-flex; }
+.cs-audio input { width: 90px; accent-color: var(--bcd-gold, #d4af37); }
+.cs-stop { display: none; margin-left: auto; align-items: center; gap: 6px; border: 0; border-radius: 8px; padding: 6px 10px;
+  background: #da373c; color: #fff; font: inherit; font-size: 0.8rem; font-weight: 600; cursor: pointer; }
+.cs-stop:hover { background: #c62f34; }
+.chat-share[data-kind="mine"] .cs-stop { display: inline-flex; }
+.cs-bar { display: none; width: 100%; align-items: center; gap: 8px; border: 0; padding: 9px 12px; background: #15181d;
+  color: #dbdee1; font: inherit; font-size: 0.85rem; text-align: left; cursor: pointer; }
+.cs-bar-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-bar-open { color: var(--bcd-gold, #d4af37); font-weight: 600; }
+.chat-share[data-mode="collapsed"] .cs-stage { display: none; }
+.chat-share[data-mode="collapsed"] .cs-bar { display: flex; }
+.chat-share[data-mode="mini"] { position: fixed; right: 16px; bottom: 88px; z-index: 65; width: min(360px, calc(100vw - 32px)); margin: 0; }
+.chat-share[data-mode="mini"] .cs-stage { max-height: none; }
+.chat-share[data-mode="mini"] [data-cs="expand"], .chat-share[data-mode="mini"] [data-cs="collapse"] { display: none; }
+.chat-share[data-mode="mini"] .cs-audio input { width: 60px; }
+.chat-share[data-mode="mini"] .cs-stop span { display: none; }
+.chat-share.is-full .cs-stage { max-height: none; height: 100%; aspect-ratio: auto; }
+.share-toast { position: fixed; left: 50%; bottom: 84px; z-index: 90; transform: translateX(-50%); max-width: calc(100% - 32px);
+  padding: 0.55rem 0.9rem; border-radius: 10px; background: #1b1e24; color: #f2f3f5; font-size: 0.85rem; opacity: 0; pointer-events: none;
+  border: 1px solid rgba(255,255,255,0.08); box-shadow: 0 12px 30px rgba(0,0,0,0.45); transition: opacity 0.25s ease; }
+.share-toast.is-on { opacity: 1; }
+@keyframes cs-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@keyframes cs-pulse { 0% { box-shadow: 0 0 0 0 rgba(237, 66, 69, 0.6); } 70% { box-shadow: 0 0 0 7px rgba(237, 66, 69, 0); } 100% { box-shadow: 0 0 0 0 rgba(237, 66, 69, 0); } }
+@media (max-width: 640px) { .chat-share { margin: 8px 8px 0; } .cs-audio input { width: 64px; } .cs-stop span { display: none; } }
+@media (prefers-reduced-motion: reduce) { .chat-share, .cs-dot { animation: none; } }
