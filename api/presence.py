@@ -841,6 +841,17 @@ class PresenceHub:
             if owned_media:
                 await self.broadcast(_board_event(), audience=self.in_office(owned_media))
 
+    def online_usernames(self) -> set[str]:
+        return {str(peer.get("user_id") or "").casefold() for peer in self.peers.values() if peer.get("user_id")}
+
+    async def notify_users(self, usernames: list[str], event: dict[str, Any]) -> None:
+        """Yalnız verilen hesapların açık sekmelerine gönderir (özel mesaj, arkadaşlık)."""
+        wanted = {str(name or "").casefold() for name in usernames if name}
+        await self.broadcast(
+            event,
+            audience=lambda peer_id: str((self.peers.get(peer_id) or {}).get("user_id") or "").casefold() in wanted,
+        )
+
     async def broadcast_community(self, community_id: str) -> None:
         """İstemcilere topluluk listesini yenilemelerini söyler; veri içermez."""
         await self.broadcast({"type": "community", "id": community_id})

@@ -275,6 +275,10 @@
       }
       return;
     }
+    if (payload.type === "dm" || payload.type === "social") {
+      window.dispatchEvent(new CustomEvent("bcd:social", { detail: payload }));
+      return;
+    }
     if (payload.type === "community") {
       window.dispatchEvent(new CustomEvent("bcd:community", { detail: payload }));
       return;

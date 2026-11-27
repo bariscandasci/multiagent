@@ -256,12 +256,14 @@
       .iso-bob, .iso-arm, .iso-screen, .role-dot { animation: none !important; }
     }
   </style>
-  <link rel="stylesheet" href="/style.css?v=20261127-3">
+  <link rel="stylesheet" href="/style.css?v=20261127-4">
 </head>
 <body data-mode="team" class="members-off">
   <div class="app">
     <div class="shell">
       <nav class="rail" aria-label="Çalışma modları">
+        <button id="rail-home" class="rail-btn rail-home" type="button" title="Doğrudan Mesajlar ve Arkadaşlar" aria-label="Doğrudan Mesajlar ve Arkadaşlar"><i data-lucide="message-circle" class="h-5 w-5"></i><span id="dm-badge" class="rail-badge" hidden></span></button>
+        <span class="rail-divider" aria-hidden="true"></span>
         <img class="rail-logo" src="/static/bcd-logo.jpeg" alt="BCD TECHNOLOGIES">
         <div id="community-rail" class="community-rail" aria-label="Topluluklar"></div>
         <button id="mode-team" class="rail-btn is-on" type="button" data-mode="team" title="Ekip ve Sunucu" aria-label="Ekip ve Sunucu"><i data-lucide="messages-square" class="h-5 w-5"></i></button>
@@ -298,6 +300,24 @@
             <ul id="voice-roster" class="voice-roster"></ul>
             </div>
             <p id="room-note" class="px-2 text-[11px] text-zinc-500" role="status"></p>
+          </div>
+          <div id="pane-dm" class="hidden">
+            <p class="side-kicker">Arkadaş ekle</p>
+            <form id="friend-form" class="friend-form">
+              <input id="friend-name" type="text" maxlength="64" placeholder="Kullanıcı adı" aria-label="Arkadaş kullanıcı adı" autocomplete="off" required>
+              <button type="submit">Ekle</button>
+            </form>
+            <p id="friend-note" class="friend-note" role="status"></p>
+            <div id="friend-incoming-box" hidden>
+              <p class="side-kicker">Gelen istekler</p>
+              <ul id="friend-incoming" class="friend-list"></ul>
+            </div>
+            <div id="friend-outgoing-box" hidden>
+              <p class="side-kicker">Gönderilen istekler</p>
+              <ul id="friend-outgoing" class="friend-list"></ul>
+            </div>
+            <p class="side-kicker">Doğrudan mesajlar</p>
+            <ul id="friend-list" class="friend-list"></ul>
           </div>
           <div id="pane-command" class="hidden">
             <p class="side-kicker">Yönetim &amp; Planlama</p>
@@ -359,7 +379,6 @@
             <button id="dock-deafen" class="dock-icon" type="button" aria-label="Kulaklık Kapat"><i data-lucide="headphones" class="h-4 w-4"></i></button>
             <button id="profile-open" class="dock-icon" type="button" aria-label="Ayarlar"><i data-lucide="settings" class="h-4 w-4"></i></button>
           </div>
-          <a class="desktop-download" href="/download/windows">Windows Uygulamasını İndir (.exe)</a>
         </footer>
       </aside>
 
@@ -686,6 +705,21 @@
             <button id="attach-button" class="composer-plus" type="button" aria-label="Dosya veya görsel ekle" title="Dosya veya görsel ekle">+</button>
             <input id="attach-input" type="file" multiple hidden accept=".png,.jpg,.jpeg,.webp,.gif,.pdf,.zip,.docx,.xlsx,.pptx,.txt,.csv,.md">
             <input id="channel-text" placeholder="#genel kanalına mesaj gönder" aria-label="Kanal mesajı" maxlength="500">
+            <button type="submit">Gönder</button>
+          </form>
+        </section>
+
+        <section id="view-dm" class="hidden dm-stage">
+          <header class="stage-bar">
+            <h2 id="dm-title" class="font-semibold text-white">Doğrudan mesajlar</h2>
+          </header>
+          <div id="dm-empty" class="dm-empty">
+            <p class="text-lg font-semibold text-white">Arkadaşlarınla özel konuş</p>
+            <p class="text-sm text-zinc-400">Soldan kullanıcı adıyla arkadaş ekle, istek kabul edilince listeden seçip yazışmaya başla.</p>
+          </div>
+          <div id="dm-log" class="dm-log" hidden></div>
+          <form id="dm-form" class="composer" hidden>
+            <input id="dm-text" maxlength="2000" placeholder="Mesaj yaz" aria-label="Özel mesaj" autocomplete="off">
             <button type="submit">Gönder</button>
           </form>
         </section>
@@ -1669,18 +1703,19 @@
     function showView(name, modeOverride) {
       const mode = modeOverride || (name === "finance" ? "finance"
         : name === "repos" ? "repos"
+        : name === "dm" ? "dm"
         : (name === "channels" || name === "office" || name === "voice") ? "team"
         : "command");
       document.body.dataset.mode = mode;
       document.body.dataset.view = name;
       document.body.classList.toggle("room-live", name === "office");
-      ["team", "command", "finance", "repos"].forEach((key) => {
+      ["team", "command", "finance", "repos", "dm"].forEach((key) => {
         const pane = document.getElementById("pane-" + key);
         const rail = document.getElementById("mode-" + key);
         if (pane) pane.classList.toggle("hidden", key !== mode);
         if (rail) rail.classList.toggle("is-on", key === mode);
       });
-      ["command", "studio", "crm", "office", "channels", "finance", "repos", "voice"].forEach((key) => {
+      ["command", "studio", "crm", "office", "channels", "finance", "repos", "voice", "dm"].forEach((key) => {
         const view = document.getElementById("view-" + key);
         if (view) view.classList.toggle("hidden", key !== name);
       });
@@ -2440,8 +2475,9 @@
     loadProjects();
     loadLedger();
   </script>
-  <script src="/collab.js?v=20261127-3"></script>
+  <script src="/collab.js?v=20261127-4"></script>
   <script src="/communities.js?v=20261127-3"></script>
+  <script src="/social.js?v=20261127-1"></script>
   <script type="module" src="/office.js?v=20261127-3"></script>
   <script src="/app.js?v=20261127-3"></script>
 </body>

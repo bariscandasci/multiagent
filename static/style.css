@@ -651,3 +651,39 @@ body.room-live .meet-bar .hangup:hover, .stage-pill .hangup:hover { background: 
   padding: 0.25rem 0.5rem; border-radius: 6px; background: #0b0c0e; color: #f2f3f5; font-size: 11px; font-weight: 600;
   white-space: nowrap; pointer-events: none;
 }
+
+/* ---- Doğrudan mesajlar ve arkadaşlar ---- */
+.rail-home { position: relative; }
+.rail-badge {
+  position: absolute; right: -3px; bottom: -3px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px;
+  background: #da373c; color: #fff; font-size: 10px; font-weight: 800; line-height: 18px; text-align: center; border: 2px solid #0b0c0e;
+}
+.rail-badge[hidden] { display: none; }
+.rail-divider { display: block; width: 28px; height: 2px; margin: 0.15rem auto; border-radius: 1px; background: rgba(255,255,255,0.08); }
+.friend-form { display: flex; gap: 0.35rem; padding: 0 0.35rem; }
+.friend-form input { flex: 1; min-width: 0; border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; background: #121316; color: #f2f3f5; padding: 0.4rem 0.55rem; font-size: 0.8rem; }
+.friend-form button { border: 0; border-radius: 8px; background: #5865f2; color: #fff; padding: 0 0.7rem; font-size: 0.78rem; font-weight: 700; }
+.friend-note { min-height: 1rem; margin: 0.25rem 0.5rem; font-size: 0.72rem; color: #b5bac1; }
+.friend-list { list-style: none; margin: 0.1rem 0 0.5rem; padding: 0 0.25rem; }
+.friend-row { display: flex; align-items: center; gap: 0.5rem; padding: 0.35rem 0.4rem; border-radius: 8px; color: #dbdee1; font-size: 0.85rem; }
+.friend-row.is-clickable { cursor: pointer; }
+.friend-row.is-clickable:hover, .friend-row.is-on { background: rgba(255,255,255,0.06); color: #fff; }
+.friend-row .avatar { position: relative; flex: none; }
+.friend-dot { position: absolute; right: -2px; bottom: -2px; width: 9px; height: 9px; border-radius: 50%; background: #80848e; border: 2px solid #1e1f24; }
+.friend-dot.is-online { background: #23a55a; }
+.friend-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.friend-action { flex: none; width: 26px; height: 26px; border: 0; border-radius: 8px; background: #2b2d31; color: #dbdee1; font-size: 12px; opacity: 0.85; }
+.friend-action:hover { background: #3a3d44; opacity: 1; }
+.friend-action.is-danger:hover { background: #da373c; color: #fff; }
+.friend-unread { flex: none; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #da373c; color: #fff; font-size: 10px; font-weight: 800; line-height: 18px; text-align: center; }
+.friend-empty { padding: 0.35rem 0.5rem; font-size: 0.78rem; color: #949ba4; }
+.dm-stage { flex: 1; min-height: 0; display: flex; flex-direction: column; background: #1c1d24; }
+.dm-stage.hidden { display: none; }
+.dm-empty { margin: auto; max-width: 26rem; padding: 2rem; text-align: center; display: flex; flex-direction: column; gap: 0.4rem; }
+.dm-empty[hidden], .dm-log[hidden], #dm-form[hidden] { display: none; }
+.dm-log { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 0.35rem; padding: 1rem 1.1rem; }
+.dm-msg { max-width: min(70%, 34rem); align-self: flex-start; padding: 0.45rem 0.7rem; border-radius: 14px 14px 14px 4px; background: #2b2d31; color: #f2f3f5; }
+.dm-msg.is-mine { align-self: flex-end; border-radius: 14px 14px 4px 14px; background: #5865f2; }
+.dm-text { margin: 0; white-space: pre-wrap; word-break: break-word; font-size: 0.9rem; }
+.dm-time { display: block; margin-top: 0.15rem; font-size: 0.65rem; opacity: 0.7; text-align: right; }
+.dm-loading { margin: auto; color: #949ba4; font-size: 0.85rem; }

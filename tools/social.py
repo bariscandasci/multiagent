@@ -1,0 +1,275 @@
+"""Topluluktan bağımsız arkadaşlık ve birebir özel mesajlar (DM).
+
+`DATABASE_URL` doluysa `friendships` / `direct_messages` tabloları (storage/schema.sql),
+değilse ofis SQLite dosyası (api/db.py) kullanılır. Kullanıcılar kullanıcı adıyla eklenir.
+"""
+
+from __future__ import annotations
+
+import secrets
+from datetime import datetime, timezone
+
+MAX_TEXT = 2000
+PAGE = 100
+
+_SQLITE_SCHEMA = """
+CREATE TABLE IF NOT EXISTS friendships (
+    user_a TEXT NOT NULL,
+    user_b TEXT NOT NULL,
+    requester TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    created_at TEXT NOT NULL DEFAULT '',
+    accepted_at TEXT,
+    PRIMARY KEY (user_a, user_b)
+);
+CREATE TABLE IF NOT EXISTS direct_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    pair TEXT NOT NULL,
+    sender TEXT NOT NULL,
+    recipient TEXT NOT NULL,
+    text TEXT NOT NULL,
+    mid TEXT NOT NULL UNIQUE,
+    at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS direct_messages_pair ON direct_messages (pair, id);
+"""
+
+
+class SocialError(ValueError):
+    def __init__(self, status: int, detail: str) -> None:
+        super().__init__(detail)
+        self.status = status
+        self.detail = detail
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def _key(username: str) -> str:
+    return str(username or "").strip().casefold()
+
+
+def _pair(one: str, two: str) -> tuple[str, str]:
+    a, b = sorted((_key(one), _key(two)))
+    return a, b
+
+
+def _pg():
+    from api.db import _pg as pool
+
+    return pool()
+
+
+def _sqlite():
+    from api.db import connect
+
+    conn = connect()
+    conn.executescript(_SQLITE_SCHEMA)
+    return conn
+
+
+def _directory() -> dict[str, dict]:
+    from api.auth import list_directory
+
+    return {_key(person["username"]): person for person in list_directory() if person.get("username")}
+
+
+def _person(people: dict[str, dict], username: str, online: set[str]) -> dict:
+    person = people.get(_key(username)) or {}
+    return {
+        "username": str(person.get("username") or username),
+        "name": str(person.get("name") or username),
+        "title": str(person.get("title") or ""),
+        "online": _key(username) in online,
+    }
+
+
+# ---- veri erişimi ----
+
+
+def _rows_for(user: str) -> list[dict]:
+    me = _key(user)
+    pool = _pg()
+    if pool is not None:
+        with pool.connection() as conn:
+            rows = conn.execute(
+                "select user_a, user_b, requester, status from friendships where user_a = %s or user_b = %s",
+                (me, me),
+            ).fetchall()
+        return [dict(row) for row in rows]
+    with _sqlite() as conn:
+        rows = conn.execute(
+            "SELECT user_a, user_b, requester, status FROM friendships WHERE user_a = ? OR user_b = ?",
+            (me, me),
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def _row(one: str, two: str) -> dict | None:
+    a, b = _pair(one, two)
+    pool = _pg()
+    if pool is not None:
+        with pool.connection() as conn:
+            row = conn.execute(
+                "select user_a, user_b, requester, status from friendships where user_a = %s and user_b = %s", (a, b)
+            ).fetchone()
+        return dict(row) if row else None
+    with _sqlite() as conn:
+        row = conn.execute(
+            "SELECT user_a, user_b, requester, status FROM friendships WHERE user_a = ? AND user_b = ?", (a, b)
+        ).fetchone()
+    return dict(row) if row else None
+
+
+def _write(sql_pg: str, sql_lite: str, args: tuple, lite_args: tuple | None = None) -> None:
+    pool = _pg()
+    if pool is not None:
+        with pool.connection() as conn:
+            conn.execute(sql_pg, args)
+        return
+    with _sqlite() as conn:
+        conn.execute(sql_lite, args if lite_args is None else lite_args)
+
+
+# ---- arkadaşlık ----
+
+
+def overview(user: str, online: set[str] | None = None) -> dict:
+    """Arkadaşlar, gelen ve giden istekler."""
+    me = _key(user)
+    online = {_key(name) for name in (online or set())}
+    people = _directory()
+    friends, incoming, outgoing = [], [], []
+    for row in _rows_for(me):
+        other = row["user_b"] if row["user_a"] == me else row["user_a"]
+        if other not in people:
+            continue  # silinmiş veya kapatılmış hesap
+        view = _person(people, other, online)
+        if row["status"] == "accepted":
+            friends.append(view)
+        elif _key(row["requester"]) == me:
+            outgoing.append(view)
+        else:
+            incoming.append(view)
+    friends.sort(key=lambda item: (not item["online"], item["name"].casefold()))
+    return {"friends": friends, "incoming": incoming, "outgoing": outgoing}
+
+
+def request(user: str, target: str) -> str:
+    """Arkadaşlık isteği gönderir. Karşı taraf zaten istek gönderdiyse doğrudan kabul edilir."""
+    me, other = _key(user), _key(target)
+    if not other:
+        raise SocialError(422, "Kullanıcı adı yazın.")
+    if other == me:
+        raise SocialError(422, "Kendinizi arkadaş olarak ekleyemezsiniz.")
+    if other not in _directory():
+        raise SocialError(404, "Bu kullanıcı adıyla bir hesap yok.")
+    row = _row(me, other)
+    if row and row["status"] == "accepted":
+        raise SocialError(409, "Zaten arkadaşsınız.")
+    if row and _key(row["requester"]) == me:
+        raise SocialError(409, "İstek zaten gönderildi.")
+    if row:
+        accept(me, other)
+        return "accepted"
+    a, b = _pair(me, other)
+    _write(
+        "insert into friendships (user_a, user_b, requester, status) values (%s, %s, %s, 'pending') on conflict do nothing",
+        "INSERT OR IGNORE INTO friendships (user_a, user_b, requester, status, created_at) VALUES (?, ?, ?, 'pending', ?)",
+        (a, b, me),
+        (a, b, me, _now()),
+    )
+    return "pending"
+
+
+def accept(user: str, target: str) -> None:
+    me = _key(user)
+    row = _row(me, target)
+    if not row or row["status"] != "pending" or _key(row["requester"]) == me:
+        raise SocialError(404, "Bekleyen istek bulunamadı.")
+    a, b = _pair(me, target)
+    _write(
+        "update friendships set status = 'accepted', accepted_at = now() where user_a = %s and user_b = %s",
+        "UPDATE friendships SET status = 'accepted', accepted_at = ? WHERE user_a = ? AND user_b = ?",
+        (a, b),
+        (_now(), a, b),
+    )
+
+
+def remove(user: str, target: str) -> None:
+    """İsteği reddeder / geri çeker ya da arkadaşlıktan çıkarır."""
+    if _row(user, target) is None:
+        raise SocialError(404, "Kayıt bulunamadı.")
+    a, b = _pair(user, target)
+    _write(
+        "delete from friendships where user_a = %s and user_b = %s",
+        "DELETE FROM friendships WHERE user_a = ? AND user_b = ?",
+        (a, b),
+    )
+
+
+def are_friends(one: str, two: str) -> bool:
+    row = _row(one, two)
+    return bool(row and row["status"] == "accepted")
+
+
+# ---- özel mesajlar ----
+
+
+def _require_friend(user: str, target: str) -> str:
+    if not are_friends(user, target):
+        raise SocialError(403, "Yalnız arkadaşlarınızla özel mesajlaşabilirsiniz.")
+    a, b = _pair(user, target)
+    return f"{a}|{b}"
+
+
+def messages(user: str, target: str, before: int = 0) -> list[dict]:
+    pair = _require_friend(user, target)
+    pool = _pg()
+    if pool is not None:
+        with pool.connection() as conn:
+            rows = conn.execute(
+                "select id, sender, recipient, text, mid, at from direct_messages where pair = %s and (%s = 0 or id < %s) "
+                "order by id desc limit %s",
+                (pair, before, before, PAGE),
+            ).fetchall()
+        found = [dict(row) for row in rows]
+        for row in found:
+            row["at"] = row["at"].isoformat(timespec="seconds") if hasattr(row["at"], "isoformat") else str(row["at"])
+    else:
+        with _sqlite() as conn:
+            rows = conn.execute(
+                "SELECT id, sender, recipient, text, mid, at FROM direct_messages WHERE pair = ? AND (? = 0 OR id < ?) "
+                "ORDER BY id DESC LIMIT ?",
+                (pair, before, before, PAGE),
+            ).fetchall()
+        found = [dict(row) for row in rows]
+    found.reverse()
+    return found
+
+
+def send(user: str, target: str, text: str) -> dict:
+    pair = _require_friend(user, target)
+    body = " ".join(str(text or "").split()) if "\n" not in str(text or "") else str(text or "").strip()
+    if not body:
+        raise SocialError(422, "Mesaj boş olamaz.")
+    if len(body) > MAX_TEXT:
+        raise SocialError(422, f"Mesaj en fazla {MAX_TEXT} karakter olabilir.")
+    item = {"sender": _key(user), "recipient": _key(target), "text": body, "mid": secrets.token_hex(8), "at": _now()}
+    pool = _pg()
+    if pool is not None:
+        with pool.connection() as conn:
+            row = conn.execute(
+                "insert into direct_messages (pair, sender, recipient, text, mid, at) values (%s, %s, %s, %s, %s, %s) returning id",
+                (pair, item["sender"], item["recipient"], body, item["mid"], item["at"]),
+            ).fetchone()
+        item["id"] = row["id"]
+    else:
+        with _sqlite() as conn:
+            cursor = conn.execute(
+                "INSERT INTO direct_messages (pair, sender, recipient, text, mid, at) VALUES (?, ?, ?, ?, ?, ?)",
+                (pair, item["sender"], item["recipient"], body, item["mid"], item["at"]),
+            )
+            item["id"] = cursor.lastrowid
+    return item
