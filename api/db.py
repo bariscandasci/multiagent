@@ -100,14 +100,16 @@ def init_db() -> int:
             conn.execute("ALTER TABLE messages ADD COLUMN mid TEXT NOT NULL DEFAULT ''")
         if "author_user" not in columns:
             conn.execute("ALTER TABLE messages ADD COLUMN author_user TEXT NOT NULL DEFAULT ''")
-        conn.executemany(
-            "INSERT OR IGNORE INTO channels (name, label, kind) VALUES (?, ?, ?)",
-            (
-                ("genel", "genel", "text"),
-                ("projeler", "projeler", "text"),
-                ("room", "Genel", "voice"),
-            ),
-        )
+        # Varsayılan kanallar yalnız ilk kurulumda eklenir; silinen kanal geri gelmez.
+        if conn.execute("SELECT 1 FROM channels LIMIT 1").fetchone() is None:
+            conn.executemany(
+                "INSERT INTO channels (name, label, kind) VALUES (?, ?, ?)",
+                (
+                    ("genel", "genel", "text"),
+                    ("projeler", "projeler", "text"),
+                    ("room", "Genel", "voice"),
+                ),
+            )
     return migrate_users()
 
 
@@ -255,6 +257,60 @@ def _create_channel(name: str, kind: str) -> dict[str, str]:
             (slug, label, stored),
         )
     return {"name": slug, "label": label, "kind": stored}
+
+
+def rename_channel(name: str, label: str) -> dict[str, str]:
+    """Kanalın görünen adını değiştirir; kimliği (name) ve mesajları aynı kalır."""
+    try:
+        pool = _pg()
+        if pool is not None:
+            with pool.connection() as conn:
+                row = conn.execute(
+                    "UPDATE office_channels SET label = %s WHERE name = %s RETURNING name, label, kind", (label, name)
+                ).fetchone()
+            if row is None:
+                raise LookupError(name)
+            return {"name": row["name"], "label": row["label"], "kind": row["kind"]}
+        init_db()
+        with connect() as conn:
+            conn.execute("UPDATE channels SET label = ? WHERE name = ?", (label, name))
+            row = conn.execute("SELECT name, label, kind FROM channels WHERE name = ?", (name,)).fetchone()
+        if row is None:
+            raise LookupError(name)
+        return {"name": row["name"], "label": row["label"], "kind": row["kind"]}
+    finally:
+        reset_channel_cache()
+
+
+def delete_channel(name: str) -> None:
+    """Kanalı ve geçmiş mesajlarını kalıcı olarak siler."""
+    try:
+        pool = _pg()
+        if pool is not None:
+            with pool.connection() as conn:
+                conn.execute("DELETE FROM office_messages WHERE channel = %s", (name,))
+                conn.execute("DELETE FROM office_channels WHERE name = %s", (name,))
+            return
+        init_db()
+        with connect() as conn:
+            conn.execute("DELETE FROM messages WHERE channel = ?", (name,))
+            conn.execute("DELETE FROM channels WHERE name = ?", (name,))
+    finally:
+        reset_channel_cache()
+
+
+def delete_channel_messages(channel: str) -> None:
+    """Topluluk kanalının (c-…:ad) mesaj geçmişini siler."""
+    if not channel:
+        return
+    pool = _pg()
+    if pool is not None:
+        with pool.connection() as conn:
+            conn.execute("DELETE FROM office_messages WHERE channel = %s", (channel,))
+        return
+    init_db()
+    with connect() as conn:
+        conn.execute("DELETE FROM messages WHERE channel = ?", (channel,))
 
 
 def save_message(item: dict[str, Any]) -> None:

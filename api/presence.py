@@ -266,13 +266,16 @@ class PresenceHub:
 
         flush_writes()
         catalog, stored = channel_state()
-        channels = {name: [] for name in CHANNELS}
+        # Silinmiş kanallar geri gelmez: yalnız katalogdaki metin kanalları, sesli oda sohbeti ve topluluk kanalları.
+        channels: dict[str, list[dict[str, Any]]] = {"room": []}
         for item in catalog:
             if item.get("kind") == "text" and item.get("name"):
                 channels.setdefault(str(item["name"]), [])
+        if not catalog:
+            channels.update({name: [] for name in CHANNELS})
         for name, rows in stored.items():
-            channels.setdefault(name, [])
-            channels[name] = list(rows[-MAX_MESSAGES:])
+            if name in channels or _community_key(name):
+                channels[name] = list(rows[-MAX_MESSAGES:])
         self.channels = channels
         self.screens = {DEFAULT_OFFICE: _blank_media()}
         self._restored = set()
@@ -912,6 +915,51 @@ class PresenceHub:
             {"type": "community", "id": community_id, "removed": True},
             audience=lambda peer_id: str((self.peers.get(peer_id) or {}).get("user_id") or "").casefold() == str(username).casefold(),
         )
+
+    def _channel_audience(self, key: str):
+        """Kanal olayını görebilecekler: ana topluluk kanalı herkese, topluluk kanalı üyelerine."""
+        if not _community_key(key):
+            return None
+        from tools.communities import is_member_username, split_channel_key
+
+        community_id, _ = split_channel_key(key)
+
+        def allowed(peer_id: str) -> bool:
+            username, role = self._viewer(peer_id)
+            return bool(username) and is_member_username(community_id, username, role)
+
+        return allowed
+
+    async def channel_renamed(self, row: dict[str, Any]) -> None:
+        event = {"type": "channel_renamed", "channel": {key: row.get(key) for key in ("key", "name", "label", "kind")}}
+        await self.broadcast(event, audience=self._channel_audience(str(row.get("key") or "")))
+
+    async def channel_removed(self, row: dict[str, Any], lobby: str = DEFAULT_OFFICE) -> None:
+        """Silinen kanalın geçmişini bırakır; sesli kanalsa içindekilerin bağlantısını kapatır,
+        3D odasındakileri topluluk lobisine taşır ve herkesin menüsünü günceller."""
+        key = str(row.get("key") or "")
+        audience = self._channel_audience(key)
+        self.channels.pop(key, None)
+        moved: list[dict[str, Any]] = []
+        for peer_id, peer in list(self.peers.items()):
+            changed = False
+            if peer.get("voice") and str(peer.get("voice_channel") or "") == key:
+                peer.update(voice=False, voice_channel="", camera=False, speaking=False)
+                changed = True
+            if self.office_of(peer_id) == key:
+                peer["office"] = lobby
+                peer["sitting"] = False
+                peer["state"] = "stand"
+                changed = True
+            if changed:
+                moved.append({"type": "peer", "peer": self.peer_view(peer_id)})
+        self.screens.pop(key, None)
+        await self.broadcast(
+            {"type": "channel_removed", "channel": {name: row.get(name) for name in ("key", "name", "label", "kind")}},
+            audience=audience,
+        )
+        for event in moved:
+            await self.broadcast(event)
 
     async def kick(self, username: str) -> None:
         """Hesabı kapanan kişinin açık sekmelerini odadan düşürür."""

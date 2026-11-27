@@ -1129,3 +1129,60 @@ body.density-compact .channel-log .msg .avatar { width: 30px; height: 30px; font
 @keyframes boot-breathe { 0%, 100% { opacity: 0.75; } 50% { opacity: 1; } }
 @keyframes boot-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
 @media (prefers-reduced-motion: reduce) { .boot-glow, .boot-splash img, .boot-bar span { animation: none; } }
+
+/* ---- Kanal yönetimi: hover araçları, sağ tık menüsü, satır içi düzenleme, silme onayı ---- */
+.nav-btn.has-tools { padding-right: 3.6rem; }
+.nav-btn.has-tools [data-voice-count], .nav-btn.has-tools #room-count { opacity: 0; }
+.channel-tools { position: fixed; z-index: 60; display: flex; gap: 2px; padding: 2px; border-radius: 7px;
+  background: rgba(17, 19, 24, 0.92); border: 1px solid rgba(255,255,255,0.08); box-shadow: 0 6px 16px rgba(0,0,0,0.35);
+  animation: channel-pop 0.12s ease-out; }
+.channel-tools button { width: 22px; height: 22px; display: grid; place-items: center; border: 0; border-radius: 5px;
+  background: transparent; color: #b5bac1; cursor: pointer; transition: background 0.12s ease, color 0.12s ease; }
+.channel-tools button:hover { background: rgba(255,255,255,0.08); color: #fff; }
+.channel-tools button[data-act="delete"]:hover { background: rgba(237, 66, 69, 0.16); color: #ff6b6e; }
+.channel-menu { position: fixed; z-index: 70; min-width: 210px; padding: 6px; border-radius: 10px;
+  background: #111318; border: 1px solid rgba(255,255,255,0.08); box-shadow: 0 16px 40px rgba(0,0,0,0.5);
+  animation: channel-pop 0.12s ease-out; }
+.channel-menu button { width: 100%; display: flex; align-items: center; gap: 0.6rem; border: 0; border-radius: 6px;
+  background: transparent; color: #dbdee1; padding: 0.5rem 0.6rem; font: inherit; font-size: 0.86rem; text-align: left; cursor: pointer; }
+.channel-menu button:hover, .channel-menu button:focus-visible { outline: none; background: rgba(var(--bcd-accent-rgb, 212, 175, 55), 0.16); color: #fff; }
+.channel-menu button.is-danger { color: #ff6b6e; }
+.channel-menu button.is-danger:hover, .channel-menu button.is-danger:focus-visible { background: rgba(237, 66, 69, 0.16); color: #ff8a8c; }
+.channel-edit { display: flex; align-items: center; gap: 0.35rem; margin: 1px 0; padding: 0.22rem 0.3rem 0.22rem 0.55rem;
+  border-radius: 7px; background: #0f1216; border: 1px solid var(--bcd-gold, #d4af37); box-shadow: 0 0 0 3px rgba(var(--bcd-accent-rgb, 212, 175, 55), 0.14); }
+.channel-edit .ch { color: #80848e; flex: none; }
+.channel-edit input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; color: #fff; font: inherit; font-size: 0.9rem; padding: 0.2rem 0; }
+.channel-edit button { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border: 0; border-radius: 6px;
+  background: var(--bcd-gold, #d4af37); color: #15171c; cursor: pointer; }
+.channel-edit.is-bad { border-color: #ed4245; box-shadow: 0 0 0 3px rgba(237, 66, 69, 0.18); }
+.channel-edit.is-busy { opacity: 0.6; pointer-events: none; }
+.channel-confirm { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 16px;
+  background: rgba(5, 6, 8, 0.66); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); animation: channel-fade 0.15s ease-out; }
+.channel-confirm[hidden] { display: none; }
+.channel-confirm-card { width: min(420px, 100%); padding: 1.4rem 1.4rem 1.1rem; border-radius: 16px; text-align: center;
+  background: #15181d; border: 1px solid rgba(255,255,255,0.07); box-shadow: 0 30px 70px rgba(0,0,0,0.55); animation: channel-pop 0.18s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.channel-confirm-icon { width: 46px; height: 46px; margin: 0 auto 0.7rem; display: grid; place-items: center; border-radius: 50%;
+  background: rgba(237, 66, 69, 0.14); color: #ff6b6e; }
+.channel-confirm-icon svg { width: 22px; height: 22px; }
+.channel-confirm-card h2 { margin: 0 0 0.45rem; font-size: 1.05rem; color: #fff; }
+.channel-confirm-card p { margin: 0; color: #b5bac1; font-size: 0.9rem; line-height: 1.45; overflow-wrap: anywhere; }
+.channel-confirm-card .channel-confirm-note { margin-top: 0.4rem; color: #faa61a; font-size: 0.8rem; }
+.channel-confirm-card .channel-confirm-note:empty { display: none; }
+.channel-confirm-actions { display: flex; gap: 0.6rem; justify-content: flex-end; margin-top: 1.2rem; }
+.channel-confirm-actions button { border: 0; border-radius: 9px; padding: 0.6rem 1rem; font: inherit; font-weight: 600; cursor: pointer; }
+.channel-confirm-actions .ghost { background: transparent; color: #dbdee1; }
+.channel-confirm-actions .ghost:hover { background: rgba(255,255,255,0.06); }
+.channel-confirm-actions .danger { background: #da373c; color: #fff; }
+.channel-confirm-actions .danger:hover { background: #c62f34; }
+.channel-confirm-actions .danger:disabled { opacity: 0.6; cursor: progress; }
+.channel-toast { position: fixed; left: 50%; bottom: 24px; z-index: 90; transform: translateX(-50%); max-width: calc(100% - 32px);
+  padding: 0.6rem 0.95rem; border-radius: 10px; background: #1b1e24; color: #f2f3f5; font-size: 0.86rem;
+  border: 1px solid rgba(var(--bcd-accent-rgb, 212, 175, 55), 0.35); box-shadow: 0 12px 30px rgba(0,0,0,0.45); transition: opacity 0.3s ease; }
+.channel-toast.is-bad { border-color: rgba(237, 66, 69, 0.55); }
+.channel-toast.is-out { opacity: 0; }
+@keyframes channel-pop { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }
+@keyframes channel-fade { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .channel-tools, .channel-menu, .channel-confirm, .channel-confirm-card { animation: none; } }
+.community-channel .channel-edit { flex: 1; min-width: 0; }
+.nav-btn[hidden], .community-channel .nav-btn[hidden] { display: none !important; }
+.channel-tools[hidden], .channel-menu[hidden] { display: none !important; }
