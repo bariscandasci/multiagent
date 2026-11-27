@@ -1803,7 +1803,9 @@ function handleHits(hits) {
       return;
     }
     if (owner.userData.kind === "screen") {
-      if (window.openScreenPanel) window.openScreenPanel();
+      // Yayın varken duvara tıklamak oynatıcıyı büyük, tamamen tıklanabilir sinema penceresinde açar.
+      if ((screenMode === "youtube" && currentVideoId) || screenMode === "share") openTheater();
+      else if (window.openScreenPanel) window.openScreenPanel();
       return;
     }
     if (owner.userData.kind === "floor" && !floorHit) floorHit = hit;
@@ -2245,9 +2247,58 @@ function paintHostChrome() {
   const lock = document.getElementById("wall-lock");
   if (lock) lock.hidden = host;
   const frame = wallPlayer && wallPlayer.getIframe ? wallPlayer.getIframe() : youtubeFrame;
-  if (frame) frame.style.pointerEvents = host ? "auto" : "none";
+  // Oynatıcı kontrolleri herkese açık (bkz. wallHover): tıklamalar duvardaki iframe'e geçer.
+  if (frame) frame.style.pointerEvents = "auto";
   youtubeFrame = frame || youtubeFrame;
 }
+
+// ---- Duvardaki YouTube'a doğrudan tıklama ----
+// Duvar oynatıcısı CSS3D katmanındadır ve WebGL tuvalinin arkasında kalır; tuval tıklamaları yutar.
+// İmleç duvar ekranının üzerine gelince tuval geçici olarak tıklama-geçirgen olur, iframe kontrolleri
+// doğrudan kullanılır; imleç ekrandan çıkınca (iframe dışına) tuval eski hâline döner.
+let wallHover = false;
+const wallRay = new THREE.Raycaster();
+const wallPoint = new THREE.Vector2();
+
+function setWallHover(on) {
+  if (wallHover === on || !renderer) return;
+  wallHover = on;
+  renderer.domElement.style.pointerEvents = on ? "none" : "";
+  if (youtubeObject) youtubeObject.element.style.pointerEvents = on ? "auto" : "none";
+  // CSS3D katmanı yalnız duvarın üzerindeyken tıklama alır (iç katmanlar bu değeri miras alır).
+  if (css3d) {
+    css3d.domElement.style.pointerEvents = on ? "auto" : "none";
+    if (on && !css3d.domElement.dataset.theaterBound) {
+      css3d.domElement.dataset.theaterBound = "1";
+      // Tıklama iframe'e ulaşmazsa (tarayıcı 3D katmanda isabet bulamazsa) sinema penceresi açılır.
+      css3d.domElement.addEventListener("pointerdown", (event) => {
+        if (event.target && event.target.tagName === "IFRAME") return;
+        if (event.target && event.target.closest && event.target.closest("button")) return;
+        openTheater();
+      });
+    }
+  }
+}
+
+function updateWallHover(event) {
+  if (!renderer || !camera || !screenMesh) return;
+  const active = screenMode === "youtube" && currentVideoId && youtubeObject && youtubeObject.visible && officeVisible() && !pointerLocked();
+  if (!active) {
+    setWallHover(false);
+    return;
+  }
+  const rect = renderer.domElement.getBoundingClientRect();
+  if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) {
+    setWallHover(false);
+    return;
+  }
+  wallPoint.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+  wallPoint.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+  wallRay.setFromCamera(wallPoint, camera);
+  const hits = wallRay.intersectObjects(scene.children, true).filter((hit) => hit.object.visible);
+  setWallHover(Boolean(hits.length) && hits[0].object === screenMesh);
+}
+document.addEventListener("pointermove", updateWallHover, { passive: true });
 
 // ---- Tek ses kaynağı ----
 // Duvar ve mini oynatıcı aynı videoyu oynatır; ses yalnız görünen oynatıcıdan çıkar.
@@ -2673,12 +2724,44 @@ function ensureScreenPip(host) {
     setAudio({ volume, muted: volume === 0, blocked: false });
   });
   paintAudioControls();
-  focus.addEventListener("click", () => focusMeeting());
+  focus.addEventListener("click", () => {
+    if (theater) closeTheater();
+    focusMeeting();
+  });
   close.addEventListener("click", () => {
+    if (pip.classList.contains("is-theater")) {
+      closeTheater();
+      return;
+    }
     pipDismissed = true;
     showPip(false);
   });
 }
+
+// ---- Sinema penceresi: duvardaki yayının büyük, doğrudan kontrol edilebilen hâli ----
+let theater = false;
+
+function openTheater() {
+  const pip = document.getElementById("screen-pip");
+  if (!pip) return;
+  if (pointerLocked()) releaseLook();
+  theater = true;
+  pipDismissed = false;
+  syncPipMedia();
+  pip.classList.add("is-theater");
+  showPip(true);
+  applyAudio();
+}
+
+function closeTheater() {
+  const pip = document.getElementById("screen-pip");
+  theater = false;
+  if (pip) pip.classList.remove("is-theater");
+  updateScreenPip();
+}
+window.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && theater) closeTheater();
+});
 
 function syncPipMedia() {
   const iframe = document.getElementById("screen-pip-youtube");
@@ -2798,7 +2881,12 @@ function updateScreenPip() {
   const active = screenMode === "youtube" || screenMode === "share";
   if (!active) {
     pipDismissed = false;
+    if (theater) closeTheater();
     showPip(false);
+    return;
+  }
+  if (theater) {
+    showPip(true);
     return;
   }
   if (document.fullscreenElement && document.fullscreenElement.closest && document.fullscreenElement.closest("#screen-pip")) {
