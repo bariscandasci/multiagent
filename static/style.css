@@ -697,6 +697,129 @@ body.room-live .meet-bar .hangup:hover, .stage-pill .hangup:hover { background: 
 }
 .msg-failed:hover, .dm-retry:hover { text-decoration: underline; }
 
+   Modern koyu tema (yerleşim aynı): derin katman tonları, ince ayırıcılar,
+   logodaki altın vurgu ve mikro animasyonlar.
+   ===================================================================== */
+:root {
+  --bcd-rail: #0d0f12;
+  --bcd-side: #13161b;
+  --bcd-main: #181b21;
+  --bcd-raise: #1f232b;
+  --bcd-line: rgba(255, 255, 255, 0.06);
+  --bcd-gold: #d4af37;
+  --bcd-gold-2: #c9a23f;
+  --bcd-gold-soft: rgba(212, 175, 55, 0.14);
+  --bcd-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* Katmanlar */
+.rail { background: var(--bcd-rail); border-right: 1px solid var(--bcd-line); }
+.channels, .members { background: var(--bcd-side); }
+.channels { border-right: 1px solid var(--bcd-line); }
+.members { border-left: 1px solid var(--bcd-line); }
+.app, .shell, main.stage, .channel-stage, .voice-lobby, .dm-stage { background: var(--bcd-main); }
+.user-dock { background: #101317; border-top: 1px solid var(--bcd-line); }
+
+/* Üst başlık barı: cam efekti */
+.stage-bar {
+  position: relative; z-index: 5; background: rgba(24, 27, 33, 0.72);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--bcd-line); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+}
+
+/* Sunucu barı */
+.rail-logo { border-radius: 14px; transition: border-radius 0.2s var(--bcd-ease), transform 0.2s var(--bcd-ease), box-shadow 0.2s ease; cursor: pointer; }
+.rail-logo:hover { border-radius: 11px; transform: translateY(-1px); box-shadow: 0 0 0 2px rgba(212, 175, 55, 0.45); }
+.rail-btn, .community-bubble { transition: background 0.18s ease, color 0.18s ease, border-radius 0.2s var(--bcd-ease), transform 0.18s var(--bcd-ease); }
+.rail-btn:hover, .community-bubble:hover { transform: translateY(-1px); }
+.rail-btn.is-on { background: var(--bcd-gold-soft); color: var(--bcd-gold); box-shadow: inset 0 0 0 1px rgba(212, 175, 55, 0.35); }
+.community-bubble.is-on { box-shadow: 0 0 0 2px var(--bcd-rail), 0 0 0 4px var(--bcd-gold); }
+
+/* Kanal listesi: yumuşak hover ve altın aktiflik çubuğu */
+.nav-btn { position: relative; border-radius: 8px; transition: background 0.16s ease, color 0.16s ease, padding-left 0.18s var(--bcd-ease); }
+.nav-btn:hover { background: rgba(255, 255, 255, 0.05); color: #f2f3f5; }
+.nav-btn.is-on { background: rgba(212, 175, 55, 0.09); color: #fff; padding-left: 0.75rem; }
+.nav-btn.is-on::before {
+  content: ""; position: absolute; left: 2px; top: 22%; bottom: 22%; width: 3px; border-radius: 3px;
+  background: linear-gradient(180deg, var(--bcd-gold), var(--bcd-gold-2)); animation: bcd-pill-in 0.22s var(--bcd-ease);
+}
+@keyframes bcd-pill-in { from { transform: scaleY(0.2); opacity: 0; } to { transform: none; opacity: 1; } }
+/* Katılınan sesli kanalda minimal ses dalgası */
+.nav-btn.is-live::after {
+  content: ""; flex: none; width: 14px; height: 12px; margin-left: 0.4rem;
+  background:
+    linear-gradient(var(--bcd-gold), var(--bcd-gold)) 0 100% / 3px 40% no-repeat,
+    linear-gradient(var(--bcd-gold), var(--bcd-gold)) 50% 100% / 3px 90% no-repeat,
+    linear-gradient(var(--bcd-gold), var(--bcd-gold)) 100% 100% / 3px 60% no-repeat;
+  animation: bcd-wave 1.1s ease-in-out infinite;
+}
+@keyframes bcd-wave {
+  0%, 100% { background-size: 3px 40%, 3px 90%, 3px 60%; }
+  33% { background-size: 3px 90%, 3px 50%, 3px 30%; }
+  66% { background-size: 3px 55%, 3px 30%, 3px 95%; }
+}
+
+/* Sohbet: yeni mesaj aşağıdan hafifçe gelir */
+.msg.is-new, .dm-msg.is-new, #room-log p.is-new { animation: bcd-msg-in 0.24s var(--bcd-ease); }
+@keyframes bcd-msg-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.channel-log .msg { border-radius: 10px; transition: background 0.15s ease; }
+.channel-log .msg:hover { background: rgba(255, 255, 255, 0.025); }
+
+/* Dosya ekleri: hover derinliği */
+.att-file { transition: transform 0.18s var(--bcd-ease), box-shadow 0.18s ease, border-color 0.18s ease, background 0.18s ease; border: 1px solid var(--bcd-line); }
+.att-file:hover { transform: translateY(-2px); background: var(--bcd-raise); border-color: rgba(212, 175, 55, 0.35); box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35); }
+.att-download { transition: background 0.16s ease, color 0.16s ease, transform 0.12s ease; }
+.att-download:hover { background: var(--bcd-gold); color: #15171c; }
+.att-download:active { transform: scale(0.95); }
+
+/* Mesaj kutusu: odakta ince altın parlama */
+.composer { border: 1px solid var(--bcd-line); background: #11141a; transition: border-color 0.18s ease, box-shadow 0.18s ease; }
+.composer:focus-within { border-color: rgba(212, 175, 55, 0.55); box-shadow: 0 0 0 3px rgba(212, 175, 55, 0.12); }
+
+/* Odak halkaları */
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: 2px solid var(--bcd-gold); outline-offset: 2px;
+}
+
+/* Sol alt panel: mikrofon / kulaklık / ayarlar */
+#room-mic, #dock-deafen, #profile-open {
+  position: relative; background: #22252c; color: #dbdee1;
+  transition: background 0.18s ease, color 0.18s ease, transform 0.12s ease;
+}
+#room-mic:hover, #dock-deafen:hover, #profile-open:hover { background: #2c3038; }
+#room-mic:active, #dock-deafen:active { transform: scale(0.88); }
+#room-mic svg, #dock-deafen svg { transition: transform 0.25s var(--bcd-ease); }
+#room-mic.is-live, #dock-deafen.is-live {
+  background: rgba(35, 165, 90, 0.16); color: #3ddc84;
+  animation: bcd-pop 0.32s var(--bcd-ease), bcd-breathe 2.8s ease-in-out 0.32s infinite;
+}
+#room-mic.is-muted, #dock-deafen.is-muted { background: #da373c; color: #fff; animation: bcd-pop 0.32s var(--bcd-ease); }
+#room-mic.is-muted::after, #dock-deafen.is-muted::after {
+  content: ""; position: absolute; left: 20%; right: 20%; top: 50%; height: 2px; border-radius: 2px; background: #fff;
+  transform: rotate(-38deg); transform-origin: left center; animation: bcd-slash 0.24s var(--bcd-ease);
+}
+@keyframes bcd-pop { 0% { transform: scale(0.84); } 60% { transform: scale(1.08); } 100% { transform: scale(1); } }
+@keyframes bcd-breathe { 0%, 100% { box-shadow: 0 0 0 0 rgba(61, 220, 132, 0); } 50% { box-shadow: 0 0 0 3px rgba(61, 220, 132, 0.16); } }
+@keyframes bcd-slash { from { transform: rotate(-38deg) scaleX(0); } to { transform: rotate(-38deg) scaleX(1); } }
+#profile-open svg { transition: transform 0.45s var(--bcd-ease); }
+#profile-open:hover svg { transform: rotate(90deg); }
+
+/* İnce, temaya uygun kaydırma çubukları */
+* { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.14) transparent; }
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.12); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
+*::-webkit-scrollbar-thumb:hover { background: rgba(212, 175, 55, 0.45); background-clip: padding-box; }
+*::-webkit-scrollbar-corner { background: transparent; }
+
+@media (prefers-reduced-motion: reduce) {
+  .msg.is-new, .dm-msg.is-new, #room-log p.is-new, .nav-btn.is-on::before, .nav-btn.is-live::after,
+  #room-mic, #dock-deafen, #room-mic::after, #dock-deafen::after { animation: none !important; }
+}
+/* Mesaj kutusunun içindeki alan kendi halkasını çizmez; parlama kutunun kendisinde. */
+.composer input:focus-visible, .composer textarea:focus-visible, .friend-form input:focus-visible { outline: none; }
+.friend-form input:focus { border-color: rgba(212, 175, 55, 0.55); box-shadow: 0 0 0 3px rgba(212, 175, 55, 0.12); }
+=======
 /* ---- Bildirim kartları ve okunmamış rozetleri ---- */
 .notify-stack { position: fixed; top: 1rem; right: 1rem; z-index: 90; display: flex; flex-direction: column; gap: 0.5rem; width: min(22rem, calc(100vw - 2rem)); pointer-events: none; }
 .notify-card {
@@ -729,3 +852,4 @@ body.room-live .meet-bar .hangup:hover, .stage-pill .hangup:hover { background: 
   box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.6), 0 30px 80px rgba(0, 0, 0, 0.6);
 }
 .screen-pip.is-theater .screen-pip-frame { aspect-ratio: 16 / 9; }
+/* ==============================================================
