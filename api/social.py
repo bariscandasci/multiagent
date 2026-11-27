@@ -18,6 +18,7 @@ class RequestBody(BaseModel):
 
 class MessageBody(BaseModel):
     text: str = Field(min_length=1, max_length=social.MAX_TEXT)
+    nonce: str = Field(default="", max_length=32)
 
 
 def _user(request: Request) -> str:
@@ -83,7 +84,7 @@ async def history(username: str, request: Request, before: int = 0) -> dict:
 @router.post("/dm/{username}")
 async def send(username: str, body: MessageBody, request: Request) -> dict:
     me = _user(request)
-    item = await _call(social.send, me, username, body.text)
+    item = await _call(social.send, me, username, body.text, body.nonce)
     # Gerçek zamanlı: yalnız iki tarafın açık sekmelerine gider.
     await _hub().notify_users([username, me], {"type": "dm", "message": item})
     return item

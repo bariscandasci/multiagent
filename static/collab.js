@@ -172,6 +172,7 @@
       socket = null;
       selfId = "";
       lastVoiceState = "";
+      Array.from(pendingSends.keys()).forEach((nonce) => markFailed(nonce));
       Array.from(pcs.keys()).forEach((id) => closePeer(id));
       peers.clear();
       publishPeers();
@@ -268,6 +269,7 @@
       return;
     }
     if (payload.type === "message_deleted") {
+      forget(payload.channel, payload.mid);
       const box = document.getElementById("channel-log");
       if (box && payload.channel === channel && payload.mid) {
         const node = box.querySelector('[data-mid="' + String(payload.mid).replace(/[^a-f0-9]/g, "") + '"]');
@@ -709,40 +711,151 @@
     return uniquePeople(rows);
   }
 
+  // Hareket (pose) olayları saniyede onlarca kez gelir. 3D sahne her seferinde güncellenir;
+  // kişi listeleri kare başına en fazla bir kez çizilir, "çevrimiçi" olayı yalnız liste değişince gider.
+  let rosterFrame = 0;
+  let onlineKey = "";
   function publishPeers() {
     const visible = visiblePeers();
     if (window.syncOfficePeers) window.syncOfficePeers(visible.filter((peer) => (peer.office || "bcd") === office));
-    paintRoster();
+    if (!rosterFrame) {
+      rosterFrame = window.requestAnimationFrame(() => {
+        rosterFrame = 0;
+        paintRoster();
+      });
+    }
     const online = [accountUser].concat(visible.map((peer) => peer.userId || "")).filter(Boolean);
+    const key = online.slice().sort().join("|");
+    if (key === onlineKey) return;
+    onlineKey = key;
     window.bcdOnline = online;
     window.dispatchEvent(new CustomEvent("bcd:presence", { detail: { online } }));
   }
 
-  function paintChannels(channels) {
-    ["genel", "projeler", "room"].forEach((name) => {
-      const list = channels[name] || [];
-      const box = document.getElementById(name === "room" ? "room-log" : "channel-log");
-      if (!box || (name !== "room" && name !== channel)) return;
-      if (name === "room") {
-        box.replaceChildren();
-        list.forEach(appendRoomLine);
+  // ---- Kanal geçmişi önbelleği ----
+  // Kanal değiştirirken sunucu beklenmez: mesajlar burada tutulur ve anında çizilir.
+  const history = new Map();
+  const HISTORY_MAX = 100;
+  const PAGE = 50;
+  const exhausted = new Set();
+  const shownFrom = new Map();
+
+  function absorbHistory(channels) {
+    Object.entries(channels || {}).forEach(([name, rows]) => {
+      const incoming = Array.isArray(rows) ? rows : [];
+      const pending = (history.get(name) || []).filter((row) => row.pending);
+      history.set(name, incoming.concat(pending).slice(-HISTORY_MAX));
+      if (incoming.length < PAGE) exhausted.add(name);
+    });
+  }
+
+  function remember(item) {
+    const name = item.channel;
+    if (!name) return;
+    const rows = history.get(name) || [];
+    if (item.nonce) {
+      const index = rows.findIndex((row) => row.pending && row.nonce === item.nonce);
+      if (index >= 0) {
+        rows[index] = item;
+        history.set(name, rows);
         return;
       }
-      box.replaceChildren();
-      delete box.dataset.day;
-      list.forEach(appendChannelLine);
-    });
-    if (channel !== "genel" && channel !== "projeler" && channel !== "room") {
-      const box = document.getElementById("channel-log");
-      const list = channels[channel] || [];
-      if (box) {
-        box.replaceChildren();
-        delete box.dataset.day;
-        list.forEach(appendChannelLine);
-      }
     }
+    if (item.mid && rows.some((row) => row.mid === item.mid)) return;
+    rows.push(item);
+    history.set(name, rows.slice(-HISTORY_MAX));
+  }
+
+  function forget(name, mid) {
+    const rows = history.get(name);
+    if (rows) history.set(name, rows.filter((row) => row.mid !== mid));
+  }
+
+  function renderChannel(name, keepScroll) {
+    const box = document.getElementById("channel-log");
+    if (!box) return;
+    const rows = history.get(name) || [];
+    const start = Math.max(0, shownFrom.has(name) ? shownFrom.get(name) : rows.length - PAGE);
+    shownFrom.set(name, start);
+    const scroller = FEEDS.channel.scroller();
+    const fromBottom = scroller ? scroller.scrollHeight - scroller.scrollTop : 0;
+    box.replaceChildren();
+    delete box.dataset.day;
+    rows.slice(start).forEach((row) => appendChannelLine(row));
+    if (keepScroll && scroller) scroller.scrollTop = scroller.scrollHeight - fromBottom;
+    else scrollFeed("channel", false);
+  }
+
+  function renderRoom() {
+    const box = document.getElementById("room-log");
+    if (!box) return;
+    box.replaceChildren();
+    (history.get("room") || []).slice(-PAGE).forEach((row) => appendRoomLine(row, true));
     scrollFeed("room", false);
-    scrollFeed("channel", false);
+  }
+
+  // Yukarı kaydırınca eski mesajlar: önce önbellekten, bitince sunucudan 50'şer.
+  let loadingOlder = false;
+  async function loadOlder() {
+    const name = channel;
+    const start = shownFrom.get(name) || 0;
+    if (start > 0) {
+      shownFrom.set(name, Math.max(0, start - PAGE));
+      renderChannel(name, true);
+      return;
+    }
+    if (loadingOlder || exhausted.has(name)) return;
+    const rows = history.get(name) || [];
+    const oldest = rows.find((row) => row.mid);
+    if (!oldest) return;
+    loadingOlder = true;
+    try {
+      const response = await fetch("/api/channels/" + encodeURIComponent(name) + "/messages?before=" + encodeURIComponent(oldest.mid), { credentials: "same-origin" });
+      const body = response.ok ? await response.json() : null;
+      const older = (body && body.messages) || [];
+      if (older.length < PAGE) exhausted.add(name);
+      if (older.length && channel === name) {
+        const known = new Set(rows.map((row) => row.mid));
+        history.set(name, older.filter((row) => !known.has(row.mid)).concat(rows));
+        shownFrom.set(name, 0);
+        renderChannel(name, true);
+      }
+    } catch (error) {
+      /* bir sonraki kaydırmada yeniden denenir */
+    } finally {
+      loadingOlder = false;
+    }
+  }
+
+  // Açık kanalın güncel hâli arka planda sessizce alınır (önbellek eskiyse).
+  const syncedAt = new Map();
+  function syncChannel(name, force) {
+    if (!force && Date.now() - (syncedAt.get(name) || 0) < 30000) return;
+    syncedAt.set(name, Date.now());
+    fetch("/api/channels/" + encodeURIComponent(name) + "/messages", { credentials: "same-origin" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((body) => {
+        if (!body || !Array.isArray(body.messages)) return;
+        const before = JSON.stringify((history.get(name) || []).filter((row) => !row.pending).slice(-PAGE).map((row) => row.mid));
+        const rows = history.get(name) || [];
+        const latest = body.messages;
+        const known = new Set(latest.map((row) => row.mid));
+        const older = rows.filter((row) => !row.pending && !known.has(row.mid) && latest.length && row.mid && row.at <= latest[0].at);
+        history.set(name, older.concat(latest, rows.filter((row) => row.pending)).slice(-HISTORY_MAX));
+        const after = JSON.stringify((history.get(name) || []).filter((row) => !row.pending).slice(-PAGE).map((row) => row.mid));
+        if (before !== after && channel === name) {
+          shownFrom.delete(name);
+          renderChannel(name);
+        }
+      })
+      .catch(() => {});
+  }
+
+  function paintChannels(channels) {
+    absorbHistory(channels);
+    shownFrom.delete(channel);
+    renderChannel(channel);
+    renderRoom();
   }
 
   const catalog = [];
@@ -873,6 +986,7 @@
     scroller.addEventListener("touchstart", userIntent, { passive: true });
     scroller.addEventListener("keydown", userIntent);
     scroller.addEventListener("scroll", () => {
+      if (name === "channel" && scroller.scrollTop < 80 && Date.now() > feed.autoUntil) loadOlder();
       if (nearBottom(scroller)) {
         feed.pinned = true;
         const button = feed.host() && feed.host().querySelector(":scope > .feed-jump");
@@ -1002,12 +1116,29 @@
   function appendChat(item) {
     const own = Boolean(selfId) && item.id === selfId && !item.agent;
     clearTyping(item.channel, item.id);
+    // Kendi iyimser mesajımızın onayı: geçici satır sessizce gerçeğiyle değişir.
+    const waiting = item.nonce ? pendingSends.get(item.nonce) : null;
+    remember(item);
+    if (waiting) {
+      pendingSends.delete(item.nonce);
+      clearTimeout(waiting.timer);
+      const node = document.querySelector('[data-nonce="' + item.nonce + '"]');
+      if (node) {
+        if (item.channel === "room") node.replaceWith(line(item));
+        else if (item.channel === channel) appendChannelLine(item, node);
+        if (item.channel === "room" && window.showOfficeChatBubble) window.showOfficeChatBubble(item);
+        return;
+      }
+    }
     if (item.channel === "room") withFeed("room", own, () => appendRoomLine(item));
     else if (item.channel === channel) withFeed("channel", own, () => appendChannelLine(item));
   }
 
   function line(item) {
     const row = document.createElement("p");
+    if (item.pending) row.classList.add("is-pending");
+    if (item.failed) row.classList.add("is-failed");
+    if ((item.pending || item.failed) && item.nonce) row.dataset.nonce = item.nonce;
     const who = document.createElement("strong");
     who.textContent = item.name || "Ekip";
     row.append(who, document.createTextNode(" " + (item.text || "")));
@@ -1025,13 +1156,14 @@
     return row;
   }
 
-  function appendChannelLine(item) {
+  function appendChannelLine(item, replace) {
     const box = document.getElementById("channel-log");
     if (!box) return;
-    ensureDay(box, item.at);
+    if (!replace) ensureDay(box, item.at);
     const row = document.createElement("article");
-    row.className = "msg";
+    row.className = "msg" + (item.pending ? " is-pending" : "") + (item.failed ? " is-failed" : "");
     if (item.mid) row.dataset.mid = item.mid;
+    if ((item.pending || item.failed) && item.nonce) row.dataset.nonce = item.nonce;
     const avatar = document.createElement("span");
     avatar.className = "avatar";
     avatar.style.background = hue(item.name || "E");
@@ -1071,7 +1203,25 @@
       });
       row.append(remove);
     }
-    box.appendChild(row);
+    if (item.failed) row.append(failedNote(item));
+    if (replace) replace.replaceWith(row);
+    else box.appendChild(row);
+  }
+
+  function failedNote(item) {
+    const fail = document.createElement("button");
+    fail.type = "button";
+    fail.className = "msg-failed";
+    fail.textContent = "Gönderilemedi · tekrar dene";
+    fail.addEventListener("click", () => {
+      forget(item.channel, item.mid);
+      const rows = history.get(item.channel) || [];
+      history.set(item.channel, rows.filter((row) => row.nonce !== item.nonce));
+      const node = document.querySelector('[data-nonce="' + item.nonce + '"]');
+      if (node) node.remove();
+      say(item.channel, item.text, false, "", item.files || []);
+    });
+    return fail;
   }
 
   function canDeleteMessage(item) {
@@ -1177,25 +1327,65 @@
     box.querySelector(".att-lightbox-close").focus();
   }
 
-  function appendRoomLine(item) {
+  function appendRoomLine(item, quiet) {
     const box = document.getElementById("room-log");
     if (!box) return;
     box.appendChild(line(item));
-    if (window.showOfficeChatBubble) window.showOfficeChatBubble(item);
+    if (!quiet && !item.pending && window.showOfficeChatBubble) window.showOfficeChatBubble(item);
+  }
+
+  // İyimser gönderim: mesaj sunucu beklenmeden hemen ekrana basılır; onay (aynı nonce)
+  // gelince gerçeğiyle değişir, 10 sn içinde gelmezse "Gönderilemedi" olarak işaretlenir.
+  const pendingSends = new Map();
+  const SEND_TIMEOUT = 10000;
+
+  function markFailed(nonce) {
+    const waiting = pendingSends.get(nonce);
+    if (!waiting) return;
+    pendingSends.delete(nonce);
+    clearTimeout(waiting.timer);
+    const item = waiting.item;
+    item.pending = false;
+    item.failed = true;
+    const node = document.querySelector('[data-nonce="' + nonce + '"]');
+    if (!node) return;
+    if (item.channel === "room") {
+      node.classList.remove("is-pending");
+      node.classList.add("is-failed");
+      node.title = "Gönderilemedi";
+    } else if (item.channel === channel) {
+      appendChannelLine(item, node);
+    }
   }
 
   function say(target, text, agent, agentName, attachments) {
     const clean = String(text || "").trim();
     const files = Array.isArray(attachments) ? attachments : [];
     if (!clean && !files.length) return false;
-    send({
+    const message = {
       type: "chat",
       channel: target,
       text: clean,
       agent: Boolean(agent),
       name: agentName || "",
       attachments: files
-    });
+    };
+    if (agent) {
+      send(message);
+      return true;
+    }
+    const nonce = "n" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    message.nonce = nonce;
+    const who = profile();
+    const item = {
+      channel: target, id: selfId, name: who.name || "Ben", text: clean || (files.length ? "📎 " + files.length + " dosya" : ""),
+      at: new Date().toISOString(), user: accountUser, pending: true, nonce, files,
+    };
+    remember(item);
+    appendChat(Object.assign({}, item));
+    const open = socket && socket.readyState === WebSocket.OPEN;
+    pendingSends.set(nonce, { item, timer: window.setTimeout(() => markFailed(nonce), open ? SEND_TIMEOUT : 0) });
+    if (open) send(message);
     return true;
   }
 
@@ -1322,14 +1512,9 @@
     } else if (window.showView) window.showView("channels");
     else paintChannelNav();
     if (!voiceOn) paintChannelNav();
-    fetch("/api/channels", { credentials: "same-origin" })
-      .then((response) => response.ok ? response.json() : null)
-      .then((body) => {
-        if (!body) return;
-        paintChannels(body.channels || {});
-        if (body.catalog) paintCatalog(body.catalog);
-      })
-      .catch(() => {});
+    shownFrom.delete(channel);
+    renderChannel(channel);
+    syncChannel(channel, !history.has(channel));
   }
 
   function paintChannelNav() {
@@ -1879,6 +2064,7 @@
   const initial = profile();
   window.officeIdentity = initial;
   paintProfile(initial);
+  watchFeed("channel");
   fetch("/api/auth/me", { credentials: "same-origin" })
     .then((response) => (response.ok ? response.json() : null))
     .then((me) => {

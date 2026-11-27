@@ -2862,14 +2862,24 @@ function showOfficeChatBubble(item) {
 }
 window.showOfficeChatBubble = showOfficeChatBubble;
 
-function frame(now) {
+// 3D odada değilken döngü tamamen durur (CPU/GPU harcamaz); oda açılınca yeniden başlar.
+let loopRunning = false;
+
+function startLoop() {
+  if (loopRunning || !renderer) return;
+  loopRunning = true;
   requestAnimationFrame(frame);
+}
+
+function frame(now) {
   const view = document.getElementById("view-office");
   if (!view || view.classList.contains("hidden")) {
     if (pointerLocked()) releaseLook();
     officeWasVisible = false;
+    loopRunning = false;
     return;
   }
+  requestAnimationFrame(frame);
   if (!officeWasVisible) {
     officeWasVisible = true;
     onOfficeEntered();
@@ -3066,8 +3076,12 @@ async function bootOffice() {
   }
   officeBootAt = nowSeconds();
   if (typeof window.onOfficeReady === "function") window.onOfficeReady();
-  requestAnimationFrame(frame);
+  startLoop();
 }
+
+new MutationObserver(() => {
+  if (document.body.dataset.view === "office") startLoop();
+}).observe(document.body, { attributes: true, attributeFilter: ["data-view"] });
 
 window.toggleOfficeSit = toggleSit;
 const sitButton = document.getElementById("office-sit");
@@ -3115,7 +3129,8 @@ window.setOfficeBots = (bots) => {
 };
 window.syncOfficePeers = (peers) => {
   pendingPeers = Array.isArray(peers) ? peers : [];
-  if (scene) renderRemotes();
+  // Oda kapalıyken avatarlar çizilmez; oda açılınca döngü son listeyi uygular.
+  if (scene && loopRunning) renderRemotes();
 };
 window.setOfficeIdentity = (name, title) => {
   window.officeIdentity = Object.assign({}, window.officeIdentity, {

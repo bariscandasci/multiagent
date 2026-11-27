@@ -131,9 +131,20 @@ def _fallback_rpm_from_env() -> float:
     return _positive_env("LLM_FALLBACK_RPM", DEFAULT_FALLBACK_RPM)
 
 
+_ENV_LOADED = False
+
+
+def _load_env_once() -> None:
+    """`.env` süreç başına bir kez okunur; her istekte dosya ayrıştırılmaz."""
+    global _ENV_LOADED
+    if not _ENV_LOADED:
+        load_dotenv(ROOT / ".env", override=False)
+        _ENV_LOADED = True
+
+
 def get_settings() -> Settings:
     """`.env` dosyasını okur. Süreçte zaten duran değişkenlerin üzerine yazmaz."""
-    load_dotenv(ROOT / ".env", override=False)
+    _load_env_once()
     provider = os.getenv("LLM_PROVIDER", "openai").strip().lower()
     if provider not in {"openai", "gemini"}:
         provider = "openai"

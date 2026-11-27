@@ -186,7 +186,24 @@ def list_users() -> list[dict[str, Any]]:
     return [dict(row) for row in rows]
 
 
+# Kanal kataloğu her mesaj, ses ve kanal isteğinde okunur; nadiren değişir.
+_catalog: dict[str, Any] = {"key": None, "rows": None}
+
+
+def reset_channel_cache() -> None:
+    _catalog.update(key=None, rows=None)
+
+
 def list_channels() -> list[dict[str, str]]:
+    key = (database_url(), str(DB_PATH))
+    if _catalog["key"] == key and _catalog["rows"] is not None:
+        return [dict(row) for row in _catalog["rows"]]
+    rows = _read_channels()
+    _catalog.update(key=key, rows=[dict(row) for row in rows])
+    return rows
+
+
+def _read_channels() -> list[dict[str, str]]:
     pool = _pg()
     if pool is not None:
         with pool.connection() as conn:
@@ -199,6 +216,13 @@ def list_channels() -> list[dict[str, str]]:
 
 
 def create_channel(name: str, kind: str) -> dict[str, str]:
+    try:
+        return _create_channel(name, kind)
+    finally:
+        reset_channel_cache()
+
+
+def _create_channel(name: str, kind: str) -> dict[str, str]:
     label = " ".join(str(name or "").split())[:40]
     slug = slugify(label)
     folded = " ".join(str(kind or "").split()).casefold()

@@ -10,7 +10,7 @@ import secrets
 from datetime import datetime, timezone
 
 MAX_TEXT = 2000
-PAGE = 100
+PAGE = 50
 
 _SQLITE_SCHEMA = """
 CREATE TABLE IF NOT EXISTS friendships (
@@ -249,7 +249,7 @@ def messages(user: str, target: str, before: int = 0) -> list[dict]:
     return found
 
 
-def send(user: str, target: str, text: str) -> dict:
+def send(user: str, target: str, text: str, nonce: str = "") -> dict:
     pair = _require_friend(user, target)
     body = " ".join(str(text or "").split()) if "\n" not in str(text or "") else str(text or "").strip()
     if not body:
@@ -272,4 +272,6 @@ def send(user: str, target: str, text: str) -> dict:
                 (pair, item["sender"], item["recipient"], body, item["mid"], item["at"]),
             )
             item["id"] = cursor.lastrowid
+    if nonce:
+        item["nonce"] = str(nonce)[:32]
     return item

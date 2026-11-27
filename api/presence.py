@@ -178,6 +178,7 @@ def _clamp(value: Any, bounds: tuple[float, float], fallback: float) -> float:
 
 
 DEFAULT_OFFICE = "bcd"
+WELCOME_MESSAGES = 50
 OFFICE_EVENTS = {"pose", "screen_media", "screen_sync", "media"}
 
 
@@ -224,7 +225,8 @@ class PresenceHub:
         visible = {}
         for name, rows in self.channels.items():
             if not _community_key(name) or (username and may_use_channel(name, username, role)):
-                visible[name] = list(rows)
+                # İlk açılışta kanal başına son mesajlar; eskileri istenince (channel_page) gelir.
+                visible[name] = list(rows[-WELCOME_MESSAGES:])
         return visible
 
     def __init__(self) -> None:
@@ -637,7 +639,27 @@ class PresenceHub:
         from api.db import save_message
 
         store_later(save_message, dict(item))
-        return {"type": "chat", **item}
+        event = {"type": "chat", **item}
+        # İstemcinin iyimser (hemen gösterilen) mesajını gerçek kayıtla eşleştirmesi için.
+        nonce = str(payload.get("nonce") or "")[:32]
+        if nonce:
+            event["nonce"] = nonce
+        return event
+
+    def channel_page(self, username: str, role: str, channel: str, before: str = "", limit: int = 50) -> list[dict[str, Any]] | None:
+        """Bir kanalın mesajları (en yeniden geriye `limit` kadar); erişim yoksa None."""
+        from tools.communities import may_use_channel
+
+        if _community_key(channel):
+            if not username or not may_use_channel(channel, username, role):
+                return None
+        elif channel not in self.channels:
+            return None
+        rows = self.channels.get(channel) or []
+        if before:
+            index = next((position for position, row in enumerate(rows) if row.get("mid") == before), len(rows))
+            rows = rows[:index]
+        return list(rows[-max(1, min(limit, 100)):])
 
     def _delete_message(self, peer_id: str, payload: dict[str, Any]) -> dict[str, Any] | None:
         """Kişi kendi mesajını, "mesaj silme" yetkisi olan o topluluktaki herhangi bir mesajı silebilir."""
