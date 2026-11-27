@@ -596,3 +596,16 @@ body.room-live .meet-bar .meet-sit, body.room-live .meet-bar .meet-exit { width:
 }
 .room-unmute:hover { background: #4752c4; }
 .screen-pip-frame .room-unmute { padding: 0.45rem 0.8rem; font-size: 13px; }
+
+/* Bağlı olunan sesli kanal */
+.nav-btn.is-live { color: #fff; background: rgba(35, 165, 90, 0.16); }
+.nav-btn.is-live .ch { color: #23a55a; }
+
+/* Birinci şahısta imleç kilidi için tek tık tetikleyicisi (tuval tıklaması da kilitler) */
+.look-veil {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 30;
+  padding: 0.75rem 1.25rem; border-radius: 999px; border: 1px solid rgba(255,255,255,0.25);
+  background: rgba(15, 16, 22, 0.72); color: #fff; font-weight: 700; font-size: 15px;
+  cursor: pointer; pointer-events: auto; backdrop-filter: blur(6px);
+}
+.look-veil[hidden] { display: none; }

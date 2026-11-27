@@ -20,8 +20,11 @@ let splash = null;
 let mainWindow = null;
 let launched = false;
 
+// 3D odada birinci şahıs bakış için imleç kilidi (pointerLock) de izinlidir.
+const ALLOWED_PERMISSIONS = new Set([...MEDIA_PERMISSIONS, "pointerLock", "fullscreen"]);
+
 function allowMedia(_webContents, permission) {
-  return MEDIA_PERMISSIONS.has(permission);
+  return ALLOWED_PERMISSIONS.has(permission);
 }
 
 function createSplash() {
