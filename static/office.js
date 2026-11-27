@@ -89,6 +89,14 @@ let people = {};
 let glide = null;
 let orbFlight = null;
 let pipDismissed = false;
+const AUDIO_KEY = "bcd-room-audio";
+const audio = (() => {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(AUDIO_KEY) || "{}"); } catch (error) { saved = {}; }
+  const volume = Number(saved.volume);
+  return { volume: Number.isFinite(volume) ? Math.max(0, Math.min(100, volume)) : 80, muted: saved.muted === true, blocked: false };
+})();
+
 const screenFrustum = new THREE.Frustum();
 const screenProj = new THREE.Matrix4();
 const screenNormal = new THREE.Vector3();
@@ -1870,6 +1878,8 @@ function clearYoutube() {
     try { pipPlayer.destroy(); } catch (error) { /* oynatıcı kapanmış */ }
   }
   pipPlayer = null;
+  audio.blocked = false;
+  paintAudioControls();
   if (youtubeFrame && youtubeFrame.tagName === "IFRAME") {
     youtubeFrame.src = "about:blank";
     youtubeFrame.style.pointerEvents = "none";
@@ -2085,15 +2095,112 @@ function paintHostChrome() {
   youtubeFrame = frame || youtubeFrame;
 }
 
-function setLocalVolume(amount, muted) {
+// ---- Tek ses kaynağı ----
+// Duvar ve mini oynatıcı aynı videoyu oynatır; ses yalnız görünen oynatıcıdan çıkar.
+// Ses düzeyi ve sessiz durumu tek yerde (audio) tutulur, iki oynatıcı da buradan okur.
+function pipVisible() {
+  const pip = document.getElementById("screen-pip");
+  return Boolean(pip && !pip.classList.contains("hidden"));
+}
+
+function audioSource() {
+  return pipVisible() ? pipPlayer : wallPlayer;
+}
+
+function applyAudio() {
+  const source = audioSource();
+  const audible = !audio.muted && !audio.blocked && audio.volume > 0;
   [wallPlayer, pipPlayer].forEach((player) => {
-    if (!player || !player.setVolume) return;
-    if (muted) player.mute();
-    else {
-      player.unMute();
-      player.setVolume(Math.max(0, Math.min(100, amount)));
-    }
+    if (!player || !player.mute) return;
+    try {
+      if (player === source && audible) {
+        player.unMute();
+        player.setVolume(audio.volume);
+      } else {
+        player.mute();
+      }
+    } catch (error) { /* oynatıcı henüz hazır değil */ }
   });
+  paintAudioControls();
+}
+
+function setAudio(change) {
+  Object.assign(audio, change);
+  try { localStorage.setItem(AUDIO_KEY, JSON.stringify({ volume: audio.volume, muted: audio.muted })); } catch (error) { /* depolama kapalı */ }
+  applyAudio();
+}
+
+function setLocalVolume(amount, muted) {
+  setAudio({ volume: Math.max(0, Math.min(100, Number(amount) || 0)), muted: Boolean(muted), blocked: false });
+}
+window.officeAudio = { get: () => Object.assign({}, audio), set: setAudio };
+
+function unlockButton() {
+  let button = document.getElementById("room-unmute");
+  if (!button) {
+    button = document.createElement("button");
+    button.type = "button";
+    button.id = "room-unmute";
+    button.className = "room-unmute";
+    button.textContent = "Sesi Aç 🔊";
+    button.hidden = true;
+    // Tıklama kullanıcı etkileşimidir; tarayıcı artık sesli oynatmaya izin verir.
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      setAudio({ muted: false, blocked: false, volume: audio.volume || 80 });
+      const source = audioSource();
+      if (source && source.playVideo) source.playVideo();
+    });
+  }
+  // Butonu sesi verecek oynatıcının ortasına yerleştir.
+  const frame = document.querySelector(".screen-pip-frame");
+  const pip = document.getElementById("screen-pip");
+  const parent = pipVisible() && frame ? frame : (pip && pip.parentElement) || document.getElementById("view-office") || document.body;
+  if (button.parentElement !== parent) parent.appendChild(button);
+  return button;
+}
+
+function paintAudioControls() {
+  const mute = document.getElementById("screen-pip-mute");
+  const slider = document.getElementById("screen-pip-volume");
+  const silent = audio.muted || audio.blocked || audio.volume === 0;
+  if (mute) mute.textContent = silent ? "Sesi Aç" : "Sesi Kapat";
+  if (slider && Number(slider.value) !== audio.volume) slider.value = String(audio.volume);
+  const button = unlockButton();
+  button.hidden = !(audio.blocked && screenMode === "youtube" && currentVideoId);
+}
+
+// İlk açılışta sesli başlatmayı dener; tarayıcı engellerse sessiz oynatıp "Sesi Aç" gösterir.
+function startWithSound(player) {
+  if (player !== audioSource() || audio.muted || audio.volume === 0) {
+    applyAudio();
+    return;
+  }
+  const activated = !navigator.userActivation || navigator.userActivation.hasBeenActive;
+  if (!activated) {
+    audio.blocked = true;
+    applyAudio();
+    return;
+  }
+  try {
+    player.unMute();
+    player.setVolume(audio.volume);
+    player.playVideo();
+  } catch (error) { /* oynatıcı kapanmış */ }
+  window.setTimeout(() => {
+    if (!player.getPlayerState || player !== audioSource()) return;
+    const states = window.YT && window.YT.PlayerState;
+    const playing = states && player.getPlayerState() === states.PLAYING;
+    // Otomatik oynatma politikası sesli oynatmayı durdurduysa (NotAllowedError karşılığı) sessiz devam et.
+    if (!playing || (player.isMuted && player.isMuted())) {
+      audio.blocked = true;
+      try {
+        player.mute();
+        player.playVideo();
+      } catch (error) { /* oynatıcı kapanmış */ }
+    }
+    applyAudio();
+  }, 1200);
 }
 
 function ensureSlot(parent, id) {
@@ -2129,6 +2236,7 @@ function createPlayer(elementId, videoId, start, host, report) {
         event.target.seekTo(Math.max(0, start || 0), true);
         event.target.playVideo();
         paintHostChrome();
+        startWithSound(event.target);
       },
       onStateChange: report ? onWallState : undefined,
     },
@@ -2357,21 +2465,19 @@ function ensureScreenPip(host) {
   actions.append(focus, close);
   pip.append(frameBox, volume, actions);
   host.appendChild(pip);
-  let muted = true;
   mute.addEventListener("click", () => {
-    muted = !muted;
-    mute.textContent = muted ? "Sesi Aç" : "Sesi Kapat";
-    setLocalVolume(Number(slider.value) || 0, muted);
+    const silent = audio.muted || audio.blocked || audio.volume === 0;
+    setAudio({ muted: !silent, blocked: false, volume: silent && audio.volume === 0 ? 80 : audio.volume });
   });
   slider.addEventListener("input", () => {
-    muted = Number(slider.value) === 0;
-    mute.textContent = muted ? "Sesi Aç" : "Sesi Kapat";
-    setLocalVolume(Number(slider.value) || 0, muted);
+    const volume = Number(slider.value) || 0;
+    setAudio({ volume, muted: volume === 0, blocked: false });
   });
+  paintAudioControls();
   focus.addEventListener("click", () => focusMeeting());
   close.addEventListener("click", () => {
     pipDismissed = true;
-    pip.classList.add("hidden");
+    showPip(false);
   });
 }
 
@@ -2393,26 +2499,35 @@ function syncPipMedia() {
   }
 }
 
+// Mini oynatıcı açılıp kapanınca ses kaynağı da el değiştirir.
+function showPip(visible) {
+  const pip = document.getElementById("screen-pip");
+  if (!pip) return;
+  const was = !pip.classList.contains("hidden");
+  pip.classList.toggle("hidden", !visible);
+  if (was !== visible) applyAudio();
+}
+
 function updateScreenPip() {
   const pip = document.getElementById("screen-pip");
   if (!pip) return;
   const active = screenMode === "youtube" || screenMode === "share";
   if (!active) {
     pipDismissed = false;
-    pip.classList.add("hidden");
+    showPip(false);
     return;
   }
   if (screenInFrame()) {
     pipDismissed = false;
-    pip.classList.add("hidden");
+    showPip(false);
     return;
   }
   if (pipDismissed) {
-    pip.classList.add("hidden");
+    showPip(false);
     return;
   }
   syncPipMedia();
-  pip.classList.remove("hidden");
+  showPip(true);
 }
 
 function speakerLabel(item) {

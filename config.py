@@ -156,10 +156,31 @@ def get_settings() -> Settings:
         fallback_rpm=_fallback_rpm_from_env(),
         admin_username=os.getenv("ADMIN_USERNAME", "").strip(),
         admin_password=os.getenv("ADMIN_PASSWORD", "").strip(),
-        allow_public_proxy=_flag_env("ALLOW_PUBLIC_PROXY"),
+        # Bulutta süreç platformun HTTPS vekilinin arkasındadır; başlıklarına güvenilir.
+        allow_public_proxy=_flag_env("ALLOW_PUBLIC_PROXY") or cloud_mode(),
         team_invite_code=os.getenv("TEAM_INVITE_CODE", "BCD-2026").strip() or "BCD-2026",
         database_url=os.getenv("DATABASE_URL", "").strip(),
     )
+
+
+CLOUD_MARKERS = ("RAILWAY_ENVIRONMENT", "RENDER", "FLY_APP_NAME", "K_SERVICE")
+
+
+def cloud_mode() -> bool:
+    """Bulut kurulumu: DEPLOY_MODE=cloud veya Railway/Render/Fly/Cloud Run ortamı."""
+    mode = os.getenv("DEPLOY_MODE", "").strip().lower()
+    if mode in {"cloud", "private"}:
+        return mode == "cloud"
+    return any(os.getenv(name) for name in CLOUD_MARKERS)
+
+
+def public_server_url() -> str:
+    """Arayüzün API/WebSocket için kullanacağı adres. Boşsa sayfanın kendi adresi."""
+    for name in ("PUBLIC_SERVER_URL", "NEXT_PUBLIC_SERVER_URL"):
+        value = os.getenv(name, "").strip().rstrip("/")
+        if value:
+            return value if value.startswith(("https://", "http://")) else ""
+    return ""
 
 
 def _flag_env(name: str) -> bool:

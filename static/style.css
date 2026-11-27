@@ -586,3 +586,13 @@ body.room-live .meet-bar .meet-sit, body.room-live .meet-bar .meet-exit { width:
 .channel-log .msg:hover .msg-delete, .msg-delete:focus-visible { opacity: 1; }
 .msg-delete:hover { background: #da373c; color: #fff; }
 @media (hover: none) { .msg-delete { opacity: 0.7; } }
+
+/* Tarayıcı sesli otomatik oynatmayı engellediğinde oynatıcının ortasında çıkan buton. */
+.screen-pip-frame { position: relative; }
+.room-unmute {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 40;
+  padding: 0.7rem 1.2rem; border: 0; border-radius: 999px; background: #5865f2; color: #fff;
+  font-weight: 700; font-size: 15px; box-shadow: 0 12px 30px rgba(0,0,0,0.45); cursor: pointer; pointer-events: auto;
+}
+.room-unmute:hover { background: #4752c4; }
+.screen-pip-frame .room-unmute { padding: 0.45rem 0.8rem; font-size: 13px; }

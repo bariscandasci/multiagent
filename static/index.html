@@ -8,6 +8,25 @@
   <link rel="manifest" href="/manifest.json?v=20261125">
   <link rel="icon" href="/icon-192.png">
   <link rel="apple-touch-icon" href="/icon-192.png">
+  <script src="/config.js"></script>
+  <script>
+    // Sunucu adresi .env içindeki PUBLIC_SERVER_URL (veya NEXT_PUBLIC_SERVER_URL) değerinden gelir.
+    // Boşsa ya da sayfanın kendi adresiyse istekler olduğu gibi gider.
+    (function () {
+      var base = String(window.BCD_SERVER_URL || "").replace(/\/+$/, "");
+      if (!base || base === location.origin) { window.BCD_SERVER_URL = ""; return; }
+      window.BCD_SERVER_URL = base;
+      var nativeFetch = window.fetch.bind(window);
+      window.fetch = function (input, init) {
+        if (typeof input === "string" && input.charAt(0) === "/" && input.charAt(1) !== "/") {
+          input = base + input;
+          init = Object.assign({ credentials: "include" }, init || {});
+          if (init.credentials === "same-origin") init.credentials = "include";
+        }
+        return nativeFetch(input, init);
+      };
+    })();
+  </script>
   <script>
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(function () {});
   </script>
@@ -237,7 +256,7 @@
       .iso-bob, .iso-arm, .iso-screen, .role-dot { animation: none !important; }
     }
   </style>
-  <link rel="stylesheet" href="/style.css?v=20261126-8">
+  <link rel="stylesheet" href="/style.css?v=20261127-1">
 </head>
 <body data-mode="team" class="members-off">
   <div class="app">
@@ -1023,10 +1042,10 @@
     }
 
     function apiFetch(path, options) {
-      const url = new URL(path, window.location.href);
+      const url = new URL(path, window.BCD_SERVER_URL || window.location.href);
       url.username = "";
       url.password = "";
-      const init = Object.assign({}, options || {}, { credentials: "same-origin" });
+      const init = Object.assign({}, options || {}, { credentials: window.BCD_SERVER_URL ? "include" : "same-origin" });
       const community = activeCommunity();
       if (community && community !== "bcd") init.headers = Object.assign({}, init.headers || {}, { "x-community": community });
       return fetch(url.href, init);
@@ -2417,9 +2436,9 @@
     loadProjects();
     loadLedger();
   </script>
-  <script src="/collab.js?v=20261126-7"></script>
+  <script src="/collab.js?v=20261127-1"></script>
   <script src="/communities.js?v=20261126-2"></script>
-  <script type="module" src="/office.js?v=20261126-7"></script>
-  <script src="/app.js?v=20261125-6"></script>
+  <script type="module" src="/office.js?v=20261127-1"></script>
+  <script src="/app.js?v=20261127-1"></script>
 </body>
 </html>

@@ -41,7 +41,7 @@ Ayrıca doldurun:
 - `GEMINI_API_KEY` veya virgüllü `GEMINI_API_KEYS`
 - `GEMINI_FALLBACK_MODEL`
 - `LLM_RPM` ve `LLM_FALLBACK_RPM`
-- `DATABASE_URL` — Supabase "Session pooler" adresi. Boş bırakılırsa veri `data/` dosyalarında kalır. Doluysa ilk açılıştan önce `docker compose run --rm app python -m storage.migrate --schema --import` çalıştırın.
+- `DATABASE_URL` — Supabase "Session pooler" adresi. Boş bırakılırsa veri `data/` dosyalarında kalır. Doluysa şema ve ilk veri aktarımı sunucu açılırken kendiliğinden yapılır.
 - `BIND_IP` — yalnız bu makine için `127.0.0.1`. Telefonda veya başka bilgisayarda açacaksanız `tailscale ip -4` çıktısı.
 
 `data/` ve `backups/` uid 1000 ile yazılabilir olmalıdır:
@@ -102,6 +102,38 @@ Arşiv `data/` köküyle açılır. Komut proje dizininde çalıştırılmalıd�
 `DATABASE_URL` doluyken veri Supabase'dedir ve `backup` servisi yalnız `data/` klasörünü arşivler. Veritabanı yedeği için Supabase panelindeki yedekleri veya `pg_dump "$DATABASE_URL"` komutunu kullanın.
 
 Uvicorn tek süreçtir. Hız sınırı ve JSON kilitleri bu süreçte durur. `./data:/app/data` bağlantısı `hafiza.json`, `ajan_ayarlari.json`, `crm.json`, `finans/giderler.json` ve `projeler/` kayıtlarını taşır. Her yanıt `X-Robots-Tag: noindex, nofollow` taşır.
+
+## Bulut (7/24, bilgisayar kapalıyken de açık)
+
+Railway, Render, Fly.io veya herhangi bir Docker sunucusu kök dizindeki `Dockerfile` ile çalışır. Konteyner `start.sh` ile açılır, platformun verdiği `PORT` üzerinde `0.0.0.0` dinler; Railway/Render/Fly ortamı kendiliğinden tanınır, başka bir sunucuda `DEPLOY_MODE=cloud` yazın.
+
+Bulutta sunucu internete açık olduğu için şunlar olmadan açılmaz (eksik olanı açılışta yazar):
+
+- `ADMIN_USERNAME`, `ADMIN_PASSWORD`
+- `SESSION_SECRET` — en az 32 karakter: `python -c "import secrets; print(secrets.token_hex(32))"`
+- `DATABASE_URL` — Supabase "Session pooler" adresi (bulut diski kalıcı değildir)
+- `TEAM_INVITE_CODE` — varsayılan `BCD-2026` dışında bir kod
+
+Ayrıca: `LLM_PROVIDER=gemini`, `GEMINI_API_KEY`; ekler için `SUPABASE_URL` ve `SUPABASE_SERVICE_ROLE_KEY` (yoksa ekler her dağıtımda silinir).
+
+Railway: GitHub deposunu bağlayın → servis `railway.json` ile Dockerfile'dan derlenir → Variables bölümüne yukarıdaki değerleri girin → Settings > Networking > Generate Domain. Render: "New > Blueprint" ile `render.yaml`. Docker sunucusu:
+
+```bash
+docker build -t bcd-ofis .
+docker run -d --restart unless-stopped --env-file .env -e DEPLOY_MODE=cloud -e PORT=8000 -p 8000:8000 bcd-ofis
+```
+
+Adres hazır olunca masaüstü uygulaması için `BCD_SERVER_URL=https://<adres>` tanımlayın; arayüz aynı adresten sunulduğu için `PUBLIC_SERVER_URL` boş kalabilir.
+
+## Windows bilgisayarda otomatik başlatma
+
+Sunucu arkadaşınızın bilgisayarında kalacaksa, yönetici PowerShell'de proje klasöründe bir kez:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\install_windows_service.ps1
+```
+
+Windows açılışında, kimse oturum açmadan arka planda başlar; çökerse 5 saniye sonra yeniden başlar. Log: `logs\server.log`. Kaldırmak için aynı komuta `-Uninstall` ekleyin. Bilgisayar kapalı veya uykudayken sunucu da kapalıdır.
 
 ## Masaüstü uygulaması (Windows) güncellemesi
 

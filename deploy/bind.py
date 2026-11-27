@@ -1,4 +1,9 @@
-"""Dinlenecek adresler. Genel arayüz ve 0.0.0.0 kabul edilmez."""
+"""Dinlenecek adresler.
+
+Özel ağ kurulumunda genel arayüz ve 0.0.0.0 kabul edilmez. Bulut kurulumunda
+(DEPLOY_MODE=cloud) platformun vekili konteynere 0.0.0.0:$PORT üzerinden gelir;
+bu durumda giriş, oturum anahtarı ve veritabanı zorunludur (storage/bootstrap.py).
+"""
 
 from __future__ import annotations
 
@@ -35,3 +40,7 @@ def listen_hosts(bind_ip: str | None) -> list[str]:
 
 def _is_closed_network(address: ipaddress.IPv4Address) -> bool:
     return any(address in network for network in _ALLOWED)
+
+
+def cloud_hosts() -> list[str]:
+    return ["0.0.0.0"]

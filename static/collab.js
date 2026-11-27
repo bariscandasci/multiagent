@@ -135,8 +135,10 @@
   }
 
   function wsUrl() {
-    const protocol = location.protocol === "https:" ? "wss" : "ws";
-    return protocol + "://" + location.host + "/ws/office";
+    // window.BCD_SERVER_URL: .env içindeki PUBLIC_SERVER_URL (bkz. /config.js).
+    const base = new URL(window.BCD_SERVER_URL || location.href);
+    const protocol = base.protocol === "https:" ? "wss" : "ws";
+    return protocol + "://" + base.host + "/ws/office";
   }
 
   function connect() {

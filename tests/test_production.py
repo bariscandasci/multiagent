@@ -202,3 +202,29 @@ def test_private_server_skips_missing_address_and_reports_busy_port():
         busy.close()
     with pytest.raises(SystemExit, match="Hiçbir adreste"):
         open_sockets(["100.64.0.8"], 0)
+
+
+def test_client_config_exposes_public_server_url(monkeypatch):
+    monkeypatch.setenv("NEXT_PUBLIC_SERVER_URL", "https://bcd-ofis.example.app/")
+    with TestClient(create_app(Orchestrator())) as client:
+        body = client.get("/config.js").text
+    assert body.strip() == 'window.BCD_SERVER_URL = "https://bcd-ofis.example.app";'
+    monkeypatch.setenv("NEXT_PUBLIC_SERVER_URL", "javascript:alert(1)")
+    with TestClient(create_app(Orchestrator())) as client:
+        assert client.get("/config.js").text.strip() == 'window.BCD_SERVER_URL = "";'
+
+
+def test_cloud_mode_listens_on_all_interfaces(monkeypatch):
+    import deploy.private_server as server
+
+    seen = {}
+    monkeypatch.setenv("DEPLOY_MODE", "cloud")
+    monkeypatch.setenv("PORT", "0")
+    monkeypatch.setattr(server, "open_sockets", lambda hosts, port: seen.update(hosts=hosts, port=port) or [])
+    monkeypatch.setattr("storage.bootstrap.run", lambda: None)
+    monkeypatch.setattr(server.uvicorn.Server, "run", lambda self, sockets=None: None)
+    with pytest.raises(SystemExit):
+        server._port()  # PORT=0 aralık dışı
+    monkeypatch.setenv("PORT", "8123")
+    server.main()
+    assert seen == {"hosts": ["0.0.0.0"], "port": 8123}

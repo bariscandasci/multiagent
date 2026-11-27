@@ -1,4 +1,7 @@
-"""Uvicorn'u tek süreçte loopback ve BIND_IP adres(ler)i üzerinde açar.
+"""Uvicorn'u tek süreçte açar.
+
+Özel ağ: loopback ve BIND_IP adres(ler)i. Bulut (DEPLOY_MODE=cloud ya da
+Railway/Render/Fly ortamı): 0.0.0.0 ve platformun verdiği PORT.
 
 Açılışta `.env`, veritabanı şeması ve ilk veri aktarımı otomatik hazırlanır
 (bkz. `storage/bootstrap.py`). Bu makinede bulunmayan bir BIND_IP adresi
@@ -15,7 +18,8 @@ from pathlib import Path
 import uvicorn
 from dotenv import load_dotenv
 
-from deploy.bind import listen_hosts
+from config import cloud_mode
+from deploy.bind import cloud_hosts, listen_hosts
 
 PORT = 8000
 ROOT = Path(__file__).resolve().parents[1]
@@ -86,12 +90,12 @@ def main() -> None:
     from storage import bootstrap
 
     port = _port()
-    hosts = listen_hosts(os.environ.get("BIND_IP", "127.0.0.1"))
+    hosts = cloud_hosts() if cloud_mode() else listen_hosts(os.environ.get("BIND_IP", "127.0.0.1"))
     sockets = open_sockets(hosts, port)
     bootstrap.run()
     for sock in sockets:
         host = sock.getsockname()[0]
-        print(f"Dinleniyor: http://{host}:{port}")
+        print(f"Dinleniyor: http://{host}:{port}" + (" (bulut modu)" if host == "0.0.0.0" else ""))
     config = uvicorn.Config("api.app:app", host="127.0.0.1", port=port, workers=1, log_level="info")
     uvicorn.Server(config).run(sockets=sockets)
 

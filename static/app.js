@@ -33,10 +33,12 @@
         frame.id = "stage-youtube";
         frame.title = "YouTube";
         frame.allow = "autoplay; encrypted-media";
+        // Sahne önizlemesi hep sessizdir; ses yalnız odadaki tek oynatıcıdan gelir (office.js).
+        frame.style.pointerEvents = "none";
         card.appendChild(frame);
       }
       const start = Math.max(0, Math.floor(Number(payload.timestamp || payload.start) || 0));
-      const next = "https://www.youtube.com/embed/" + encodeURIComponent(id) + "?autoplay=1&mute=1&rel=0" + (start ? "&start=" + start : "");
+      const next = "https://www.youtube.com/embed/" + encodeURIComponent(id) + "?autoplay=1&mute=1&controls=0&disablekb=1&rel=0" + (start ? "&start=" + start : "");
       if (frame.src !== next) frame.src = next;
       card.classList.add("has-media");
       card.classList.remove("has-share");
