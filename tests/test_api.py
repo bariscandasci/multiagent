@@ -75,7 +75,7 @@ def test_home_is_the_command_center():
     assert response.status_code == 200
     assert "Çoklu Ajan Komuta Merkezi" in response.text
     assert 'href="/manifest.json?v=20261125"' in response.text
-    assert 'src="/static/bcd-logo.jpeg"' in response.text
+    assert 'src="/static/bcd-logo.png"' in response.text
     assert 'href="/download/windows"' in response.text
     assert "Windows Uygulamasını İndir (.exe)" in response.text
     assert "object-fit: cover" in response.text

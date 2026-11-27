@@ -27,10 +27,14 @@ def test_login_page_and_install_files_stay_public(monkeypatch, tmp_path):
         worker = client.get("/sw.js")
         icon = client.get("/icon-192.png")
         logo = client.get("/static/bcd-logo.jpeg")
+        logo_png = client.get("/static/bcd-logo.png")
         browser = client.get("/", headers={"accept": "text/html"})
         missing = client.get("/download/windows")
         info = client.get("/api/download/info")
     assert page.status_code == 200
+    # Yeni logo girişsiz de gelir (giriş ekranında kullanılır) ve köşeleri şeffaf PNG'dir.
+    assert logo_png.status_code == 200 and logo_png.content[:8] == b"\x89PNG\r\n\x1a\n"
+    assert 'src="/static/bcd-logo.png"' in page.text
     assert "Ekibe Katıl" in page.text
     assert "Giriş" in page.text
     assert manifest.status_code == 200
@@ -132,7 +136,7 @@ def test_session_cookie_opens_the_page_and_the_office_socket(monkeypatch):
     assert page.status_code == 200
     assert page.headers.get("location") is None
     assert "AI Command Center" in page.text
-    assert 'src="/static/bcd-logo.jpeg"' in page.text
+    assert 'src="/static/bcd-logo.png"' in page.text
     assert "border-radius: 12px" in page.text
     assert "object-fit: cover" in page.text
     assert me.json()["role"] == "employee"
