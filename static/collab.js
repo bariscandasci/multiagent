@@ -529,6 +529,10 @@
     });
     const navRoom = document.getElementById("nav-office");
     if (navRoom) navRoom.classList.toggle("is-live", voiceOn && voiceChannel === "room");
+    // Topluluk sesli kanalları (communities.js) da ses dalgasıyla işaretlenir.
+    document.querySelectorAll("#community-channels [data-channel-nav]").forEach((button) => {
+      button.classList.toggle("is-live", voiceOn && button.dataset.channelNav === voiceChannel);
+    });
     paintVoiceStrip();
     paintStage(voiceParticipants());
     if (members && !window.bcdCommunities) {
@@ -1130,8 +1134,8 @@
         return;
       }
     }
-    if (item.channel === "room") withFeed("room", own, () => appendRoomLine(item));
-    else if (item.channel === channel) withFeed("channel", own, () => appendChannelLine(item));
+    if (item.channel === "room") withFeed("room", own, () => appendRoomLine(item, false, true));
+    else if (item.channel === channel) withFeed("channel", own, () => appendChannelLine(item, null, true));
   }
 
   function line(item) {
@@ -1156,12 +1160,12 @@
     return row;
   }
 
-  function appendChannelLine(item, replace) {
+  function appendChannelLine(item, replace, fresh) {
     const box = document.getElementById("channel-log");
     if (!box) return;
     if (!replace) ensureDay(box, item.at);
     const row = document.createElement("article");
-    row.className = "msg" + (item.pending ? " is-pending" : "") + (item.failed ? " is-failed" : "");
+    row.className = "msg" + (fresh ? " is-new" : "") + (item.pending ? " is-pending" : "") + (item.failed ? " is-failed" : "");
     if (item.mid) row.dataset.mid = item.mid;
     if ((item.pending || item.failed) && item.nonce) row.dataset.nonce = item.nonce;
     const avatar = document.createElement("span");
@@ -1327,10 +1331,12 @@
     box.querySelector(".att-lightbox-close").focus();
   }
 
-  function appendRoomLine(item, quiet) {
+  function appendRoomLine(item, quiet, fresh) {
     const box = document.getElementById("room-log");
     if (!box) return;
-    box.appendChild(line(item));
+    const row = line(item);
+    if (fresh) row.classList.add("is-new");
+    box.appendChild(row);
     if (!quiet && !item.pending && window.showOfficeChatBubble) window.showOfficeChatBubble(item);
   }
 

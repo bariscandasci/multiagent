@@ -87,6 +87,7 @@ PUBLIC_PATHS = {
     "/icon-512.png",
     "/bcd-logo.jpeg",
     "/static/bcd-logo.jpeg",
+    "/static/bcd-logo.png",
     "/api/auth/login",
     "/api/auth/register",
     "/api/auth/me",
@@ -127,6 +128,7 @@ SERVICE_WORKER = ROOT / "static" / "sw.js"
 ICON_192 = ROOT / "static" / "icon-192.png"
 ICON_512 = ROOT / "static" / "icon-512.png"
 LOGO = ROOT / "static" / "bcd-logo.jpeg"
+LOGO_PNG = ROOT / "static" / "bcd-logo.png"
 WALL_LOGO = ROOT / "static" / "images" / "bcd-logo.png"
 INSTALLER_NAME = "BCD-Ofis-Setup.exe"
 INSTALLER = ROOT / "static" / "downloads" / INSTALLER_NAME
@@ -611,6 +613,10 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     @app.get("/images/bcd-logo.png", include_in_schema=False)
     def wall_logo() -> FileResponse:
         return FileResponse(WALL_LOGO, media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
+
+    @app.get("/static/bcd-logo.png", include_in_schema=False)
+    def logo_png() -> FileResponse:
+        return FileResponse(LOGO_PNG, media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
 
     @app.get("/bcd-logo.jpeg", include_in_schema=False)
     @app.get("/static/bcd-logo.jpeg", include_in_schema=False)

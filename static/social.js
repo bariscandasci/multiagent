@@ -288,7 +288,9 @@
       if (node) node.replaceWith(messageRow(item));
       else if (log && !log.querySelector('[data-mid="' + String(item.mid).replace(/[^a-z0-9-]/g, "") + '"]')) {
         log.querySelectorAll(".dm-loading").forEach((entry) => entry.remove());
-        log.appendChild(messageRow(item));
+        const row = messageRow(item);
+        row.classList.add("is-new");
+        log.appendChild(row);
         scrollDown();
       }
     }
@@ -356,7 +358,9 @@
     const log = document.getElementById("dm-log");
     if (log && state.active === key) {
       log.querySelectorAll(".dm-loading").forEach((entry) => entry.remove());
-      log.appendChild(messageRow(local));
+      const row = messageRow(local);
+      row.classList.add("is-new");
+      log.appendChild(row);
       scrollDown();
     }
     try {
