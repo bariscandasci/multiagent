@@ -81,6 +81,9 @@ def cmd_serve(host: str, port: int, ssl_keyfile: str | None = None, ssl_certfile
         ssl_pair = resolve_ssl(ssl_keyfile, ssl_certfile)
     except ValueError as exc:
         raise SystemExit(str(exc)) from exc
+    from storage import bootstrap
+
+    bootstrap.run()
     kwargs = {"host": host, "port": port, "reload": False}
     if ssl_pair:
         kwargs["ssl_keyfile"] = ssl_pair[0]

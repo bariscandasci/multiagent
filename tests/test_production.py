@@ -172,3 +172,33 @@ def test_stream_publishes_the_running_agent_and_its_section():
     assert '"phase": "section"' in response.text
     assert '"phase": "done"' in response.text
     assert "45.000 TL" in response.text
+
+
+def test_listen_hosts_accept_a_comma_separated_list():
+    from deploy.bind import listen_hosts
+
+    assert listen_hosts("100.64.0.8, 192.168.1.5,127.0.0.1") == ["127.0.0.1", "100.64.0.8", "192.168.1.5"]
+
+
+def test_private_server_skips_missing_address_and_reports_busy_port():
+    import socket as sockets
+
+    from deploy.private_server import open_sockets
+
+    # 100.64.0.8 bu makinede yok: atlanır, loopback açılır.
+    opened = open_sockets(["127.0.0.1", "100.64.0.8"], 0)
+    try:
+        assert [sock.getsockname()[0] for sock in opened] == ["127.0.0.1"]
+    finally:
+        for sock in opened:
+            sock.close()
+    busy = sockets.socket(sockets.AF_INET, sockets.SOCK_STREAM)
+    busy.bind(("127.0.0.1", 0))
+    busy.listen(1)
+    try:
+        with pytest.raises(SystemExit, match="zaten kullanımda"):
+            open_sockets(["127.0.0.1"], busy.getsockname()[1])
+    finally:
+        busy.close()
+    with pytest.raises(SystemExit, match="Hiçbir adreste"):
+        open_sockets(["100.64.0.8"], 0)
