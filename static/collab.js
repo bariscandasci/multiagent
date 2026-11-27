@@ -18,6 +18,7 @@
   // Hangi sesli kanaldayız: ana topluluğun "room"u veya "<topluluk>:<kanal>".
   let voiceChannel = "room";
   let voiceLabel = "Genel";
+  let voiceRevert = null;
   let localStream = null;
   let shareStream = null;
   let channel = "genel";
@@ -297,7 +298,22 @@
       onSignal(payload.from, payload.data || {});
       return;
     }
-    if (payload.type === "error") note(payload.detail || "Oda isteği reddedildi.");
+    if (payload.type === "error") {
+      // Sunucu sesli kanala geçişi reddettiyse önceki kanala dön.
+      if (voiceRevert && /sesli kanal/i.test(String(payload.detail || ""))) {
+        const back = voiceRevert;
+        voiceRevert = null;
+        voiceChannel = back.channel;
+        voiceLabel = back.label;
+        lastVoiceState = "";
+        Array.from(pcs.keys()).forEach((id) => closePeer(id));
+        sendVoiceState();
+        peers.forEach((peer) => maybeOffer(peer));
+        paintStageTitle();
+        paintRoster();
+      }
+      note(payload.detail || "Oda isteği reddedildi.");
+    }
   }
 
   function hue(name) {
@@ -467,18 +483,34 @@
       if (peer && peer.name && !sameAccount(peer)) people.push(peer);
     });
     const online = uniquePeople(people);
-    const heard = voiceParticipants("room");
-    if (voice) {
-      voice.replaceChildren();
+    // Her sesli kanalın altında yalnız o kanaldakiler; sayaç da o kanalın sayısı.
+    const fill = (list, heard) => {
+      if (!list) return;
+      list.replaceChildren();
       heard.forEach((person) => {
         const row = personRow(person.name, "", false, { muted: person.muted, deaf: person.deaf });
         row.classList.toggle("is-speaking", person.speaking);
         row.dataset.participant = person.key;
-        voice.appendChild(row);
+        list.appendChild(row);
       });
-    }
+    };
+    const heard = voiceParticipants("room");
+    fill(voice, heard);
     const count = document.getElementById("room-count");
     if (count) count.textContent = String(heard.length);
+    document.querySelectorAll("[data-voice-roster]").forEach((list) => {
+      const name = list.dataset.voiceRoster;
+      const rows = voiceParticipants(name);
+      fill(list, rows);
+      const badge = document.querySelector('[data-voice-count="' + CSS.escape(name) + '"]');
+      if (badge) badge.textContent = rows.length ? String(rows.length) : "";
+    });
+    document.querySelectorAll("[data-voice-nav]").forEach((button) => {
+      button.classList.toggle("is-live", voiceOn && button.dataset.voiceNav === voiceChannel);
+    });
+    const navRoom = document.getElementById("nav-office");
+    if (navRoom) navRoom.classList.toggle("is-live", voiceOn && voiceChannel === "room");
+    paintVoiceStrip();
     paintStage(voiceParticipants());
     if (members && !window.bcdCommunities) {
       members.replaceChildren();
@@ -642,6 +674,11 @@
   function paintVoiceStrip() {
     const strip = document.getElementById("voice-strip");
     if (strip) strip.classList.toggle("hidden", !voiceOn);
+    const where = document.getElementById("voice-strip-label");
+    if (where) {
+      const community = window.bcdCommunities && window.bcdCommunities.detail ? window.bcdCommunities.detail() : null;
+      where.textContent = voiceLabel + " / " + ((community && community.name) || "BCD TECHNOLOGIES");
+    }
   }
 
   function visiblePeers() {
@@ -697,7 +734,8 @@
     if (!host) return;
     host.querySelectorAll("[data-extra-channel]").forEach((node) => node.remove());
     const textAnchor = document.getElementById("nav-projeler");
-    const voiceAnchor = document.getElementById("nav-office");
+    // Ek sesli kanallar "Genel"in katılımcı listesinden sonra gelir; her birinin kendi listesi vardır.
+    const voiceAnchor = document.getElementById("voice-roster") || document.getElementById("nav-office");
     let textCursor = textAnchor;
     let voiceCursor = voiceAnchor;
     catalog.forEach((item) => {
@@ -710,11 +748,20 @@
       mark.className = "ch";
       if (item.kind === "voice") {
         mark.textContent = "🔊";
-        button.append(mark, document.createTextNode(" " + (item.label || item.name)));
+        const count = document.createElement("span");
+        count.className = "ml-auto text-[11px] text-zinc-500";
+        count.dataset.voiceCount = item.name;
+        button.dataset.voiceNav = item.name;
+        button.append(mark, document.createTextNode(" " + (item.label || item.name)), count);
         button.addEventListener("click", () => { if (window.joinVoice) window.joinVoice(item.name, item.label || item.name); });
+        const roster = document.createElement("ul");
+        roster.className = "voice-roster";
+        roster.dataset.extraChannel = item.name;
+        roster.dataset.voiceRoster = item.name;
         if (voiceCursor) {
           voiceCursor.insertAdjacentElement("afterend", button);
-          voiceCursor = button;
+          button.insertAdjacentElement("afterend", roster);
+          voiceCursor = roster;
         }
       } else {
         button.dataset.channelNav = item.name;
@@ -728,6 +775,7 @@
       }
     });
     paintChannelNav();
+    paintRoster();
   }
 
   function rememberChannel(item) {
@@ -1283,6 +1331,8 @@
     const wantedLabel = typeof label === "string" && label ? label : (wanted === "room" ? "Genel" : wanted.split(":").pop());
     if (voiceOn && wanted !== voiceChannel) {
       // Başka bir sesli kanala geçiş: eski odadaki bağlantılar kapanır.
+      voiceRevert = { channel: voiceChannel, label: voiceLabel };
+      window.setTimeout(() => { voiceRevert = null; }, 4000);
       Array.from(pcs.keys()).forEach((id) => closePeer(id));
       voiceChannel = wanted;
       voiceLabel = wantedLabel;

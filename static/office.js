@@ -1379,6 +1379,7 @@ function paintCameraHud() {
   }
   if (camMode === "free") rows.push(hint("WASD", "Uç"), hint("Q / E", "Alçal / Yüksel"), hint("Sürükle", "Bak"));
   hud.replaceChildren(title, ...rows);
+  paintLookVeil();
 }
 
 // ---- Kontrol ayarları (localStorage) ----
@@ -1417,6 +1418,9 @@ function applyLook(dx, dy, scale) {
 
 // ---- Birinci şahıs: imleç kilidi ----
 let officeCanvas = null;
+let lookVeil = null;
+let lookFailed = false;
+let lookPendingUntil = 0;
 
 function pointerLocked() {
   return Boolean(officeCanvas) && document.pointerLockElement === officeCanvas;
@@ -1427,15 +1431,43 @@ function settingsOpen() {
   return Boolean(panel && !panel.hidden);
 }
 
+// İmleç kilidi kullanıcı etkileşimi ister. V tuşu çoğu tarayıcıda yeterlidir; ESC'den hemen
+// sonra ya da masaüstü kabuğunda reddedilirse tuvalin ortasında "tıkla ve kilitle" katmanı çıkar.
 function requestLook() {
   if (!officeCanvas || camMode !== "first" || settingsOpen() || pointerLocked() || !officeVisible()) return;
-  if (!officeCanvas.requestPointerLock) return;
-  try {
-    const result = officeCanvas.requestPointerLock();
-    if (result && typeof result.catch === "function") result.catch(() => {});
-  } catch (error) {
-    /* tarayıcı izin vermedi; sürükleyerek bakma yedek olarak çalışır */
+  if (!officeCanvas.requestPointerLock) {
+    paintLookVeil(true);
+    return;
   }
+  const fail = () => paintLookVeil(true);
+  // Kilit isteği sürerken tetikleyici yanıp sönmesin.
+  lookPendingUntil = Date.now() + 1200;
+  window.setTimeout(() => paintLookVeil(), 1250);
+  try {
+    // unadjustedMovement: fare ivmesi olmadan ham hareket; desteklenmezse düz isteğe düşülür.
+    const result = officeCanvas.requestPointerLock({ unadjustedMovement: true });
+    if (result && typeof result.catch === "function") {
+      result.catch(() => {
+        try {
+          const plain = officeCanvas.requestPointerLock();
+          if (plain && typeof plain.catch === "function") plain.catch(fail);
+        } catch (error) {
+          fail();
+        }
+      });
+    }
+  } catch (error) {
+    fail();
+  }
+}
+
+
+function paintLookVeil(failed) {
+  if (failed !== undefined) lookFailed = Boolean(failed);
+  if (!lookVeil) return;
+  const show = camMode === "first" && !pointerLocked() && officeVisible() && !settingsOpen() && Date.now() >= lookPendingUntil;
+  lookVeil.hidden = !show;
+  lookVeil.textContent = lookFailed ? "Fareyi kilitlemek için tekrar tıklayın" : "Etrafa bakmak için tıklayın";
 }
 
 function releaseLook() {
@@ -1446,6 +1478,18 @@ function bindCameraInput(canvas) {
   if (controls) controls.mouseButtons.MIDDLE = null;
   officeCanvas = canvas;
   let look = null;
+  // Birinci şahısta kilit yokken tuvali örten şeffaf katman: tek tık kilidi başlatır.
+  lookVeil = document.createElement("button");
+  lookVeil.type = "button";
+  lookVeil.className = "look-veil";
+  lookVeil.hidden = true;
+  lookVeil.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    requestLook();
+  });
+  if (canvas.parentElement) canvas.parentElement.appendChild(lookVeil);
   canvas.addEventListener("pointerdown", (event) => {
     if (event.button === 1) {
       event.preventDefault();
@@ -1464,6 +1508,11 @@ function bindCameraInput(canvas) {
   });
   document.addEventListener("pointerlockchange", () => {
     canvas.classList.toggle("is-look-locked", pointerLocked());
+    if (pointerLocked()) lookFailed = false;
+    paintCameraHud();
+  });
+  document.addEventListener("pointerlockerror", () => {
+    paintLookVeil(true);
     paintCameraHud();
   });
   document.addEventListener("focusin", (event) => {
@@ -1804,6 +1853,14 @@ function relaxView() {
   lockRoomCamera();
 }
 
+// Yeni yayında odayı ekrana çevirir. Kişi birinci şahısta ya da serbest kameradaysa
+// bakışına ve imleç kilidine dokunulmaz.
+function focusMeetingView() {
+  if (camMode !== "third") return;
+  faceScreen();
+  focusMeeting();
+}
+
 function focusMeeting() {
   if (!camera || !controls) return;
   relaxView(4.2);
@@ -1957,8 +2014,7 @@ async function startScreenShare() {
         if (screenMode === "share") showBoard("Ekran paylaşımı durdu. Durum panosu açık.");
       });
     }
-    faceScreen();
-    focusMeeting();
+    focusMeetingView();
     screenNote("Ekran paylaşımı duvarda. Paylaşımı durdurunca pano geri gelir.");
     if (typeof window.paintStageMedia === "function") window.paintStageMedia({ mode: "share" });
     mediaOwner = true;
@@ -2258,6 +2314,8 @@ function showWallYoutube(input, startAt, state) {
   }
   if (!applyingRemote && currentVideoId === id && wallPlayer && Date.now() - lastWallAt < 500) return;
   const start = Math.max(0, Number(startAt) || 0);
+  // Aynı video yeniden senkronlanırken (ör. sunucudan gelen her screen_sync) kamera oynatılmaz.
+  const freshVideo = currentVideoId !== id;
   if (state) roomScreen = state;
   else if (!applyingRemote) {
     roomScreen = {
@@ -2301,8 +2359,7 @@ function showWallYoutube(input, startAt, state) {
     paintHostChrome();
   }).catch(() => screenNote("YouTube oynatıcısı yüklenemedi."));
   syncMediaPointer();
-  faceScreen();
-  focusMeeting();
+  if (freshVideo) focusMeetingView();
   screenNote(host ? "Videoyu siz yönetiyorsunuz. Duraklatma ve sarma odadaki herkese gider." : "Yayın sahibi oynatıyor. Ses düzeyini yerelde açabilirsiniz.");
   if (!applyingRemote) {
     lastWallAt = Date.now();
