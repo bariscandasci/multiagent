@@ -112,6 +112,7 @@
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ name: next.name, title: next.title, avatar: next.avatar || "" })
     }).catch(() => {});
+    repaintAvatars(accountUser || next.username || "");
   }
   window.bcdSaveProfile = (change) => saveProfile(Object.assign(profile(), change));
   window.bcdProfile = () => profile();
@@ -313,6 +314,7 @@
     return { sound: saved.sound !== false, desktop: saved.desktop !== false };
   })();
   const unread = new Map();
+  const mentionChannels = new Set();
   let audioContext = null;
 
   function saveNotifyPrefs() {
@@ -320,8 +322,9 @@
   }
 
   // Harici dosya olmadan, Web Audio ile yumuşak iki notalı bildirim sesi.
-  function chime() {
-    if (!notifyPrefs.sound) return;
+  // force: @bahsetme bildirimi, "sesli bildirim kapalı" tercihini ezer.
+  function chime(force) {
+    if (!force && !notifyPrefs.sound) return;
     try {
       const Context = window.AudioContext || window.webkitAudioContext;
       if (!Context) return;
@@ -389,8 +392,11 @@
     window.setTimeout(close, 6500);
   }
 
-  function osNotify(info) {
-    if (!notifyPrefs.desktop || !("Notification" in window) || Notification.permission !== "granted") return;
+  // force: @bahsetme bildirimi, "masaüstü bildirimi kapalı" tercihini ezer
+  // (tarayıcı izni yine de gerekir, aksi halde gösterilecek bir şey yok).
+  function osNotify(info, force) {
+    if (!force && !notifyPrefs.desktop) return;
+    if (!("Notification" in window) || Notification.permission !== "granted") return;
     try {
       const item = new Notification(info.from + " • " + info.where, { body: String(info.text || "").slice(0, 180), tag: info.key, silent: true });
       item.onclick = () => {
@@ -406,7 +412,8 @@
 
   function paintUnread() {
     document.querySelectorAll("[data-channel-nav]").forEach((button) => {
-      const count = unread.get(button.dataset.channelNav) || 0;
+      const key = button.dataset.channelNav;
+      const count = unread.get(key) || 0;
       let badge = button.querySelector(".nav-unread");
       if (!count) {
         if (badge) badge.remove();
@@ -417,7 +424,8 @@
         badge.className = "nav-unread";
         button.appendChild(badge);
       }
-      badge.textContent = count > 9 ? "9+" : String(count);
+      badge.classList.toggle("is-mention", mentionChannels.has(key));
+      badge.textContent = (mentionChannels.has(key) ? "@" : "") + (count > 9 ? "9+" : String(count));
     });
     const logo = document.querySelector(".rail-logo");
     if (logo) logo.classList.toggle("has-unread", Array.from(unread.keys()).some((key) => !key.includes(":") && unread.get(key)));
@@ -425,6 +433,7 @@
   }
 
   function markRead(key) {
+    mentionChannels.delete(key);
     if (!unread.has(key)) return;
     unread.delete(key);
     paintUnread();
@@ -450,9 +459,11 @@
   function noticeChannelMessage(item) {
     if (!item || item.channel === "room" || (item.id === selfId && !item.agent)) return;
     const key = item.channel;
+    const mention = isMentionForMe(item);
     const visible = channelVisible(key);
     if (!visible) {
       unread.set(key, (unread.get(key) || 0) + 1);
+      if (mention) mentionChannels.add(key);
       paintUnread();
     }
     if (visible && !document.hidden) return;
@@ -464,14 +475,17 @@
       text: item.text || ((item.attachments || []).length ? "📎 Dosya gönderdi" : ""),
       open: () => openFromNotice(key),
     };
-    window.bcdNotify.show(info);
+    window.bcdNotify.show(info, { force: mention });
   }
 
   window.bcdNotify = {
-    show(info) {
-      chime();
+    // force: @bahsetme — genel bildirim tercihlerini ve Rahatsız Etmeyin durumunu ezer.
+    show(info, options) {
+      const force = Boolean(options && options.force);
+      if (!force && profile().status === "busy") return;
+      chime(force);
       if (!document.hidden) showToast(info);
-      else osNotify(info);
+      else osNotify(info, force);
     },
     prefs: notifyPrefs,
     setPref(name, value) {
@@ -554,6 +568,7 @@
       }
       peers.set(payload.peer.id, Object.assign(peers.get(payload.peer.id) || {}, payload.peer));
       if (!payload.peer.voice || (payload.peer.voiceChannel || "room") !== voiceChannel) closePeer(payload.peer.id);
+      if (payload.peer.userId) repaintAvatars(payload.peer.userId);
       publishPeers();
       if (voiceOn) maybeOffer(payload.peer);
       if (shareStream) attachShare(shareStream);
@@ -667,18 +682,16 @@
     return rows;
   }
 
-  function personRow(name, mark, offline) {
+  function personRow(name, mark, offline, devices, avatarUrl) {
     const item = document.createElement("li");
     if (offline) item.className = "offline";
     const avatar = document.createElement("span");
     avatar.className = "avatar sm";
-    avatar.style.background = hue(name);
-    avatar.textContent = String(name || "E").trim().charAt(0).toUpperCase();
+    paintAvatarNode(avatar, { name, avatarUrl });
     const label = document.createElement("span");
     label.textContent = name + (mark === "👑" ? " 👑" : "");
     item.append(avatar, label);
-    if (arguments.length > 3 && arguments[3]) {
-      const devices = arguments[3];
+    if (devices) {
       const mic = document.createElement("span");
       mic.className = "roster-badge" + (devices.muted ? " is-muted" : "");
       mic.textContent = "🎤";
@@ -780,9 +793,7 @@
     tile.dataset.participant = person.key;
     const avatar = document.createElement("span");
     avatar.className = "tile-avatar";
-    avatar.style.background = hue(person.name);
-    avatar.textContent = String(person.name || "E").trim().charAt(0).toLocaleUpperCase("tr");
-    if (person.avatar) setAvatarImage(avatar, person.avatar);
+    paintAvatarNode(avatar, { name: person.name, avatarUrl: person.avatar });
     const chip = document.createElement("div");
     chip.className = "tile-chip";
     const name = document.createElement("span");
@@ -834,7 +845,7 @@
       if (!list) return;
       list.replaceChildren();
       heard.forEach((person) => {
-        const row = personRow(person.name, "", false, { muted: person.muted, deaf: person.deaf });
+        const row = personRow(person.name, "", false, { muted: person.muted, deaf: person.deaf }, person.avatar);
         row.classList.toggle("is-speaking", person.speaking);
         row.dataset.participant = person.key;
         list.appendChild(row);
@@ -866,7 +877,7 @@
       members.replaceChildren();
       online.forEach((person) => {
         const title = String(person.title || "").toLocaleLowerCase("tr");
-        members.appendChild(personRow(person.name, title.includes("kurucu") ? "👑" : ""));
+        members.appendChild(personRow(person.name, title.includes("kurucu") ? "👑" : "", false, null, person.avatar));
       });
       ROOM_AGENTS.forEach((agent) => members.appendChild(personRow(agent, "BOT")));
     }
@@ -876,7 +887,7 @@
       offline.replaceChildren();
       directory.forEach((person) => {
         if (!person || !person.name || onlineKeys.has(personKey(person))) return;
-        offline.appendChild(personRow(person.name, "", true));
+        offline.appendChild(personRow(person.name, "", true, null, person.avatar));
       });
     }
   }
@@ -958,7 +969,14 @@
     }
     users.forEach((user) => {
       const row = document.createElement("tr");
-      [user.name, user.username, user.title, roleLabel(user.role), registeredOn(user.created_at), user.online ? "Çevrimiçi" : "Çevrimdışı"].forEach((text) => {
+      const nameCell = document.createElement("td");
+      nameCell.className = "team-name-cell";
+      const avatar = document.createElement("span");
+      avatar.className = "avatar sm";
+      paintAvatarNode(avatar, { name: user.name, avatarUrl: user.avatar });
+      nameCell.append(avatar, document.createTextNode(user.name || "—"));
+      row.appendChild(nameCell);
+      [user.username, user.title, roleLabel(user.role), registeredOn(user.created_at), user.online ? "Çevrimiçi" : "Çevrimdışı"].forEach((text) => {
         const cell = document.createElement("td");
         cell.textContent = text || "—";
         row.appendChild(cell);
@@ -1475,10 +1493,12 @@
     const row = document.createElement("p");
     if (item.pending) row.classList.add("is-pending");
     if (item.failed) row.classList.add("is-failed");
+    if (isMentionForMe(item)) row.classList.add("is-mention");
     if ((item.pending || item.failed) && item.nonce) row.dataset.nonce = item.nonce;
     const who = document.createElement("strong");
     who.textContent = item.name || "Ekip";
-    row.append(who, document.createTextNode(" " + (item.text || "")));
+    row.append(who, document.createTextNode(" "));
+    if (item.text) row.append(renderMessageBody(item.text));
     (Array.isArray(item.attachments) ? item.attachments : []).forEach((entry) => {
       const url = safeAttachmentUrl(entry);
       if (!url) return;
@@ -1512,20 +1532,119 @@
     node.style.backgroundImage = "url(\"" + String(url).replace(/["\\]/g, "") + "\")";
   }
 
+  // Merkezi avatar bileşeni: her liste (mesajlar, üyeler, ses katılımcıları, ekip
+  // tablosu, @ bahsetme menüsü) aynı düğümü aynı şekilde boyar. Fotoğraf yoksa
+  // isim baş harfiyle renkli bir rozet düşer.
+  function paintAvatarNode(node, { name, avatarUrl } = {}) {
+    if (!node) return;
+    if (avatarUrl) {
+      setAvatarImage(node, avatarUrl);
+      return;
+    }
+    node.classList.remove("has-photo");
+    node.style.backgroundImage = "";
+    node.style.background = hue(name || "");
+    node.textContent = String(name || "?").trim().charAt(0).toLocaleUpperCase("tr") || "?";
+  }
+  window.bcdAvatar = paintAvatarNode;
+  window.bcdAvatarFor = avatarFor;
+  window.bcdDirectory = () => directory;
+
+  // Bir kişinin avatarı değiştiğinde, o kişiye ait zaten ekrandaki mesaj
+  // balonlarını sayfa yenilenmeden tazeler (üye/ses listeleri paintRoster ile tazelenir).
+  function repaintAvatars(username) {
+    const key = String(username || "").toLocaleLowerCase("tr");
+    if (!key) return;
+    const url = avatarFor(username);
+    document.querySelectorAll('.msg[data-user]').forEach((row) => {
+      if (String(row.dataset.user || "").toLocaleLowerCase("tr") !== key) return;
+      const avatar = row.querySelector(".avatar");
+      if (avatar) paintAvatarNode(avatar, { name: row.dataset.name || "", avatarUrl: url });
+    });
+  }
+  window.bcdRepaintAvatars = repaintAvatars;
+
+  // ---- @ bahsetme: rozet (pill) render ve "bu mesaj beni mi etiketliyor" ----
+  const FOLD_MAP = { ı: "i", ş: "s", ğ: "g", ü: "u", ö: "o", ç: "c" };
+  function fold(text) {
+    const lowered = String(text || "").replace(/İ/g, "i").replace(/I/g, "i").toLowerCase();
+    return lowered.replace(/[ışğüöç]/g, (ch) => FOLD_MAP[ch] || ch);
+  }
+  window.bcdFold = fold;
+  const MENTION_TOKEN_RE = /@([A-Za-zÇĞİIÖŞÜçğıöşü0-9._-]{2,32})/g;
+  const ROLE_LABELS = { founder: "Kurucu", employee: "Üye", agents: "AI Ajanları" };
+  const ROLE_TOKEN_ALIASES = {
+    kurucu: "founder", founder: "founder",
+    uye: "employee", employee: "employee",
+    aiajanlari: "agents", ajanlar: "agents", agents: "agents",
+  };
+  window.bcdRoleLabels = ROLE_LABELS;
+  window.bcdRoleTokenAliases = ROLE_TOKEN_ALIASES;
+
+  function isMentionForMe(item) {
+    const info = item && item.user_mentions;
+    if (!info) return false;
+    if (info.everyone || info.here) return true;
+    const me = String(accountUser || "").toLocaleLowerCase("tr");
+    if (me && Array.isArray(info.users) && info.users.some((user) => String(user).toLocaleLowerCase("tr") === me)) return true;
+    const myRole = meRole === "founder" ? "founder" : "employee";
+    return Boolean(me) && Array.isArray(info.roles) && info.roles.includes(myRole);
+  }
+  window.bcdIsMentionForMe = isMentionForMe;
+
+  function renderMessageBody(text) {
+    const frag = document.createDocumentFragment();
+    let last = 0;
+    let match;
+    MENTION_TOKEN_RE.lastIndex = 0;
+    while ((match = MENTION_TOKEN_RE.exec(text))) {
+      if (match.index > last) frag.append(text.slice(last, match.index));
+      const folded = fold(match[1]);
+      let label = null;
+      if (folded === "everyone") label = "@everyone";
+      else if (folded === "here") label = "@here";
+      else if (ROLE_TOKEN_ALIASES[folded]) label = "@" + ROLE_LABELS[ROLE_TOKEN_ALIASES[folded]];
+      else {
+        const person = directory.find((row) => fold(String(row.username || "")) === folded);
+        if (person) label = "@" + (person.name || person.username);
+      }
+      if (label) {
+        const pill = document.createElement("span");
+        pill.className = "mention-pill";
+        pill.textContent = label;
+        if (!ROLE_TOKEN_ALIASES[folded] && folded !== "everyone" && folded !== "here") {
+          pill.classList.add("is-user");
+          pill.setAttribute("role", "button");
+          pill.tabIndex = 0;
+          const username = match[1];
+          pill.addEventListener("click", () => {
+            if (window.bcdSocial && window.bcdSocial.openChat) window.bcdSocial.openChat(username);
+          });
+        }
+        frag.append(pill);
+      } else {
+        frag.append(match[0]);
+      }
+      last = match.index + match[0].length;
+    }
+    if (last < text.length) frag.append(text.slice(last));
+    return frag;
+  }
+
   function appendChannelLine(item, replace, fresh) {
     const box = document.getElementById("channel-log");
     if (!box) return;
     if (!replace) ensureDay(box, item.at);
     const row = document.createElement("article");
-    row.className = "msg" + (fresh ? " is-new" : "") + (item.pending ? " is-pending" : "") + (item.failed ? " is-failed" : "");
+    row.className = "msg" + (fresh ? " is-new" : "") + (item.pending ? " is-pending" : "") + (item.failed ? " is-failed" : "")
+      + (isMentionForMe(item) ? " is-mention" : "");
     if (item.mid) row.dataset.mid = item.mid;
     if ((item.pending || item.failed) && item.nonce) row.dataset.nonce = item.nonce;
+    if (item.user) row.dataset.user = item.user;
+    row.dataset.name = item.name || "";
     const avatar = document.createElement("span");
     avatar.className = "avatar";
-    avatar.style.background = hue(item.name || "E");
-    avatar.textContent = String(item.name || "E").trim().charAt(0).toUpperCase();
-    const photo = item.agent ? "" : avatarFor(item.user);
-    if (photo) setAvatarImage(avatar, photo);
+    paintAvatarNode(avatar, { name: item.name, avatarUrl: item.agent ? "" : avatarFor(item.user) });
     const body = document.createElement("div");
     const head = document.createElement("p");
     const who = document.createElement("strong");
@@ -1542,7 +1661,7 @@
     body.append(head);
     if (item.text) {
       const text = document.createElement("p");
-      text.textContent = item.text;
+      text.append(renderMessageBody(item.text));
       body.append(text);
     }
     const files = attachmentBlock(item.attachments);
@@ -2292,7 +2411,7 @@
   };
   window.joinVoice = joinVoice;
   window.bcdVoiceState = () => ({ on: voiceOn, channel: voiceChannel });
-  window.bcdVoicePeople = (target) => voiceParticipants(target).map((person) => ({ name: person.name, speaking: person.speaking, muted: person.muted }));
+  window.bcdVoicePeople = (target) => voiceParticipants(target).map((person) => ({ name: person.name, speaking: person.speaking, muted: person.muted, avatar: person.avatar }));
 
   async function attachShare(stream) {
     shareStream = stream;

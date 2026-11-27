@@ -297,17 +297,21 @@ def _channels(doc: dict) -> list[dict]:
 
 
 def _people(doc: dict) -> list[dict]:
-    from api.auth import founder_profile, load_store
+    from api.auth import clean_avatar, founder_profile, load_store
 
     creds = admin_credentials()
     accounts: dict[str, dict] = {}
     if creds:
         profile = founder_profile()
-        accounts[_fold(creds[0])] = {"username": creds[0], "name": profile["name"], "title": profile["title"], "role": "founder"}
+        accounts[_fold(creds[0])] = {
+            "username": creds[0], "name": profile["name"], "title": profile["title"], "role": "founder",
+            "avatar": clean_avatar(profile.get("avatar")),
+        }
     for user in load_store()["users"]:
         if isinstance(user, dict) and user.get("username") and not user.get("disabled"):
             accounts[_fold(user["username"])] = {
                 "username": user["username"], "name": user.get("name") or user["username"], "title": user.get("title") or "", "role": "employee",
+                "avatar": clean_avatar(user.get("avatar")),
             }
     if doc["id"] == DEFAULT_ID:
         candidates = list(accounts.values())
@@ -322,7 +326,10 @@ def _people(doc: dict) -> list[dict]:
         seen.add(_fold(account["username"]))
         role = member_role(doc, account)
         if role:
-            people.append({"username": account["username"], "name": account["name"], "title": account["title"], "role": role["id"], "rank": role["rank"]})
+            people.append({
+                "username": account["username"], "name": account["name"], "title": account["title"],
+                "avatar": account.get("avatar") or "", "role": role["id"], "rank": role["rank"],
+            })
     people.sort(key=lambda item: (-item["rank"], item["name"].casefold()))
     return people
 

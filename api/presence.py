@@ -95,6 +95,39 @@ def _label(value: Any, limit: int) -> str:
     return text[:limit].strip()
 
 
+MENTION_TOKEN = re.compile(r"@([A-Za-zÇĞİIÖŞÜçğıöşü0-9._-]{2,32})")
+ROLE_MENTION_ALIASES = {
+    "kurucu": "founder",
+    "founder": "founder",
+    "uye": "employee",
+    "employee": "employee",
+    "aiajanlari": "agents",
+    "ajanlar": "agents",
+    "agents": "agents",
+}
+
+
+def detect_user_mentions(text: str) -> dict[str, Any]:
+    """Metindeki @kullaniciadi, @rol ve @everyone/@here bahsetmelerini ayıklar.
+
+    AI ajan yönlendirmesi için kullanılan `mentions_in()`'den bağımsızdır;
+    bildirim zorlaması (mention bypass) ve mesaj vurgusu için kullanılır.
+    """
+    from api.auth import list_directory
+
+    tokens = [_fold(match.group(1)) for match in MENTION_TOKEN.finditer(text or "")]
+    if not tokens:
+        return {}
+    usernames = {_fold(str(person.get("username") or "")) for person in list_directory()}
+    users = sorted({token for token in tokens if token in usernames})
+    roles = sorted({ROLE_MENTION_ALIASES[token] for token in tokens if token in ROLE_MENTION_ALIASES})
+    everyone = "everyone" in tokens
+    here = "here" in tokens
+    if not users and not roles and not everyone and not here:
+        return {}
+    return {"users": users, "roles": roles, "everyone": everyone, "here": here}
+
+
 def mentions_in(text: str) -> list[str]:
     folded = _fold(text)
     ranked: list[tuple[int, str]] = []
@@ -645,6 +678,7 @@ class PresenceHub:
             "name": "Ajan" if agent else self.peers[peer_id]["name"],
             "text": text,
             "mentions": [] if agent else mentions_in(text),
+            "user_mentions": {} if agent else detect_user_mentions(text),
             "agent": agent,
             "at": _now(),
             "mid": secrets.token_hex(8),

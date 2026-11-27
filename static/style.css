@@ -1129,3 +1129,36 @@ body.density-compact .channel-log .msg .avatar { width: 30px; height: 30px; font
 @keyframes boot-breathe { 0%, 100% { opacity: 0.75; } 50% { opacity: 1; } }
 @keyframes boot-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
 @media (prefers-reduced-motion: reduce) { .boot-glow, .boot-splash img, .boot-bar span { animation: none; } }
+
+/* ---- @ bahsetme: mesaj vurgusu, rozet (pill), otomatik tamamlama, bildirim rozeti ---- */
+.channel-log .msg.is-mention, #room-log p.is-mention {
+  background: rgba(250, 166, 26, 0.1); box-shadow: inset 2px 0 0 #faa61a; border-radius: 8px;
+}
+.channel-log .msg.is-mention:hover { background: rgba(250, 166, 26, 0.14); }
+.msg.is-mention { padding-left: calc(0.2rem - 2px); }
+.mention-pill {
+  display: inline-flex; align-items: center; border-radius: 4px; background: rgba(88, 101, 242, 0.16);
+  color: #c7cdfa; font-weight: 600; padding: 0 0.3rem; margin: 0 0.05rem;
+}
+.mention-pill.is-user { cursor: pointer; }
+.mention-pill.is-user:hover { background: var(--bcd-accent, #5865f2); color: #fff; }
+
+.mention-menu {
+  position: absolute; left: 0; right: 0; bottom: calc(100% + 0.4rem); z-index: 30; max-height: 15rem; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 0.1rem; padding: 0.35rem; border-radius: 10px;
+  background: var(--bcd-raise, #1e1f22); border: 1px solid var(--bcd-line, rgba(255,255,255,0.06));
+  box-shadow: 0 16px 40px rgba(0,0,0,0.45);
+}
+.mention-menu.hidden { display: none; }
+.mention-item {
+  display: flex; align-items: center; gap: 0.5rem; width: 100%; border: 0; border-radius: 7px; background: transparent;
+  color: #dbdee1; padding: 0.35rem 0.5rem; font: inherit; text-align: left; cursor: pointer;
+}
+.mention-item:hover, .mention-item.is-active { background: rgba(88, 101, 242, 0.16); color: #fff; }
+.mention-item-text { display: flex; flex-direction: column; min-width: 0; }
+.mention-item-text strong { font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mention-item-text small { color: #949ba4; font-size: 0.7rem; }
+
+.nav-unread.is-mention { box-shadow: 0 0 0 2px rgba(250, 166, 26, 0.55); }
+
+.team-name-cell { display: flex; align-items: center; gap: 0.5rem; }

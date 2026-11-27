@@ -54,6 +54,7 @@ CREATE TABLE IF NOT EXISTS messages (
     name TEXT NOT NULL DEFAULT '',
     text TEXT NOT NULL,
     mentions TEXT NOT NULL DEFAULT '[]',
+    user_mentions TEXT NOT NULL DEFAULT '{}',
     agent INTEGER NOT NULL DEFAULT 0,
     at TEXT NOT NULL DEFAULT ''
 );
@@ -100,6 +101,8 @@ def init_db() -> int:
             conn.execute("ALTER TABLE messages ADD COLUMN mid TEXT NOT NULL DEFAULT ''")
         if "author_user" not in columns:
             conn.execute("ALTER TABLE messages ADD COLUMN author_user TEXT NOT NULL DEFAULT ''")
+        if "user_mentions" not in columns:
+            conn.execute("ALTER TABLE messages ADD COLUMN user_mentions TEXT NOT NULL DEFAULT '{}'")
         conn.executemany(
             "INSERT OR IGNORE INTO channels (name, label, kind) VALUES (?, ?, ?)",
             (
@@ -269,8 +272,8 @@ def save_message(item: dict[str, Any]) -> None:
 
         with pool.connection() as conn:
             conn.execute(
-                "INSERT INTO office_messages (channel, author, name, text, mentions, agent, at, attachments, mid, author_user) "
-                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                "INSERT INTO office_messages (channel, author, name, text, mentions, agent, at, attachments, mid, author_user, user_mentions) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
                 (
                     channel,
                     str(item.get("id") or ""),
@@ -282,6 +285,7 @@ def save_message(item: dict[str, Any]) -> None:
                     Jsonb(attachments),
                     str(item.get("mid") or ""),
                     str(item.get("user") or ""),
+                    Jsonb(dict(item.get("user_mentions") or {})),
                 ),
             )
             conn.execute(
@@ -293,7 +297,8 @@ def save_message(item: dict[str, Any]) -> None:
     init_db()
     with connect() as conn:
         conn.execute(
-            "INSERT INTO messages (channel, author, name, text, mentions, agent, at, attachments, mid, author_user) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO messages (channel, author, name, text, mentions, agent, at, attachments, mid, author_user, user_mentions) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 channel,
                 str(item.get("id") or ""),
@@ -305,6 +310,7 @@ def save_message(item: dict[str, Any]) -> None:
                 json.dumps(attachments, ensure_ascii=False),
                 str(item.get("mid") or ""),
                 str(item.get("user") or ""),
+                json.dumps(item.get("user_mentions") or {}, ensure_ascii=False),
             ),
         )
         conn.execute(
@@ -338,16 +344,19 @@ def load_messages() -> dict[str, list[dict[str, Any]]]:
         grouped_pg: dict[str, list[dict[str, Any]]] = {}
         with pool.connection() as conn:
             rows = conn.execute(
-                "SELECT channel, author, name, text, mentions, agent, at, attachments, mid, author_user FROM office_messages ORDER BY id ASC"
+                "SELECT channel, author, name, text, mentions, agent, at, attachments, mid, author_user, user_mentions "
+                "FROM office_messages ORDER BY id ASC"
             ).fetchall()
         for row in rows:
             mentions = row["mentions"]
+            user_mentions = row.get("user_mentions")
             message = {
                 "channel": row["channel"],
                 "id": row["author"],
                 "name": row["name"],
                 "text": row["text"],
                 "mentions": mentions if isinstance(mentions, list) else [],
+                "user_mentions": user_mentions if isinstance(user_mentions, dict) else {},
                 "agent": bool(row["agent"]),
                 "at": row["at"],
             }
@@ -362,7 +371,8 @@ def load_messages() -> dict[str, list[dict[str, Any]]]:
     grouped: dict[str, list[dict[str, Any]]] = {}
     with connect() as conn:
         rows = conn.execute(
-            "SELECT channel, author, name, text, mentions, agent, at, attachments, mid, author_user FROM messages ORDER BY id ASC"
+            "SELECT channel, author, name, text, mentions, agent, at, attachments, mid, author_user, user_mentions "
+            "FROM messages ORDER BY id ASC"
         ).fetchall()
     for row in rows:
         try:
@@ -373,12 +383,17 @@ def load_messages() -> dict[str, list[dict[str, Any]]]:
             attachments = json.loads(row["attachments"] or "[]")
         except (json.JSONDecodeError, TypeError):
             attachments = []
+        try:
+            user_mentions = json.loads(row["user_mentions"] or "{}")
+        except (json.JSONDecodeError, TypeError):
+            user_mentions = {}
         message = {
             "channel": row["channel"],
             "id": row["author"],
             "name": row["name"],
             "text": row["text"],
             "mentions": mentions if isinstance(mentions, list) else [],
+            "user_mentions": user_mentions if isinstance(user_mentions, dict) else {},
             "agent": bool(row["agent"]),
             "at": row["at"],
         }

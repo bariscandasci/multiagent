@@ -39,6 +39,13 @@
     return colors[total % colors.length];
   }
 
+  // Merkezi avatar bileşeni (collab.js); fotoğraf yoksa renkli baş harfe döner.
+  function paintAvatar(node, name, avatarUrl) {
+    if (window.bcdAvatar) { window.bcdAvatar(node, { name, avatarUrl }); return; }
+    node.style.background = hue(name);
+    node.textContent = String(name || "?").trim().charAt(0).toUpperCase();
+  }
+
   function initials(name) {
     return String(name || "T").split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part.charAt(0)).join("").toLocaleUpperCase("tr") || "T";
   }
@@ -161,8 +168,8 @@
             const roster = el("ul", "voice-roster");
             people.forEach((person) => {
               const item = el("li", person.speaking ? "is-speaking" : "");
-              const avatar = el("span", "avatar sm", initials(person.name).charAt(0));
-              avatar.style.background = hue(person.name);
+              const avatar = el("span", "avatar sm");
+              paintAvatar(avatar, person.name, person.avatar);
               item.append(avatar, el("span", "", person.name + (person.muted ? " 🔇" : "")));
               roster.append(item);
             });
@@ -199,8 +206,8 @@
       list.append(el("li", "member-group", "AI Ajanları — 4"));
       ["Sistem Yönetici", "Yazılım Mimarı", "Satış & CRM", "Muhasebeci"].forEach((name) => {
         const row = el("li", "member-row");
-        const avatar = el("span", "avatar sm", name.charAt(0));
-        avatar.style.background = hue(name);
+        const avatar = el("span", "avatar sm");
+        paintAvatar(avatar, name, "");
         row.append(avatar, el("span", "member-name", name), el("span", "bot-tag", "BOT"));
         list.append(row);
       });
@@ -210,16 +217,16 @@
   function memberRow(member, role) {
     const online = state.online.has(String(member.username).toLocaleLowerCase("tr"));
     const row = el("li", "member-row" + (online ? "" : " offline"));
-    const avatar = el("span", "avatar sm", initials(member.name).charAt(0));
-    avatar.style.background = hue(member.name);
+    const avatar = el("span", "avatar sm");
+    const me = String(window.officeIdentity && (window.officeIdentity.username || window.officeIdentity.userId) || "").toLocaleLowerCase("tr");
+    const self = me && me === String(member.username).toLocaleLowerCase("tr");
+    paintAvatar(avatar, member.name, (self && window.officeIdentity && window.officeIdentity.avatar) || member.avatar);
     const dot = el("span", "member-dot" + (online ? " is-online" : ""));
     avatar.append(dot);
     const name = el("span", "member-name", member.name);
     name.style.color = role.color || "";
     name.title = member.title ? member.name + " · " + member.title : member.name;
     row.append(avatar, name);
-    const me = String(window.officeIdentity && (window.officeIdentity.username || window.officeIdentity.userId) || "").toLocaleLowerCase("tr");
-    const self = me && me === String(member.username).toLocaleLowerCase("tr");
     const below = member.rank < myRank();
     if (!self && below && has("manage_roles") && member.role !== "owner") {
       const select = el("select", "member-role");

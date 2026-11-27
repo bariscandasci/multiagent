@@ -581,6 +581,10 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     def collab_script() -> FileResponse:
         return FileResponse(COLLAB_JS, media_type="text/javascript", headers={"Cache-Control": "no-cache"})
 
+    @app.get("/mentions.js", include_in_schema=False)
+    def mentions_script() -> FileResponse:
+        return FileResponse(ROOT / "static" / "mentions.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
     @app.get("/style.css", include_in_schema=False)
     def office_style() -> FileResponse:
         return FileResponse(STYLE_CSS, media_type="text/css", headers={"Cache-Control": "no-cache"})
