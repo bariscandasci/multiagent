@@ -508,6 +508,16 @@ def _require_manage(request: Request) -> None:
         raise HTTPException(status_code=403, detail="Bu işlem için yönetici yetkisi gerekli.")
 
 
+def _release_redirect(name: str) -> Response | None:
+    """Yerelde olmayan kurulum/güncelleme dosyasını GitHub Release'teki kopyasına yönlendirir."""
+    from tools.releases import download_location
+
+    location = download_location(name)
+    if not location:
+        return None
+    return Response(status_code=302, headers={"Location": location, "Cache-Control": "no-store"})
+
+
 def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     app = FastAPI(
         title="BCD TECHNOLOGIES — Çoklu Ajan Komuta Merkezi",
@@ -605,10 +615,18 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     def download_info() -> dict:
         path = installer_file()
         ready = path.is_file()
+        size = path.stat().st_size if ready else 0
+        if not ready:
+            # Bulutta dosya GitHub Release'tedir (bkz. tools/releases.py).
+            from tools.releases import asset
+
+            remote = asset(INSTALLER_NAME)
+            ready = remote is not None
+            size = int((remote or {}).get("size") or 0)
         return {
             "available": ready,
             "filename": INSTALLER_NAME,
-            "bytes": path.stat().st_size if ready else 0,
+            "bytes": size,
             "url": "/download/windows",
             "detail": "" if ready else "Windows kurulum dosyası henüz derlenmedi.",
         }
@@ -617,6 +635,9 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     def download_windows():
         path = installer_file()
         if not path.is_file():
+            remote = _release_redirect(INSTALLER_NAME)
+            if remote is not None:
+                return remote
             return JSONResponse(
                 status_code=404,
                 content={
@@ -631,6 +652,10 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     def desktop_update(name: str):
         media_type = UPDATE_FILES.get(name)
         path = INSTALLER.parent / name
+        if media_type is not None and not path.is_file():
+            remote = _release_redirect(name)
+            if remote is not None:
+                return remote
         if media_type is None or not path.is_file():
             return JSONResponse(status_code=404, content={"detail": "Güncelleme dosyası yok."})
         headers = {"Cache-Control": "no-cache"} if name == "latest.yml" else {}
