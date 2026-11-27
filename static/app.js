@@ -22,15 +22,29 @@
   }
 
   window.paintStageMedia = function (payload) {
+    paintStageMediaNow(payload);
+    // Medya değişince kamera kartları ızgara ↔ yan şerit arasında yer değiştirir.
+    if (window.bcdRepaintStage) window.bcdRepaintStage();
+  };
+
+  function paintStageMediaNow(payload) {
     const card = document.getElementById("stage-card");
     if (!card) return;
     const mode = payload && payload.mode;
     const id = payload && (payload.video_id || payload.youtubeId || payload.id);
     let frame = document.getElementById("stage-youtube");
+    let shared = document.getElementById("stage-share-video");
+    if (mode !== "share" && shared) {
+      shared.srcObject = null;
+      shared.remove();
+      shared = null;
+    }
     if (mode === "youtube" && id) {
       const start = Math.max(0, Math.floor(Number(payload.timestamp || payload.start) || 0));
       card.classList.add("has-media");
       card.classList.remove("has-share");
+      const oldLabel = document.getElementById("stage-share-label");
+      if (oldLabel) oldLabel.remove();
       // Tercihen 3D odayla aynı ses durumunu paylaşan YouTube API oynatıcısı (office.js).
       if (window.officeStageYoutube) {
         window.officeStageYoutube(card, id, start);
@@ -54,6 +68,20 @@
     card.classList.toggle("has-share", mode === "share");
     let label = document.getElementById("stage-share-label");
     if (mode === "share") {
+      // Paylaşılan ekran sahnede de canlı görünür (3D duvardaki ile aynı akış).
+      const stream = window.officeShareStream ? window.officeShareStream() : null;
+      if (stream) {
+        if (!shared) {
+          shared = document.createElement("video");
+          shared.id = "stage-share-video";
+          shared.autoplay = true;
+          shared.muted = true;
+          shared.playsInline = true;
+          card.prepend(shared);
+        }
+        if (shared.srcObject !== stream) shared.srcObject = stream;
+        shared.play().catch(() => {});
+      }
       if (!label) {
         label = document.createElement("p");
         label.id = "stage-share-label";
@@ -61,10 +89,11 @@
         label.textContent = "Ekran paylaşılıyor";
         card.appendChild(label);
       }
+      label.hidden = Boolean(stream);
     } else if (label) {
       label.remove();
     }
-  };
+  }
 
   const chat = document.getElementById("chat-toggle");
   if (chat) chat.addEventListener("click", toggleChat);

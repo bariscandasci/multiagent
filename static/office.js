@@ -3162,6 +3162,9 @@ async function bootOffice() {
     queuedMedia = null;
     window.officeApplyMedia(pending);
   }
+  if (queuedRemoteStream && queuedRemoteStream.getVideoTracks().some((track) => track.readyState === "live")) {
+    window.officeShowRemoteStream(queuedRemoteStream);
+  }
   officeBootAt = nowSeconds();
   if (typeof window.onOfficeReady === "function") window.onOfficeReady();
   startLoop();
@@ -3193,7 +3196,13 @@ window.officeStopMyShare = () => {
 window.officeCinema = focusCinema;
 window.officeMeeting = focusMeeting;
 window.officeYoutubeId = youtubeId;
+window.officeYoutubeState = () => (currentVideoId ? { videoId: currentVideoId, mode: screenMode } : null);
+window.officeShareStream = () => (screenMode === "share" ? (shareVideo && shareVideo.srcObject) || shareStream || null : null);
 window.releaseOfficeMedia = () => {
+  // Sesli odadayken ortak ekran (paylaşım / YouTube) odaya aittir: sunucu ya da görünüm değişince
+  // kapanmaz, arka planda sürer; geri dönülünce aynı yerden görünür. Yalnız sesli odadan ayrılınca
+  // (collab.js leaveVoice önce sesi kapatır) ya da açıkça durdurulunca biter.
+  if (window.bcdVoiceState && window.bcdVoiceState().on) return;
   if (screenMode !== "board" || shareStream || currentVideoId) {
     showBoard("Durum panosu açık.");
   }
@@ -3259,10 +3268,19 @@ window.syncOfficeDevices = (state) => {
   paintLocalBadge();
 };
 window.paintOfficeBadge = paintLocalBadge;
+let queuedRemoteStream = null;
 window.officeApplyMedia = (payload) => {
   if (!payload) return;
   if (!wallMount || !screenMesh) {
     queuedMedia = payload;
+    // Oda yüklü değilken sahnedeki yayın da kapanış/değişimi izler.
+    const closing = payload.mode === "board" || payload.mode === "default" || payload.playing === false;
+    if (closing && screenMode === "share") {
+      queuedRemoteStream = null;
+      screenMode = "board";
+      if (shareVideo) shareVideo.srcObject = null;
+      if (typeof window.paintStageMedia === "function") window.paintStageMedia({ mode: "board" });
+    }
     return;
   }
   applyingRemote = true;
@@ -3274,7 +3292,27 @@ window.officeApplyMedia = (payload) => {
   }
 };
 window.officeShowRemoteStream = async (stream) => {
-  if (!screenMesh || !stream) return;
+  if (!stream) return;
+  if (!screenMesh) {
+    // 3D oda henüz yüklenmedi: yayın yine de sesli kanal sahnesinde gösterilir, oda açılınca duvara da gelir.
+    queuedRemoteStream = stream;
+    clearYoutube();
+    if (!shareVideo) {
+      shareVideo = document.createElement("video");
+      shareVideo.autoplay = true;
+      shareVideo.muted = true;
+      shareVideo.playsInline = true;
+      shareVideo.style.display = "none";
+      document.body.appendChild(shareVideo);
+    }
+    shareVideo.srcObject = stream;
+    shareVideo.play().catch(() => {});
+    screenMode = "share";
+    mediaOwner = false;
+    if (typeof window.paintStageMedia === "function") window.paintStageMedia({ mode: "share" });
+    return;
+  }
+  queuedRemoteStream = null;
   applyingRemote = true;
   try {
     clearYoutube();

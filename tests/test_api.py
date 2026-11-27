@@ -110,7 +110,7 @@ def test_virtual_office_tab_is_on_the_home_page():
     assert "Kamerayı Sıfırla" in page
     assert "Sunum Ekranı" in page
     assert 'id="screen-panel"' in page
-    assert 'src="/office.js?v=20261127-9"' in page
+    assert 'src="/office.js?v=20261128-1"' in page
     assert "YÖNETİM" in page
     assert "FİNANS &amp; MUHASEBE" in page
     assert 'credentials: window.BCD_SERVER_URL ? "include" : "same-origin"' in page
