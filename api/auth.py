@@ -10,6 +10,8 @@ import base64
 import hashlib
 import hmac
 import json
+import threading
+import copy
 import os
 import re
 import secrets
@@ -18,7 +20,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from config import ROOT, admin_credentials, get_settings
-from tools.json_store import json_lock, read_json, save_json_safe
+from tools.json_store import database_url, json_lock, read_json, save_json_safe
 
 USERS_PATH = ROOT / "data" / "kullanicilar.json"
 COOKIE = "bcd_session"
@@ -44,7 +46,30 @@ def _blank_store() -> dict:
     }
 
 
+# Kullanıcı kaydı her istekte (oturum doğrulama) okunur. Uzak veritabanında bu her seferinde
+# birkaç ağ turu demektir; tek süreçli sunucuda yazmalar da buradan geçtiği için bellekte tutulur.
+STORE_TTL = 30.0
+_store_cache: dict = {"key": None, "at": 0.0, "value": None}
+_store_guard = threading.Lock()
+
+
+def reset_store_cache() -> None:
+    with _store_guard:
+        _store_cache.update(key=None, at=0.0, value=None)
+
+
 def load_store() -> dict:
+    key = (database_url(), str(USERS_PATH))
+    with _store_guard:
+        if _store_cache["key"] == key and time.monotonic() - _store_cache["at"] < STORE_TTL:
+            return copy.deepcopy(_store_cache["value"])
+    payload = _read_store()
+    with _store_guard:
+        _store_cache.update(key=key, at=time.monotonic(), value=copy.deepcopy(payload))
+    return payload
+
+
+def _read_store() -> dict:
     try:
         payload = read_json(USERS_PATH)
     except (OSError, json.JSONDecodeError) as exc:
@@ -64,6 +89,7 @@ def load_store() -> dict:
 
 def _save(store: dict) -> None:
     save_json_safe(USERS_PATH, store)
+    reset_store_cache()
 
 
 def current_invite_code() -> str:

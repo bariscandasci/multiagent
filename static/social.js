@@ -1,6 +1,10 @@
 (function () {
   // Doğrudan mesajlar ve arkadaşlar: topluluklardan bağımsızdır (api/social.py).
   const state = { friends: [], incoming: [], outgoing: [], active: "", unread: new Map(), loaded: false };
+  // Konuşma önbelleği: arkadaş → mesajlar. Açılınca önbellek anında çizilir, güncel hâl arka planda gelir.
+  const chats = new Map();
+  const done = new Set();
+  const PAGE = 50;
   let account = "";
   const me = () => (account || String((window.officeIdentity && (window.officeIdentity.username || window.officeIdentity.userId)) || "")).toLocaleLowerCase("tr");
 
@@ -104,6 +108,7 @@
           row.classList.toggle("is-on", state.active === person.username.toLocaleLowerCase("tr"));
           row.tabIndex = 0;
           row.addEventListener("click", () => openChat(person.username));
+          row.addEventListener("mouseenter", () => prefetch(person.username), { once: true });
           row.addEventListener("keydown", (event) => { if (event.key === "Enter") openChat(person.username); });
           return row;
         }));
@@ -138,13 +143,92 @@
 
   function messageRow(item) {
     const mine = String(item.sender || "").toLocaleLowerCase("tr") === me();
-    const row = el("div", "dm-msg" + (mine ? " is-mine" : ""));
+    const row = el("div", "dm-msg" + (mine ? " is-mine" : "") + (item.pending ? " is-pending" : "") + (item.failed ? " is-failed" : ""));
     row.dataset.mid = item.mid;
+    if (item.nonce) row.dataset.nonce = item.nonce;
     const text = el("p", "dm-text", item.text);
     const time = new Date(item.at);
     const stamp = el("time", "dm-time", Number.isNaN(time.getTime()) ? "" : String(time.getHours()).padStart(2, "0") + ":" + String(time.getMinutes()).padStart(2, "0"));
     row.append(text, stamp);
+    if (item.failed) {
+      const retry = el("button", "dm-retry", "Gönderilemedi · tekrar dene");
+      retry.type = "button";
+      retry.addEventListener("click", () => {
+        dropLocal(item.nonce);
+        sendText(item.text);
+      });
+      row.appendChild(retry);
+    }
     return row;
+  }
+
+  function chatKey(username) {
+    return String(username || "").toLocaleLowerCase("tr");
+  }
+
+  function mergeChat(key, rows) {
+    const current = chats.get(key) || [];
+    const byMid = new Map(current.filter((row) => !row.pending && !row.failed).map((row) => [row.mid, row]));
+    rows.forEach((row) => byMid.set(row.mid, row));
+    const merged = Array.from(byMid.values()).sort((a, b) => (a.id || 0) - (b.id || 0));
+    chats.set(key, merged.concat(current.filter((row) => row.pending || row.failed)));
+  }
+
+  function paintChat(keepScroll) {
+    const log = document.getElementById("dm-log");
+    if (!log || !state.active) return;
+    const rows = chats.get(state.active) || [];
+    const fromBottom = log.scrollHeight - log.scrollTop;
+    if (!rows.length) {
+      const person = state.friends.find((item) => chatKey(item.username) === state.active);
+      log.replaceChildren(el("p", "dm-loading", (person ? person.name : "") + " ile özel sohbetin başlangıcı."));
+      return;
+    }
+    log.replaceChildren(...rows.map(messageRow));
+    if (keepScroll) log.scrollTop = log.scrollHeight - fromBottom;
+    else scrollDown();
+  }
+
+  async function fetchChat(username, before) {
+    const key = chatKey(username);
+    const body = await api("/api/social/dm/" + encodeURIComponent(username) + (before ? "?before=" + before : ""));
+    const rows = body.messages || [];
+    if (rows.length < PAGE && (before || !chats.has(key))) done.add(key);
+    mergeChat(key, rows);
+    return rows;
+  }
+
+  function prefetch(username) {
+    const key = chatKey(username);
+    if (chats.has(key)) return;
+    fetchChat(username).catch(() => {});
+  }
+
+  let loadingOlder = false;
+  async function loadOlder() {
+    const key = state.active;
+    if (!key || loadingOlder || done.has(key)) return;
+    const rows = (chats.get(key) || []).filter((row) => row.id);
+    if (!rows.length) return;
+    const person = state.friends.find((item) => chatKey(item.username) === key);
+    if (!person) return;
+    loadingOlder = true;
+    try {
+      const older = await fetchChat(person.username, rows[0].id);
+      if (older.length < PAGE) done.add(key);
+      if (state.active === key) paintChat(true);
+    } catch (error) {
+      /* sonra yeniden denenir */
+    } finally {
+      loadingOlder = false;
+    }
+  }
+
+  function dropLocal(nonce) {
+    if (!state.active || !nonce) return;
+    chats.set(state.active, (chats.get(state.active) || []).filter((row) => row.nonce !== nonce));
+    const node = document.querySelector('#dm-log [data-nonce="' + nonce + '"]');
+    if (node) node.remove();
   }
 
   function scrollDown() {
@@ -172,17 +256,17 @@
     const log = document.getElementById("dm-log");
     log.hidden = false;
     document.getElementById("dm-form").hidden = false;
-    log.replaceChildren(el("p", "dm-loading", "Yükleniyor..."));
     paintLists();
+    document.getElementById("dm-text").focus();
+    if (chats.has(key)) paintChat();
+    else log.replaceChildren(el("p", "dm-loading", "Yükleniyor..."));
     try {
-      const body = await api("/api/social/dm/" + encodeURIComponent(person.username));
-      if (state.active !== key) return;
-      log.replaceChildren(...(body.messages || []).map(messageRow));
-      if (!(body.messages || []).length) log.replaceChildren(el("p", "dm-loading", person.name + " ile özel sohbetin başlangıcı."));
-      scrollDown();
-      document.getElementById("dm-text").focus();
+      const before = JSON.stringify((chats.get(key) || []).map((row) => row.mid));
+      await fetchChat(person.username);
+      const after = JSON.stringify((chats.get(key) || []).map((row) => row.mid));
+      if (state.active === key && (before !== after || !log.querySelector(".dm-msg"))) paintChat();
     } catch (error) {
-      log.replaceChildren(el("p", "dm-loading", error.message));
+      if (!chats.has(key)) log.replaceChildren(el("p", "dm-loading", error.message));
     }
   }
 
@@ -191,10 +275,19 @@
     const sender = String(item.sender || "").toLocaleLowerCase("tr");
     const other = sender === me() ? String(item.recipient || "").toLocaleLowerCase("tr") : sender;
     const visible = state.active === other && document.body.dataset.view === "dm";
+    const rows = chats.get(other) || [];
+    if (rows.some((row) => row.mid === item.mid && !row.pending)) return;
+    // İyimser mesajın onayı (aynı nonce): geçici satır gerçeğiyle değişir.
+    const index = item.nonce ? rows.findIndex((row) => row.nonce === item.nonce) : -1;
+    if (index >= 0) rows[index] = item;
+    else if (chats.has(other)) rows.push(item);
+    if (chats.has(other)) chats.set(other, rows);
     if (state.active === other) {
       const log = document.getElementById("dm-log");
-      if (log && !log.querySelector('[data-mid="' + String(item.mid).replace(/[^a-f0-9]/g, "") + '"]')) {
-        log.querySelectorAll(".dm-loading").forEach((node) => node.remove());
+      const node = item.nonce && log ? log.querySelector('[data-nonce="' + item.nonce + '"]') : null;
+      if (node) node.replaceWith(messageRow(item));
+      else if (log && !log.querySelector('[data-mid="' + String(item.mid).replace(/[^a-z0-9-]/g, "") + '"]')) {
+        log.querySelectorAll(".dm-loading").forEach((entry) => entry.remove());
         log.appendChild(messageRow(item));
         scrollDown();
       }
@@ -244,16 +337,37 @@
       const input = document.getElementById("dm-text");
       const text = input.value.trim();
       if (!text || !state.active) return;
-      const person = state.friends.find((item) => item.username.toLocaleLowerCase("tr") === state.active);
-      if (!person) return;
       input.value = "";
-      try {
-        onMessage(await api("/api/social/dm/" + encodeURIComponent(person.username), { method: "POST", body: { text } }));
-      } catch (error) {
-        input.value = text;
-        note(error.message);
-      }
+      sendText(text);
     });
+    const log = document.getElementById("dm-log");
+    if (log) log.addEventListener("scroll", () => { if (log.scrollTop < 80) loadOlder(); }, { passive: true });
+  }
+
+  // İyimser gönderim: mesaj hemen görünür, sunucu kaydı gelince gerçeğiyle değişir.
+  async function sendText(text) {
+    const key = state.active;
+    const person = state.friends.find((item) => chatKey(item.username) === key);
+    if (!person) return;
+    const nonce = "n" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    const local = { mid: "tmp-" + nonce, nonce, sender: me(), recipient: key, text, at: new Date().toISOString(), pending: true };
+    if (!chats.has(key)) chats.set(key, []);
+    chats.get(key).push(local);
+    const log = document.getElementById("dm-log");
+    if (log && state.active === key) {
+      log.querySelectorAll(".dm-loading").forEach((entry) => entry.remove());
+      log.appendChild(messageRow(local));
+      scrollDown();
+    }
+    try {
+      onMessage(await api("/api/social/dm/" + encodeURIComponent(person.username), { method: "POST", body: { text, nonce } }));
+    } catch (error) {
+      local.pending = false;
+      local.failed = true;
+      const node = document.querySelector('#dm-log [data-nonce="' + nonce + '"]');
+      if (node) node.replaceWith(messageRow(local));
+      note(error.message);
+    }
   }
 
   window.addEventListener("bcd:social", (event) => {

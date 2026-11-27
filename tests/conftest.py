@@ -69,6 +69,11 @@ def offline_llm(monkeypatch, tmp_path):
     from tools.communities import reset_cache
 
     reset_cache()
+    from api.auth import reset_store_cache
+    from api.db import reset_channel_cache
+
+    reset_store_cache()
+    reset_channel_cache()
     monkeypatch.setenv("SUPABASE_URL", "")
     monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "")
     from tools.json_store import save_json_safe

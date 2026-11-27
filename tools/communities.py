@@ -23,6 +23,8 @@ from config import ROOT, admin_credentials
 from tools.json_store import json_lock, list_json, read_json, save_json_safe
 
 DIR = ROOT / "data" / "topluluklar"
+# all_communities() için bilinen topluluk kimlikleri (ilk çağrıda okunur).
+_known_ids: set[str] | None = None
 DEFAULT_ID = "bcd"
 DEFAULT_NAME = "BCD TECHNOLOGIES"
 ID_RE = re.compile(r"^(bcd|c-[a-f0-9]{10})$")
@@ -90,8 +92,10 @@ def _slug(value: str) -> str:
 
 
 def reset_cache() -> None:
+    global _known_ids
     with _guard:
         _cache.clear()
+        _known_ids = None
 
 
 def _normalize(doc: dict) -> dict:
@@ -147,14 +151,21 @@ def _save(doc: dict) -> None:
         stored["roles"] = [role for role in doc["roles"] if not role.get("builtin")]
         save_json_safe(_path(doc["id"]), stored)
         _cache[doc["id"]] = doc
+        if _known_ids is not None:
+            _known_ids.add(doc["id"])
 
 
 def all_communities() -> list[dict]:
+    global _known_ids
     with _guard:
-        ids = {DEFAULT_ID}
-        for name, payload in list_json(DIR):
-            if isinstance(payload, dict) and ID_RE.fullmatch(str(payload.get("id") or name)):
-                ids.add(str(payload.get("id") or name))
+        # Topluluk listesi bir kez okunur; yeni topluluklar _save ile eklenir.
+        if _known_ids is None:
+            found = {DEFAULT_ID}
+            for name, payload in list_json(DIR):
+                if isinstance(payload, dict) and ID_RE.fullmatch(str(payload.get("id") or name)):
+                    found.add(str(payload.get("id") or name))
+            _known_ids = found
+        ids = set(_known_ids)
         return [doc for doc in (load(item) for item in sorted(ids, key=lambda value: (value != DEFAULT_ID, value))) if doc]
 
 

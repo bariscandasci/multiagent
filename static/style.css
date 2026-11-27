@@ -687,3 +687,12 @@ body.room-live .meet-bar .hangup:hover, .stage-pill .hangup:hover { background: 
 .dm-text { margin: 0; white-space: pre-wrap; word-break: break-word; font-size: 0.9rem; }
 .dm-time { display: block; margin-top: 0.15rem; font-size: 0.65rem; opacity: 0.7; text-align: right; }
 .dm-loading { margin: auto; color: #949ba4; font-size: 0.85rem; }
+
+/* İyimser gönderim: onay gelene kadar soluk, gönderilemezse kırmızı */
+.msg.is-pending, .dm-msg.is-pending, #room-log p.is-pending { opacity: 0.6; }
+.msg.is-failed, #room-log p.is-failed { box-shadow: inset 3px 0 0 #da373c; }
+.dm-msg.is-failed { background: #4a1d20; }
+.msg-failed, .dm-retry {
+  margin-top: 0.25rem; border: 0; background: none; padding: 0; color: #f87171; font-size: 0.72rem; font-weight: 700; cursor: pointer;
+}
+.msg-failed:hover, .dm-retry:hover { text-decoration: underline; }

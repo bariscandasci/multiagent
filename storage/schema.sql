@@ -261,6 +261,18 @@ create table if not exists direct_messages (
 );
 create index if not exists direct_messages_pair on direct_messages (pair, id);
 
+-- Performans: sık kullanılan sorgular için indeksler.
+-- documents: alanlar ve dizinler "key like 'ws/<id>/...%'" ile önekle aranır.
+create index if not exists documents_key_prefix on documents (key text_pattern_ops);
+create index if not exists projects_updated on projects (updated_at, slug);
+create index if not exists chat_sessions_stored on chat_sessions (stored_at, id);
+create index if not exists community_channels_position on community_channels (community_id, position);
+create index if not exists office_messages_author_user on office_messages (author_user);
+create index if not exists direct_messages_sender on direct_messages (sender, id desc);
+create index if not exists direct_messages_recipient on direct_messages (recipient, id desc);
+create index if not exists friendships_user_a_status on friendships (user_a, status);
+create index if not exists friendships_user_b_status on friendships (user_b, status);
+
 -- Supabase: tablolar PostgREST üzerinden okunamaz. RLS açık, politika yok, anon/authenticated yetkisi yok.
 do $$
 declare

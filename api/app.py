@@ -739,6 +739,14 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
         account = effective_account(request.scope) or {}
         return get_hub().snapshot(str(account.get("username") or ""), str(account.get("role") or ""))
 
+    @app.get("/api/channels/{channel}/messages", tags=["ofis"])
+    def channel_messages(channel: str, request: Request, before: str = "", limit: int = 50) -> dict:
+        account = effective_account(request.scope) or {}
+        rows = get_hub().channel_page(str(account.get("username") or ""), str(account.get("role") or ""), channel, before, limit)
+        if rows is None:
+            raise HTTPException(status_code=404, detail="Kanal bulunamadı.")
+        return {"channel": channel, "messages": rows}
+
     @app.post("/api/channels", tags=["ofis"])
     async def create_channel(body: ChannelBody, request: Request) -> dict:
         from tools.communities import DEFAULT_ID, CommunityError, add_channel

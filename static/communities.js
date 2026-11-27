@@ -77,6 +77,8 @@
         button.style.background = hue(item.name);
       }
       button.addEventListener("click", () => select(item.id));
+      // Üzerine gelince ayrıntılar önceden alınır; tıklayınca bekleme olmaz.
+      button.addEventListener("mouseenter", () => prefetch(item.id), { once: true });
       rail.append(button);
     });
     const logo = document.querySelector(".rail-logo");
@@ -249,23 +251,39 @@
   }
 
   // ---- Durum ----
-  async function refresh() {
-    try {
-      state.list = (await api("/api/communities")).communities || [];
-    } catch (error) {
-      state.list = [];
-    }
-    if (!state.list.some((item) => item.id === state.active)) state.active = DEFAULT_ID;
-    paintRail();
-    try {
-      state.detail = await api("/api/communities/" + state.active);
-    } catch (error) {
-      state.detail = null;
-    }
+  // Topluluk ayrıntıları önbellekte tutulur (stale-while-revalidate): geçişte önbellekteki
+  // hâl anında çizilir, güncel hâl arka planda gelince yalnız değiştiyse yeniden çizilir.
+  const details = new Map();
+
+  function prefetch(id) {
+    if (details.has(id)) return;
+    api("/api/communities/" + id).then((body) => details.set(id, body)).catch(() => {});
+  }
+
+  function paintDetail() {
     paintBrand();
     paintChannels();
     paintMembers();
     window.dispatchEvent(new CustomEvent("bcd:community-changed", { detail: { id: state.active, detail: state.detail } }));
+  }
+
+  async function refresh() {
+    const [list, detail] = await Promise.all([
+      api("/api/communities").then((body) => body.communities || []).catch(() => null),
+      api("/api/communities/" + state.active).catch(() => null),
+    ]);
+    if (list) state.list = list;
+    if (!state.list.some((item) => item.id === state.active)) {
+      state.active = DEFAULT_ID;
+      paintRail();
+      return refresh();
+    }
+    paintRail();
+    const changed = JSON.stringify(detail) !== JSON.stringify(state.detail);
+    state.detail = detail;
+    if (detail) details.set(state.active, detail);
+    else details.delete(state.active);
+    if (changed) paintDetail();
     return state.detail;
   }
 
@@ -273,7 +291,15 @@
     state.active = id;
     writeActive(id);
     closePanels();
-    const detail = await refresh();
+    paintRail();
+    let detail = details.get(id) || null;
+    if (detail) {
+      state.detail = detail;
+      paintDetail();
+      refresh();
+    } else {
+      detail = await refresh();
+    }
     if (!window.openChannel) return;
     if (id === DEFAULT_ID) {
       window.openChannel("genel");
