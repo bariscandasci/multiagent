@@ -143,7 +143,10 @@ body.room-live #meet-exit { display: none; }
 @keyframes bubble-in { from { opacity: 0; transform: translate(-50%, calc(-100% - 16px)); } to { opacity: 1; transform: translate(-50%, calc(-100% - 28px)); } }
 @keyframes bubble-out { to { opacity: 0; transform: translate(-50%, calc(-100% - 40px)); } }
 .screen-pip { pointer-events: none; }
-.screen-pip-frame, .screen-pip-frame iframe, .screen-pip-frame video { pointer-events: none; }
+/* Oynatıcının kendi kontrolleri (oynat, ses, tam ekran) tıklanabilir. */
+.screen-pip-frame, .screen-pip-frame iframe, .screen-pip-frame video { pointer-events: auto; }
+.screen-pip-frame iframe, .screen-pip-frame video { z-index: 1; }
+#stage-youtube { z-index: 3; pointer-events: auto; }
 .screen-pip button,
 .screen-pip-volume,
 .screen-pip-volume input { pointer-events: auto; }
@@ -430,9 +433,11 @@ body.room-live .meet-bar .meet-sit, body.room-live .meet-bar .meet-exit { width:
 .feed-jump:hover { background: #4752c4; }
 .feed-jump-room { right: 0.2rem; bottom: 4.3rem; padding: 0.22rem 0.55rem; font-size: 0.68rem; }
 @keyframes feed-jump-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+/* Mesaj akışı ile yazma kutusu arasında kendi satırı: hiçbir kutunun altında kalmaz. */
 .typing-line {
-  display: flex; align-items: center; gap: 0.4rem; height: 1.3rem; margin: 0 1.1rem -0.65rem; padding: 0 0.2rem;
-  color: #b5bac1; font-size: 0.74rem; visibility: hidden;
+  position: relative; z-index: 2; flex: none; display: flex; align-items: center; gap: 0.4rem;
+  height: 1.5rem; margin: 0 1rem; padding: 0 0.75rem; overflow: hidden;
+  color: #a1a1aa; font-size: 0.75rem; line-height: 1.5rem; visibility: hidden;
 }
 .typing-line.is-on { visibility: visible; }
 .typing-line.is-compact { height: 1rem; margin: 0; font-size: 0.68rem; }
@@ -595,7 +600,7 @@ body.room-live .meet-bar .meet-sit, body.room-live .meet-bar .meet-exit { width:
   font-weight: 700; font-size: 15px; box-shadow: 0 12px 30px rgba(0,0,0,0.45); cursor: pointer; pointer-events: auto;
 }
 .room-unmute:hover { background: #4752c4; }
-.screen-pip-frame .room-unmute { padding: 0.45rem 0.8rem; font-size: 13px; }
+.screen-pip-frame .room-unmute { z-index: 5; padding: 0.45rem 0.8rem; font-size: 13px; }
 
 /* Bağlı olunan sesli kanal */
 .nav-btn.is-live { color: #fff; background: rgba(35, 165, 90, 0.16); }
@@ -609,3 +614,40 @@ body.room-live .meet-bar .meet-sit, body.room-live .meet-bar .meet-exit { width:
   cursor: pointer; pointer-events: auto; backdrop-filter: blur(6px);
 }
 .look-veil[hidden] { display: none; }
+.community-field textarea { border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; background: #121316; color: #f2f3f5; padding: 0.5rem 0.6rem; font: inherit; resize: vertical; }
+.community-hint { margin: 0; font-size: 0.75rem; color: #949ba4; }
+
+/* 3D odada topluluk botlarının isim etiketi */
+.bot-tag {
+  padding: 0.2rem 0.55rem; border-radius: 10px; background: rgba(17, 18, 22, 0.82); color: #f2f3f5;
+  font-size: 11px; font-weight: 700; white-space: nowrap; pointer-events: none; border: 1px solid rgba(255,255,255,0.12);
+}
+.bot-tag small { display: block; font-weight: 500; color: #b5bac1; font-size: 10px; }
+
+/* ---- Yüzen kontrol barı: tek yerde oda içi medya kontrolleri ---- */
+.voice-actions[hidden], .dock-media[hidden] { display: none !important; }
+body.room-live .meet-bar, .stage-pill {
+  display: flex; align-items: center; gap: 0.35rem; padding: 0.45rem;
+  border-radius: 18px; background: rgba(17, 18, 22, 0.88); border: 1px solid rgba(255, 255, 255, 0.07);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.04); backdrop-filter: blur(12px);
+}
+.dock-media { display: flex; align-items: center; gap: 0.35rem; }
+body.room-live .meet-bar .dock-btn, .stage-pill .dock-btn {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem;
+  width: 42px; height: 42px; padding: 0; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.06);
+  background: linear-gradient(180deg, #23252d, #1a1b21); color: #e4e4e7; font-size: 0.75rem; font-weight: 650;
+  transition: background 0.15s ease, transform 0.12s ease, border-color 0.15s ease;
+}
+body.room-live .meet-bar .dock-btn:hover, .stage-pill .dock-btn:hover { background: #2d303a; border-color: rgba(88, 101, 242, 0.55); transform: translateY(-1px); }
+body.room-live .meet-bar .dock-btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+body.room-live .meet-bar .dock-btn.is-on, .stage-pill .dock-btn.is-on { background: #5865f2; border-color: #5865f2; color: #fff; }
+body.room-live .meet-bar .dock-text { width: auto; padding: 0 0.85rem; }
+body.room-live .meet-bar .hangup, .stage-pill .hangup { background: #da373c; border-color: #da373c; color: #fff; width: 48px; }
+body.room-live .meet-bar .hangup:hover, .stage-pill .hangup:hover { background: #b32d31; }
+.dock-sep { width: 1px; height: 26px; margin: 0 0.15rem; background: rgba(255, 255, 255, 0.09); }
+.dock-range { width: 88px; accent-color: #5865f2; }
+.dock-btn[data-tip]:hover::after {
+  content: attr(data-tip); position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%);
+  padding: 0.25rem 0.5rem; border-radius: 6px; background: #0b0c0e; color: #f2f3f5; font-size: 11px; font-weight: 600;
+  white-space: nowrap; pointer-events: none;
+}

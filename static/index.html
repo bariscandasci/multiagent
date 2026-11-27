@@ -256,7 +256,7 @@
       .iso-bob, .iso-arm, .iso-screen, .role-dot { animation: none !important; }
     }
   </style>
-  <link rel="stylesheet" href="/style.css?v=20261127-2">
+  <link rel="stylesheet" href="/style.css?v=20261127-3">
 </head>
 <body data-mode="team" class="members-off">
   <div class="app">
@@ -336,13 +336,14 @@
                 <span id="voice-strip-label">Genel / BCD TECHNOLOGIES</span>
               </div>
               <div class="voice-icons">
+                <button id="sound-open" type="button" aria-label="Ses ayarları" title="Ses ayarları"><i data-lucide="sliders-horizontal" class="h-4 w-4"></i></button>
                 <button id="voice-activity" type="button" aria-label="Ses aktivitesi" title="Ses aktivitesi"><i data-lucide="activity" class="h-4 w-4"></i></button>
                 <button id="voice-speaker" class="sr-only" type="button" aria-label="Hoparlör">Hoparlör</button>
                 <button id="room-leave" type="button" aria-label="Görüşmeyi Sonlandır" title="Görüşmeyi Sonlandır"><i data-lucide="phone-off" class="h-4 w-4"></i></button>
               </div>
             </div>
-            <div class="voice-actions">
-              <button id="sound-open" class="tip-btn" type="button" data-tip="Ses paneli" aria-label="Ses paneli"><i data-lucide="volume-2" class="h-4 w-4"></i></button>
+            <!-- Oda içi medya kontrolleri alttaki yüzen barda; bu butonlar yalnız işlev kaynağı olarak gizli durur. -->
+            <div class="voice-actions" hidden>
               <button id="voice-camera" class="tip-btn" type="button" data-tip="Kamerayı aç" aria-label="Kamerayı aç"><i data-lucide="video" class="h-4 w-4"></i></button>
               <button id="room-share" class="tip-btn" type="button" data-tip="Ekranınızı paylaşın" aria-label="Ekranınızı paylaşın"><i data-lucide="monitor" class="h-4 w-4"></i></button>
               <button id="room-3d" class="tip-btn" type="button" data-tip="3D oda" title="3D oda"><i data-lucide="box" class="h-4 w-4"></i>3D Oda</button>
@@ -590,15 +591,21 @@
               </aside>
             </div>
             <div class="meet-bar" id="meet-bar">
-              <button id="meet-mic" type="button" aria-label="Mikrofon">🎤</button>
-              <button id="meet-deafen" type="button" aria-label="Kulaklık">🎧</button>
-              <button id="meet-camera" type="button" aria-label="Kamera">📷</button>
-              <button id="meet-share" type="button" aria-label="Ekran Paylaşımı">🖥</button>
-              <button id="meet-3d" type="button" aria-label="3D Oda">▣</button>
-              <button id="meet-wall" type="button" aria-label="YouTube ve sunum duvarı">▶</button>
-              <button id="meet-exit" class="meet-exit" type="button">3D Odadan Çık</button>
-              <button id="office-sit" class="meet-sit" type="button">Otur / Kalk (E)</button>
-              <button id="meet-leave" class="meet-leave" type="button" aria-label="Odadan ayrıl">⏻</button>
+              <button id="meet-camera" class="dock-btn" type="button" aria-label="Kamera" data-tip="Kamera"><i data-lucide="video" class="h-[18px] w-[18px]"></i></button>
+              <button id="meet-share" class="dock-btn" type="button" aria-label="Ekran paylaş" data-tip="Ekran paylaş"><i data-lucide="monitor-up" class="h-[18px] w-[18px]"></i></button>
+              <button id="meet-wall" class="dock-btn" type="button" aria-label="YouTube ve sunum duvarı" data-tip="Sunum duvarı"><i data-lucide="tv" class="h-[18px] w-[18px]"></i></button>
+              <button id="meet-3d" class="dock-btn" type="button" aria-label="Sesli kanal görünümü" data-tip="Kanal görünümü"><i data-lucide="layout-grid" class="h-[18px] w-[18px]"></i></button>
+              <div id="meet-media" class="dock-media" hidden>
+                <span class="dock-sep" aria-hidden="true"></span>
+                <button id="media-play" class="dock-btn" type="button" aria-label="Oynat / duraklat" data-tip="Oynat / duraklat"><span class="media-icon-pause"><i data-lucide="pause" class="h-[18px] w-[18px]"></i></span><span class="media-icon-play" hidden><i data-lucide="play" class="h-[18px] w-[18px]"></i></span></button>
+                <button id="media-mute" class="dock-btn" type="button" aria-label="Yayın sesi" data-tip="Yayın sesi"><span class="media-icon-on"><i data-lucide="volume-2" class="h-[18px] w-[18px]"></i></span><span class="media-icon-off" hidden><i data-lucide="volume-x" class="h-[18px] w-[18px]"></i></span></button>
+                <input id="media-volume" class="dock-range" type="range" min="0" max="100" value="80" aria-label="Yayın ses düzeyi">
+                <button id="media-full" class="dock-btn" type="button" aria-label="Tam ekran" data-tip="Tam ekran"><i data-lucide="maximize" class="h-[18px] w-[18px]"></i></button>
+              </div>
+              <span class="dock-sep" aria-hidden="true"></span>
+              <button id="office-sit" class="dock-btn dock-text" type="button">Otur / Kalk (E)</button>
+              <button id="meet-exit" class="dock-btn dock-text" type="button">3D Odadan Çık</button>
+              <button id="meet-leave" class="dock-btn hangup" type="button" aria-label="Odadan ayrıl" data-tip="Ayrıl"><i data-lucide="phone-off" class="h-[18px] w-[18px]"></i></button>
             </div>
             <form id="office-task" class="iso-dock">
               <input id="office-task-text" type="text" placeholder="Ekibine bir görev ver..." aria-label="Ekibine bir görev ver..." required>
@@ -641,12 +648,11 @@
               <i data-lucide="message-circle" class="h-5 w-5"></i>
             </button>
             <div id="stage-pill" class="stage-pill">
-              <button id="stage-mic" type="button" aria-label="Mikrofon"><i data-lucide="mic" class="h-4 w-4"></i></button>
-              <button id="stage-deafen" type="button" aria-label="Kulaklık"><i data-lucide="headphones" class="h-4 w-4"></i></button>
-              <button id="stage-camera" type="button" aria-label="Kamerayı aç"><i data-lucide="video" class="h-4 w-4"></i></button>
-              <button id="stage-share" type="button" aria-label="Ekranınızı paylaşın"><i data-lucide="monitor" class="h-4 w-4"></i></button>
-              <button id="stage-3d" type="button" aria-label="3D Oda"><i data-lucide="box" class="h-4 w-4"></i></button>
-              <button id="stage-leave" class="hangup" type="button" aria-label="Görüşmeyi Sonlandır"><i data-lucide="phone-off" class="h-4 w-4"></i></button>
+              <button id="stage-camera" class="dock-btn" type="button" aria-label="Kamerayı aç" data-tip="Kamera"><i data-lucide="video" class="h-[18px] w-[18px]"></i></button>
+              <button id="stage-share" class="dock-btn" type="button" aria-label="Ekranınızı paylaşın" data-tip="Ekran paylaş"><i data-lucide="monitor-up" class="h-[18px] w-[18px]"></i></button>
+              <button id="stage-3d" class="dock-btn" type="button" aria-label="3D odaya geç" data-tip="3D oda"><i data-lucide="box" class="h-[18px] w-[18px]"></i></button>
+              <span class="dock-sep" aria-hidden="true"></span>
+              <button id="stage-leave" class="dock-btn hangup" type="button" aria-label="Görüşmeyi sonlandır" data-tip="Ayrıl"><i data-lucide="phone-off" class="h-[18px] w-[18px]"></i></button>
             </div>
             <div class="stage-zoom">
               <button id="stage-expand" type="button" aria-label="Sahneyi genişlet"><i data-lucide="maximize-2" class="h-4 w-4"></i></button>
@@ -1863,8 +1869,6 @@
         row.classList.toggle("hidden", Boolean(query) && !row.innerText.toLocaleLowerCase("tr").includes(query));
       });
     });
-    document.getElementById("meet-mic").addEventListener("click", () => document.getElementById("room-mic").click());
-    document.getElementById("meet-deafen").addEventListener("click", () => document.getElementById("dock-deafen").click());
     document.getElementById("meet-share").addEventListener("click", () => document.getElementById("room-share").click());
     document.getElementById("meet-3d").addEventListener("click", () => document.getElementById("room-3d").click());
     document.getElementById("meet-wall").addEventListener("click", () => {
@@ -2436,9 +2440,9 @@
     loadProjects();
     loadLedger();
   </script>
-  <script src="/collab.js?v=20261127-2"></script>
-  <script src="/communities.js?v=20261126-2"></script>
-  <script type="module" src="/office.js?v=20261127-2"></script>
-  <script src="/app.js?v=20261127-1"></script>
+  <script src="/collab.js?v=20261127-3"></script>
+  <script src="/communities.js?v=20261127-3"></script>
+  <script type="module" src="/office.js?v=20261127-3"></script>
+  <script src="/app.js?v=20261127-3"></script>
 </body>
 </html>

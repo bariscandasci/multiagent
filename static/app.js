@@ -28,22 +28,27 @@
     const id = payload && (payload.video_id || payload.youtubeId || payload.id);
     let frame = document.getElementById("stage-youtube");
     if (mode === "youtube" && id) {
+      const start = Math.max(0, Math.floor(Number(payload.timestamp || payload.start) || 0));
+      card.classList.add("has-media");
+      card.classList.remove("has-share");
+      // Tercihen 3D odayla aynı ses durumunu paylaşan YouTube API oynatıcısı (office.js).
+      if (window.officeStageYoutube) {
+        window.officeStageYoutube(card, id, start);
+        return;
+      }
       if (!frame) {
         frame = document.createElement("iframe");
         frame.id = "stage-youtube";
         frame.title = "YouTube";
-        frame.allow = "autoplay; encrypted-media";
-        // Sahne önizlemesi hep sessizdir; ses yalnız odadaki tek oynatıcıdan gelir (office.js).
-        frame.style.pointerEvents = "none";
+        frame.allow = "autoplay; encrypted-media; fullscreen";
+        frame.allowFullscreen = true;
         card.appendChild(frame);
       }
-      const start = Math.max(0, Math.floor(Number(payload.timestamp || payload.start) || 0));
-      const next = "https://www.youtube.com/embed/" + encodeURIComponent(id) + "?autoplay=1&mute=1&controls=0&disablekb=1&rel=0" + (start ? "&start=" + start : "");
+      const next = "https://www.youtube.com/embed/" + encodeURIComponent(id) + "?autoplay=1&mute=1&controls=1&rel=0" + (start ? "&start=" + start : "");
       if (frame.src !== next) frame.src = next;
-      card.classList.add("has-media");
-      card.classList.remove("has-share");
       return;
     }
+    if (window.officeStageYoutube) window.officeStageYoutube(null);
     if (frame) frame.remove();
     card.classList.remove("has-media");
     card.classList.toggle("has-share", mode === "share");

@@ -528,6 +528,62 @@
       card.append(section);
     }
 
+    if (has("manage_server")) {
+      // Oda botları: 3D odada her bot için bir masa ve avatar çizilir (şimdilik yanıt vermezler).
+      const section = el("section", "community-section");
+      section.append(el("h3", "", "Oda botları"));
+      section.append(el("p", "community-hint", "Eklenen her bot 3D odada kendi masasıyla görünür. En fazla 8 bot."));
+      const list = el("ul", "community-roles");
+      (detail.bots || []).forEach((bot) => {
+        const item = el("li");
+        const swatch = el("span", "role-swatch");
+        swatch.style.background = bot.color || "#b5bac1";
+        item.append(swatch, el("strong", "", bot.name), el("span", "role-perms", bot.role || "Rol yok"));
+        const remove = el("button", "community-channel-remove", "×");
+        remove.type = "button";
+        remove.setAttribute("aria-label", bot.name + " botunu kaldır");
+        remove.addEventListener("click", async () => {
+          try {
+            await api("/api/communities/" + state.active + "/bots/" + encodeURIComponent(bot.id), { method: "DELETE" });
+            await refresh();
+            openSettings();
+            toast("Bot kaldırıldı.");
+          } catch (failure) { fail(failure); }
+        });
+        item.append(remove);
+        list.append(item);
+      });
+      if (!(detail.bots || []).length) list.append(el("li", "community-hint", "Henüz bot yok; oda boş."));
+      section.append(list);
+      const form = el("form", "community-form");
+      const botName = el("input");
+      botName.maxLength = 32;
+      botName.required = true;
+      botName.placeholder = "Örn. Asistan";
+      const botRole = el("input");
+      botRole.maxLength = 48;
+      botRole.placeholder = "Örn. Müşteri desteği";
+      const botPrompt = el("textarea");
+      botPrompt.maxLength = 2000;
+      botPrompt.rows = 3;
+      botPrompt.placeholder = "Botun görevi ve üslubu (sistem promptu)";
+      const addBot = el("button", "community-primary", "Bot ekle");
+      addBot.type = "submit";
+      addBot.disabled = (detail.bots || []).length >= 8;
+      form.append(field("Bot adı", botName), field("Rolü / uzmanlığı", botRole), field("Sistem promptu", botPrompt), addBot);
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        try {
+          await api("/api/communities/" + state.active + "/bots", { method: "POST", body: { name: botName.value, role: botRole.value, prompt: botPrompt.value } });
+          await refresh();
+          openSettings();
+          toast("Bot eklendi.");
+        } catch (failure) { fail(failure); }
+      });
+      section.append(form);
+      card.append(section);
+    }
+
     if (window.officeRole === "founder" && state.active !== DEFAULT_ID) {
       const section = el("section", "community-section");
       section.append(el("h3", "", "AI ajanları"));
@@ -566,6 +622,7 @@
   window.bcdCommunities = {
     active: () => state.active,
     detail: () => state.detail,
+    list: () => state.list.slice(),
     refresh,
     select,
   };

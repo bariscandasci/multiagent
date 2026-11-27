@@ -31,6 +31,9 @@ SEPARATOR = ":"
 MAX_COMMUNITIES_PER_USER = 10
 MAX_CHANNELS = 40
 MAX_ROLES = 20
+# 3D odada bot masası için ayrılmış yer sayısı.
+MAX_BOTS = 8
+BOT_COLORS = ("#7dd3fc", "#c4b5fd", "#86efac", "#fca5a5", "#fcd34d", "#f9a8d4", "#a5b4fc", "#5eead4")
 
 PERMISSIONS = ("manage_server", "manage_channels", "manage_roles", "kick_members", "delete_messages")
 PERMISSION_LABELS = {
@@ -95,11 +98,13 @@ def _normalize(doc: dict) -> dict:
     doc.setdefault("roles", [])
     doc.setdefault("members", [])
     doc.setdefault("channels", [])
+    doc.setdefault("bots", [])
     builtin = {role["id"]: role for role in BUILTIN_ROLES}
     custom = [role for role in doc["roles"] if isinstance(role, dict) and role.get("id") not in builtin]
     doc["roles"] = [dict(role) for role in BUILTIN_ROLES] + custom
     doc["members"] = [item for item in doc["members"] if isinstance(item, dict) and item.get("username")]
     doc["channels"] = [item for item in doc["channels"] if isinstance(item, dict) and item.get("name")]
+    doc["bots"] = [item for item in doc["bots"] if isinstance(item, dict) and item.get("id")]
     return doc
 
 
@@ -320,9 +325,49 @@ def detail(community_id: str, account: dict | None) -> dict:
         "members": _people(doc),
         "permission_labels": PERMISSION_LABELS,
     })
-    if can(doc, account, "manage_server"):
+    managing = can(doc, account, "manage_server")
+    view["bots"] = [_bot_view(bot, managing) for bot in doc["bots"]]
+    if managing:
         view["invite_code"] = doc.get("invite_code") or ""
     return view
+
+
+def _bot_view(bot: dict, with_prompt: bool) -> dict:
+    view = {key: str(bot.get(key) or "") for key in ("id", "name", "role", "color")}
+    if with_prompt:
+        view["prompt"] = str(bot.get("prompt") or "")
+    return view
+
+
+def add_bot(account: dict | None, community_id: str, name: str, role: str = "", prompt: str = "") -> dict:
+    """Topluluğa 3D odada masası olan bir yapay zeka botu ekler (sahip/yönetici)."""
+    doc, _ = _require(load(community_id), _require_account(account), "manage_server")
+    label = _label(name, "Bot adı", 2, 32)
+    job = str(role or "").strip()[:48]
+    directive = str(prompt or "").strip()[:2000]
+    with json_lock(_path(doc["id"])):
+        doc = load(doc["id"]) or doc
+        if len(doc["bots"]) >= MAX_BOTS:
+            raise CommunityError(422, f"Bir toplulukta en fazla {MAX_BOTS} bot olabilir.")
+        if any(_fold(bot.get("name")) == _fold(label) for bot in doc["bots"]):
+            raise CommunityError(409, "Bu adla bir bot zaten var.")
+        used = {bot.get("color") for bot in doc["bots"]}
+        color = next((item for item in BOT_COLORS if item not in used), BOT_COLORS[len(doc["bots"]) % len(BOT_COLORS)])
+        bot = {"id": "bot-" + secrets.token_hex(5), "name": label, "role": job, "prompt": directive, "color": color, "created_at": _now()}
+        doc["bots"].append(bot)
+        _save(doc)
+    return _bot_view(bot, True)
+
+
+def remove_bot(account: dict | None, community_id: str, bot_id: str) -> None:
+    doc, _ = _require(load(community_id), _require_account(account), "manage_server")
+    with json_lock(_path(doc["id"])):
+        doc = load(doc["id"]) or doc
+        remaining = [bot for bot in doc["bots"] if bot.get("id") != bot_id]
+        if len(remaining) == len(doc["bots"]):
+            raise CommunityError(404, "Bot bulunamadı.")
+        doc["bots"] = remaining
+        _save(doc)
 
 
 def list_for(account: dict | None) -> list[dict]:
