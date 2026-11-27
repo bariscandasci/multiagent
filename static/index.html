@@ -6,7 +6,8 @@
   <title>BCD TECHNOLOGIES — AI Command Center</title>
   <meta name="theme-color" content="#1e1f22">
   <link rel="manifest" href="/manifest.json?v=20261125">
-  <link rel="icon" href="/icon-192.png">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" href="/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="/icon-192.png">
   <script src="/config.js"></script>
   <script>
@@ -256,7 +257,7 @@
       .iso-bob, .iso-arm, .iso-screen, .role-dot { animation: none !important; }
     }
   </style>
-  <link rel="stylesheet" href="/style.css?v=20261127-7">
+  <link rel="stylesheet" href="/style.css?v=20261127-8">
 </head>
 <body data-mode="team" class="members-off">
   <div class="app">
@@ -651,7 +652,11 @@
           </header>
           <div class="stage-frame">
             <div id="stage-card" class="stage-card">
-              <img class="stage-mark" src="/static/bcd-logo.png" alt="BCD TECHNOLOGIES">
+              <div class="stage-empty">
+                <img class="stage-mark" src="/static/bcd-logo.png" alt="BCD TECHNOLOGIES">
+                <p id="stage-empty-title">Şu anda odada kimse yok</p>
+                <small>Katılınca sesin ve kameran bu kanaldakilere açılır.</small>
+              </div>
               <div id="stage-self" class="stage-chip">
                 <span id="stage-name">Barış Can Daşcı</span>
                 <span class="chip-icons">
@@ -675,7 +680,7 @@
             </div>
             <div class="stage-zoom">
               <button id="stage-expand" type="button" aria-label="Sahneyi genişlet"><i data-lucide="maximize-2" class="h-4 w-4"></i></button>
-              <button id="stage-full" type="button" aria-label="Tam ekran"><i data-lucide="expand" class="h-4 w-4"></i></button>
+              <button id="stage-full" type="button" aria-label="Tam ekran" title="Tam ekran"><span class="icon-enter"><i data-lucide="expand" class="h-4 w-4"></i></span><span class="icon-exit"><i data-lucide="shrink" class="h-4 w-4"></i></span></button>
             </div>
           </div>
         </section>
@@ -2480,10 +2485,10 @@
     loadProjects();
     loadLedger();
   </script>
-  <script src="/collab.js?v=20261127-7"></script>
-  <script src="/communities.js?v=20261127-6"></script>
+  <script src="/collab.js?v=20261127-8"></script>
+  <script src="/communities.js?v=20261127-8"></script>
   <script src="/social.js?v=20261127-7"></script>
   <script type="module" src="/office.js?v=20261127-6"></script>
-  <script src="/app.js?v=20261127-3"></script>
+  <script src="/app.js?v=20261127-8"></script>
 </body>
 </html>

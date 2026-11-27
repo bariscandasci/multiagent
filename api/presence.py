@@ -370,6 +370,7 @@ class PresenceHub:
             "deaf": bool(peer.get("deaf")),
             "voice": peer["voice"],
             "voiceChannel": str(peer.get("voice_channel") or "") if peer["voice"] else "",
+            "camera": bool(peer.get("camera")) and peer["voice"],
             "role": str(peer.get("role") or ""),
             "office": str(peer.get("office") or DEFAULT_OFFICE),
         }
@@ -560,6 +561,7 @@ class PresenceHub:
             else:
                 peer["voice_channel"] = ""
             peer["voice"] = wanted
+            peer["camera"] = wanted and bool(payload.get("camera"))
             for field in ("muted", "deaf", "speaking"):
                 if field in payload:
                     peer[field] = bool(payload.get(field))
