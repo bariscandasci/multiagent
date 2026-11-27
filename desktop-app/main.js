@@ -258,10 +258,16 @@ app.whenReady().then(() => {
     }
     callback(allowMedia(null, permission));
   });
-  session.defaultSession.setDisplayMediaRequestHandler(async (_request, callback) => {
+  session.defaultSession.setDisplayMediaRequestHandler(async (request, callback) => {
     const sources = await desktopCapturer.getSources({ types: ["screen", "window"] });
     const screen = sources.find((item) => String(item.id).startsWith("screen")) || sources[0];
-    callback(screen ? { video: screen } : {});
+    if (!screen) {
+      callback({});
+      return;
+    }
+    // Sayfa sesi de istediyse (ekran paylaşımında sistem sesi) Windows'ta sistem çıkışı yakalanır.
+    const wantsAudio = Boolean(request && request.audioRequested) && process.platform === "win32";
+    callback(wantsAudio ? { video: screen, audio: "loopback" } : { video: screen });
   }, { useSystemPicker: true });
   createSplash();
   startUpdateFlow();

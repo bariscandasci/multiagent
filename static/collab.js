@@ -522,8 +522,21 @@
     reconnectTimer = window.setTimeout(connect, 2000);
   }
 
+  // Metin kanalı ekran paylaşımı (static/chatshare.js) için olay köprüsü.
+  function shareBridge(payload) {
+    if (payload.type === "welcome" || payload.type === "chat_share" || payload.type === "share_signal" || payload.type === "peer-left" || payload.type === "error") {
+      window.dispatchEvent(new CustomEvent("bcd:chatshare", { detail: payload }));
+    }
+  }
+  window.bcdSend = send;
+  window.bcdSelfId = () => selfId;
+  window.bcdCurrentChannel = () => channel;
+  window.bcdPeerName = (id) => ((peers.get(id) || {}).name || "");
+
   function onEvent(payload) {
+    if (payload.type !== "welcome") shareBridge(payload);
     if (payload.type === "welcome") {
+      window.setTimeout(() => shareBridge(payload), 0);
       selfId = payload.self && payload.self.id;
       if (payload.self && payload.self.userId) {
         accountUser = payload.self.userId;
@@ -2089,6 +2102,7 @@
     if (!voiceOn) paintChannelNav();
     markRead(channel);
     if (voiceOn && userNavigation) stopOwnMedia("Metin kanalına geçildi: kamera ve ekran paylaşımı kapatıldı.");
+    window.dispatchEvent(new CustomEvent("bcd:channel-opened", { detail: { channel } }));
     shownFrom.delete(channel);
     renderChannel(channel);
     syncChannel(channel, !history.has(channel));
@@ -2409,8 +2423,11 @@
           return;
         }
         if (window.officeShowRemoteStream) window.officeShowRemoteStream(stream);
+        // Bağlı olunan sesli kanaldaki paylaşım sohbet ekranındaki yayın panelinde de izlenebilir.
+        if (window.bcdChatShare) window.bcdChatShare.voiceShare(stream, id);
         event.track.addEventListener("ended", () => {
           if (window.officeApplyMedia) window.officeApplyMedia({ mode: "default", playing: false });
+          if (window.bcdChatShare) window.bcdChatShare.voiceShareEnded(id);
         });
         return;
       }
@@ -2474,6 +2491,7 @@
   }
 
   function closePeer(id) {
+    if (window.bcdChatShare && pcs.has(id)) window.bcdChatShare.voiceShareEnded(id);
     const pc = pcs.get(id);
     if (pc) pc.close();
     pcs.delete(id);

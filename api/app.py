@@ -573,6 +573,10 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     def settings_client() -> FileResponse:
         return FileResponse(ROOT / "static" / "settings.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
 
+    @app.get("/chatshare.js", include_in_schema=False)
+    def chatshare_script() -> FileResponse:
+        return FileResponse(ROOT / "static" / "chatshare.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
     @app.get("/channels.js", include_in_schema=False)
     def channels_script() -> FileResponse:
         return FileResponse(ROOT / "static" / "channels.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
