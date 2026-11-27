@@ -90,6 +90,7 @@ let glide = null;
 let orbFlight = null;
 let pipDismissed = false;
 const AUDIO_KEY = "bcd-room-audio";
+const mediaBarState = { key: "" };
 const audio = (() => {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(AUDIO_KEY) || "{}"); } catch (error) { saved = {}; }
@@ -649,6 +650,7 @@ function makeLamp(parent, x, z, color) {
 
 function buildStations() {
   Object.entries(STATIONS).forEach(([id, station]) => {
+    const firstObstacle = obstacles.length;
     const group = new THREE.Group();
     group.position.copy(station.at);
     makeRug(group, id === "supervisor" ? 1.55 : 1.25, station.rug);
@@ -714,6 +716,99 @@ function buildStations() {
       person.add(label);
       trackedLabels.push({ element: room, object3d: person });
     }
+    for (let index = firstObstacle; index < obstacles.length; index += 1) obstacles[index].station = id;
+    stationGroups[id] = { group, label: room };
+  });
+  applyStations();
+}
+
+// ---- Ajan masaları ve topluluk botları ----
+// BCD'nin dört ajanı yalnız ajanların açık olduğu toplulukta görünür; kapalıysa masaları da
+// kalkar. Topluluğa eklenen botlar (en fazla 8) aşağıdaki yerlerde kendi masalarıyla çizilir.
+const stationGroups = {};
+const BOT_SLOTS = [
+  { x: -5.8, z: -7.4, yaw: 0 },
+  { x: 0.0, z: -7.4, yaw: 0 },
+  { x: 5.6, z: -7.4, yaw: 0 },
+  { x: 9.3, z: -0.6, yaw: -Math.PI / 2 },
+  { x: -6.8, z: 7.4, yaw: Math.PI },
+  { x: 0.6, z: 7.4, yaw: Math.PI },
+  { x: 7.4, z: 7.4, yaw: Math.PI },
+  { x: -9.3, z: 4.8, yaw: Math.PI / 2 },
+];
+let botList = Array.isArray(window.officeBotList) ? window.officeBotList : [];
+const botEntries = [];
+
+function isInScene(object) {
+  let node = object;
+  while (node && node !== scene) node = node.parent;
+  return node === scene;
+}
+
+function applyStations() {
+  if (!scene) return;
+  Object.values(stationGroups).forEach(({ group, label }) => {
+    if (agentsOn && !group.parent) scene.add(group);
+    if (!agentsOn && group.parent) scene.remove(group);
+    if (label) label.style.display = agentsOn ? "" : "none";
+  });
+  obstacles.forEach((item) => {
+    if (item.station) item.off = !agentsOn;
+  });
+}
+
+function clearBots() {
+  botEntries.forEach((entry) => {
+    scene.remove(entry.group);
+    if (entry.tag) entry.tag.remove();
+  });
+  botEntries.length = 0;
+  for (let index = obstacles.length - 1; index >= 0; index -= 1) {
+    if (obstacles[index].bot) obstacles.splice(index, 1);
+  }
+}
+
+function buildBots() {
+  if (!scene) return;
+  clearBots();
+  botList.slice(0, BOT_SLOTS.length).forEach((bot, index) => {
+    const slot = BOT_SLOTS[index];
+    const color = new THREE.Color(bot.color || "#7dd3fc").getHex();
+    const group = new THREE.Group();
+    group.position.set(slot.x, 0, slot.z);
+    group.rotation.y = slot.yaw;
+    makeRug(group, 1.05, new THREE.Color(color).multiplyScalar(0.35).getHex());
+    // Masa botun önünde, ekran botA dönük.
+    addMesh(group, new THREE.BoxGeometry(1.3, 0.08, 0.62), standard(0x2c2a38, { roughness: 0.45, metalness: 0.2 }), 0, 0.74, 0.62);
+    addMesh(group, new THREE.BoxGeometry(0.08, 0.7, 0.5), standard(0x1b1e28), -0.58, 0.35, 0.62);
+    addMesh(group, new THREE.BoxGeometry(0.08, 0.7, 0.5), standard(0x1b1e28), 0.58, 0.35, 0.62);
+    const monitor = addMesh(group, new THREE.BoxGeometry(0.62, 0.38, 0.04), standard(0x101828, { emissive: color, emissiveIntensity: 0.45, roughness: 0.3 }), 0, 1.08, 0.86);
+    monitor.rotation.y = Math.PI;
+    makeChair(group, 0, -0.05, Math.PI);
+    const person = makePerson(color);
+    person.position.set(0, 0, 0.05);
+    person.userData.kind = "bot";
+    person.userData.bot = bot.id;
+    group.add(person);
+    const tag = document.createElement("div");
+    tag.className = "bot-tag";
+    tag.textContent = bot.name;
+    if (bot.role) {
+      const role = document.createElement("small");
+      role.textContent = bot.role;
+      tag.appendChild(role);
+    }
+    const label = new CSS2DObject(tag);
+    label.position.set(0, 1.95, 0);
+    person.add(label);
+    scene.add(group);
+    const world = (lx, lz) => {
+      const cos = Math.cos(slot.yaw);
+      const sin = Math.sin(slot.yaw);
+      return { x: slot.x + lx * cos + lz * sin, z: slot.z - lx * sin + lz * cos };
+    };
+    obstacles.push(Object.assign(world(0, 0.05), { r: 0.42, bot: bot.id }), Object.assign(world(0, 0.62), { r: 0.72, bot: bot.id }));
+    botEntries.push({ id: bot.id, group, person, tag });
   });
 }
 
@@ -823,6 +918,7 @@ function clampRoom(x, z) {
 
 function hitsBlock(x, z) {
   const blocked = obstacles.some((item) => {
+    if (item.off) return false;
     const dx = x - item.x;
     const dz = z - item.z;
     const reach = item.r + 0.22;
@@ -841,6 +937,7 @@ function hitsBlock(x, z) {
 function overlapDepth(x, z) {
   let depth = 0;
   obstacles.forEach((item) => {
+    if (item.off) return;
     const reach = item.r + 0.22;
     depth = Math.max(depth, reach - Math.hypot(x - item.x, z - item.z));
   });
@@ -2136,6 +2233,7 @@ function syncPlayers(screen) {
   try {
     applyPlayer(wallPlayer, seconds, playing);
     applyPlayer(pipPlayer, seconds, playing);
+    applyPlayer(stagePlayer, seconds, playing);
     paintHostChrome();
   } finally {
     window.setTimeout(() => { isRemoteSync = false; }, 500);
@@ -2159,14 +2257,23 @@ function pipVisible() {
   return Boolean(pip && !pip.classList.contains("hidden"));
 }
 
+// Sesli kanal sahnesindeki büyük oynatıcı (bkz. app.js paintStageMedia).
+let stagePlayer = null;
+let stageVideo = "";
+
+function stageVisible() {
+  return document.body.dataset.view === "voice" && Boolean(stagePlayer);
+}
+
 function audioSource() {
+  if (stageVisible()) return stagePlayer;
   return pipVisible() ? pipPlayer : wallPlayer;
 }
 
 function applyAudio() {
   const source = audioSource();
   const audible = !audio.muted && !audio.blocked && audio.volume > 0;
-  [wallPlayer, pipPlayer].forEach((player) => {
+  [wallPlayer, pipPlayer, stagePlayer].forEach((player) => {
     if (!player || !player.mute) return;
     try {
       if (player === source && audible) {
@@ -2190,6 +2297,37 @@ function setLocalVolume(amount, muted) {
   setAudio({ volume: Math.max(0, Math.min(100, Number(amount) || 0)), muted: Boolean(muted), blocked: false });
 }
 window.officeAudio = { get: () => Object.assign({}, audio), set: setAudio };
+
+// Görünüm değişince (oda ↔ sesli kanal sahnesi) ses doğru oynatıcıya geçer.
+new MutationObserver(() => applyAudio()).observe(document.body, { attributes: true, attributeFilter: ["data-view"] });
+
+window.officeStageYoutube = (card, id, start) => {
+  if (!card || !id) {
+    if (stagePlayer && stagePlayer.destroy) {
+      try { stagePlayer.destroy(); } catch (error) { /* kapanmış */ }
+    }
+    stagePlayer = null;
+    stageVideo = "";
+    const slot = document.getElementById("stage-youtube");
+    if (slot) slot.remove();
+    applyAudio();
+    return;
+  }
+  if (stageVideo === id && stagePlayer) return;
+  stageVideo = id;
+  loadYoutubeApi().then(() => {
+    if (stageVideo !== id || !window.YT || !window.YT.Player) return;
+    if (stagePlayer && stagePlayer.destroy) {
+      try { stagePlayer.destroy(); } catch (error) { /* yenileniyor */ }
+    }
+    const old = document.getElementById("stage-youtube");
+    if (old) old.remove();
+    const slot = document.createElement("div");
+    slot.id = "stage-youtube";
+    card.appendChild(slot);
+    stagePlayer = createPlayer("stage-youtube", id, Math.max(0, Number(start) || 0), isWallHost(roomScreen), true);
+  }).catch(() => {});
+};
 
 function unlockButton() {
   let button = document.getElementById("room-unmute");
@@ -2221,6 +2359,7 @@ function paintAudioControls() {
   const slider = document.getElementById("screen-pip-volume");
   const silent = audio.muted || audio.blocked || audio.volume === 0;
   if (mute) mute.textContent = silent ? "Sesi Aç" : "Sesi Kapat";
+  mediaBarState.key = "";
   if (slider && Number(slider.value) !== audio.volume) slider.value = String(audio.volume);
   const button = unlockButton();
   button.hidden = !(audio.blocked && screenMode === "youtube" && currentVideoId);
@@ -2280,8 +2419,11 @@ function createPlayer(elementId, videoId, start, host, report) {
       mute: 1,
       rel: 0,
       start: Math.max(0, Math.floor(start || 0)),
-      controls: host ? 1 : 0,
-      disablekb: host ? 0 : 1,
+      // Kontroller herkese açık: ses ve tam ekran yereldir. Oynat/duraklat/sar yalnız yayını
+      // yönetenden odaya yayılır; diğerlerinde bir sonraki senkronda odaya geri dönülür.
+      controls: 1,
+      disablekb: 0,
+      fs: 1,
       modestbranding: 1,
       playsinline: 1,
     },
@@ -2354,7 +2496,7 @@ function showWallYoutube(input, startAt, state) {
     ensureSlot(pipBox, "screen-pip-youtube");
     isRemoteSync = true;
     wallPlayer = createPlayer("wall-youtube", id, start, host, true);
-    pipPlayer = createPlayer("screen-pip-youtube", id, start, false, false);
+    pipPlayer = createPlayer("screen-pip-youtube", id, start, host, true);
     window.setTimeout(() => { isRemoteSync = false; }, 800);
     paintHostChrome();
   }).catch(() => screenNote("YouTube oynatıcısı yüklenemedi."));
@@ -2556,6 +2698,91 @@ function syncPipMedia() {
   }
 }
 
+// ---- Alttaki yüzen barda yayın kontrolleri ----
+// Duvardaki oynatıcı 3D sahnenin arkasında kaldığı için oynat/duraklat, ses ve tam ekran buradan yönetilir.
+
+function roomPlaying() {
+  return Boolean(roomScreen && (roomScreen.is_playing || roomScreen.playing));
+}
+
+function paintMediaBar() {
+  const bar = document.getElementById("meet-media");
+  if (!bar) return;
+  const active = (screenMode === "youtube" && currentVideoId) || screenMode === "share";
+  const host = isWallHost(roomScreen);
+  const silent = audio.muted || audio.blocked || audio.volume === 0;
+  const key = [active, screenMode, host, roomPlaying(), silent, audio.volume].join("|");
+  if (key === mediaBarState.key) return;
+  mediaBarState.key = key;
+  bar.hidden = !active;
+  const play = document.getElementById("media-play");
+  if (play) {
+    play.hidden = screenMode !== "youtube";
+    play.disabled = !host;
+    play.dataset.tip = host ? (roomPlaying() ? "Duraklat" : "Oynat") : "Yayını açan kişi yönetir";
+    play.querySelector(".media-icon-pause").hidden = !roomPlaying();
+    play.querySelector(".media-icon-play").hidden = roomPlaying();
+  }
+  const mute = document.getElementById("media-mute");
+  if (mute) {
+    mute.hidden = screenMode !== "youtube";
+    mute.dataset.tip = silent ? "Sesi aç" : "Sesi kapat";
+    mute.querySelector(".media-icon-on").hidden = silent;
+    mute.querySelector(".media-icon-off").hidden = !silent;
+  }
+  const range = document.getElementById("media-volume");
+  if (range) {
+    range.hidden = screenMode !== "youtube";
+    if (Number(range.value) !== audio.volume) range.value = String(audio.volume);
+  }
+}
+
+function bindMediaBar() {
+  const play = document.getElementById("media-play");
+  if (play && !play.dataset.bound) {
+    play.dataset.bound = "1";
+    play.addEventListener("click", () => {
+      if (!isWallHost(roomScreen)) return;
+      // Oynatıcı durum değişimini (onWallState) odaya yayar; diğerleri senkronla takip eder.
+      const player = wallPlayer || pipPlayer;
+      if (!player || !player.playVideo) return;
+      if (roomPlaying()) player.pauseVideo();
+      else player.playVideo();
+    });
+  }
+  const mute = document.getElementById("media-mute");
+  if (mute && !mute.dataset.bound) {
+    mute.dataset.bound = "1";
+    mute.addEventListener("click", () => {
+      const silent = audio.muted || audio.blocked || audio.volume === 0;
+      setAudio({ muted: !silent, blocked: false, volume: silent && audio.volume === 0 ? 80 : audio.volume });
+      const source = audioSource();
+      if (!silent || !source || !source.playVideo) return;
+      if (roomPlaying()) source.playVideo();
+    });
+  }
+  const range = document.getElementById("media-volume");
+  if (range && !range.dataset.bound) {
+    range.dataset.bound = "1";
+    range.addEventListener("input", () => {
+      const volume = Number(range.value) || 0;
+      setAudio({ volume, muted: volume === 0, blocked: false });
+    });
+  }
+  const full = document.getElementById("media-full");
+  if (full && !full.dataset.bound) {
+    full.dataset.bound = "1";
+    full.addEventListener("click", () => {
+      // Tam ekran: mini oynatıcı çerçevesi büyütülür (YouTube veya ekran paylaşımı).
+      pipDismissed = false;
+      syncPipMedia();
+      showPip(true);
+      const frame = document.querySelector(".screen-pip-frame");
+      if (frame && frame.requestFullscreen) frame.requestFullscreen().catch(() => {});
+    });
+  }
+}
+
 // Mini oynatıcı açılıp kapanınca ses kaynağı da el değiştirir.
 function showPip(visible) {
   const pip = document.getElementById("screen-pip");
@@ -2572,6 +2799,10 @@ function updateScreenPip() {
   if (!active) {
     pipDismissed = false;
     showPip(false);
+    return;
+  }
+  if (document.fullscreenElement && document.fullscreenElement.closest && document.fullscreenElement.closest("#screen-pip")) {
+    showPip(true);
     return;
   }
   if (screenInFrame()) {
@@ -2682,6 +2913,19 @@ function frame(now) {
     }
     person.position.z = base;
   });
+  botEntries.forEach((entry, index) => {
+    const person = entry.person;
+    const greet = person.userData.greet;
+    if (greet && time >= greet.start && time <= greet.end) {
+      const blend = Math.min(1, (time - greet.start) / 0.45, (greet.end - time) / 0.45);
+      animateAvatar(person, "greet", time, { from: "type", blend: reduced ? 1 : blend, phase: index * 0.9 });
+      person.rotation.y = dampAngle(person.rotation.y, blend > 0.35 ? greet.yaw : 0, reduced ? 1 : 0.14);
+    } else {
+      if (greet && time > greet.end) person.userData.greet = null;
+      animateAvatar(person, "type", reduced ? 0 : time, { phase: index * 0.9 });
+      person.rotation.y = dampAngle(person.rotation.y, 0, reduced ? 1 : 0.12);
+    }
+  });
   if (!screenCanvas.dataset.second || Number(screenCanvas.dataset.second) !== Math.floor(now / 1000)) {
     screenCanvas.dataset.second = String(Math.floor(now / 1000));
     paintScreen();
@@ -2699,6 +2943,7 @@ function frame(now) {
     updateCameraRig(dt, reduced);
   }
   updateScreenPip();
+  paintMediaBar();
   if (css3d) css3d.render(scene, camera);
   renderer.render(scene, camera);
   labels.render(scene, camera);
@@ -2719,7 +2964,9 @@ function pinLabels() {
     if (group.parent) group.parent.localToWorld(labelPoint);
     labelPoint.project(camera);
     const bubble = el.querySelector(".avatar-bubble");
-    if (labelPoint.z > 1 || (group === founder && camMode === "first")) {
+    // Sahneden kaldırılmış (ör. ajanları kapalı topluluk) masanın etiketi gösterilmez.
+    const detached = item.object3d !== founder && !isInScene(item.object3d);
+    if (detached || labelPoint.z > 1 || (group === founder && camMode === "first")) {
       el.style.display = "none";
       if (bubble) bubble.style.display = "none";
       return;
@@ -2777,6 +3024,8 @@ async function bootOffice() {
   buildShell();
   buildWallScreen();
   buildStations();
+  buildBots();
+  bindMediaBar();
   buildFounder();
   indexSeats();
   buildYoutubeLayer(host, canvas);
@@ -2858,6 +3107,11 @@ window.officeSyncScreen = (screen) => {
 window.setOfficeAgents = (on) => {
   agentsOn = Boolean(on);
   Object.values(people).forEach((person) => { person.visible = agentsOn; });
+  applyStations();
+};
+window.setOfficeBots = (bots) => {
+  botList = Array.isArray(bots) ? bots.filter((bot) => bot && bot.id && bot.name) : [];
+  buildBots();
 };
 window.syncOfficePeers = (peers) => {
   pendingPeers = Array.isArray(peers) ? peers : [];
@@ -3064,12 +3318,21 @@ function greetBubble(tag, text, ms) {
 }
 
 function greetAdmin(key, target) {
-  if (!agentsOn || !key || !target || !Object.keys(people).length) return false;
+  if (!key || !target || (!agentsOn && !botEntries.length) || !Object.keys(people).length) return false;
   const now = nowSeconds();
   const last = adminSeen.get(key);
   adminSeen.set(key, now);
   if (last !== undefined && now - last < GREET_REARM_SECONDS) return false;
   const at = target.getWorldPosition(new THREE.Vector3());
+  botEntries.forEach((entry, index) => {
+    const from = entry.person.getWorldPosition(new THREE.Vector3());
+    const start = now + index * 0.18;
+    // Bot döndürülmüş bir masa grubunda oturur; bakış açısı grubun yerel eksenine çevrilir.
+    const yaw = Math.atan2(at.x - from.x, at.z - from.z) - entry.group.rotation.y;
+    entry.person.userData.greet = { start, end: start + GREET_SECONDS, yaw };
+    setTimeout(() => greetBubble(entry.tag, "Hoş geldiniz!", (GREET_SECONDS - 0.3) * 1000), index * 180);
+  });
+  if (!agentsOn) return true;
   Object.entries(people).forEach(([id, person], index) => {
     const from = person.getWorldPosition(new THREE.Vector3());
     const start = now + index * 0.18;

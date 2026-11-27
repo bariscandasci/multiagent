@@ -187,6 +187,8 @@
     window.officeCommunityRole = next === "bcd" ? "" : (role === "owner" || role === "admin" ? "admin" : "member");
     window.officeAgentsEnabled = !detail || detail.agents_enabled !== false;
     if (window.setOfficeAgents) window.setOfficeAgents(window.officeAgentsEnabled);
+    window.officeBotList = (detail && detail.bots) || [];
+    if (window.setOfficeBots) window.setOfficeBots(window.officeBotList);
     if (next === office) return;
     office = next;
     if (socket && socket.readyState === WebSocket.OPEN) send({ type: "office", community: office });
@@ -380,9 +382,20 @@
     return !!(selfId && person && person.id === selfId);
   }
 
+  // Mikrofon ve kulaklık durumu tek yerde tutulur; yeni bağlantılara ve yeni ses
+  // izlerine (cihaz değişimi, yeniden katılma, odaya yeni gelen kişi) her zaman uygulanır.
+  let micMuted = false;
+
   function localMuted() {
-    const track = localStream && localStream.getAudioTracks()[0];
-    return Boolean(voiceOn && track && !track.enabled);
+    return Boolean(voiceOn && micMuted);
+  }
+
+  function applyMicState() {
+    if (localStream) localStream.getAudioTracks().forEach((track) => { track.enabled = !micMuted; });
+  }
+
+  function applyDeafState() {
+    document.querySelectorAll("audio[id^='voice-']").forEach((node) => { node.muted = deaf; });
   }
 
   function voiceParticipants(target) {
@@ -676,7 +689,10 @@
     if (strip) strip.classList.toggle("hidden", !voiceOn);
     const where = document.getElementById("voice-strip-label");
     if (where) {
-      const community = window.bcdCommunities && window.bcdCommunities.detail ? window.bcdCommunities.detail() : null;
+      // Kanalın ait olduğu topluluk (o an açık olan topluluk değil).
+      const owner = voiceChannel.includes(":") ? voiceChannel.split(":")[0] : "bcd";
+      const list = window.bcdCommunities && window.bcdCommunities.list ? window.bcdCommunities.list() : [];
+      const community = list.find((item) => item.id === owner);
       where.textContent = voiceLabel + " / " + ((community && community.name) || "BCD TECHNOLOGIES");
     }
   }
@@ -1357,6 +1373,7 @@
     }
     try {
       localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      applyMicState();
     } catch (error) {
       note("Mikrofon izni verilmedi.");
       if (window.showView) window.showView("voice");
@@ -1403,9 +1420,9 @@
       if (mic) mic.setAttribute("aria-pressed", voiceOn ? "true" : "false");
       return;
     }
-    const track = localStream.getAudioTracks()[0];
-    if (!track) return;
-    track.enabled = !track.enabled;
+    if (!localStream.getAudioTracks().length) return;
+    micMuted = !micMuted;
+    applyMicState();
     paintDevices();
   }
 
@@ -1441,7 +1458,7 @@
 
   function toggleDeafen() {
     deaf = !deaf;
-    document.querySelectorAll("audio").forEach((node) => { node.muted = deaf; });
+    applyDeafState();
     paintDevices();
   }
 
@@ -1508,6 +1525,7 @@
     if (existing) return existing;
     const pc = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] });
     pcs.set(id, pc);
+    applyMicState();
     if (localStream) localStream.getTracks().forEach((track) => pc.addTrack(track, localStream));
     if (shareStream) {
       const video = shareStream.getVideoTracks()[0];
@@ -1532,6 +1550,8 @@
         audio.autoplay = true;
         document.body.appendChild(audio);
       }
+      // Kulaklık kapalıyken odaya yeni gelen kişinin sesi de kapalı başlar.
+      audio.muted = deaf;
       audio.srcObject = stream;
     });
     return pc;
@@ -1603,6 +1623,7 @@
       localStream.removeTrack(old);
     });
     localStream.addTrack(track);
+    applyMicState();
     pcs.forEach((pc) => {
       const sender = pc.getSenders().find((item) => item.track && item.track.kind === "audio");
       if (sender) sender.replaceTrack(track);

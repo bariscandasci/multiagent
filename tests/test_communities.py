@@ -178,3 +178,34 @@ def test_community_voice_rooms_and_message_deletion(monkeypatch):
     finally:
         for client in (ada, deniz, ece):
             client.__exit__(None, None, None)
+
+
+def test_admins_add_and_remove_room_bots(monkeypatch):
+    _lock(monkeypatch)
+    app = create_app(Orchestrator())
+    ada, deniz = _person(app, "ada"), _person(app, "deniz")
+    try:
+        club = ada.post("/api/communities", json={"name": "Kulüp"}).json()
+        code = ada.get(f"/api/communities/{club['id']}").json()["invite_code"]
+        deniz.post("/api/communities/join", json={"invite_code": code})
+        # Yeni topluluk: oda boş başlar
+        assert ada.get(f"/api/communities/{club['id']}").json()["bots"] == []
+        made = ada.post(f"/api/communities/{club['id']}/bots", json={"name": "Asistan", "role": "Destek", "prompt": "Kısa yanıt ver."})
+        assert made.status_code == 200, made.text
+        bot = made.json()
+        assert bot["name"] == "Asistan" and bot["color"] and bot["prompt"] == "Kısa yanıt ver."
+        assert ada.post(f"/api/communities/{club['id']}/bots", json={"name": "asistan"}).status_code == 409
+        # Üye botları görür ama ekleyemez, sistem promptunu göremez
+        seen = deniz.get(f"/api/communities/{club['id']}").json()["bots"]
+        assert seen == [{"id": bot["id"], "name": "Asistan", "role": "Destek", "color": bot["color"]}]
+        assert deniz.post(f"/api/communities/{club['id']}/bots", json={"name": "Sızma"}).status_code == 403
+        assert deniz.delete(f"/api/communities/{club['id']}/bots/{bot['id']}").status_code == 403
+        for index in range(7):
+            assert ada.post(f"/api/communities/{club['id']}/bots", json={"name": f"Bot {index}"}).status_code == 200
+        assert ada.post(f"/api/communities/{club['id']}/bots", json={"name": "Fazla"}).status_code == 422
+        assert ada.delete(f"/api/communities/{club['id']}/bots/{bot['id']}").status_code == 200
+        assert len(ada.get(f"/api/communities/{club['id']}").json()["bots"]) == 7
+        assert ada.delete(f"/api/communities/{club['id']}/bots/yok").status_code == 404
+    finally:
+        for client in (ada, deniz):
+            client.__exit__(None, None, None)

@@ -45,6 +45,12 @@ class AgentsBody(BaseModel):
     enabled: bool
 
 
+class BotBody(BaseModel):
+    name: str = Field(min_length=1, max_length=32)
+    role: str = Field(default="", max_length=48)
+    prompt: str = Field(default="", max_length=2000)
+
+
 def _call(func, *args):
     try:
         return func(*args)
@@ -97,6 +103,20 @@ async def set_agents(community_id: str, body: AgentsBody, request: Request) -> d
     result = _call(store.set_agents, effective_account(request.scope), community_id, body.enabled)
     await _notify(community_id)
     return result
+
+
+@router.post("/{community_id}/bots")
+async def add_bot(community_id: str, body: BotBody, request: Request) -> dict:
+    bot = _call(store.add_bot, effective_account(request.scope), community_id, body.name, body.role, body.prompt)
+    await _notify(community_id)
+    return bot
+
+
+@router.delete("/{community_id}/bots/{bot_id}")
+async def remove_bot(community_id: str, bot_id: str, request: Request) -> dict:
+    _call(store.remove_bot, effective_account(request.scope), community_id, bot_id)
+    await _notify(community_id)
+    return {"ok": True}
 
 
 @router.post("/{community_id}/channels")
