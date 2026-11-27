@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextvars
 import json
+import os
 import queue
 import threading
 from pathlib import Path
@@ -95,6 +96,7 @@ PUBLIC_PATHS = {
     "/updates/BCD-Ofis-Setup.exe.blockmap",
     "/api/download/info",
     "/api/desktop/version",
+    "/config.js",
 }
 ROBOTS_TXT = "User-agent: *\nDisallow: /\n"
 from tools.analysis import build_market_section, build_rnd_section
@@ -512,9 +514,13 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
         version=APP_VERSION,
         summary="Yönetici ajan GitHub deposunu pazar, Ar-Ge ve finans uzmanlarıyla tek raporda toplar.",
     )
+    # Arayüz başka bir adresten sunuluyorsa (PUBLIC_SERVER_URL) o adres CORS_ORIGINS'e yazılır;
+    # çerezli istekler yalnız bu listedeki adreslerden kabul edilir.
+    origins = [item.strip().rstrip("/") for item in os.getenv("CORS_ORIGINS", "").split(",") if item.strip()]
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],
+        allow_origins=origins or ["*"],
+        allow_credentials=bool(origins),
         allow_methods=["*"],
         allow_headers=["*"],
     )
@@ -554,6 +560,13 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     @app.get("/style.css", include_in_schema=False)
     def office_style() -> FileResponse:
         return FileResponse(STYLE_CSS, media_type="text/css", headers={"Cache-Control": "no-cache"})
+
+    @app.get("/config.js", include_in_schema=False)
+    def client_config() -> Response:
+        from config import public_server_url
+
+        body = "window.BCD_SERVER_URL = " + json.dumps(public_server_url()) + ";\n"
+        return Response(body, media_type="text/javascript", headers={"Cache-Control": "no-cache"})
 
     @app.get("/app.js", include_in_schema=False)
     def office_client() -> FileResponse:

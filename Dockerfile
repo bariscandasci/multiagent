@@ -20,14 +20,15 @@ RUN pip install --no-cache-dir -r requirements.txt \
 COPY --chown=appuser:appuser . .
 
 # DejaVu gömülü PDF, imajda font dosyaları eksikse burada durur.
-RUN python -c "from api.pdf_export import build_proposal_pdf; pdf = build_proposal_pdf('Deneme', {'executive': 'İstanbul — şğüöçı'}); assert pdf[:5] == b'%PDF' and len(pdf) > 800"
+RUN python -c "from api.pdf_export import build_proposal_pdf; pdf = build_proposal_pdf('Deneme', {'executive': 'İstanbul — şğüöçı'}); assert bytes(pdf[:4]) == b'%PDF' and len(pdf) > 800"
 
 USER appuser
 
 EXPOSE 8000
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=4)"
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+    CMD python -c "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:%s/api/health' % os.environ.get('PORT', '8000'), timeout=4)"
 
-# Tek süreç. 0.0.0.0 yok; yalnız 127.0.0.1 ve BIND_IP.
-CMD ["python", "-m", "deploy.private_server"]
+# Tek süreç. Özel ağda (docker compose) yalnız 127.0.0.1 ve BIND_IP dinlenir.
+# Bulutta (DEPLOY_MODE=cloud veya Railway/Render/Fly) 0.0.0.0:$PORT dinlenir; bkz. start.sh.
+CMD ["sh", "start.sh"]

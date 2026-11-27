@@ -1,0 +1,30 @@
+# Render Blueprint: tek web servisi, Dockerfile ile. Gizli değerler panelden girilir (sync: false).
+services:
+  - type: web
+    name: bcd-ofis
+    runtime: docker
+    plan: starter
+    healthCheckPath: /api/health
+    envVars:
+      - key: DEPLOY_MODE
+        value: cloud
+      - key: LLM_PROVIDER
+        value: gemini
+      - key: ADMIN_USERNAME
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: TEAM_INVITE_CODE
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: PUBLIC_SERVER_URL
+        sync: false

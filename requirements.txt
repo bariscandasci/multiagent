@@ -5,6 +5,8 @@ langchain-core>=0.3.60,<2
 langchain-openai>=0.3.28,<2
 fastapi>=0.115.0,<1
 uvicorn>=0.32.0,<1
+# Toplantı odası WebSocket'i için; uvicorn tek başına WebSocket kurmaz.
+websockets>=12,<18
 python-dotenv>=1.0.1,<2
 pydantic>=2.7.4,<3
 httpx>=0.27.0,<1

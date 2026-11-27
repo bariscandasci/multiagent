@@ -19,3 +19,4 @@ data/oturumlar/
 projeler/*.pdf
 desktop-app/node_modules/
 static/downloads/
+logs/

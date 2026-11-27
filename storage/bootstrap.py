@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from config import ROOT, admin_credentials, get_settings
+from config import ROOT, admin_credentials, cloud_mode, get_settings
 
 MARKER = "storage:bootstrap"
 DATA_TABLES = ("app_users", "expenses", "chat_sessions", "projects", "documents", "communities", "office_messages")
@@ -25,7 +25,9 @@ def check_environment() -> list[str]:
     """Açılışı durdurmayan uyarılar. Durdurması gereken sorunlarda StartupError fırlatır."""
     settings = get_settings()
     warnings: list[str] = []
-    if not (ROOT / ".env").is_file():
+    if cloud_mode():
+        _check_cloud(settings)
+    elif not (ROOT / ".env").is_file():
         warnings.append(".env dosyası bulunamadı; varsayılan ayarlarla açılıyor (.env.example dosyasını kopyalayın).")
     if bool(settings.admin_username) != bool(settings.admin_password):
         raise StartupError("ADMIN_USERNAME ve ADMIN_PASSWORD birlikte dolu olmalı (biri boş). .env dosyasını düzeltin.")
@@ -37,6 +39,23 @@ def check_environment() -> list[str]:
     if not settings.configured:
         warnings.append("LLM anahtarı yok (GEMINI_API_KEY / OPENAI_API_KEY): ajanlar örnek (mock) yanıt verir.")
     return warnings
+
+
+def _check_cloud(settings) -> None:
+    """Bulutta sunucu internete açıktır; korumasız veya veri kaybedecek şekilde açılmaz."""
+    import os
+
+    missing = []
+    if admin_credentials() is None:
+        missing.append("ADMIN_USERNAME ve ADMIN_PASSWORD (giriş kapalıyken herkes kurucu olur)")
+    if len(os.getenv("SESSION_SECRET", "").strip()) < 32:
+        missing.append("SESSION_SECRET (en az 32 karakter; örn. python -c \"import secrets;print(secrets.token_hex(32))\")")
+    if not settings.database_url:
+        missing.append("DATABASE_URL (bulut diski kalıcı değil; veri her dağıtımda silinir)")
+    if settings.team_invite_code == "BCD-2026":
+        missing.append("TEAM_INVITE_CODE (varsayılan davet kodu herkesçe bilinir)")
+    if missing:
+        raise StartupError("Bulut modunda şu ortam değişkenleri zorunlu: " + "; ".join(missing))
 
 
 def _connect_error(exc: BaseException) -> StartupError:

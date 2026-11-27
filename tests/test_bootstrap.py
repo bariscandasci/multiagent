@@ -48,3 +48,31 @@ def test_first_start_imports_once_and_never_overwrites(monkeypatch, tmp_path):
         conn.execute("delete from app_settings where key = %s", (bootstrap.MARKER,))
     assert "mevcut veri korundu" in bootstrap.prepare_database(source)
     assert read_json(LEDGER_PATH)["fixed_monthly"][0]["amount"] == 99
+
+
+def test_cloud_mode_refuses_to_start_unprotected(monkeypatch):
+    from config import cloud_mode
+
+    monkeypatch.setenv("DEPLOY_MODE", "cloud")
+    assert cloud_mode()
+    monkeypatch.setenv("ADMIN_USERNAME", "")
+    monkeypatch.setenv("ADMIN_PASSWORD", "")
+    monkeypatch.setenv("SESSION_SECRET", "")
+    monkeypatch.setenv("DATABASE_URL", "")
+    monkeypatch.setenv("TEAM_INVITE_CODE", "")
+    with pytest.raises(bootstrap.StartupError) as caught:
+        bootstrap.check_environment()
+    for name in ("ADMIN_USERNAME", "SESSION_SECRET", "DATABASE_URL", "TEAM_INVITE_CODE"):
+        assert name in str(caught.value)
+    monkeypatch.setenv("ADMIN_USERNAME", "kurucu")
+    monkeypatch.setenv("ADMIN_PASSWORD", "gizli-sifre")
+    monkeypatch.setenv("SESSION_SECRET", "x" * 64)
+    monkeypatch.setenv("DATABASE_URL", "postgresql://u:p@db.example:5432/postgres")
+    monkeypatch.setenv("TEAM_INVITE_CODE", "KULUP-9431")
+    bootstrap.check_environment()
+    # Platform ortamı da bulut sayılır; DEPLOY_MODE=private bunu geçersiz kılar.
+    monkeypatch.delenv("DEPLOY_MODE")
+    monkeypatch.setenv("RAILWAY_ENVIRONMENT", "production")
+    assert cloud_mode()
+    monkeypatch.setenv("DEPLOY_MODE", "private")
+    assert not cloud_mode()

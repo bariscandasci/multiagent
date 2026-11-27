@@ -1,7 +1,9 @@
 const { app, BrowserWindow, Menu, session, desktopCapturer, shell } = require("electron");
 const path = require("path");
 
-const START_URL = process.env.BCD_OFFICE_URL || "https://bariscandasci.tail18e31a.ts.net/giris";
+// Sunucu adresi: BCD_SERVER_URL / NEXT_PUBLIC_SERVER_URL (ör. bulut adresi) veya eski BCD_OFFICE_URL.
+const SERVER_URL = (process.env.BCD_SERVER_URL || process.env.NEXT_PUBLIC_SERVER_URL || "").trim().replace(/\/+$/, "");
+const START_URL = process.env.BCD_OFFICE_URL || (SERVER_URL ? SERVER_URL + "/giris" : "https://bariscandasci.tail18e31a.ts.net/giris");
 // Masaüstü kabuğunun güncellemeleri (latest.yml + kurulum dosyası) bu adresten okunur.
 // Varsayılan: ofis sunucusunun /updates/ yolu. Başka bir sunucu için BCD_UPDATE_URL tanımlanabilir.
 const UPDATE_URL = process.env.BCD_UPDATE_URL || new URL("/updates/", START_URL).toString();
