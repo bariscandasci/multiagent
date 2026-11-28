@@ -23,6 +23,10 @@ class JoinBody(BaseModel):
 class UpdateBody(BaseModel):
     name: str | None = Field(default=None, max_length=60)
     icon: str | None = Field(default=None, max_length=40)
+    is_public: bool | None = None
+    category: str | None = Field(default=None, max_length=40)
+    description: str | None = Field(default=None, max_length=400)
+    banner_url: str | None = Field(default=None, max_length=40)
 
 
 class ChannelBody(BaseModel):
@@ -81,6 +85,20 @@ async def join_community(body: JoinBody, request: Request) -> dict:
     return joined
 
 
+@router.get("/discover")
+def discover(request: Request) -> dict:
+    from api.presence import get_hub
+
+    return store.discover(effective_account(request.scope), get_hub().online_usernames())
+
+
+@router.post("/{community_id}/join-public")
+async def join_public(community_id: str, request: Request) -> dict:
+    joined = _call(store.join_public, effective_account(request.scope), community_id)
+    await _notify(joined["id"])
+    return joined
+
+
 @router.get("/{community_id}")
 def read_community(community_id: str, request: Request) -> dict:
     return _call(store.detail, community_id, effective_account(request.scope))
@@ -88,7 +106,10 @@ def read_community(community_id: str, request: Request) -> dict:
 
 @router.patch("/{community_id}")
 async def update_community(community_id: str, body: UpdateBody, request: Request) -> dict:
-    result = _call(store.update, effective_account(request.scope), community_id, body.name, body.icon)
+    result = _call(
+        store.update, effective_account(request.scope), community_id, body.name, body.icon,
+        body.is_public, body.category, body.description, body.banner_url,
+    )
     await _notify(community_id)
     return result
 

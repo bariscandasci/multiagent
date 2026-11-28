@@ -462,6 +462,55 @@
     name.focus();
   }
 
+  const DISCOVER_CATEGORIES = [
+    "Gaming", "Music", "Entertainment", "Education", "Science & Technology",
+    "Content Creator", "Anime & Manga", "Movies & TV", "Other",
+  ];
+
+  // Sunucu Ayarları → Genel Bakış: Keşfet'te yayınlama, kategori, açıklama ve banner.
+  function overviewSection(detail, fail) {
+    const section = el("section", "community-section");
+    section.append(el("h3", "", "Genel Bakış"));
+    const publish = el("input");
+    publish.type = "checkbox";
+    publish.checked = Boolean(detail.is_public);
+    const toggle = el("label", "community-toggle discover-publish");
+    toggle.append(publish, el("span", "", "Bu topluluğu Keşfet sayfasında yayınla"));
+    const category = el("select", "community-select");
+    DISCOVER_CATEGORIES.forEach((name) => {
+      const option = el("option", "", name);
+      option.value = name;
+      option.selected = name === (detail.category || "Other");
+      category.append(option);
+    });
+    const description = el("textarea");
+    description.rows = 3;
+    description.maxLength = 300;
+    description.placeholder = "Keşfet kartında görünecek kısa tanıtım (en az 10 karakter)";
+    description.value = detail.description || "";
+    const banner = el("input");
+    banner.type = "file";
+    banner.accept = ".png,.jpg,.jpeg,.webp,.gif";
+    const save = el("button", "community-primary", "Genel Bakışı kaydet");
+    save.type = "button";
+    save.addEventListener("click", async () => {
+      save.disabled = true;
+      try {
+        const body = { category: category.value, description: description.value, is_public: publish.checked };
+        if (banner.files && banner.files[0]) body.banner_url = await uploadIcon(banner.files[0]);
+        await api("/api/communities/" + state.active, { method: "PATCH", body });
+        await refresh();
+        toast(publish.checked ? "Topluluk Keşfet'te yayınlanıyor." : "Genel bakış kaydedildi.");
+      } catch (failure) {
+        fail(failure);
+      } finally {
+        save.disabled = false;
+      }
+    });
+    section.append(toggle, field("Kategori", category), field("Açıklama", description), field("Banner görseli", banner), save);
+    return section;
+  }
+
   function openSettings() {
     const detail = state.detail;
     if (!detail) return;
@@ -469,6 +518,8 @@
     const error = el("p", "community-error");
     error.setAttribute("role", "status");
     const fail = (failure) => { error.textContent = failure.message; };
+
+    if (has("manage_server")) card.append(overviewSection(detail, fail));
 
     if (has("manage_server") && state.active !== DEFAULT_ID) {
       const section = el("section", "community-section");

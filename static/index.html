@@ -255,7 +255,7 @@
       .iso-bob, .iso-arm, .iso-screen, .role-dot { animation: none !important; }
     }
   </style>
-  <link rel="stylesheet" href="/style.css?v=20261128-21">
+  <link rel="stylesheet" href="/style.css?v=20261128-22">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Comic+Neue:wght@700&family=Orbitron:wght@700&family=Pacifico&family=Permanent+Marker&family=Press+Start+2P&family=Roboto+Mono:wght@700&family=UnifrakturCook:wght@700&display=swap">
 </head>
 <body data-mode="team" class="members-off">
@@ -278,6 +278,7 @@
         <button id="mode-command" class="rail-btn" type="button" data-mode="command" title="AI Departmanları" aria-label="AI Departmanları"><i data-lucide="bot" class="h-5 w-5"></i></button>
         <button id="mode-finance" class="rail-btn" type="button" data-mode="finance" title="Canlı Finans Defteri" aria-label="Canlı Finans Defteri"><i data-lucide="wallet" class="h-5 w-5"></i></button>
         <button id="mode-repos" class="rail-btn" type="button" data-mode="repos" title="Kayıtlı Projeler" aria-label="Kayıtlı Projeler"><i data-lucide="folder-git-2" class="h-5 w-5"></i></button>
+        <button id="mode-discover" class="rail-btn" type="button" title="Keşfet" aria-label="Keşfet"><i data-lucide="compass" class="h-5 w-5"></i></button>
         <button id="rail-add" class="rail-btn" type="button" title="Topluluk oluştur veya katıl" aria-label="Topluluk oluştur veya katıl"><i data-lucide="plus" class="h-5 w-5"></i></button>
         <button id="rail-help" class="rail-btn" type="button" title="Yardım ve indirme" aria-label="Yardım ve indirme"><i data-lucide="circle-help" class="h-5 w-5"></i></button>
       </nav>
@@ -307,6 +308,11 @@
             <ul id="voice-roster" class="voice-roster"></ul>
             </div>
             <p id="room-note" class="px-2 text-[11px] text-zinc-500" role="status"></p>
+          </div>
+          <div id="pane-discover" class="hidden discover-pane">
+            <p class="discover-pane-title">Keşfet</p>
+            <button class="nav-btn is-on" type="button" data-discover-tab="communities"><i data-lucide="compass" class="h-4 w-4"></i> Topluluklar</button>
+            <button class="nav-btn" type="button" data-discover-tab="themes"><i data-lucide="palette" class="h-4 w-4"></i> Temalar <span class="discover-soon">ÇOK YAKINDA</span></button>
           </div>
           <div id="pane-dm" class="hidden">
             <p class="side-kicker">Arkadaş ekle</p>
@@ -781,6 +787,31 @@
               <button id="composer-pop-close" type="button" aria-label="Kapat">×</button>
             </div>
             <div id="composer-pop-body" class="composer-pop-body"></div>
+          </div>
+        </section>
+
+        <section id="view-discover" class="hidden discover-stage" aria-label="Topluluk Keşfet">
+          <header class="discover-bar">
+            <nav id="discover-categories" class="discover-categories" aria-label="Kategoriler"></nav>
+            <label class="discover-search">
+              <input id="discover-search" type="search" placeholder="Toplulukları ara" aria-label="Toplulukları ara" autocomplete="off">
+              <i data-lucide="search" class="h-4 w-4" aria-hidden="true"></i>
+            </label>
+          </header>
+          <div id="discover-body" class="discover-body">
+            <div class="discover-hero">
+              <h2>Topluluğunu bul</h2>
+              <p>Oyundan yazılıma, müzikten eğitime: herkese açık topluluklara katıl, sohbete hemen başla.</p>
+            </div>
+            <p id="discover-status" class="discover-status" role="status"></p>
+            <div id="discover-grid" class="discover-grid"></div>
+          </div>
+          <div id="discover-themes" class="discover-body" hidden>
+            <div class="discover-soon-card">
+              <i data-lucide="palette" class="h-8 w-8" aria-hidden="true"></i>
+              <h2>Temalar yakında geliyor</h2>
+              <p>Arayüz renk temaları ve topluluk görünüm paketleri üzerinde çalışıyoruz.</p>
+            </div>
           </div>
         </section>
 
@@ -2035,18 +2066,19 @@
       const mode = modeOverride || (name === "finance" ? "finance"
         : name === "repos" ? "repos"
         : name === "dm" ? "dm"
+        : name === "discover" ? "discover"
         : (name === "channels" || name === "office" || name === "voice") ? "team"
         : "command");
       document.body.dataset.mode = mode;
       document.body.dataset.view = name;
       document.body.classList.toggle("room-live", name === "office");
-      ["team", "command", "finance", "repos", "dm"].forEach((key) => {
+      ["team", "command", "finance", "repos", "dm", "discover"].forEach((key) => {
         const pane = document.getElementById("pane-" + key);
         const rail = document.getElementById("mode-" + key);
         if (pane) pane.classList.toggle("hidden", key !== mode);
         if (rail) rail.classList.toggle("is-on", key === mode);
       });
-      ["command", "studio", "crm", "office", "channels", "finance", "repos", "voice", "dm"].forEach((key) => {
+      ["command", "studio", "crm", "office", "channels", "finance", "repos", "voice", "dm", "discover"].forEach((key) => {
         const view = document.getElementById("view-" + key);
         if (view) view.classList.toggle("hidden", key !== name);
       });
@@ -2826,9 +2858,9 @@
       <ol id="music-queue-list" class="music-queue-list"></ol>
     </div>
   </div>
-  <script src="/collab.js?v=20261128-10"></script>
+  <script src="/collab.js?v=20261128-11"></script>
   <script src="/mentions.js?v=20261127-1"></script>
-  <script src="/communities.js?v=20261128-2"></script>
+  <script src="/communities.js?v=20261128-3"></script>
   <script src="/channels.js?v=20261127-1"></script>
   <script src="/chatshare.js?v=20261128-4"></script>
   <script src="/music.js?v=20261128-2"></script>

@@ -13,6 +13,7 @@ Yetki kuralları:
 
 from __future__ import annotations
 
+import hashlib
 import re
 import secrets
 import threading
@@ -53,6 +54,42 @@ BUILTIN_ROLES = (
 )
 _guard = threading.RLock()
 _cache: dict[str, dict] = {}
+
+# ---- Keşfet ----
+CATEGORIES = (
+    "Gaming", "Music", "Entertainment", "Education", "Science & Technology",
+    "Content Creator", "Anime & Manga", "Movies & TV", "Other",
+)
+MAX_DESCRIPTION = 300
+# Vitrinde bu sayıdan az gerçek topluluk varsa örnek topluluklar da gösterilir.
+SHOWCASE_MIN = 8
+# Örnek topluluklar ilk "Katıl"da gerçek (herkese açık) topluluğa dönüşür; kimlik sabittir.
+FEATURED = (
+    {"slug": "yazilim-ai", "name": "Yazılım & AI Geliştiricileri", "category": "Science & Technology",
+     "description": "Python, JavaScript ve yapay zeka projeleri üzerine kod incelemesi, mimari tartışmaları ve haftalık hackathon'lar.",
+     "banner": "linear-gradient(135deg, #5865f2, #00a8fc)", "seed_members": 1284, "seed_online": 213},
+    {"slug": "okey-kulubu", "name": "Oyun & Okey Kulübü", "category": "Gaming",
+     "description": "Akşam Okey masaları, turnuvalar ve masa oyunu sohbetleri. Yeni başlayanlara kurallar kanalında yardım edilir.",
+     "banner": "linear-gradient(135deg, #248046, #57f287)", "seed_members": 842, "seed_online": 97},
+    {"slug": "espor-fps", "name": "E-Spor & FPS Topluluğu", "category": "Gaming",
+     "description": "Valorant, CS2 ve diğer FPS oyunlarında takım arkadaşı bulun, maç analizleri yapın, haftalık lig maçlarına katılın.",
+     "banner": "linear-gradient(135deg, #ed4245, #faa61a)", "seed_members": 2310, "seed_online": 388},
+    {"slug": "muzik-ureticileri", "name": "Müzik Üreticileri", "category": "Music",
+     "description": "Beat yapımı, miks ve mastering ipuçları; parçanızı paylaşın, geri bildirim alın, ortak projeler başlatın.",
+     "banner": "linear-gradient(135deg, #eb459e, #9b84ee)", "seed_members": 615, "seed_online": 54},
+    {"slug": "anime-manga", "name": "Anime & Manga Kulübü", "category": "Anime & Manga",
+     "description": "Sezonun animeleri, manga önerileri ve izleme partileri. Spoiler kanalları ayrı tutulur.",
+     "banner": "linear-gradient(135deg, #9b84ee, #f47fff)", "seed_members": 978, "seed_online": 121},
+    {"slug": "film-dizi", "name": "Film & Dizi Sohbeti", "category": "Movies & TV",
+     "description": "Vizyondaki filmler, dizi teorileri ve haftalık ortak izleme geceleri.",
+     "banner": "linear-gradient(135deg, #faa61a, #ed4245)", "seed_members": 433, "seed_online": 38},
+    {"slug": "ogrenme-alani", "name": "Birlikte Öğrenme Alanı", "category": "Education",
+     "description": "Sınav hazırlığı, dil öğrenme ve pomodoro odaları. Sesli kanallarda sessiz çalışma seansları.",
+     "banner": "linear-gradient(135deg, #00a8fc, #23a55a)", "seed_members": 721, "seed_online": 66},
+    {"slug": "icerik-ureticileri", "name": "İçerik Üreticileri", "category": "Content Creator",
+     "description": "YouTube, Twitch ve podcast üreticileri için kurgu, küçük resim ve büyüme taktikleri.",
+     "banner": "linear-gradient(135deg, #f0b232, #eb459e)", "seed_members": 356, "seed_online": 29},
+)
 
 
 class CommunityError(Exception):
@@ -283,6 +320,10 @@ def summary(doc: dict, account: dict | None) -> dict:
         "icon": doc.get("icon") or "",
         "default": doc["id"] == DEFAULT_ID,
         "agents_enabled": bool(doc.get("agents_enabled")),
+        "is_public": bool(doc.get("is_public")),
+        "category": doc.get("category") or "Other",
+        "description": doc.get("description") or "",
+        "banner_url": doc.get("banner_url") or "",
         "role": _role_view(role) if role else None,
         "permissions": [perm for perm in PERMISSIONS if can(doc, account, perm)],
     }
@@ -449,7 +490,16 @@ def join(account: dict | None, code: str) -> dict:
     raise CommunityError(404, "Bu davet koduyla bir topluluk bulunamadı.")
 
 
-def update(account: dict | None, community_id: str, name: str | None = None, icon: str | None = None) -> dict:
+def update(
+    account: dict | None,
+    community_id: str,
+    name: str | None = None,
+    icon: str | None = None,
+    is_public: bool | None = None,
+    category: str | None = None,
+    description: str | None = None,
+    banner_url: str | None = None,
+) -> dict:
     doc, _ = _require(load(community_id), account, "manage_server")
     with json_lock(_path(doc["id"])):
         if name is not None:
@@ -458,7 +508,118 @@ def update(account: dict | None, community_id: str, name: str | None = None, ico
             doc["name"] = _label(name, "Topluluk adı")
         if icon is not None:
             doc["icon"] = _icon(icon)
+        if category is not None:
+            if category not in CATEGORIES:
+                raise CommunityError(422, "Geçersiz kategori.")
+            doc["category"] = category
+        if description is not None:
+            doc["description"] = " ".join(str(description).split())[:MAX_DESCRIPTION]
+        if banner_url is not None:
+            doc["banner_url"] = _icon(banner_url)
+        if is_public is not None:
+            if is_public and len(doc.get("description") or "") < 10:
+                raise CommunityError(422, "Keşfet'te yayınlamak için en az 10 karakterlik bir açıklama yazın.")
+            doc["is_public"] = bool(is_public)
         _save(doc)
+    return summary(doc, account)
+
+
+def _featured_id(slug: str) -> str:
+    return "c-" + hashlib.sha1(("featured:" + slug).encode("utf-8")).hexdigest()[:10]
+
+
+def _member_count(doc: dict) -> int:
+    if doc["id"] == DEFAULT_ID:
+        # Giriş kapalıyken kayıtlı kişi olmayabilir; kurucu her zaman üyedir.
+        return max(1, len(_people(doc)))
+    names = {_fold(doc.get("owner"))} | {_fold(item["username"]) for item in doc["members"]}
+    return len(names - {""})
+
+
+def _online_count(doc: dict, online: set[str]) -> int:
+    if doc["id"] == DEFAULT_ID:
+        return sum(1 for person in _people(doc) if _fold(person["username"]) in online)
+    names = {_fold(doc.get("owner"))} | {_fold(item["username"]) for item in doc["members"]}
+    return len(names & online)
+
+
+def _card(doc: dict, account: dict | None, online: set[str]) -> dict:
+    return {
+        "id": doc["id"],
+        "name": doc["name"],
+        "icon": doc.get("icon") or "",
+        "banner_url": doc.get("banner_url") or "",
+        "banner": "",
+        "description": doc.get("description") or "",
+        "category": doc.get("category") or "Other",
+        "verified": doc["id"] == DEFAULT_ID or bool(doc.get("featured")),
+        "members": _member_count(doc),
+        "online": _online_count(doc, online),
+        "joined": member_role(doc, account) is not None,
+        "example": False,
+    }
+
+
+def discover(account: dict | None, online: set[str] | None = None) -> dict:
+    """Keşfet vitrini: herkese açık topluluklar; azsa örnek topluluklarla tamamlanır."""
+    online = {_fold(name) for name in (online or set())}
+    cards = [_card(doc, account, online) for doc in all_communities() if doc.get("is_public") or doc["id"] == DEFAULT_ID]
+    official = next((card for card in cards if card["id"] == DEFAULT_ID), None)
+    if official:
+        official["name"] = "BCD Technologies Resmi"
+        official["category"] = "Science & Technology"
+        official["description"] = official["description"] or (
+            "BCD TECHNOLOGIES resmi topluluğu: duyurular, AI ajanlarıyla çalışma, sesli toplantılar ve 3D ofis."
+        )
+        official["banner"] = "linear-gradient(135deg, #1e1f22, #5865f2)"
+    if len(cards) < SHOWCASE_MIN:
+        present = {card["id"] for card in cards}
+        for item in FEATURED:
+            if len(cards) >= SHOWCASE_MIN:
+                break
+            community_id = _featured_id(item["slug"])
+            if community_id in present:
+                continue
+            cards.append({
+                "id": community_id, "name": item["name"], "icon": "", "banner_url": "", "banner": item["banner"],
+                "description": item["description"], "category": item["category"], "verified": True,
+                "members": item["seed_members"], "online": item["seed_online"], "joined": False, "example": True,
+            })
+    cards.sort(key=lambda card: (card["id"] != DEFAULT_ID, card["example"], -card["online"], -card["members"], card["name"].casefold()))
+    return {"categories": list(CATEGORIES), "communities": cards}
+
+
+def join_public(account: dict | None, community_id: str) -> dict:
+    """Keşfet'ten katılım: herkese açık topluluğa davet kodu olmadan üye olur.
+
+    Örnek topluluk ilk katılımda gerçek, herkese açık bir topluluk olarak kurulur.
+    """
+    account = _require_account(account)
+    doc = load(community_id)
+    created = doc is None
+    if doc is None:
+        template = next((item for item in FEATURED if _featured_id(item["slug"]) == community_id), None)
+        if template is None:
+            raise CommunityError(404, "Topluluk bulunamadı.")
+        creds = admin_credentials()
+        doc = _normalize({
+            "id": community_id, "name": template["name"], "icon": "", "invite_code": _invite(),
+            "owner": creds[0] if creds else account["username"], "agents_enabled": False, "created_at": _now(),
+            "members": [], "is_public": True, "featured": True, "category": template["category"],
+            "description": template["description"], "banner_url": "",
+            "channels": [
+                {"name": "genel", "label": "genel", "kind": "text"},
+                {"name": "sohbet", "label": "Sohbet", "kind": "voice"},
+            ],
+        })
+    elif doc["id"] != DEFAULT_ID and not doc.get("is_public") and member_role(doc, account) is None:
+        raise CommunityError(403, "Bu topluluk Keşfet'te yayınlanmıyor; davet koduyla katılın.")
+    with json_lock(_path(doc["id"])):
+        joining = doc["id"] != DEFAULT_ID and member_role(doc, account) is None
+        if joining:
+            doc["members"].append({"username": account["username"], "role": "member", "joined_at": _now()})
+        if joining or created:
+            _save(doc)
     return summary(doc, account)
 
 

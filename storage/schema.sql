@@ -167,6 +167,12 @@ create table if not exists communities (
     created_at timestamptz,
     extra jsonb not null default '{}'::jsonb
 );
+-- Keşfet: herkese açık vitrin alanları.
+alter table communities add column if not exists is_public boolean not null default false;
+alter table communities add column if not exists category text not null default 'Other';
+alter table communities add column if not exists banner_url text not null default '';
+alter table communities add column if not exists description text not null default '';
+create index if not exists communities_public on communities (is_public) where is_public;
 create table if not exists community_roles (
     community_id text not null references communities (id) on delete cascade,
     id text not null,

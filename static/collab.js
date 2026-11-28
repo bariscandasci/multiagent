@@ -3769,4 +3769,165 @@
       refreshDirectory();
       if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
     });
+
+  // ---- Keşfet: herkese açık topluluk vitrini ----
+  const DISCOVER_ALL = "Tümü";
+  const discover = { category: DISCOVER_ALL, query: "", categories: [], cards: [], busy: false };
+  const VERIFIED_SVG = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0l1.9 1.5 2.4-.2.7 2.3 2 1.4-.9 2.2.9 2.3-2 1.3-.7 2.3-2.4-.2L8 16l-1.9-1.5-2.4.2-.7-2.3-2-1.3.9-2.3L1 5l2-1.4.7-2.3 2.4.2z"/><path d="M6.8 10.6L4.6 8.4l1-1 1.2 1.2 3.6-3.6 1 1z" fill="#fff"/></svg>';
+
+  function attachmentUrl(id) {
+    return /^att-[a-f0-9]{24}$/.test(String(id || "")) ? "/api/attachments/" + id : "";
+  }
+
+  function count(value) {
+    return Number(value || 0).toLocaleString("tr-TR");
+  }
+
+  function paintDiscoverCategories() {
+    const nav = document.getElementById("discover-categories");
+    if (!nav) return;
+    nav.replaceChildren();
+    [DISCOVER_ALL].concat(discover.categories).forEach((name) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "discover-category" + (name === discover.category ? " is-on" : "");
+      button.textContent = name;
+      button.setAttribute("aria-pressed", name === discover.category ? "true" : "false");
+      button.addEventListener("click", () => {
+        discover.category = name;
+        paintDiscoverCategories();
+        paintDiscoverGrid();
+      });
+      nav.append(button);
+    });
+  }
+
+  function discoverCard(card) {
+    const item = document.createElement("article");
+    item.className = "discover-card";
+    const banner = document.createElement("div");
+    banner.className = "discover-banner";
+    const bannerUrl = attachmentUrl(card.banner_url);
+    banner.style.background = bannerUrl ? 'center / cover no-repeat url("' + bannerUrl + '")' : (card.banner || "linear-gradient(135deg, " + hue(card.name) + ", #1e1f22)");
+    const icon = document.createElement("span");
+    icon.className = "discover-icon";
+    const iconUrl = attachmentUrl(card.icon);
+    if (iconUrl) icon.style.backgroundImage = 'url("' + iconUrl + '")';
+    else {
+      icon.style.background = hue(card.name);
+      icon.textContent = (card.name.match(/[\p{L}\p{N}]+/gu) || ["?"]).slice(0, 2).map((part) => part.charAt(0)).join("").toLocaleUpperCase("tr");
+    }
+    banner.append(icon);
+    const body = document.createElement("div");
+    body.className = "discover-card-body";
+    const title = document.createElement("h3");
+    const name = document.createElement("span");
+    name.textContent = card.name;
+    title.append(name);
+    if (card.verified) {
+      const badge = document.createElement("span");
+      badge.className = "discover-verified";
+      badge.title = card.id === "bcd" ? "Resmi topluluk" : "Doğrulanmış topluluk";
+      badge.innerHTML = VERIFIED_SVG;
+      title.append(badge);
+    }
+    const text = document.createElement("p");
+    text.className = "discover-desc";
+    text.textContent = card.description || "Bu topluluk henüz bir açıklama eklemedi.";
+    const foot = document.createElement("div");
+    foot.className = "discover-foot";
+    const online = document.createElement("span");
+    online.className = "discover-stat is-online";
+    online.textContent = count(card.online) + " çevrimiçi";
+    const members = document.createElement("span");
+    members.className = "discover-stat";
+    members.textContent = count(card.members) + " üye";
+    const action = document.createElement("button");
+    action.type = "button";
+    action.className = "discover-join";
+    action.textContent = card.joined ? "Aç" : "Katıl";
+    action.addEventListener("click", () => joinDiscovered(card, action));
+    foot.append(online, members, action);
+    body.append(title, text, foot);
+    item.append(banner, body);
+    return item;
+  }
+
+  function paintDiscoverGrid() {
+    const grid = document.getElementById("discover-grid");
+    const status = document.getElementById("discover-status");
+    if (!grid) return;
+    const needle = fold(discover.query.trim());
+    const shown = discover.cards.filter((card) => (discover.category === DISCOVER_ALL || card.category === discover.category)
+      && (!needle || fold(card.name + " " + card.description + " " + card.category).includes(needle)));
+    grid.replaceChildren(...shown.map(discoverCard));
+    if (status) status.textContent = shown.length ? "" : "Bu aramaya uygun topluluk bulunamadı.";
+  }
+
+  async function loadDiscover() {
+    const status = document.getElementById("discover-status");
+    if (status && !discover.cards.length) status.textContent = "Topluluklar yükleniyor...";
+    try {
+      const response = await fetch("/api/communities/discover", { credentials: "same-origin" });
+      if (!response.ok) throw new Error("GET /api/communities/discover " + response.status);
+      const body = await response.json();
+      discover.categories = body.categories || [];
+      discover.cards = body.communities || [];
+    } catch (error) {
+      if (status) status.textContent = "Topluluklar yüklenemedi. Bağlantınızı kontrol edin.";
+      return;
+    }
+    paintDiscoverCategories();
+    paintDiscoverGrid();
+  }
+
+  async function joinDiscovered(card, button) {
+    if (discover.busy) return;
+    discover.busy = true;
+    button.disabled = true;
+    try {
+      if (!card.joined) {
+        button.textContent = "Katılınıyor...";
+        const response = await fetch("/api/communities/" + encodeURIComponent(card.id) + "/join-public", { method: "POST", credentials: "same-origin" });
+        const body = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(body.detail || "Topluluğa katılınamadı.");
+        card.joined = true;
+        card.example = false;
+      }
+      if (window.showView) window.showView("channels");
+      if (window.bcdCommunities) await window.bcdCommunities.select(card.id);
+    } catch (error) {
+      button.textContent = card.joined ? "Aç" : "Katıl";
+      const status = document.getElementById("discover-status");
+      if (status) status.textContent = error.message;
+    } finally {
+      discover.busy = false;
+      button.disabled = false;
+    }
+  }
+
+  function showDiscoverTab(name) {
+    document.querySelectorAll("[data-discover-tab]").forEach((button) => button.classList.toggle("is-on", button.dataset.discoverTab === name));
+    const bodyNode = document.getElementById("discover-body");
+    const bar = document.querySelector(".discover-bar");
+    const themes = document.getElementById("discover-themes");
+    if (bodyNode) bodyNode.hidden = name !== "communities";
+    if (bar) bar.hidden = name !== "communities";
+    if (themes) themes.hidden = name !== "themes";
+  }
+
+  const discoverButton = document.getElementById("mode-discover");
+  if (discoverButton) discoverButton.addEventListener("click", () => {
+    if (window.showView) window.showView("discover");
+    showDiscoverTab("communities");
+    loadDiscover();
+  });
+  document.querySelectorAll("[data-discover-tab]").forEach((button) => {
+    button.addEventListener("click", () => showDiscoverTab(button.dataset.discoverTab));
+  });
+  const discoverSearch = document.getElementById("discover-search");
+  if (discoverSearch) discoverSearch.addEventListener("input", () => {
+    discover.query = discoverSearch.value;
+    paintDiscoverGrid();
+  });
 })();
