@@ -1234,8 +1234,6 @@ function leaveGameTable(options = {}) {
       camMode = "third";
       charMode = "third";
       followFounder = true;
-      followOrbitYaw = 0;
-      followOrbitPitch = 0;
       thirdGoal = behindFounder();
       camBlend = camera
         ? { fromPos: camera.position.clone(), fromQuat: camera.quaternion.clone(), t: 0 }
@@ -2477,6 +2475,17 @@ function dampAngle(current, target, amount) {
   return current + delta * amount;
 }
 
+/** En fazla maxRad radyan yaklaş (A/D ve yürüyüş yüzü için). */
+function turnToward(current, target, maxRad) {
+  let delta = target - current;
+  while (delta > Math.PI) delta -= Math.PI * 2;
+  while (delta < -Math.PI) delta += Math.PI * 2;
+  if (Math.abs(delta) <= maxRad) return target;
+  return current + Math.sign(delta) * maxRad;
+}
+
+const TURN_SPEED = 1.6; // rad/sn — A/D ve yüz dönüşü
+
 function showRipple(x, z) {
   if (!ripple) return;
   ripple.visible = true;
@@ -2699,7 +2708,8 @@ function moveFounder(dx, dz, dt) {
   if (!next) return 0;
   const moved = Math.hypot(next.x - founder.position.x, next.z - founder.position.z);
   if (moved > 0.0001) {
-    founder.rotation.y = dampAngle(founder.rotation.y, Math.atan2(next.x - founder.position.x, next.z - founder.position.z), 0.28);
+    const face = Math.atan2(next.x - founder.position.x, next.z - founder.position.z);
+    founder.rotation.y = turnToward(founder.rotation.y, face, TURN_SPEED * dt);
     founder.position.x = next.x;
     founder.position.z = next.z;
   }
@@ -2728,19 +2738,26 @@ function updateFounder(time, reduced, dt) {
     travel = null;
     pose = "walk";
     founder.position.y = 0;
-    const forward = new THREE.Vector3();
-    camera.getWorldDirection(forward);
-    forward.y = 0;
-    if (forward.lengthSq() < 0.0001) forward.set(0, 0, -1);
-    forward.normalize();
-    const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+    const stepDt = reduced ? 0.35 : dt;
+    // A/D: yerinde yumuşak dönüş (~1.6 rad/sn); W/S: bakış/yüz yönünde ilerle
+    const turn = ((held.l ? 1 : 0) + (held.r ? -1 : 0)) * TURN_SPEED * stepDt;
+    if (turn !== 0) {
+      if (camMode === "first") {
+        camYaw += turn;
+        founder.rotation.y = camYaw;
+      } else {
+        founder.rotation.y += turn;
+      }
+      moving = true;
+    }
+    const yaw = camMode === "first" ? camYaw : founder.rotation.y;
+    const forward = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
     const wish = new THREE.Vector3();
     if (held.f) wish.add(forward);
     if (held.b) wish.sub(forward);
-    if (held.r) wish.add(right);
-    if (held.l) wish.sub(right);
     if (wish.lengthSq() > 0) {
-      moving = moveFounder(wish.x, wish.z, reduced ? 0.35 : dt) > 0.0001;
+      moving = moveFounder(wish.x, wish.z, stepDt) > 0.0001 || moving;
+      if (camMode === "first") camYaw = founder.rotation.y;
     }
   } else if (travel) {
     const dx = travel.x - founder.position.x;
@@ -2774,8 +2791,9 @@ function updateFounder(time, reduced, dt) {
 }
 
 // ---- Kamera modları ----
-// third = Takip Kamerası (omuz üstü follow) · free = Serbest Kamera · first/table dahili
-const CAMERA_LABELS = { third: "Takip Kamerası", first: "Birinci Şahıs", free: "Serbest Kamera", table: "Masa Üstü" };
+// third = Takip · first = 1. Şahıs · free = Serbest · table = masa üstü
+const CAMERA_LABELS = { third: "Takip Kamerası", first: "1. Şahıs", free: "Serbest Kamera", table: "Masa Üstü" };
+const CAMERA_CYCLE = ["third", "first", "free"];
 let camMode = "third";
 let charMode = "third";
 let camYaw = 0;
@@ -2790,6 +2808,7 @@ let thirdGoal = null;
 let followOrbitYaw = 0;
 let followOrbitPitch = 0;
 let followLookDragging = false;
+let lookGestureActive = false;
 const FOLLOW_LERP = 0.12;
 const followFocus = new THREE.Vector3();
 const followDesired = new THREE.Vector3();
@@ -2865,8 +2884,7 @@ function setCameraMode(next, options = {}) {
   }
   if (next === "third") {
     charMode = "third";
-    followOrbitYaw = 0;
-    followOrbitPitch = 0;
+    // Oyuncunun bıraktığı orbit açılarını koru; moda geçişte sıfırlama yok
     thirdGoal = behindFounder();
     followFounder = true;
   }
@@ -2884,8 +2902,7 @@ function setCameraMode(next, options = {}) {
   camMode = next;
   controls.enabled = false;
   setFounderFirstPerson(next === "first" || next === "table");
-  if (next === "first") requestLook();
-  else releaseLook();
+  if (next !== "first") releaseLook();
   camBlend = options.instant ? null : { fromPos: camera.position.clone(), fromQuat: camera.quaternion.clone(), t: 0 };
   if (!camBlend) finishCameraBlend();
   paintCameraHud();
@@ -2897,8 +2914,6 @@ function forceThirdCamera() {
   camMode = "third";
   charMode = "third";
   followFounder = true;
-  followOrbitYaw = 0;
-  followOrbitPitch = 0;
   camBlend = null;
   setFounderFirstPerson(false);
   releaseLook();
@@ -2907,12 +2922,17 @@ function forceThirdCamera() {
   syncCameraModeToggle();
 }
 
+function cycleCameraMode() {
+  if (tableCamActive || camMode === "table") return;
+  const idx = CAMERA_CYCLE.indexOf(camMode);
+  const next = CAMERA_CYCLE[(idx < 0 ? 0 : idx + 1) % CAMERA_CYCLE.length];
+  setCameraMode(next);
+}
+
 function toggleFirstPerson() {
-  if (camMode === "free") {
-    setCameraMode(charMode === "first" ? "third" : "first");
-    return;
-  }
-  setCameraMode(camMode === "first" ? "third" : "first");
+  if (camMode === "first") setCameraMode("third");
+  else if (camMode === "free") setCameraMode(charMode === "first" ? "first" : "first");
+  else setCameraMode("first");
 }
 
 function toggleFreeCam() {
@@ -2949,6 +2969,12 @@ function cameraGoal(outPos, outQuat) {
 function finishCameraBlend() {
   camBlend = null;
   if (camMode === "table") return;
+  if (camMode === "first" || camMode === "free") {
+    cameraGoal(rigPos, rigQuat);
+    camera.position.copy(rigPos);
+    camera.quaternion.copy(rigQuat);
+    return;
+  }
   if (camMode !== "third") return;
   const goal = thirdGoal || behindFounder();
   camera.position.copy(goal.position);
@@ -2991,9 +3017,10 @@ function updateCameraRig(dt, reduced) {
     return;
   }
   if (camMode === "third" && founder && !glide) {
-    if (!followLookDragging) {
-      followOrbitYaw = THREE.MathUtils.damp(followOrbitYaw, 0, 3.8, dt);
-      followOrbitPitch = THREE.MathUtils.damp(followOrbitPitch, 0, 3.8, dt);
+    // Snap-back yok: yalnız W ile ileri giderken yumuşak arkaya hizala
+    if (held.f && !followLookDragging) {
+      followOrbitYaw = THREE.MathUtils.damp(followOrbitYaw, 0, 2.4, dt);
+      followOrbitPitch = THREE.MathUtils.damp(followOrbitPitch, 0, 2.4, dt);
     }
     followCameraPose(followDesired, followFocus);
     const blend = reduced ? 1 : FOLLOW_LERP;
@@ -3035,18 +3062,16 @@ function syncCameraModeToggle() {
   if (!btn) return;
   const atTable = camMode === "table" || tableCamActive;
   btn.hidden = atTable;
-  const follow = camMode === "third";
-  btn.textContent = follow ? "Takip Kamerası" : "Serbest Kamera";
-  btn.setAttribute("aria-pressed", follow ? "true" : "false");
-  btn.dataset.mode = camMode === "free" ? "free" : "follow";
-  btn.classList.toggle("is-follow", follow);
+  btn.textContent = CAMERA_LABELS[camMode] || "Takip Kamerası";
+  btn.setAttribute("aria-pressed", camMode === "third" ? "true" : "false");
+  btn.dataset.mode = camMode === "third" ? "follow" : camMode;
+  btn.classList.toggle("is-follow", camMode === "third");
+  btn.classList.toggle("is-first", camMode === "first");
   btn.classList.toggle("is-free", camMode === "free");
 }
 
 function toggleFollowFreeCam() {
-  if (tableCamActive || camMode === "table") return;
-  if (camMode === "free") setCameraMode("third");
-  else setCameraMode("free");
+  cycleCameraMode();
 }
 
 function paintCameraHud() {
@@ -3060,17 +3085,21 @@ function paintCameraHud() {
   toggle.type = "button";
   toggle.id = "camera-hud-toggle";
   toggle.className = "camera-hud-toggle";
-  toggle.textContent = camMode === "free" ? "Takip'e Geç" : "Serbest'e Geç";
+  toggle.textContent = "Mod Değiştir (V)";
   toggle.addEventListener("click", (event) => {
     event.preventDefault();
-    toggleFollowFreeCam();
+    cycleCameraMode();
   });
-  const rows = [hint("Sağ Tık", "Etrafa bak"), hint("Orta Tık", "Serbest / Takip")];
+  const rows = [
+    hint("V", "Takip / 1. Şahıs / Serbest"),
+    hint("Sol/Sağ Tık", "Etrafa bak"),
+  ];
   if (camMode === "first") {
     rows.push(pointerLocked() ? hint("Fare", "Etrafa bak") : hint("Tıkla", "Fareyi kilitle"));
     if (pointerLocked()) rows.push(hint("ESC", "İmleci serbest bırak"));
   }
   if (camMode === "free") rows.push(hint("WASD", "Uç"), hint("Q / E", "Alçal / Yüksel"), hint("Sürükle", "Bak"));
+  if (camMode === "third") rows.push(hint("W", "Kamerayı arkaya hizala"));
   if (camMode === "table") {
     hud.replaceChildren();
     paintLookVeil();
@@ -3199,27 +3228,27 @@ function bindCameraInput(canvas) {
   });
   if (canvas.parentElement) canvas.parentElement.appendChild(lookVeil);
   canvas.addEventListener("contextmenu", (event) => {
-    if (officeVisible() && camMode === "third") event.preventDefault();
+    if (officeVisible() && (camMode === "third" || camMode === "first")) event.preventDefault();
   });
   canvas.addEventListener("pointerdown", (event) => {
     if (event.button === 1) {
       event.preventDefault();
-      if (officeVisible()) toggleFollowFreeCam();
+      if (officeVisible()) cycleCameraMode();
       return;
     }
-    if (event.button === 2 && camMode === "third" && !tableCamActive) {
-      event.preventDefault();
+    const canLookDrag = !tableCamActive && (camMode === "third" || camMode === "first" || camMode === "free");
+    if ((event.button === 0 || event.button === 2) && canLookDrag) {
+      if (event.button === 2) event.preventDefault();
+      // 1. şahısta sol tık: kilit yoksa sürükleyerek bak; kilit varsa pointerlock mouse alır
+      if (camMode === "first" && event.button === 0 && !pointerLocked() && !settingsOpen()) {
+        // kısa tık kilidi veil ile; sürükleme look olarak işlenir
+      }
       followLookDragging = true;
-      look = { x: event.clientX, y: event.clientY, follow: true };
+      lookGestureActive = false;
+      look = { x: event.clientX, y: event.clientY, follow: true, button: event.button };
       try { canvas.setPointerCapture(event.pointerId); } catch (_) { /* ignore */ }
       return;
     }
-    if (event.button !== 0 || camMode === "third") return;
-    if (camMode === "first" && !pointerLocked() && !settingsOpen()) {
-      requestLook();
-      return;
-    }
-    if (!pointerLocked()) look = { x: event.clientX, y: event.clientY };
   });
   document.addEventListener("mousemove", (event) => {
     if (pointerLocked() && camMode === "first") applyLook(event.movementX || 0, event.movementY || 0, 0.0024);
@@ -3243,30 +3272,24 @@ function bindCameraInput(canvas) {
     if (event.button === 1) event.preventDefault();
   });
   window.addEventListener("pointermove", (event) => {
-    if (!look || pointerLocked()) return;
-    if (look.follow || camMode === "third") {
-      if (!followLookDragging) return;
-      const dx = event.clientX - look.x;
-      const dy = event.clientY - look.y;
-      look = { x: event.clientX, y: event.clientY, follow: true };
-      applyLook(dx, dy, 0.0048);
-      return;
-    }
-    if (camMode === "third") return;
+    if (!look || !followLookDragging || pointerLocked()) return;
     const dx = event.clientX - look.x;
     const dy = event.clientY - look.y;
-    look = { x: event.clientX, y: event.clientY };
-    applyLook(dx, dy, 0.0042);
+    if (!lookGestureActive && Math.hypot(dx, dy) < 4) return;
+    lookGestureActive = true;
+    look = { x: event.clientX, y: event.clientY, follow: true, button: look.button };
+    applyLook(dx, dy, 0.0048);
   });
   window.addEventListener("pointerup", () => {
     look = null;
     followLookDragging = false;
+    // lookGestureActive ofis tıklamasında temizlenir
   });
   window.addEventListener("keydown", (event) => {
     if (!officeVisible() || isTypingTarget(event.target) || event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.code === "KeyV" && !event.repeat) {
       event.preventDefault();
-      toggleFollowFreeCam();
+      cycleCameraMode();
       return;
     }
     if (event.code === "Escape" && settingsOpen()) {
@@ -3484,6 +3507,11 @@ function bindOfficeInput(canvas) {
   canvas.addEventListener("pointerup", (event) => {
     if (playDrag || (down && down.play)) {
       handlePlayPointerUp(event);
+      down = null;
+      return;
+    }
+    if (lookGestureActive) {
+      lookGestureActive = false;
       down = null;
       return;
     }
