@@ -1,5 +1,5 @@
 (function () {
-  // 3D Oyun Odası: Okey / 101 / Pişti / Tavla modalı ve masa katılımı.
+  // 3D Oyun Odası: gerçekçi Okey / 101 / Pişti / Tavla arayüzü (WS formatı aynı).
   const root = document.createElement("div");
   root.id = "game-root";
   root.innerHTML = [
@@ -8,7 +8,7 @@
     '  <button id="game-join-open" type="button">Oyuna Katıl / Masayı Aç</button>',
     "</div>",
     '<div id="game-modal" class="game-modal hidden" hidden>',
-    '  <div class="game-card">',
+    '  <div class="game-shell">',
     '    <header class="game-head">',
     '      <strong id="game-title">Masa</strong>',
     '      <div class="game-head-actions">',
@@ -23,6 +23,7 @@
     '    <p id="game-log" class="game-log"></p>',
     "  </div>",
     "</div>",
+    '<div id="game-flash" class="game-flash" hidden></div>',
   ].join("");
   document.body.appendChild(root);
 
@@ -34,9 +35,18 @@
   const title = document.getElementById("game-title");
   const meta = document.getElementById("game-meta");
   const log = document.getElementById("game-log");
+  const flash = document.getElementById("game-flash");
   let activeTable = "";
   let states = {};
   let offered = "";
+  let lastPistiLog = "";
+  let tavlaFrom = null;
+
+  const SUIT = { S: "♠", H: "♥", D: "♦", C: "♣" };
+  const SUIT_CLASS = { S: "spade", H: "heart", D: "diamond", C: "club" };
+  const RANK = { 1: "A", 11: "J", 12: "Q", 13: "K" };
+  const COLOR_DOT = { K: "●", M: "●", S: "●", L: "●", J: "★" };
+  const DIE_FACE = ["", "⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
 
   function send(payload) {
     if (typeof window.bcdSend === "function") window.bcdSend(payload);
@@ -59,6 +69,7 @@
 
   function openModal(tableId) {
     activeTable = tableId;
+    tavlaFrom = null;
     modal.hidden = false;
     modal.classList.remove("hidden");
     send({ type: "game", action: "join", table_id: tableId });
@@ -70,138 +81,486 @@
     modal.classList.add("hidden");
   }
 
+  function showFlash(text) {
+    flash.hidden = false;
+    flash.textContent = text;
+    flash.classList.remove("is-show");
+    void flash.offsetWidth;
+    flash.classList.add("is-show");
+    clearTimeout(showFlash._t);
+    showFlash._t = setTimeout(() => {
+      flash.classList.remove("is-show");
+      flash.hidden = true;
+    }, 1600);
+  }
+
+  function playerName(seat, you) {
+    if (!seat) return "Boş";
+    if (you !== undefined && seat === states[activeTable]?.players?.[you]) return "Sen";
+    return (seat.name || "Oyuncu") + (seat.bot ? " · bot" : "");
+  }
+
+  function initial(seat) {
+    const name = (seat && seat.name) || "?";
+    return name.trim().charAt(0).toUpperCase() || "?";
+  }
+
+  function phaseLabel(phase) {
+    if (phase === "lobby") return "Bekleme";
+    if (phase === "play") return "Oynanıyor";
+    if (phase === "ended") return "Bitti";
+    return phase || "—";
+  }
+
   function paint() {
     const state = states[activeTable];
     if (!state || !board) return;
     title.textContent = state.label || activeTable;
-    const names = (state.players || []).map((seat, index) => (seat ? (index === state.you ? "Sen" : seat.name) + (seat.bot ? " (bot)" : "") : "—"));
-    meta.textContent = state.phase + " · Sıra: " + (state.turn + 1) + " · " + names.join(" · ");
+    const names = (state.players || []).map((seat, index) => {
+      if (!seat) return "—";
+      return (index === state.you ? "Sen" : seat.name) + (seat.bot ? " (bot)" : "");
+    });
+    const turnSeat = (state.players || [])[state.turn];
+    meta.textContent = phaseLabel(state.phase) + " · Sıra: " + (turnSeat ? turnSeat.name : "—") + " · " + names.join(" · ");
     log.textContent = (state.log || []).join(" · ");
     board.replaceChildren();
+    board.className = "game-board kind-" + (state.kind || "lobby");
+    if (state.phase === "lobby" || state.phase === "ended") {
+      paintLobby(state);
+      return;
+    }
     if (state.kind === "okey" || state.kind === "okey101") paintOkey(state);
     else if (state.kind === "pisti") paintPisti(state);
     else paintTavla(state);
+    const joined = (state.log || []).join(" ");
+    if (state.kind === "pisti" && /pişti|pisti/i.test(joined) && joined !== lastPistiLog) {
+      lastPistiLog = joined;
+      showFlash("PİŞTİ! +10");
+    }
   }
 
-  function tileLabel(tile) {
-    if (!tile) return "";
-    if (tile.joker) return "★";
-    return (tile.c || "") + (tile.v || "");
+  function paintLobby(state) {
+    const wrap = document.createElement("div");
+    wrap.className = "game-lobby";
+    const seats = document.createElement("div");
+    seats.className = "game-lobby-seats";
+    (state.players || []).forEach((seat, index) => {
+      const card = document.createElement("div");
+      card.className = "game-lobby-seat" + (seat ? " is-filled" : "");
+      card.innerHTML = seat
+        ? '<span class="game-avatar">' + initial(seat) + "</span><strong>" + playerName(seat, state.you) + "</strong><em>Koltuk " + (index + 1) + "</em>"
+        : "<strong>Boş koltuk</strong><em>#" + (index + 1) + "</em>";
+      seats.append(card);
+    });
+    const hint = document.createElement("p");
+    hint.className = "game-hint";
+    hint.textContent = state.phase === "ended"
+      ? "El bitti. Yeni el için bot ekleyip Başlat’a basın."
+      : "Oyuncular oturunca Başlat’a basın. Eksik koltuklara Bot Ekle ile doldurun.";
+    wrap.append(seats, hint);
+    board.append(wrap);
+  }
+
+  function tileEl(tile, opts) {
+    opts = opts || {};
+    const node = document.createElement(opts.button ? "button" : "div");
+    if (opts.button) node.type = "button";
+    node.className = "okey-tile" + (tile && (tile.is_okey || tile.joker) ? " is-okey" : "") + (opts.faceDown ? " is-back" : "") + (opts.small ? " is-small" : "");
+    if (opts.faceDown || !tile) {
+      node.innerHTML = '<span class="okey-tile-back"></span>';
+      return node;
+    }
+    const color = tile.joker ? "J" : (tile.c || "");
+    node.dataset.color = color;
+    if (opts.draggable) {
+      node.draggable = true;
+      node.dataset.tileId = tile.id;
+    }
+    const value = tile.joker ? "★" : String(tile.v || "");
+    node.innerHTML = [
+      '<span class="okey-tile-val">' + value + "</span>",
+      '<span class="okey-tile-mark">' + (COLOR_DOT[color] || "●") + "</span>",
+      tile.is_okey || tile.joker ? '<span class="okey-tile-star" aria-hidden="true">✦</span>' : "",
+    ].join("");
+    return node;
+  }
+
+  function seatRing(state) {
+    const players = state.players || [];
+    const you = typeof state.you === "number" ? state.you : 0;
+    const order = [];
+    for (let i = 0; i < players.length; i += 1) order.push((you + i) % players.length);
+    // slots: 0=you(bottom), 1=right, 2=top, 3=left for 4 seats; for 2: bottom/top
+    const map = players.length === 2
+      ? { 0: "south", 1: "north" }
+      : { 0: "south", 1: "east", 2: "north", 3: "west" };
+    return order.map((seatIndex, rel) => ({
+      seatIndex,
+      seat: players[seatIndex],
+      slot: map[rel] || "south",
+      isYou: seatIndex === you,
+    }));
   }
 
   function paintOkey(state) {
     const pub = state.public || {};
-    const top = document.createElement("div");
-    top.className = "game-row";
-    top.innerHTML = "<span>Gösterge: <b>" + tileLabel(pub.indicator) + "</b></span><span>Okey: <b>" + tileLabel(pub.okey) + "</b></span><span>Deste: " + (pub.stock_left || 0) + "</span>";
-    board.append(top);
-    const discard = document.createElement("div");
-    discard.className = "game-row";
-    const last = (pub.discard || [])[(pub.discard || []).length - 1];
+    const table = document.createElement("div");
+    table.className = "okey-table";
+    const ring = seatRing(state);
+    const discard = pub.discard || [];
+    const lastDiscard = discard[discard.length - 1];
+    const prevRel = ring.length > 1 ? ring.length - 1 : 0;
+
+    ring.forEach((info, rel) => {
+      if (info.isYou) return;
+      const slot = document.createElement("div");
+      slot.className = "okey-seat okey-seat-" + info.slot + (state.turn === info.seatIndex ? " is-turn" : "");
+      const counts = (pub.hand_counts || {})[info.seat && info.seat.id] || 0;
+      slot.innerHTML = [
+        '<div class="okey-seat-head">',
+        '  <span class="game-avatar">' + initial(info.seat) + "</span>",
+        "  <div><strong>" + (info.seat ? info.seat.name : "Boş") + "</strong>",
+        "  <em>" + counts + " taş</em></div>",
+        "</div>",
+        '<div class="okey-closed-rack"></div>',
+      ].join("");
+      const rack = slot.querySelector(".okey-closed-rack");
+      const show = Math.min(counts, 14);
+      for (let i = 0; i < show; i += 1) rack.append(tileEl(null, { faceDown: true, small: true }));
+      table.append(slot);
+
+      const corner = document.createElement("div");
+      corner.className = "okey-discard-slot okey-discard-" + info.slot;
+      if (rel === prevRel && lastDiscard) corner.append(tileEl(lastDiscard, { small: true }));
+      else corner.innerHTML = '<span class="okey-discard-empty">Atış</span>';
+      table.append(corner);
+    });
+
+    const center = document.createElement("div");
+    center.className = "okey-center";
+    const stock = document.createElement("button");
+    stock.type = "button";
+    stock.className = "okey-stock";
+    stock.innerHTML = '<span class="okey-stock-stack"></span><strong>' + (pub.stock_left || 0) + "</strong><em>Deste</em>";
+    stock.addEventListener("click", () => send({ type: "game", action: "move", table_id: activeTable, step: "draw_stock" }));
+    const indicator = document.createElement("div");
+    indicator.className = "okey-indicator";
+    indicator.innerHTML = "<em>Gösterge</em>";
+    indicator.append(tileEl(pub.indicator));
     const discardBtn = document.createElement("button");
     discardBtn.type = "button";
-    discardBtn.textContent = last ? "Yerden al (" + tileLabel(last) + ")" : "Yer boş";
-    discardBtn.disabled = !last;
+    discardBtn.className = "okey-discard-pile";
+    discardBtn.innerHTML = "<em>Yerden</em>";
+    if (lastDiscard) discardBtn.append(tileEl(lastDiscard));
+    else discardBtn.innerHTML += '<span class="okey-discard-empty">Boş</span>';
+    discardBtn.disabled = !lastDiscard;
     discardBtn.addEventListener("click", () => send({ type: "game", action: "move", table_id: activeTable, step: "draw_discard" }));
-    const stockBtn = document.createElement("button");
-    stockBtn.type = "button";
-    stockBtn.textContent = "Ortadan çek";
-    stockBtn.addEventListener("click", () => send({ type: "game", action: "move", table_id: activeTable, step: "draw_stock" }));
-    discard.append(stockBtn, discardBtn);
-    board.append(discard);
-    const hand = document.createElement("div");
-    hand.className = "game-hand";
-    (state.hand || []).forEach((tile) => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "game-tile" + (tile.is_okey || tile.joker ? " is-okey" : "");
-      btn.dataset.color = tile.c || "";
-      btn.textContent = tileLabel(tile);
-      btn.draggable = true;
-      btn.addEventListener("dragstart", (event) => event.dataTransfer.setData("text/tile", tile.id));
-      btn.addEventListener("click", () => send({ type: "game", action: "move", table_id: activeTable, step: "discard", tile_id: tile.id }));
-      hand.append(btn);
+    center.append(stock, indicator, discardBtn);
+    table.append(center);
+
+    const youInfo = ring.find((item) => item.isYou);
+    const youZone = document.createElement("div");
+    youZone.className = "okey-you" + (state.turn === (youInfo && youInfo.seatIndex) ? " is-turn" : "");
+    const youHead = document.createElement("div");
+    youHead.className = "okey-you-head";
+    youHead.innerHTML = '<span class="game-avatar">' + initial(youInfo && youInfo.seat) + "</span><strong>Sen</strong><em>Istaka</em>";
+    const discardDrop = document.createElement("div");
+    discardDrop.className = "okey-throw-zone";
+    discardDrop.innerHTML = "<span>Taşı atmak için buraya bırakın veya çift tıklayın</span>";
+    discardDrop.addEventListener("dragover", (event) => event.preventDefault());
+    discardDrop.addEventListener("drop", (event) => {
+      event.preventDefault();
+      const tileId = event.dataTransfer.getData("text/tile");
+      if (tileId) send({ type: "game", action: "move", table_id: activeTable, step: "discard", tile_id: tileId });
     });
-    hand.addEventListener("dragover", (event) => event.preventDefault());
-    hand.addEventListener("drop", (event) => {
+
+    const rack = document.createElement("div");
+    rack.className = "okey-rack";
+    const row1 = document.createElement("div");
+    row1.className = "okey-rack-row";
+    const row2 = document.createElement("div");
+    row2.className = "okey-rack-row";
+    const hand = state.hand || [];
+    const mid = Math.ceil(hand.length / 2);
+    hand.forEach((tile, index) => {
+      const el = tileEl(tile, { button: true, draggable: true });
+      el.addEventListener("dragstart", (event) => {
+        event.dataTransfer.setData("text/tile", tile.id);
+        el.classList.add("is-dragging");
+      });
+      el.addEventListener("dragend", () => el.classList.remove("is-dragging"));
+      el.addEventListener("dblclick", () => send({ type: "game", action: "move", table_id: activeTable, step: "discard", tile_id: tile.id }));
+      el.addEventListener("dragover", (event) => event.preventDefault());
+      el.addEventListener("drop", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const moved = event.dataTransfer.getData("text/tile");
+        if (!moved || moved === tile.id) return;
+        const ids = hand.map((item) => item.id);
+        const from = ids.indexOf(moved);
+        const to = ids.indexOf(tile.id);
+        if (from < 0 || to < 0) return;
+        ids.splice(from, 1);
+        ids.splice(to, 0, moved);
+        send({ type: "game", action: "move", table_id: activeTable, step: "arrange", order: ids });
+      });
+      (index < mid ? row1 : row2).append(el);
+    });
+    rack.append(row1, row2);
+    rack.addEventListener("dragover", (event) => event.preventDefault());
+    rack.addEventListener("drop", (event) => {
       event.preventDefault();
       const moved = event.dataTransfer.getData("text/tile");
-      const ids = (state.hand || []).map((tile) => tile.id);
+      if (!moved) return;
+      const ids = hand.map((item) => item.id);
       const from = ids.indexOf(moved);
       if (from < 0) return;
       ids.splice(from, 1);
       ids.push(moved);
       send({ type: "game", action: "move", table_id: activeTable, step: "arrange", order: ids });
     });
-    board.append(hand);
-    const hint = document.createElement("p");
-    hint.className = "game-hint";
-    hint.textContent = "Taşı atmak için tıklayın · Sürükleyerek dizyin · Önce ortadan/yerden çekin";
-    board.append(hint);
+    youZone.append(youHead, discardDrop, rack);
+    table.append(youZone);
+    board.append(table);
+  }
+
+  function cardFace(card, opts) {
+    opts = opts || {};
+    const node = document.createElement(opts.button ? "button" : "div");
+    if (opts.button) node.type = "button";
+    node.className = "pk-card" + (card && card.hidden ? " is-back" : "") + (opts.fan ? " is-fan" : "") + (opts.throwing ? " is-throw" : "");
+    if (!card || card.hidden) {
+      node.innerHTML = '<span class="pk-back"></span>';
+      return node;
+    }
+    const suit = SUIT[card.s] || card.s;
+    const rank = RANK[card.r] || String(card.r);
+    node.classList.add("suit-" + (SUIT_CLASS[card.s] || "spade"));
+    node.innerHTML = [
+      '<span class="pk-corner top"><b>' + rank + "</b><i>" + suit + "</i></span>",
+      '<span class="pk-suit">' + suit + "</span>",
+      '<span class="pk-corner bot"><b>' + rank + "</b><i>" + suit + "</i></span>",
+    ].join("");
+    return node;
   }
 
   function paintPisti(state) {
     const pub = state.public || {};
+    const table = document.createElement("div");
+    table.className = "pisti-table";
+
+    const opponents = document.createElement("div");
+    opponents.className = "pisti-opponents";
+    (state.players || []).forEach((seat, index) => {
+      if (!seat || index === state.you) return;
+      const node = document.createElement("div");
+      node.className = "pisti-opp" + (state.turn === index ? " is-turn" : "");
+      const count = (pub.hand_counts || {})[seat.id] || 0;
+      node.innerHTML = '<span class="game-avatar">' + initial(seat) + "</span><strong>" + seat.name + "</strong><em>" + count + " kart</em>";
+      const backs = document.createElement("div");
+      backs.className = "pisti-opp-cards";
+      for (let i = 0; i < Math.min(count, 4); i += 1) backs.append(cardFace({ hidden: true }));
+      node.append(backs);
+      opponents.append(node);
+    });
+    table.append(opponents);
+
+    const center = document.createElement("div");
+    center.className = "pisti-center";
+    const stock = document.createElement("div");
+    stock.className = "pisti-stock";
+    stock.innerHTML = '<span class="pk-back"></span><strong>' + (pub.stock_left || 0) + "</strong>";
     const floor = document.createElement("div");
-    floor.className = "game-hand";
-    (pub.floor || []).forEach((card) => {
-      const node = document.createElement("span");
-      node.className = "game-card" + (card.hidden ? " is-hidden" : "");
-      node.textContent = card.hidden ? "🂠" : (card.s + card.r);
-      floor.append(node);
+    floor.className = "pisti-floor";
+    (pub.floor || []).forEach((card, index) => {
+      const el = cardFace(card);
+      el.style.setProperty("--fan", String((index - ((pub.floor || []).length - 1) / 2) * 8) + "deg");
+      el.style.setProperty("--lift", String(index * 2) + "px");
+      floor.append(el);
     });
-    board.append(floor);
+    if (!(pub.floor || []).length) floor.innerHTML = '<span class="pisti-floor-empty">Orta boş</span>';
+    center.append(stock, floor);
+    table.append(center);
+
+    const scores = document.createElement("div");
+    scores.className = "pisti-scores";
+    (state.players || []).forEach((seat) => {
+      if (!seat) return;
+      const score = (state.scores || {})[seat.id] || 0;
+      const chip = document.createElement("span");
+      chip.textContent = (seat.id === (state.players[state.you] && state.players[state.you].id) ? "Sen" : seat.name) + ": " + score;
+      scores.append(chip);
+    });
+    table.append(scores);
+
     const hand = document.createElement("div");
-    hand.className = "game-hand";
-    (state.hand || []).forEach((card) => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "game-card";
-      btn.textContent = card.s + card.r;
-      btn.addEventListener("click", () => send({ type: "game", action: "move", table_id: activeTable, card_id: card.id }));
-      hand.append(btn);
+    hand.className = "pisti-hand";
+    const cards = state.hand || [];
+    cards.forEach((card, index) => {
+      const el = cardFace(card, { button: true, fan: true });
+      const offset = index - (cards.length - 1) / 2;
+      el.style.setProperty("--fan", String(offset * 9) + "deg");
+      el.style.setProperty("--x", String(offset * 28) + "px");
+      el.addEventListener("click", () => {
+        el.classList.add("is-throw");
+        setTimeout(() => send({ type: "game", action: "move", table_id: activeTable, card_id: card.id }), 220);
+      });
+      hand.append(el);
     });
-    board.append(hand);
-    const scores = document.createElement("p");
-    scores.className = "game-hint";
-    scores.textContent = "Skor: " + JSON.stringify(state.scores || {}) + " · Deste: " + (pub.stock_left || 0);
-    board.append(scores);
+    table.append(hand);
+    board.append(table);
+  }
+
+  function checkerStack(count, color) {
+    const wrap = document.createElement("div");
+    wrap.className = "bg-stack color-" + color;
+    const show = Math.min(Math.abs(count), 5);
+    for (let i = 0; i < show; i += 1) {
+      const chip = document.createElement("span");
+      chip.className = "bg-chip";
+      chip.style.setProperty("--i", String(i));
+      wrap.append(chip);
+    }
+    if (Math.abs(count) > 5) {
+      const badge = document.createElement("em");
+      badge.className = "bg-badge";
+      badge.textContent = "x" + Math.abs(count);
+      wrap.append(badge);
+    }
+    return wrap;
+  }
+
+  function legalTargets(state, from) {
+    const pub = state.public || {};
+    const moves = pub.moves_left || [];
+    const youId = state.players[state.you] && state.players[state.you].id;
+    const isWhite = youId === pub.white;
+    const boardArr = pub.board || [];
+    const bar = (pub.bar || {})[youId] || 0;
+    const targets = new Set();
+    if (!moves.length) return targets;
+    if (bar > 0) {
+      moves.forEach((die) => {
+        const entry = isWhite ? die - 1 : 24 - die;
+        if (entry < 0 || entry > 23) return;
+        const target = boardArr[entry];
+        if ((isWhite && target >= -1) || (!isWhite && target <= 1)) targets.add(entry);
+      });
+      return targets;
+    }
+    if (from == null || from < 0) return targets;
+    const stack = boardArr[from] || 0;
+    if ((isWhite && stack <= 0) || (!isWhite && stack >= 0)) return targets;
+    moves.forEach((die) => {
+      const to = isWhite ? from + die : from - die;
+      if (to < 0 || to > 23) return;
+      const target = boardArr[to];
+      if ((isWhite && target >= -1) || (!isWhite && target <= 1)) targets.add(to);
+    });
+    return targets;
   }
 
   function paintTavla(state) {
     const pub = state.public || {};
+    const boardArr = pub.board || Array(24).fill(0);
+    const youId = state.players[state.you] && state.players[state.you].id;
+    const isWhite = youId === pub.white;
+    const wrap = document.createElement("div");
+    wrap.className = "bg-wrap";
+
     const tools = document.createElement("div");
-    tools.className = "game-row";
+    tools.className = "bg-tools";
+    const diceBox = document.createElement("div");
+    diceBox.className = "bg-dice";
+    const dice = pub.dice || [];
+    (dice.length ? dice : [0, 0]).forEach((n) => {
+      const die = document.createElement("span");
+      die.className = "bg-die" + (n ? "" : " is-empty");
+      die.textContent = n ? (DIE_FACE[n] || String(n)) : "?";
+      diceBox.append(die);
+    });
     const roll = document.createElement("button");
     roll.type = "button";
+    roll.className = "bg-roll";
     roll.textContent = "Zar At";
     roll.addEventListener("click", () => send({ type: "game", action: "move", table_id: activeTable, step: "roll" }));
-    tools.append(roll, document.createTextNode(" Zar: " + ((pub.dice || []).join("-") || "—") + " · Kalan: " + ((pub.moves_left || []).join(",") || "—")));
-    board.append(tools);
-    const grid = document.createElement("div");
-    grid.className = "tavla-grid";
-    (pub.board || []).forEach((count, index) => {
-      const cell = document.createElement("button");
-      cell.type = "button";
-      cell.className = "tavla-point";
-      cell.textContent = index + 1 + ":" + count;
-      cell.addEventListener("click", () => {
-        if (!grid.dataset.from) {
-          grid.dataset.from = String(index);
-          cell.classList.add("is-from");
+    const left = document.createElement("span");
+    left.className = "bg-moves";
+    left.textContent = (pub.moves_left || []).length ? ("Kalan: " + (pub.moves_left || []).join(" · ")) : "Zar bekleniyor";
+    tools.append(diceBox, roll, left);
+    wrap.append(tools);
+
+    const targets = legalTargets(state, tavlaFrom);
+    const boardEl = document.createElement("div");
+    boardEl.className = "bg-board";
+    const hinge = document.createElement("div");
+    hinge.className = "bg-hinge";
+    boardEl.append(hinge);
+
+    function pointButton(index, side) {
+      const count = boardArr[index] || 0;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "bg-point side-" + side + " tri-" + (index % 2 ? "dark" : "light");
+      if (tavlaFrom === index) btn.classList.add("is-from");
+      if (targets.has(index)) btn.classList.add("is-target");
+      const mine = (isWhite && count > 0) || (!isWhite && count < 0);
+      if (mine && (pub.moves_left || []).length) btn.classList.add("is-playable");
+      const triangle = document.createElement("span");
+      triangle.className = "bg-tri";
+      btn.append(triangle);
+      if (count) btn.append(checkerStack(count, count > 0 ? "white" : "black"));
+      btn.addEventListener("click", () => {
+        const barCount = (pub.bar || {})[youId] || 0;
+        if (barCount > 0) {
+          if (targets.has(index)) {
+            send({ type: "game", action: "move", table_id: activeTable, step: "play", from: -1, to: index });
+            tavlaFrom = null;
+            paint();
+          }
           return;
         }
-        const frm = Number(grid.dataset.from);
-        send({ type: "game", action: "move", table_id: activeTable, step: "play", from: frm, to: index });
-        delete grid.dataset.from;
+        if (tavlaFrom == null) {
+          if (!mine) return;
+          tavlaFrom = index;
+          paint();
+          return;
+        }
+        if (tavlaFrom === index) {
+          tavlaFrom = null;
+          paint();
+          return;
+        }
+        send({ type: "game", action: "move", table_id: activeTable, step: "play", from: tavlaFrom, to: index });
+        tavlaFrom = null;
       });
-      grid.append(cell);
-    });
-    board.append(grid);
-    const bar = document.createElement("p");
-    bar.className = "game-hint";
-    bar.textContent = "Bar: " + JSON.stringify(pub.bar || {}) + " · Toplanan: " + JSON.stringify(pub.off || {});
-    board.append(bar);
+      return btn;
+    }
+
+    const top = document.createElement("div");
+    top.className = "bg-row top";
+    for (let i = 12; i <= 23; i += 1) top.append(pointButton(i, "top"));
+    const bottom = document.createElement("div");
+    bottom.className = "bg-row bottom";
+    for (let i = 11; i >= 0; i -= 1) bottom.append(pointButton(i, "bottom"));
+    boardEl.append(top, bottom);
+
+    const bar = document.createElement("div");
+    bar.className = "bg-bar-rail";
+    const whiteBar = (pub.bar || {})[pub.white] || 0;
+    const blackBar = (pub.bar || {})[pub.black] || 0;
+    if (whiteBar) bar.append(checkerStack(whiteBar, "white"));
+    if (blackBar) bar.append(checkerStack(blackBar, "black"));
+    if (!whiteBar && !blackBar) bar.innerHTML = "<em>Bar</em>";
+    boardEl.append(bar);
+
+    const homes = document.createElement("div");
+    homes.className = "bg-homes";
+    const offW = (pub.off || {})[pub.white] || 0;
+    const offB = (pub.off || {})[pub.black] || 0;
+    homes.innerHTML = "<span>Toplanan · Beyaz " + offW + " · Siyah " + offB + "</span>";
+    wrap.append(boardEl, homes);
+    board.append(wrap);
   }
 
   joinOpen.addEventListener("click", () => { if (offered) openModal(offered); });
@@ -225,6 +584,13 @@
       states[payload.table_id] = payload.state;
       if (payload.table_id === activeTable) paint();
     }
-    if (payload.games) states = Object.assign(states, payload.games);
+    if (payload.games) {
+      states = Object.assign(states, payload.games);
+      if (activeTable && states[activeTable]) paint();
+    }
+    if (payload.error) {
+      log.textContent = payload.error;
+      if (/pişti|pisti/i.test(String(payload.error))) showFlash("PİŞTİ! +10");
+    }
   };
 })();
