@@ -467,6 +467,103 @@ function markSeat(group) {
   return group;
 }
 
+let gameRoomGroup = null;
+let roomThemeName = "default";
+const GAME_TABLES = [
+  { id: "okey", label: "Okey Masası", x: -7.2, z: -5.2, seats: 4, kind: "okey" },
+  { id: "okey101", label: "Okey 101 Masası", x: 7.2, z: -5.2, seats: 4, kind: "okey101" },
+  { id: "pisti", label: "Pişti Masası", x: -6.6, z: 5.4, seats: 4, kind: "pisti" },
+  { id: "tavla", label: "Tavla Masası", x: 6.8, z: 5.4, seats: 2, kind: "tavla" },
+];
+
+function clearGameRoom() {
+  if (!gameRoomGroup || !scene) return;
+  const remove = [];
+  seats.forEach((seat) => {
+    if (seat.userData && seat.userData.gameTable) remove.push(seat);
+  });
+  remove.forEach((seat) => {
+    const index = seats.indexOf(seat);
+    if (index >= 0) seats.splice(index, 1);
+  });
+  scene.remove(gameRoomGroup);
+  gameRoomGroup = null;
+  indexSeats();
+  if (window.bcdGameOffer) window.bcdGameOffer("");
+}
+
+function buildGameTable(def) {
+  const group = new THREE.Group();
+  group.position.set(def.x, 0, def.z);
+  const cloth = standard(def.kind === "tavla" ? 0x8b5a2b : 0x1f6b3a, { roughness: 0.55 });
+  const wood = standard(0x6a4228, { roughness: 0.62 });
+  addMesh(group, new THREE.BoxGeometry(2.4, 0.12, 2.4), wood, 0, 0.72, 0);
+  addMesh(group, new THREE.BoxGeometry(2.15, 0.04, 2.15), cloth, 0, 0.8, 0, false);
+  if (def.kind === "tavla") {
+    addMesh(group, new THREE.BoxGeometry(1.9, 0.03, 1.05), standard(0xc4a574, { roughness: 0.45 }), 0, 0.84, 0, false);
+    for (let i = 0; i < 6; i += 1) {
+      addMesh(group, new THREE.ConeGeometry(0.08, 0.28, 3), standard(i % 2 ? 0x1a1a1a : 0xe8dcc8), -0.7 + i * 0.22, 0.95, -0.28, false);
+      addMesh(group, new THREE.ConeGeometry(0.08, 0.28, 3), standard(i % 2 ? 0xe8dcc8 : 0x1a1a1a), -0.7 + i * 0.22, 0.95, 0.28, false);
+    }
+  } else if (def.kind === "pisti") {
+    addMesh(group, new THREE.BoxGeometry(0.35, 0.02, 0.5), standard(0xf2f3f5), 0, 0.86, 0, false);
+  } else {
+    addMesh(group, new THREE.BoxGeometry(1.4, 0.05, 0.28), standard(0xd7b58a), 0, 0.86, 0, false);
+    addMesh(group, new THREE.BoxGeometry(0.16, 0.05, 0.22), standard(0xda373c, { emissive: 0xda373c, emissiveIntensity: 0.25 }), 0.55, 0.9, 0, false);
+  }
+  const labelHost = document.createElement("div");
+  labelHost.className = "game-table-label";
+  labelHost.textContent = def.label;
+  const label = new CSS2DObject(labelHost);
+  label.position.set(0, 1.55, 0);
+  group.add(label);
+  const angles = def.seats === 2 ? [0, Math.PI] : [0, Math.PI / 2, Math.PI, -Math.PI / 2];
+  angles.forEach((yaw, index) => {
+    const dist = 1.45;
+    const chair = markSeat(makeChair(group, Math.sin(yaw) * dist, Math.cos(yaw) * dist, yaw + Math.PI));
+    chair.userData.gameTable = def.id;
+    chair.userData.gameSeat = index;
+    chair.userData.gameLabel = def.label;
+  });
+  obstacles.push({ x: def.x, z: def.z, r: 1.35 });
+  return group;
+}
+
+function buildGameRoom() {
+  clearGameRoom();
+  if (!scene) return;
+  gameRoomGroup = new THREE.Group();
+  gameRoomGroup.name = "game-room";
+  const warm = new THREE.PointLight(0xffc27a, 2.4, 18, 1.4);
+  warm.position.set(0, 3.4, 0);
+  gameRoomGroup.add(warm);
+  GAME_TABLES.forEach((def) => gameRoomGroup.add(buildGameTable(def)));
+  scene.add(gameRoomGroup);
+  indexSeats();
+  if (scene.fog) scene.fog.color.set(0xcbb79a);
+}
+
+function applyOfficeTheme(name) {
+  roomThemeName = name;
+  const game = name === "game" || /oyun/i.test(String(name || ""));
+  if (game) buildGameRoom();
+  else {
+    clearGameRoom();
+    if (scene && scene.fog) scene.fog.color.set(0xd9d2c6);
+  }
+}
+
+function refreshGameOffer() {
+  if (!window.bcdGameOffer) return;
+  if (pose !== "sit" || !ownSeatId) {
+    window.bcdGameOffer("");
+    return;
+  }
+  const seat = seats.find((item) => item.userData && item.userData.seatId === ownSeatId);
+  if (seat && seat.userData.gameTable) window.bcdGameOffer(seat.userData.gameTable, seat.userData.gameLabel);
+  else window.bcdGameOffer("");
+}
+
 function makePlant(parent, x, z) {
   const pot = addMesh(parent, new THREE.CylinderGeometry(0.16, 0.13, 0.22, 16), standard(0xc47a45, { roughness: 0.55 }), x, 0.11, z);
   pot.castShadow = true;
@@ -1072,6 +1169,7 @@ function standUp() {
   releaseOwnSeat();
   travel = null;
   pose = "stand";
+  refreshGameOffer();
   if (!founder) return;
   founder.position.y = 0;
   if (wasSitting) {
@@ -1172,6 +1270,7 @@ function finishTravel() {
     founder.position.set(job.seat.x, 0, job.seat.z);
     founder.rotation.y = job.seat.yaw;
     pose = "sit";
+    refreshGameOffer();
     return;
   }
   if (job.meet && people[job.meet]) {
@@ -3170,6 +3269,11 @@ async function bootOffice() {
   }
   officeBootAt = nowSeconds();
   if (typeof window.onOfficeReady === "function") window.onOfficeReady();
+  const themeSelect = document.getElementById("room-theme");
+  if (themeSelect) {
+    applyOfficeTheme(themeSelect.value || themeSelect.options[themeSelect.selectedIndex]?.text || "");
+    themeSelect.addEventListener("change", () => applyOfficeTheme(themeSelect.value || themeSelect.options[themeSelect.selectedIndex]?.text || ""));
+  }
   startLoop();
 }
 

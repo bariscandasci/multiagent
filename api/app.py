@@ -578,6 +578,10 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     def music_script() -> FileResponse:
         return FileResponse(ROOT / "static" / "music.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
 
+    @app.get("/games.js", include_in_schema=False)
+    def games_script() -> FileResponse:
+        return FileResponse(ROOT / "static" / "games.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
     @app.get("/chatshare.js", include_in_schema=False)
     def chatshare_script() -> FileResponse:
         return FileResponse(ROOT / "static" / "chatshare.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})

@@ -615,12 +615,17 @@
   window.addEventListener("unhandledrejection", (event) => reportCrash(event.reason));
 
   function onEvent(payload) {
+    if (payload.type === "game") {
+      if (window.bcdOnGameEvent) window.bcdOnGameEvent(payload);
+      return;
+    }
     if (payload.type === "music_state" || payload.type === "music_notice") {
       musicBridge(payload);
       return;
     }
     if (payload.type === "welcome") {
       window.setTimeout(() => musicBridge(payload), 0);
+      if (payload.games && window.bcdOnGameEvent) window.bcdOnGameEvent({ games: payload.games });
       if (connectionLost) {
         connectionLost = false;
         toast(voiceOn ? "Bağlantı yeniden kuruldu; sesli kanala tekrar bağlanılıyor." : "Bağlantı yeniden kuruldu.", "ok");

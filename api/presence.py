@@ -564,6 +564,7 @@ class PresenceHub:
             "media": screen,
             "office_screen_state": screen,
             "music": snapshot(self, peer_id),
+            "games": __import__("api.table_games", fromlist=["get_table_games"]).get_table_games().snapshot(),
         }
 
     def apply(self, peer_id: str, payload: Any) -> dict[str, Any] | None:
@@ -664,6 +665,10 @@ class PresenceHub:
             return {"type": "peer", "peer": self.peer_view(peer_id)}
         if kind == "ping":
             return {"type": "screen_sync", "office_screen_state": self.media_view(), "_direct": True}
+        if kind == "game":
+            from api.table_games import get_table_games
+
+            return get_table_games().handle(peer_id, self.peers.get(peer_id) or {}, payload)
         if kind == "screen_control":
             return self._screen_control(peer_id, payload)
         if kind == "chat":
@@ -1183,3 +1188,8 @@ async def serve_office(websocket: WebSocket) -> None:
                 await hub.broadcast({"type": "peer-left", "id": removed_id})
                 if owned_media:
                     await hub.broadcast(_board_event(), audience=hub.in_office(owned_media))
+                from api.table_games import get_table_games
+
+                for event in get_table_games().detach_peer(removed_id):
+                    if event:
+                        await hub.broadcast(event)
