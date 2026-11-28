@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>BCD Ofis — Giriş</title>
-  <meta name="theme-color" content="#1e1f22">
+  <meta name="theme-color" content="#0b0b10">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="BCD Ofis">
@@ -13,167 +13,523 @@
   <link rel="icon" href="/favicon.ico" sizes="any">
   <link rel="icon" href="/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet">
   <script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(function () {});</script>
   <style>
-    :root { color-scheme: dark; }
+    :root {
+      color-scheme: dark;
+      --bg: #0b0b10;
+      --left: #0e0e14;
+      --right: #13131b;
+      --text: #f2f3f5;
+      --muted: #949ba4;
+      --line: rgba(255,255,255,0.08);
+      --purple: #5865f2;
+      --purple-deep: #4752c4;
+      --danger: #da373c;
+      --ok: #3ba55d;
+      --font: "Inter", "Segoe UI", sans-serif;
+      --display: "Plus Jakarta Sans", Inter, sans-serif;
+      --title-h: 0px;
+    }
     * { box-sizing: border-box; }
-    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #111216; color: #f2f3f5; font-family: Inter, "Segoe UI", sans-serif; }
-    main { width: min(420px, calc(100% - 2rem)); background: #17181e; border: 1px solid rgba(255,255,255,0.06); border-radius: 16px; padding: 1.4rem; }
-    h1 { margin: 0; font-size: 1.15rem; letter-spacing: 0.04em; }
-    p.lead { margin: 0.35rem 0 1rem; color: #b5bac1; font-size: 0.88rem; }
-    .tabs { display: flex; gap: 0.4rem; margin-bottom: 1rem; }
-    .tabs button { flex: 1; border: 0; border-radius: 8px; background: transparent; color: #dbdee1; padding: 0.55rem; font: inherit; cursor: pointer; }
-    .tabs button[aria-selected="true"] { background: #3b3d46; color: white; }
-    form { display: grid; gap: 0.55rem; }
-    label { font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; color: #949ba4; }
-    input { width: 100%; border: 1px solid rgba(255,255,255,0.08); background: #1c1d24; color: white; border-radius: 8px; padding: 0.65rem 0.7rem; font: inherit; }
-    button.submit { border: 0; border-radius: 8px; background: #5865f2; color: white; padding: 0.7rem; font: inherit; font-weight: 600; cursor: pointer; }
-    .note { min-height: 1.2rem; margin: 0.6rem 0 0; color: #faa61a; font-size: 0.82rem; }
-    .download { display: block; margin-top: 0.85rem; border-radius: 8px; background: #5865f2; color: white; text-align: center; text-decoration: none; font-weight: 700; padding: 0.7rem; }
-    .hidden { display: none; }
-    .login-logo { display: block; width: 88px; height: 88px; margin: 0 auto 0.75rem; border-radius: 22px; box-shadow: 0 12px 30px rgba(0,0,0,0.45), 0 0 0 1px rgba(212,175,55,0.35); }
-    /* Modern kart: koyu zemin, hafif altın ambiyans, uygulamanın tasarım dili */
-    body { background: #0d0f12; position: relative; overflow-x: hidden; }
-    body::before { content: ""; position: fixed; inset: 0; pointer-events: none;
-      background: radial-gradient(45% 40% at 50% 22%, rgba(212, 175, 55, 0.14), transparent 70%), radial-gradient(30% 25% at 50% 18%, rgba(255,255,255,0.05), transparent 70%); }
-    main { position: relative; background: rgba(20, 23, 29, 0.92); border-color: rgba(255,255,255,0.07); border-radius: 20px; padding: 1.8rem 1.6rem 1.5rem;
-      box-shadow: 0 30px 70px rgba(0,0,0,0.5); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); animation: card-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1); }
-    h1, p.lead { text-align: center; }
-    h1 { color: #f2e3b3; letter-spacing: 0.12em; font-size: 1.05rem; }
-    .tabs { background: #0f1216; padding: 0.25rem; border-radius: 12px; border: 1px solid rgba(255,255,255,0.06); }
-    .tabs button { border-radius: 9px; transition: background 0.15s ease, color 0.15s ease; }
-    .tabs button[aria-selected="true"] { background: rgba(212, 175, 55, 0.14); color: #fff; box-shadow: inset 0 0 0 1px rgba(212, 175, 55, 0.35); }
-    input { background: #0f1216; border-radius: 10px; transition: border-color 0.15s ease, box-shadow 0.15s ease; }
-    input:focus { outline: none; border-color: #d4af37; box-shadow: 0 0 0 3px rgba(212, 175, 55, 0.14); }
-    button.submit { border-radius: 10px; background: #d4af37; color: #15171c; transition: filter 0.15s ease, transform 0.12s ease; }
-    button.submit:hover { filter: brightness(1.06); }
-    button.submit:active { transform: scale(0.98); }
-    .download { border-radius: 10px; background: transparent; border: 1px solid rgba(255,255,255,0.1); color: #dbdee1; font-weight: 600; }
-    .download:hover { border-color: rgba(212, 175, 55, 0.5); color: #fff; }
-    @keyframes card-in { from { opacity: 0; transform: translateY(10px) scale(0.99); } to { opacity: 1; transform: none; } }
-    @media (prefers-reduced-motion: reduce) { main { animation: none; } }
+    html, body { margin: 0; min-height: 100%; }
+    body {
+      min-height: 100vh; min-height: 100dvh;
+      font-family: var(--font); color: var(--text);
+      background: var(--bg);
+      display: grid; place-items: center;
+      padding: calc(1.25rem + var(--title-h)) 1rem 1.25rem;
+      overflow-x: hidden; position: relative;
+    }
+    body.is-desktop { --title-h: 36px; }
+    .stars, .stars::before, .stars::after {
+      content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+      background-image:
+        radial-gradient(1.5px 1.5px at 8% 18%, rgba(255,255,255,0.55), transparent),
+        radial-gradient(1px 1px at 22% 72%, rgba(255,255,255,0.35), transparent),
+        radial-gradient(1.5px 1.5px at 41% 28%, rgba(180,200,255,0.45), transparent),
+        radial-gradient(1px 1px at 63% 14%, rgba(255,255,255,0.4), transparent),
+        radial-gradient(1.5px 1.5px at 78% 62%, rgba(255,200,255,0.35), transparent),
+        radial-gradient(1px 1px at 91% 36%, rgba(255,255,255,0.3), transparent),
+        radial-gradient(1px 1px at 14% 48%, rgba(200,220,255,0.35), transparent),
+        radial-gradient(1.5px 1.5px at 52% 84%, rgba(255,255,255,0.28), transparent),
+        radial-gradient(1px 1px at 33% 8%, rgba(255,255,255,0.4), transparent),
+        radial-gradient(1px 1px at 70% 90%, rgba(180,180,255,0.3), transparent);
+      background-size: 100% 100%;
+      animation: twinkle 7s ease-in-out infinite alternate;
+      opacity: 0.85;
+    }
+    .stars::before { animation-delay: -2.4s; opacity: 0.45; transform: scale(1.05); }
+    .stars::after { animation-delay: -4.1s; opacity: 0.35; transform: scale(0.96); }
+    @keyframes twinkle { from { opacity: 0.55; } to { opacity: 0.95; } }
+
+    /* Electron title bar */
+    .desk-titlebar {
+      display: none; position: fixed; top: 0; left: 0; right: 0; height: 36px; z-index: 50;
+      background: #0b0b10; border-bottom: 1px solid rgba(255,255,255,0.06);
+      -webkit-app-region: drag; app-region: drag;
+      align-items: center; justify-content: space-between; padding: 0 0 0 12px;
+    }
+    body.is-desktop .desk-titlebar { display: flex; }
+    .desk-titlebar-brand { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; color: #dbdee1; }
+    .desk-titlebar-brand img { width: 18px; height: 18px; border-radius: 5px; }
+    .desk-win-controls { display: flex; height: 100%; -webkit-app-region: no-drag; app-region: no-drag; }
+    .desk-win-controls button {
+      width: 46px; height: 100%; border: 0; background: transparent; color: #dbdee1; cursor: pointer;
+      display: grid; place-items: center; font-size: 11px;
+    }
+    .desk-win-controls button:hover { background: rgba(255,255,255,0.08); }
+    .desk-win-controls button.is-close:hover { background: #da373c; color: #fff; }
+
+    .auth-shell { position: relative; z-index: 1; width: min(860px, 100%); }
+    .auth-card {
+      display: grid; grid-template-columns: 0.38fr 0.62fr; min-height: 520px;
+      border-radius: 20px; overflow: hidden; position: relative;
+      background: linear-gradient(#13131b, #13131b) padding-box,
+        linear-gradient(135deg, rgba(88,101,242,0.85), rgba(168,85,247,0.7), rgba(236,72,153,0.75)) border-box;
+      border: 1px solid transparent;
+      box-shadow:
+        0 0 0 1px rgba(88,101,242,0.12),
+        0 0 40px rgba(88,101,242,0.22),
+        0 0 80px rgba(168,85,247,0.12),
+        0 30px 80px rgba(0,0,0,0.55);
+      animation: card-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+    @keyframes card-in { from { opacity: 0; transform: translateY(12px) scale(0.985); } to { opacity: 1; transform: none; } }
+
+    .auth-left {
+      background: var(--left); display: grid; place-items: center; padding: 2rem 1.4rem; text-align: center;
+    }
+    .brand-mark {
+      width: 112px; height: 112px; border-radius: 28px; overflow: hidden;
+      box-shadow: 0 16px 40px rgba(0,0,0,0.45), 0 0 0 1px rgba(255,255,255,0.08), 0 0 28px rgba(88,101,242,0.25);
+    }
+    .brand-mark img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .brand-name {
+      margin: 1.1rem 0 0; font-family: var(--display); font-weight: 800; font-size: 1.35rem;
+      letter-spacing: -0.02em; color: #fff;
+    }
+    .brand-sub { margin: 0.25rem 0 0; color: var(--muted); font-size: 0.82rem; font-weight: 500; }
+
+    .auth-right {
+      background: var(--right); padding: 1.35rem 1.5rem 1.4rem; display: flex; flex-direction: column;
+      position: relative; min-width: 0;
+    }
+    .auth-top {
+      display: flex; align-items: center; gap: 0.65rem; min-height: 36px; margin-bottom: 0.35rem;
+    }
+    .back-btn {
+      width: 34px; height: 34px; border-radius: 999px; border: 1px solid var(--line);
+      background: rgba(255,255,255,0.03); color: #dbdee1; cursor: pointer;
+      display: grid; place-items: center; font-size: 1rem; line-height: 1;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .back-btn:hover { background: rgba(255,255,255,0.08); border-color: rgba(255,255,255,0.16); }
+    .back-btn[hidden] { display: none !important; }
+    .step-title {
+      margin: 0; font-family: var(--display); font-weight: 800; font-size: 1.45rem;
+      letter-spacing: -0.03em; line-height: 1.2; color: #fff;
+    }
+    .step-lead { margin: 0.35rem 0 0; color: var(--muted); font-size: 0.9rem; line-height: 1.45; }
+
+    .step { display: none; flex: 1; flex-direction: column; animation: step-in 0.22s ease; }
+    .step.is-on { display: flex; }
+    @keyframes step-in { from { opacity: 0; transform: translateX(8px); } to { opacity: 1; transform: none; } }
+
+    .stack { display: grid; gap: 0.7rem; margin-top: 1.2rem; }
+    .btn {
+      width: 100%; border-radius: 12px; padding: 0.85rem 1rem; font: inherit; font-weight: 600;
+      font-size: 0.95rem; cursor: pointer; border: 1px solid transparent; transition: filter 0.15s ease, background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+    }
+    .btn:active { transform: scale(0.99); }
+    .btn-primary { background: var(--purple); color: #fff; border-color: transparent; }
+    .btn-primary:hover { filter: brightness(1.06); background: var(--purple-deep); }
+    .btn-ghost {
+      background: transparent; color: #dbdee1; border-color: rgba(255,255,255,0.12);
+    }
+    .btn-ghost:hover { background: rgba(255,255,255,0.04); border-color: rgba(255,255,255,0.2); }
+    .privacy-link {
+      margin-top: auto; padding-top: 1.2rem; text-align: center; font-size: 0.75rem; color: #6d7178;
+    }
+    .privacy-link a { color: #8b919a; text-decoration: underline; text-underline-offset: 2px; }
+    .privacy-link a:hover { color: #dbdee1; }
+
+    form.auth-form { display: grid; gap: 0.75rem; margin-top: 1.15rem; }
+    .field { display: grid; gap: 0.35rem; }
+    .field label { font-size: 0.78rem; font-weight: 600; color: #b5bac1; }
+    .field .hint { font-size: 0.72rem; color: var(--muted); font-weight: 400; }
+    .control {
+      position: relative; display: flex; align-items: center;
+      background: #0e0e14; border: 1px solid rgba(255,255,255,0.1); border-radius: 10px;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .control:focus-within {
+      border-color: var(--purple);
+      box-shadow: 0 0 0 3px rgba(88,101,242,0.22);
+    }
+    .control input {
+      width: 100%; border: 0; background: transparent; color: #fff; padding: 0.75rem 0.85rem;
+      font: inherit; font-size: 0.95rem; outline: none;
+    }
+    .control .prefix {
+      padding-left: 0.85rem; color: var(--muted); font-weight: 600; user-select: none;
+    }
+    .control .prefix + input { padding-left: 0.2rem; }
+    .toggle-pass {
+      border: 0; background: transparent; color: #949ba4; cursor: pointer; padding: 0 0.75rem;
+      height: 100%; display: grid; place-items: center;
+    }
+    .toggle-pass:hover { color: #fff; }
+    .row-between { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; }
+    .text-link { color: var(--purple); text-decoration: none; font-size: 0.82rem; font-weight: 600; background: none; border: 0; cursor: pointer; padding: 0; font: inherit; }
+    .text-link:hover { text-decoration: underline; color: #7983f5; }
+    .form-actions { display: flex; justify-content: flex-end; margin-top: 0.25rem; }
+    .form-actions .btn { width: auto; min-width: 120px; padding-inline: 1.2rem; }
+    .btn-block { width: 100%; }
+    .info-box {
+      background: rgba(88,101,242,0.08); border: 1px solid rgba(88,101,242,0.2);
+      border-radius: 10px; padding: 0.65rem 0.75rem; color: #b5bac1; font-size: 0.78rem; line-height: 1.4;
+    }
+    .check {
+      display: flex; align-items: flex-start; gap: 0.55rem; font-size: 0.8rem; color: #b5bac1; line-height: 1.4;
+    }
+    .check input { margin-top: 0.15rem; accent-color: var(--purple); }
+    .check a { color: #7983f5; }
+    .note {
+      min-height: 1.1rem; margin: 0.55rem 0 0; font-size: 0.82rem; color: #faa61a;
+      background: rgba(250,166,26,0.08); border: 1px solid rgba(250,166,26,0.2);
+      border-radius: 8px; padding: 0.55rem 0.7rem;
+    }
+    .note:empty { display: none; }
+    .note.is-error { color: #ffb4b6; background: rgba(218,55,60,0.1); border-color: rgba(218,55,60,0.28); }
+    .note.is-ok { color: #86efac; background: rgba(59,165,93,0.1); border-color: rgba(59,165,93,0.28); }
+    .switch-line { margin: 1rem 0 0; text-align: center; font-size: 0.85rem; color: var(--muted); }
+    .hidden { display: none !important; }
+
+    @media (max-width: 760px) {
+      body { place-items: stretch; padding: calc(0.75rem + var(--title-h)) 0.75rem 0.75rem; }
+      .auth-card { grid-template-columns: 1fr; min-height: 0; }
+      .auth-left { padding: 1.4rem 1rem 1rem; }
+      .brand-mark { width: 72px; height: 72px; border-radius: 20px; }
+      .brand-name { font-size: 1.15rem; margin-top: 0.75rem; }
+      .auth-right { padding: 1.1rem 1.1rem 1.25rem; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .stars, .stars::before, .stars::after, .auth-card, .step { animation: none; }
+    }
   </style>
 </head>
 <body>
-  <main>
-    <img class="login-logo" src="/static/bcd-logo.png" alt="" width="88" height="88">
-    <h1>BCD TECHNOLOGIES</h1>
-    <p class="lead">Komuta merkezine girin veya davet koduyla ekibe katılın.</p>
-    <div class="tabs" role="tablist">
-      <button id="tab-login" type="button" role="tab" aria-selected="true" aria-controls="login-panel">Giriş</button>
-      <button id="tab-join" type="button" role="tab" aria-selected="false" aria-controls="join-panel">Ekibe Katıl</button>
+  <div class="stars" aria-hidden="true"></div>
+  <header class="desk-titlebar" aria-label="Pencere">
+    <div class="desk-titlebar-brand">
+      <img src="/static/bcd-logo.png" alt="">
+      <span>BCD Ofis</span>
     </div>
-    <form id="login-panel">
-      <label for="login-username">Kullanıcı adı</label>
-      <input id="login-username" name="username" autocomplete="username" required>
-      <label for="login-password">Şifre</label>
-      <input id="login-password" name="password" type="password" autocomplete="current-password" required>
-      <div id="login-otp-wrap" class="hidden">
-        <label for="login-otp">İki adımlı doğrulama kodu</label>
-        <input id="login-otp" name="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="8" pattern="[0-9 ]*">
-      </div>
-      <button class="submit" type="submit">Giriş yap</button>
-    </form>
-    <form id="join-panel" class="hidden">
-      <label for="join-invite">Davet kodu</label>
-      <input id="join-invite" name="invite_code" autocomplete="off" required>
-      <label for="join-name">Ad soyad</label>
-      <input id="join-name" name="name" autocomplete="name" required>
-      <label for="join-title">Unvan / departman</label>
-      <input id="join-title" name="title" autocomplete="organization-title" required>
-      <label for="join-username">Kullanıcı adı</label>
-      <input id="join-username" name="username" autocomplete="username" required>
-      <label for="join-password">Şifre</label>
-      <input id="join-password" name="password" type="password" autocomplete="new-password" required>
-      <button class="submit" type="submit">Hesap oluştur</button>
-    </form>
-    <p id="auth-note" class="note" role="status"></p>
-    <a class="download" href="/download/windows">Windows Uygulamasını İndir (.exe)</a>
-  </main>
+    <div class="desk-win-controls">
+      <button type="button" data-win="min" title="Simge durumuna küçült" aria-label="Simge durumuna küçült">─</button>
+      <button type="button" data-win="max" title="Büyüt" aria-label="Büyüt">□</button>
+      <button type="button" class="is-close" data-win="close" title="Kapat" aria-label="Kapat">✕</button>
+    </div>
+  </header>
+
+  <div class="auth-shell">
+    <div class="auth-card">
+      <aside class="auth-left">
+        <div>
+          <div class="brand-mark"><img src="/static/bcd-logo.png" alt=""></div>
+          <h1 class="brand-name">BCD Ofis</h1>
+          <p class="brand-sub">BCD TECHNOLOGIES</p>
+        </div>
+      </aside>
+
+      <section class="auth-right">
+        <div class="auth-top">
+          <button type="button" class="back-btn" id="auth-back" hidden aria-label="Geri">←</button>
+          <div>
+            <h2 class="step-title" id="step-heading">Tekrar hoş geldiniz</h2>
+            <p class="step-lead" id="step-lead">Oturum açın veya yeni hesap oluşturun.</p>
+          </div>
+        </div>
+
+        <!-- Adım 1 -->
+        <div class="step is-on" data-step="welcome" id="step-welcome">
+          <div class="stack">
+            <button type="button" class="btn btn-primary" id="go-login">E-posta ile giriş yap</button>
+            <button type="button" class="btn btn-ghost" id="go-browser">Tarayıcınızla oturum açın</button>
+            <button type="button" class="btn btn-ghost" id="go-register">Hesap oluştur</button>
+          </div>
+          <p class="privacy-link"><a href="#privacy" id="privacy-link">Gizlilik ve telemetri tercihleri</a></p>
+        </div>
+
+        <!-- Adım 2 -->
+        <div class="step" data-step="login" id="step-login">
+          <form class="auth-form" id="login-panel">
+            <div class="field">
+              <label for="login-username">E-posta</label>
+              <div class="control"><input id="login-username" name="username" autocomplete="username" placeholder="kullanici veya e-posta" required></div>
+            </div>
+            <div class="field">
+              <label for="login-password">Parola</label>
+              <div class="control">
+                <input id="login-password" name="password" type="password" autocomplete="current-password" required>
+                <button type="button" class="toggle-pass" data-toggle="login-password" aria-label="Parolayı göster">👁</button>
+              </div>
+            </div>
+            <div id="login-otp-wrap" class="field hidden">
+              <label for="login-otp">İki adımlı doğrulama kodu</label>
+              <div class="control"><input id="login-otp" name="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="8" pattern="[0-9 ]*"></div>
+            </div>
+            <div class="row-between">
+              <button type="button" class="text-link" id="forgot-password">Parolanızı mı unuttunuz?</button>
+              <div class="form-actions"><button class="btn btn-primary" type="submit">Giriş yap</button></div>
+            </div>
+          </form>
+        </div>
+
+        <!-- Adım 3 -->
+        <div class="step" data-step="register" id="step-register">
+          <form class="auth-form" id="join-panel">
+            <div class="field">
+              <label for="join-email">E-posta</label>
+              <div class="control"><input id="join-email" name="email" type="email" autocomplete="email" placeholder="ornek@mail.com" required></div>
+            </div>
+            <div class="field">
+              <label for="join-name">Görünen ad <span class="hint">(isteğe bağlı)</span></label>
+              <div class="control"><input id="join-name" name="name" autocomplete="nickname" placeholder="Size nasıl hitap edelim?"></div>
+            </div>
+            <div class="field">
+              <label for="join-username">Kullanıcı adı</label>
+              <div class="control">
+                <span class="prefix">@</span>
+                <input id="join-username" name="username" autocomplete="username" spellcheck="false" required minlength="4" maxlength="32" pattern="[A-Za-z0-9_]{4,32}">
+              </div>
+              <div class="info-box">En az 4 karakter olmalı. İngilizce harf (a-z), rakam ve _ kullanabilirsiniz.</div>
+            </div>
+            <div class="field">
+              <label for="join-invite">Davet kodu</label>
+              <div class="control"><input id="join-invite" name="invite_code" autocomplete="off" required placeholder="Davet kodunuz"></div>
+            </div>
+            <div class="field">
+              <label for="join-password">Parola</label>
+              <div class="control">
+                <input id="join-password" name="password" type="password" autocomplete="new-password" required minlength="6">
+                <button type="button" class="toggle-pass" data-toggle="join-password" aria-label="Parolayı göster">👁</button>
+              </div>
+            </div>
+            <div class="field">
+              <label for="join-password2">Parolayı onayla</label>
+              <div class="control">
+                <input id="join-password2" name="password2" type="password" autocomplete="new-password" required minlength="6">
+                <button type="button" class="toggle-pass" data-toggle="join-password2" aria-label="Parolayı göster">👁</button>
+              </div>
+            </div>
+            <label class="check">
+              <input type="checkbox" id="join-terms" required>
+              <span><a href="#terms" id="terms-link">Hizmet Şartları</a> ve <a href="#privacy" id="terms-privacy">Gizlilik Politikası</a>’nı kabul ediyorum.</span>
+            </label>
+            <button class="btn btn-primary btn-block" type="submit">Hesap oluştur</button>
+            <p class="switch-line">Zaten bir hesabınız var mı? <button type="button" class="text-link" id="to-login">Giriş yap</button></p>
+          </form>
+        </div>
+
+        <p id="auth-note" class="note" role="status"></p>
+      </section>
+    </div>
+  </div>
+
+  <script src="/ui.js"></script>
   <script>
-    const note = document.getElementById("auth-note");
-    const loginPanel = document.getElementById("login-panel");
-    const joinPanel = document.getElementById("join-panel");
-    document.getElementById("tab-login").addEventListener("click", () => selectTab(true));
-    document.getElementById("tab-join").addEventListener("click", () => selectTab(false));
+    (function () {
+      const note = document.getElementById("auth-note");
+      const back = document.getElementById("auth-back");
+      const heading = document.getElementById("step-heading");
+      const lead = document.getElementById("step-lead");
+      const steps = {
+        welcome: document.getElementById("step-welcome"),
+        login: document.getElementById("step-login"),
+        register: document.getElementById("step-register"),
+      };
+      const COPY = {
+        welcome: { title: "Tekrar hoş geldiniz", lead: "Oturum açın veya yeni hesap oluşturun." },
+        login: { title: "Tekrar hoş geldiniz", lead: "E-posta veya kullanıcı adınızla giriş yapın." },
+        register: { title: "Hesap oluştur", lead: "Davet kodunuzla ekibe katılın." },
+      };
+      let current = "welcome";
 
-    function selectTab(login) {
-      document.getElementById("tab-login").setAttribute("aria-selected", login ? "true" : "false");
-      document.getElementById("tab-join").setAttribute("aria-selected", login ? "false" : "true");
-      loginPanel.classList.toggle("hidden", !login);
-      joinPanel.classList.toggle("hidden", login);
-      note.textContent = "";
-    }
+      function setNote(text, kind) {
+        note.textContent = text || "";
+        note.classList.toggle("is-error", kind === "error");
+        note.classList.toggle("is-ok", kind === "ok");
+      }
 
-    async function submit(url, payload) {
-      note.textContent = "";
-      let response;
-      try {
-        response = await fetch(url, {
-          method: "POST",
-          credentials: "same-origin",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify(payload)
-        });
-      } catch (error) {
-        note.textContent = "Sunucuya ulaşılamadı.";
-        return;
+      function showStep(name) {
+        current = name;
+        Object.keys(steps).forEach((key) => steps[key].classList.toggle("is-on", key === name));
+        back.hidden = name === "welcome";
+        const copy = COPY[name] || COPY.welcome;
+        heading.textContent = copy.title;
+        lead.textContent = copy.lead;
+        setNote("");
       }
-      if (response.status === 428) {
-        const wrap = document.getElementById("login-otp-wrap");
-        wrap.classList.remove("hidden");
-        document.getElementById("login-otp").required = true;
-        document.getElementById("login-otp").focus();
-        note.textContent = "Doğrulama uygulamanızdaki 6 haneli kodu girin.";
-        return;
+
+      function togglePassword(id) {
+        const input = document.getElementById(id);
+        if (!input) return;
+        input.type = input.type === "password" ? "text" : "password";
       }
-      if (!response.ok) {
-        let detail = "Giriş tamamlanamadı.";
+
+      document.querySelectorAll(".toggle-pass").forEach((btn) => {
+        btn.addEventListener("click", () => togglePassword(btn.getAttribute("data-toggle")));
+      });
+
+      document.getElementById("go-login").addEventListener("click", () => showStep("login"));
+      document.getElementById("go-register").addEventListener("click", () => showStep("register"));
+      document.getElementById("to-login").addEventListener("click", () => showStep("login"));
+      back.addEventListener("click", () => showStep("welcome"));
+
+      document.getElementById("go-browser").addEventListener("click", async () => {
+        setNote("");
         try {
-          const body = await response.json();
-          if (body && body.detail) detail = typeof body.detail === "string" ? body.detail : detail;
-        } catch (error) { /* gövde düz metinse genel not kalır */ }
-        note.textContent = detail;
-        return;
-      }
-      location.href = "/app";
-    }
+          const response = await fetch("/api/auth/me", { credentials: "same-origin" });
+          const me = response.ok ? await response.json() : null;
+          if (me && me.authenticated) {
+            location.href = "/app";
+            return;
+          }
+        } catch (_) { /* aşağıda devam */ }
+        if (window.bcdDesktop && typeof window.bcdDesktop.openExternal === "function") {
+          window.bcdDesktop.openExternal(location.origin + "/giris");
+          setNote("Tarayıcıda giriş yaptıktan sonra bu pencereyi yenileyin veya e-posta ile giriş yapın.", "ok");
+          if (window.bcdToast) window.bcdToast({ type: "info", message: "Tarayıcı açıldı. Giriş sonrası uygulamayı yenileyin." });
+          return;
+        }
+        setNote("Aktif tarayıcı oturumu bulunamadı. E-posta ile giriş yapın.", "error");
+        showStep("login");
+      });
 
-    loginPanel.addEventListener("submit", (event) => {
-      event.preventDefault();
-      submit("/api/auth/login", {
-        username: document.getElementById("login-username").value.trim(),
-        password: document.getElementById("login-password").value,
-        otp: document.getElementById("login-otp").value.replace(/\s+/g, "")
+      document.getElementById("forgot-password").addEventListener("click", () => {
+        setNote("Parola sıfırlama için yöneticinizle iletişime geçin.", "ok");
+        if (window.bcdToast) window.bcdToast({ type: "info", message: "Parola sıfırlama için yöneticinizle iletişime geçin." });
       });
-    });
-    joinPanel.addEventListener("submit", (event) => {
-      event.preventDefault();
-      submit("/api/auth/register", {
-        invite_code: document.getElementById("join-invite").value.trim(),
-        name: document.getElementById("join-name").value.trim(),
-        title: document.getElementById("join-title").value.trim(),
-        username: document.getElementById("join-username").value.trim(),
-        password: document.getElementById("join-password").value,
-        ref: referrer
+      document.getElementById("privacy-link").addEventListener("click", (event) => {
+        event.preventDefault();
+        setNote("Telemetri kapalıdır. Oturum verileri yalnızca ekip sunucusunda tutulur.", "ok");
       });
-    });
-    // Referans bağlantısı: /giris?ref=<kullanıcı>&davet=<kod> → katılım sekmesi açılır, kod doldurulur.
-    const params = new URLSearchParams(location.search);
-    const referrer = (params.get("ref") || "").trim().slice(0, 32);
-    const inviteFromLink = (params.get("davet") || "").trim();
-    if (inviteFromLink) document.getElementById("join-invite").value = inviteFromLink;
-    if (referrer || inviteFromLink) {
-      selectTab(false);
-      if (referrer) note.textContent = "@" + referrer + " sizi davet etti.";
-    }
-    fetch("/api/auth/me", { credentials: "same-origin" })
-      .then((response) => (response.ok ? response.json() : null))
-      .then((me) => {
-        if (me && me.authenticated) location.href = "/app";
-      })
-      .catch(() => {});
-    if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+      ["terms-link", "terms-privacy"].forEach((id) => {
+        document.getElementById(id).addEventListener("click", (event) => {
+          event.preventDefault();
+          setNote("Hizmet şartları: davetli ekip kullanımı, saygılı iletişim, hesap güvenliği.", "ok");
+        });
+      });
+
+      async function submit(url, payload) {
+        setNote("");
+        let response;
+        try {
+          response = await fetch(url, {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+        } catch (_) {
+          setNote("Sunucuya ulaşılamadı.", "error");
+          return;
+        }
+        if (response.status === 428) {
+          const wrap = document.getElementById("login-otp-wrap");
+          wrap.classList.remove("hidden");
+          document.getElementById("login-otp").required = true;
+          document.getElementById("login-otp").focus();
+          setNote("Doğrulama uygulamanızdaki 6 haneli kodu girin.", "ok");
+          return;
+        }
+        if (!response.ok) {
+          let detail = "İşlem tamamlanamadı.";
+          try {
+            const body = await response.json();
+            if (body && body.detail) detail = typeof body.detail === "string" ? body.detail : detail;
+          } catch (_) { /* genel not */ }
+          setNote(detail, "error");
+          if (window.bcdToast) window.bcdToast({ type: "error", message: detail });
+          return;
+        }
+        if (window.bcdToast) window.bcdToast({ type: "success", message: "Giriş başarılı." });
+        location.href = "/app";
+      }
+
+      document.getElementById("login-panel").addEventListener("submit", (event) => {
+        event.preventDefault();
+        submit("/api/auth/login", {
+          username: document.getElementById("login-username").value.trim(),
+          password: document.getElementById("login-password").value,
+          otp: document.getElementById("login-otp").value.replace(/\s+/g, ""),
+        });
+      });
+
+      document.getElementById("join-panel").addEventListener("submit", (event) => {
+        event.preventDefault();
+        const password = document.getElementById("join-password").value;
+        const password2 = document.getElementById("join-password2").value;
+        if (password !== password2) {
+          setNote("Parolalar eşleşmiyor.", "error");
+          return;
+        }
+        if (!document.getElementById("join-terms").checked) {
+          setNote("Devam etmek için şartları kabul edin.", "error");
+          return;
+        }
+        const username = document.getElementById("join-username").value.trim();
+        if (!/^[A-Za-z0-9_]{4,32}$/.test(username)) {
+          setNote("Kullanıcı adı en az 4 karakter olmalı; yalnızca a-z, rakam ve _.", "error");
+          return;
+        }
+        const email = document.getElementById("join-email").value.trim();
+        const display = document.getElementById("join-name").value.trim();
+        const name = display || email.split("@")[0] || username;
+        submit("/api/auth/register", {
+          invite_code: document.getElementById("join-invite").value.trim(),
+          name: name,
+          title: "Üye",
+          username: username,
+          password: password,
+          ref: referrer,
+        });
+      });
+
+      const params = new URLSearchParams(location.search);
+      const referrer = (params.get("ref") || "").trim().slice(0, 32);
+      const inviteFromLink = (params.get("davet") || "").trim();
+      if (inviteFromLink) document.getElementById("join-invite").value = inviteFromLink;
+      if (referrer || inviteFromLink) {
+        showStep("register");
+        if (referrer) setNote("@" + referrer + " sizi davet etti.", "ok");
+      }
+
+      fetch("/api/auth/me", { credentials: "same-origin" })
+        .then((response) => (response.ok ? response.json() : null))
+        .then((me) => {
+          if (me && me.authenticated) location.href = "/app";
+        })
+        .catch(() => {});
+
+      // Electron masaüstü kabuğu
+      if (window.bcdDesktop && window.bcdDesktop.isDesktop) {
+        document.body.classList.add("is-desktop");
+        document.querySelectorAll("[data-win]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const action = btn.getAttribute("data-win");
+            if (action === "min" && window.bcdDesktop.minimize) window.bcdDesktop.minimize();
+            if (action === "max" && window.bcdDesktop.maximize) window.bcdDesktop.maximize();
+            if (action === "close" && window.bcdDesktop.close) window.bcdDesktop.close();
+          });
+        });
+      }
+    })();
   </script>
 </body>
 </html>

@@ -1,8 +1,8 @@
-version: 1.3.1
+version: 1.3.2
 files:
   - url: BCD-Ofis-Setup.exe
-    sha512: 0usFK2sZo8B1zlGxM5HiRl3ljsCGry/kahX8VDg/jz1TKxKDC89TkV/+a98lO2X2MEiDbNCH/dnpJF1vHFEAkw==
-    size: 82664754
+    sha512: 2qPq2A+TrbZpvpWq+pcbWyf7c8LM0mX+KJ0qE1bgDC847mLwGydMKk2D+uLAQuZgMhve2unQt0e+29EdZ0SWFQ==
+    size: 82664983
 path: BCD-Ofis-Setup.exe
-sha512: 0usFK2sZo8B1zlGxM5HiRl3ljsCGry/kahX8VDg/jz1TKxKDC89TkV/+a98lO2X2MEiDbNCH/dnpJF1vHFEAkw==
-releaseDate: '2026-11-28T17:19:39.335Z'
+sha512: 2qPq2A+TrbZpvpWq+pcbWyf7c8LM0mX+KJ0qE1bgDC847mLwGydMKk2D+uLAQuZgMhve2unQt0e+29EdZ0SWFQ==
+releaseDate: '2026-11-28T19:48:09.179Z'
