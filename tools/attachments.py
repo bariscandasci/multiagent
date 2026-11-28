@@ -11,6 +11,7 @@ uygulamanın kendi `/api/attachments/<id>` adresinden verilir.
 
 from __future__ import annotations
 
+import base64
 import os
 import re
 import secrets
@@ -26,6 +27,9 @@ META_DIR = ROOT / "data" / "ekler"
 BLOB_DIR = META_DIR / "dosyalar"
 BUCKET = "chat-attachments"
 MAX_BYTES = 10 * 1024 * 1024
+# Küçük görseller (profil fotoğrafı) meta belgesine gömülür; Railway diski silinse bile
+# DATABASE_URL / Supabase documents satırından geri okunur.
+INLINE_MAX_BYTES = 200 * 1024
 MAX_PER_MESSAGE = 4
 ID_RE = re.compile(r"^att-[a-f0-9]{24}$")
 _recent: dict[str, dict] = {}
@@ -117,17 +121,26 @@ def read_blob(record: dict) -> bytes | None:
         return None
     if record.get("backend") == "supabase":
         remote = _supabase()
-        if not remote:
-            return None
-        url, token = remote
-        response = httpx.get(
-            f"{url}/storage/v1/object/{BUCKET}/{key}",
-            headers={"Authorization": f"Bearer {token}", "apikey": token},
-            timeout=30.0,
-        )
-        return response.content if response.status_code == 200 else None
+        if remote:
+            url, token = remote
+            response = httpx.get(
+                f"{url}/storage/v1/object/{BUCKET}/{key}",
+                headers={"Authorization": f"Bearer {token}", "apikey": token},
+                timeout=30.0,
+            )
+            if response.status_code == 200:
+                return response.content
     path = BLOB_DIR / key
-    return path.read_bytes() if path.is_file() else None
+    if path.is_file():
+        return path.read_bytes()
+    # Yerel disk / Storage boşalsa bile Postgres meta belgesindeki gömülü kopya kalır.
+    inline = str(record.get("inline") or "").strip()
+    if inline:
+        try:
+            return base64.b64decode(inline, validate=True)
+        except (ValueError, TypeError):
+            return None
+    return None
 
 
 def save_attachment(filename: str, payload: bytes, uploader: str = "") -> dict:
@@ -159,6 +172,8 @@ def save_attachment(filename: str, payload: bytes, uploader: str = "") -> dict:
         "uploader": str(uploader or ""),
         "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
+    if kind == "image" and len(payload) <= INLINE_MAX_BYTES:
+        record["inline"] = base64.b64encode(payload).decode("ascii")
     save_json_safe(_meta_path(attachment_id), record)
     _recent[attachment_id] = record
     if len(_recent) > 500:

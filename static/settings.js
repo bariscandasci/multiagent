@@ -134,8 +134,10 @@
 
   // ---- Profil fotoğrafı ----
   function initial() {
-    const name = ($("employee-name") && $("employee-name").value) || "?";
-    return name.trim().charAt(0).toLocaleUpperCase("tr") || "?";
+    const name = (window.bcdProfile && window.bcdProfile().name)
+      || ($("employee-name") && $("employee-name").value)
+      || "?";
+    return String(name).trim().charAt(0).toLocaleUpperCase("tr") || "?";
   }
 
   function paintAvatar() {
@@ -152,8 +154,49 @@
         letter.textContent = initial();
       }
     });
-    const dock = document.querySelector(".user-photo");
-    if (dock) dock.src = current.avatar || "/static/bcd-logo.png";
+    if (window.bcdPaintDockAvatar) window.bcdPaintDockAvatar(current);
+  }
+
+  /** Profil fotoğrafını 256×256 JPEG'e küçültür; kalıcı depoda (Postgres inline) küçük kalır. */
+  function compressAvatarFile(file) {
+    return new Promise((resolve, reject) => {
+      if (!file || !/^image\//.test(file.type)) {
+        reject(new Error("Lütfen bir görsel seçin."));
+        return;
+      }
+      const url = URL.createObjectURL(file);
+      const image = new Image();
+      image.onload = () => {
+        URL.revokeObjectURL(url);
+        const size = 256;
+        const canvas = document.createElement("canvas");
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          reject(new Error("Görsel işlenemedi."));
+          return;
+        }
+        const scale = Math.max(size / image.width, size / image.height);
+        const w = image.width * scale;
+        const h = image.height * scale;
+        ctx.fillStyle = "#1e1f22";
+        ctx.fillRect(0, 0, size, size);
+        ctx.drawImage(image, (size - w) / 2, (size - h) / 2, w, h);
+        canvas.toBlob((blob) => {
+          if (!blob) {
+            reject(new Error("Görsel sıkıştırılamadı."));
+            return;
+          }
+          resolve(new File([blob], "avatar.jpg", { type: "image/jpeg" }));
+        }, "image/jpeg", 0.82);
+      };
+      image.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error("Görsel okunamadı."));
+      };
+      image.src = url;
+    });
   }
 
   // ---- Hesabım satırları: görünen ad, kullanıcı adı, unvan, durum ----
@@ -288,8 +331,9 @@
     }
     if (note) note.textContent = "Yükleniyor...";
     try {
+      const optimized = await compressAvatarFile(file);
       const form = new FormData();
-      form.append("file", file);
+      form.append("file", optimized);
       const response = await fetch("/api/attachments", { method: "POST", body: form, credentials: "same-origin" });
       const body = await response.json().catch(() => ({}));
       if (!response.ok || !body.url) throw new Error(body.detail || "Yüklenemedi.");
@@ -437,7 +481,12 @@
   if (statusRowEdit) statusRowEdit.addEventListener("click", () => {
     if (window.bcdOpenStatusPicker) window.bcdOpenStatusPicker(statusRowEdit);
   });
-  if (window.bcdOnProfileChange) window.bcdOnProfileChange(syncAccountRows);
+  if (window.bcdOnProfileChange) {
+    window.bcdOnProfileChange(() => {
+      syncAccountRows();
+      paintAvatar();
+    });
+  }
 
   const avatarInput = $("settings-avatar-input");
   if (avatarInput) avatarInput.addEventListener("change", () => {
@@ -652,13 +701,16 @@
     profileAvatarInput.value = "";
     if (!file) return;
     try {
+      const optimized = await compressAvatarFile(file);
       const form = new FormData();
-      form.append("file", file);
+      form.append("file", optimized);
       const response = await fetch("/api/attachments", { method: "POST", body: form, credentials: "same-origin" });
       const body = await response.json().catch(() => ({}));
       if (!response.ok || !body.url) throw new Error(body.detail || "Yüklenemedi.");
       draft = Object.assign(readEditor(), { avatar: body.url });
       markDirty();
+      if (window.bcdSaveProfile) window.bcdSaveProfile({ avatar: body.url });
+      paintAvatar();
     } catch (error) { /* yükleme notu yok */ }
   });
   const profileAvatarRemove = $("profile-avatar-remove");
@@ -918,6 +970,7 @@
           bio: style.bio != null ? style.bio : current.bio,
         });
         try { localStorage.setItem("bcd-employee", JSON.stringify(merged)); } catch (error) { /* depolama kapalı */ }
+        if (window.bcdPaintDockAvatar) window.bcdPaintDockAvatar(merged);
       }
       paintAvatar();
       fillProfileEditor();

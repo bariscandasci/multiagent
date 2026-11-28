@@ -58,8 +58,14 @@ body.room-live[data-mode="team"]:not(.members-off) .shell {
   box-shadow: 0 8px 24px rgba(0,0,0,0.35);
 }
 .user-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; gap: 0.28rem; align-items: center; padding: 0.35rem 0.55rem 0.2rem; }
-.user-avatar { position: relative; width: 32px; height: 32px; }
+.user-avatar { position: relative; width: 32px; height: 32px; border-radius: 50%; overflow: hidden; background: #5865f2; flex: none; }
 .user-photo { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; display: block; }
+.user-photo[hidden] { display: none !important; }
+.user-initial {
+  width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center;
+  color: #fff; font-size: 0.85rem; font-weight: 700; line-height: 1;
+}
+.user-initial[hidden] { display: none !important; }
 .user-avatar .status-dot { position: absolute; right: -2px; bottom: -2px; }
 #employee-label { display: flex; flex-direction: column; min-width: 0; }
 .user-name { font-size: 0.82rem; font-weight: 650; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

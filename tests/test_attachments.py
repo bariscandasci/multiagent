@@ -76,3 +76,24 @@ def test_attachments_survive_in_channel_history():
                   "attachments": [{"id": "att-" + "a" * 24, "name": "x.png", "size": 1, "mime": "image/png", "kind": "image", "url": "/api/attachments/att-" + "a" * 24}]})
     history = load_messages()["genel"]
     assert history[-1]["attachments"][0]["name"] == "x.png"
+
+
+def test_small_image_survives_without_local_blob(tmp_path, monkeypatch):
+    """Profil fotoğrafı meta belgesine gömülür; disk silinse bile /api/attachments okunur."""
+    import tools.attachments as attachments
+
+    monkeypatch.setattr(attachments, "META_DIR", tmp_path / "ekler")
+    monkeypatch.setattr(attachments, "BLOB_DIR", tmp_path / "ekler" / "dosyalar")
+    monkeypatch.setattr(attachments, "_recent", {})
+    monkeypatch.setattr(attachments, "_supabase", lambda: None)
+    record = attachments.save_attachment("avatar.png", PNG, uploader="ada")
+    assert record.get("inline")
+    blob_path = attachments.BLOB_DIR / record["key"]
+    assert blob_path.is_file()
+    blob_path.unlink()
+    restored = attachments.load_attachment(record["id"])
+    assert attachments.read_blob(restored) == PNG
+    with _client() as client:
+        served = client.get("/api/attachments/" + record["id"])
+    assert served.status_code == 200
+    assert served.content == PNG

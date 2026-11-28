@@ -290,6 +290,38 @@
     }
   }
 
+  function paintDockAvatar(next) {
+    const url = String((next && next.avatar) || "").trim();
+    const letter = String((next && next.name) || "?").trim().charAt(0).toLocaleUpperCase("tr") || "?";
+    document.querySelectorAll(".user-avatar").forEach((wrap) => {
+      const img = wrap.querySelector(".user-photo");
+      let initial = wrap.querySelector(".user-initial");
+      if (url) {
+        if (img) {
+          img.hidden = false;
+          if (img.getAttribute("src") !== url) img.src = url;
+          img.alt = (next && next.name) || "";
+        }
+        if (initial) initial.hidden = true;
+        return;
+      }
+      if (img) {
+        img.hidden = true;
+        img.removeAttribute("src");
+        img.alt = "";
+      }
+      if (!initial) {
+        initial = document.createElement("b");
+        initial.className = "user-initial";
+        const dot = wrap.querySelector(".status-dot");
+        wrap.insertBefore(initial, dot || null);
+      }
+      initial.hidden = false;
+      initial.textContent = letter;
+    });
+  }
+  window.bcdPaintDockAvatar = paintDockAvatar;
+
   function paintProfile(next) {
     const name = document.getElementById("employee-name");
     const title = document.getElementById("employee-title");
@@ -309,6 +341,7 @@
       label.append(who, state);
       paintSelfActivity();
     }
+    paintDockAvatar(next);
     const stageName = document.getElementById("stage-name");
     if (stageName) stageName.textContent = next.name;
     paintStatusPopover(next);

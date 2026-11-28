@@ -101,6 +101,7 @@ def test_ui_helpers_are_public():
 def test_home_is_the_command_center():
     with _client() as client:
         response = client.get("/app")
+        script = client.get("/collab.js")
     assert response.status_code == 200
     assert "Çoklu Ajan Komuta Merkezi" in response.text
     assert 'href="/manifest.json"' in response.text
@@ -113,7 +114,11 @@ def test_home_is_the_command_center():
     assert 'id="voice-ping"' in response.text
     assert 'id="voice-activity"' not in response.text
     assert "Sesli sohbet bağlandı" in response.text
+    assert 'class="user-initial"' in response.text
     assert "BCD Ofis" in response.text
+    assert script.status_code == 200
+    assert "bcdPaintDockAvatar" in script.text
+    assert "paintDockAvatar" in script.text
     assert ">Gönder</button>" in response.text
     assert "Enter: Gönder • Shift+Enter: Yeni satır" in response.text
     assert "project.aciklama || project.is_ozeti || project.description" in response.text
