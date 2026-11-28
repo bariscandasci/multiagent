@@ -3144,31 +3144,22 @@
     });
   }
 
-  // Ekran paylaşımı butonu: paylaşım sürüyorsa etkin görünür ("Paylaşımı Durdur").
+  // Ekran paylaşımı butonu: paylaşım sürüyorsa etkin görünür.
   function paintShareButtons() {
     const on = Boolean(shareStream && shareStream.getVideoTracks().some((track) => track.readyState === "live"));
     ["stage-share", "meet-share"].forEach((id) => {
       const button = document.getElementById(id);
       if (!button || button.classList.contains("is-on") === on) return;
       button.classList.toggle("is-on", on);
-      const label = on ? "Paylaşımı Durdur" : "Ekran Paylaş";
+      const label = on ? "Ekran paylaşımı açık" : "Ekran Paylaş";
       button.setAttribute("aria-label", label);
       button.setAttribute("aria-pressed", on ? "true" : "false");
       if (button.dataset.tip) button.dataset.tip = label;
     });
   }
   window.setInterval(paintShareButtons, 1000);
-  // Paylaşım sürerken butona basmak paylaşımı durdurur (yeni bir seçim penceresi açmaz).
-  ["stage-share", "meet-share"].forEach((id) => {
-    const button = document.getElementById(id);
-    if (!button) return;
-    button.addEventListener("click", (event) => {
-      if (!button.classList.contains("is-on")) return;
-      event.stopImmediatePropagation();
-      stopOwnMedia("Ekran paylaşımı durduruldu.");
-      paintShareButtons();
-    });
-  });
+  // Bu butonlar paylaşım açılır penceresini açar (static/sharepop.js); başlat / durdur oradadır.
+  window.bcdPaintShareButtons = paintShareButtons;
 
   function paintLegacyPreview() {
     // Sesli kanalda değilken kamera önizlemesi sahnenin tamamında gösterilir.
@@ -3466,6 +3457,7 @@
     unrouteVoice(id);
   }
 
+  // Kenar paneldeki paylaşım butonu: görünüme uygun paylaşım penceresi (static/sharepop.js).
   async function shareScreen() {
     if (window.openScreenPanel) window.openScreenPanel();
     else if (window.officeStartShare) await window.officeStartShare();

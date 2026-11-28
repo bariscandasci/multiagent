@@ -233,20 +233,7 @@
     .agent-card-form button, .agent-card-side { border: 0; border-radius: 0.7rem; background: #5865f2; color: #fff; font-size: 0.75rem; font-weight: 700; padding: 0.45rem 0.65rem; }
     .agent-card-side { background: transparent; color: #5865f2; border: 1px solid rgba(88,101,242,0.4); }
     .agent-card-close { border: 0; background: transparent; color: #e7e5e4; font-size: 1.1rem; line-height: 1; padding: 0.15rem 0.35rem; }
-    .screen-panel { position: absolute; left: 0.75rem; top: 0.75rem; z-index: 8; width: min(22rem, calc(100% - 1.5rem)); display: flex; flex-direction: column; gap: 0.45rem; padding: 0.85rem; border-radius: 1rem; border: 1px solid rgba(88,101,242,0.4); background: rgba(16,12,22,0.72); backdrop-filter: blur(16px); box-shadow: 0 18px 40px rgba(0,0,0,0.4); pointer-events: none; }
-    .screen-panel button, .screen-panel input, .screen-panel textarea, .screen-panel select { pointer-events: auto; }
-    .screen-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
     .screen-panel-kicker { margin: 0; font-size: 0.65rem; letter-spacing: 0.16em; text-transform: uppercase; color: #5865f2; }
-    .screen-panel h3 { margin: 0.1rem 0 0; font-size: 0.95rem; }
-    .screen-panel-note { min-height: 1.1rem; margin: 0; font-size: 0.75rem; color: #f3ddb0; }
-    .screen-action, .screen-quiet { width: 100%; border-radius: 0.75rem; border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.06); color: #fafafa; padding: 0.55rem 0.7rem; text-align: left; font-size: 0.8rem; }
-    .screen-action strong, .screen-quiet { color: #f3ddb0; }
-    .screen-action span { display: block; margin-top: 0.15rem; color: #d6d3d1; font-size: 0.72rem; font-weight: 400; }
-    .screen-youtube { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-    .screen-youtube input { flex: 1 1 100%; min-width: 0; border-radius: 0.7rem; border: 1px solid rgba(255,255,255,0.12); background: rgba(0,0,0,0.35); color: #fafafa; padding: 0.45rem 0.6rem; font-size: 0.8rem; }
-    .screen-youtube button, .screen-quiet { flex: 1 1 auto; border-radius: 0.7rem; border: 1px solid rgba(88,101,242,0.35); background: transparent; color: #f3ddb0; font-size: 0.75rem; font-weight: 700; padding: 0.45rem 0.55rem; }
-    .screen-youtube button[type="submit"] { background: #5865f2; color: #fff; border-color: transparent; }
-    .screen-stop { border: 0; border-radius: 0.7rem; background: #da373c; color: #fff; font-size: 0.8rem; font-weight: 750; padding: 0.55rem 0.7rem; cursor: pointer; }
     @media (max-width: 720px) {
       .iso-canvas { height: 68vh; min-height: 420px; }
     }
@@ -255,7 +242,7 @@
       .iso-bob, .iso-arm, .iso-screen, .role-dot { animation: none !important; }
     }
   </style>
-  <link rel="stylesheet" href="/style.css?v=20261128-27">
+  <link rel="stylesheet" href="/style.css?v=20261128-28">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Comic+Neue:wght@700&family=Orbitron:wght@700&family=Pacifico&family=Permanent+Marker&family=Press+Start+2P&family=Roboto+Mono:wght@700&family=UnifrakturCook:wght@700&display=swap">
 </head>
 <body data-mode="team" class="members-off">
@@ -930,25 +917,6 @@
     </div>
   </div>
 
-  <aside id="screen-panel" class="screen-panel hidden" aria-label="Toplantı Ekranı Kontrol Paneli">
-    <div class="screen-panel-head">
-      <div>
-        <p class="screen-panel-kicker">TOPLANTI EKRANI</p>
-        <h3>Kontrol Paneli</h3>
-      </div>
-      <button id="screen-panel-close" class="agent-card-close" type="button" aria-label="Sunum panelini kapat">×</button>
-    </div>
-    <p id="screen-panel-note" class="screen-panel-note" role="status"></p>
-    <button id="screen-share" class="screen-action" type="button"><strong>Ekran Paylaşımı Başlat</strong><span>Seçtiğiniz ekran, pencere veya sekme duvara yansır.</span></button>
-    <form id="screen-youtube" class="screen-youtube">
-      <input id="screen-youtube-url" type="text" placeholder="YouTube bağlantısı" aria-label="YouTube bağlantısı" autocomplete="off">
-      <button id="screen-youtube-go" type="submit">YouTube Videosu Yansıt</button>
-      <button id="screen-cinema" type="button">Sinema Odak Modu</button>
-    </form>
-    <button id="screen-media-stop" class="screen-stop" type="button">✕ Videoyu / Yayını Kapat</button>
-    <button id="screen-meeting" class="screen-quiet" type="button">Toplantı Açısı</button>
-    <button id="screen-board" class="screen-action" type="button"><strong>Varsayılan Durum Panosu</strong><span>Yayını kapatır; saat ve ajan durumu geri gelir.</span></button>
-  </aside>
   <div id="sound-panel" class="float-pop hidden" role="dialog" aria-label="Ses paneli">
     <p>Ses paneli</p>
     <label>Mikrofon<select id="audio-input" aria-label="Mikrofon"></select></label>
@@ -2624,12 +2592,7 @@
         row.classList.toggle("hidden", Boolean(query) && !row.innerText.toLocaleLowerCase("tr").includes(query));
       });
     });
-    document.getElementById("meet-share").addEventListener("click", () => document.getElementById("room-share").click());
     document.getElementById("meet-3d").addEventListener("click", () => document.getElementById("room-3d").click());
-    document.getElementById("meet-wall").addEventListener("click", () => {
-      const panel = document.getElementById("office-screen");
-      if (panel) panel.click();
-    });
     document.getElementById("meet-leave").addEventListener("click", () => {
       document.getElementById("room-leave").click();
       showView("voice");
@@ -2720,7 +2683,7 @@
     window.openAgentCard = openAgentCard;
 
     document.getElementById("view-office").addEventListener("click", (event) => {
-      if (event.target.closest("#agent-card") || event.target.closest("#screen-panel") || event.target.closest("#office-task") || event.target.closest("#room-chat")) return;
+      if (event.target.closest("#agent-card") || event.target.closest("#office-task") || event.target.closest("#room-chat")) return;
       const trigger = event.target.closest("[data-agent]");
       if (!trigger) return;
       if (trigger.classList.contains("iso-capsule")) {
@@ -2737,42 +2700,7 @@
       const next = button.getAttribute("aria-pressed") !== "true";
       if (window.setOfficeFollow) window.setOfficeFollow(next);
     });
-    function openScreenPanel() {
-      document.getElementById("screen-panel").classList.remove("hidden");
-      if (window.mountOffice) window.mountOffice();
-    }
-    window.openScreenPanel = openScreenPanel;
-    document.getElementById("office-screen").addEventListener("click", openScreenPanel);
-    document.getElementById("screen-panel-close").addEventListener("click", () => {
-      document.getElementById("screen-panel").classList.add("hidden");
-    });
-    document.getElementById("screen-share").addEventListener("click", () => {
-      if (window.officeStartShare) window.officeStartShare();
-    });
-    let wallLock = 0;
-    function projectWallYoutube(event) {
-      if (event) event.preventDefault();
-      const now = Date.now();
-      if (now - wallLock < 400) return;
-      wallLock = now;
-      const value = document.getElementById("screen-youtube-url").value;
-      if (window.showWallYoutube) window.showWallYoutube(value);
-      else if (window.officePlayYoutube) window.officePlayYoutube(value);
-    }
-    document.getElementById("screen-youtube").addEventListener("submit", projectWallYoutube);
-    document.getElementById("screen-youtube-go").addEventListener("click", projectWallYoutube);
-    document.getElementById("screen-cinema").addEventListener("click", () => {
-      if (window.officeCinema) window.officeCinema();
-    });
-    document.getElementById("screen-meeting").addEventListener("click", () => {
-      if (window.officeMeeting) window.officeMeeting();
-    });
-    document.getElementById("screen-board").addEventListener("click", () => {
-      if (window.officeScreenBoard) window.officeScreenBoard();
-    });
-    document.getElementById("screen-media-stop").addEventListener("click", () => {
-      if (window.officeScreenBoard) window.officeScreenBoard();
-    });
+    document.getElementById("office-screen").addEventListener("click", () => window.openScreenPanel && window.openScreenPanel());
     document.getElementById("agent-card-close").addEventListener("click", () => {
       document.getElementById("agent-card").classList.add("hidden");
       meetAgentId = null;
@@ -3279,7 +3207,7 @@
     </div>
   </div>
   <script src="/sounds.js?v=20261128-1"></script>
-  <script src="/collab.js?v=20261128-13"></script>
+  <script src="/collab.js?v=20261128-14"></script>
   <script src="/mentions.js?v=20261127-1"></script>
   <script src="/communities.js?v=20261128-5"></script>
   <script src="/channels.js?v=20261127-1"></script>
@@ -3287,13 +3215,14 @@
   <script src="/music.js?v=20261128-2"></script>
   <script src="/games.js?v=20261128-11"></script>
   <script src="/social.js?v=20261128-2"></script>
+  <script src="/sharepop.js?v=20261128-1"></script>
   <script src="/peercard.js?v=20261128-2"></script>
   <script src="/settings.js?v=20261128-3"></script>
   <script src="/appsettings.js?v=20261128-1"></script>
   <script src="/profilecard.js?v=20261128-2"></script>
   <script src="/account.js?v=20261128-3"></script>
   <script src="/bots.js?v=20261128-1"></script>
-  <script type="module" src="/office.js?v=20261128-20"></script>
-  <script src="/app.js?v=20261128-4"></script>
+  <script type="module" src="/office.js?v=20261128-21"></script>
+  <script src="/app.js?v=20261128-5"></script>
 </body>
 </html>

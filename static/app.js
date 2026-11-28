@@ -284,14 +284,14 @@
     });
   }
 
-  ["stage-mic", "stage-deafen", "stage-camera", "stage-share", "stage-3d", "stage-leave"].forEach((id) => {
+  // Ekran paylaşımı butonu (stage-share) kendi açılır penceresini açar: static/sharepop.js.
+  ["stage-mic", "stage-deafen", "stage-camera", "stage-3d", "stage-leave"].forEach((id) => {
     const button = document.getElementById(id);
     if (!button) return;
     const target = {
       "stage-mic": "room-mic",
       "stage-deafen": "dock-deafen",
       "stage-camera": "voice-camera",
-      "stage-share": "room-share",
       "stage-3d": "room-3d",
       "stage-leave": "room-leave"
     }[id];

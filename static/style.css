@@ -2711,3 +2711,54 @@ body.hide-reactions .msg-reactions { display: none !important; }
 .acc-connection-icon[data-provider="epic"] { background: #2a2a2a; color: #fff; }
 .acc-connection-icon[data-provider="riot"] { background: #d13639; color: #fff; }
 .acc-connection-icon[data-provider="spotify"] { background: #1db954; color: #041b0c; }
+
+/* ---- Ekran paylaşımı / YouTube açılır pencereleri (static/sharepop.js) ---- */
+.share-pop { position: fixed; z-index: 70; width: min(300px, calc(100vw - 24px)); display: flex; flex-direction: column; gap: 10px;
+  padding: 12px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.08); background: #1e1f22; color: #dbdee1;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5); animation: share-pop-in 0.14s ease-out; }
+.share-pop[hidden] { display: none; }
+.share-pop::after { content: ""; position: absolute; bottom: -6px; left: calc(var(--arrow-x, 50%) - 6px); width: 12px; height: 12px;
+  background: #1e1f22; border-right: 1px solid rgba(255, 255, 255, 0.08); border-bottom: 1px solid rgba(255, 255, 255, 0.08); transform: rotate(45deg); }
+.share-pop[data-kind="office"] { background: rgba(20, 18, 28, 0.94); border-color: rgba(88, 101, 242, 0.35); backdrop-filter: blur(14px); }
+.share-pop[data-kind="office"]::after { background: rgb(20, 18, 28); border-color: rgba(88, 101, 242, 0.35); }
+@keyframes share-pop-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.share-pop-head { display: flex; align-items: center; justify-content: space-between; }
+.share-pop-head strong { color: #f2f3f5; font-size: 0.86rem; }
+.share-pop-close { width: 24px; height: 24px; border: 0; border-radius: 6px; background: transparent; color: #b5bac1; font-size: 1.1rem; line-height: 1; cursor: pointer; }
+.share-pop-close:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+.share-pop-section { display: flex; flex-direction: column; gap: 6px; }
+.share-pop-label { margin: 0; color: #949ba4; font-size: 0.66rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+.share-pop-row { display: flex; gap: 6px; }
+.share-pop-row > * { flex: 1 1 0; min-width: 0; }
+.share-pop-yt { display: flex; gap: 6px; }
+.share-pop-yt input { flex: 1; min-width: 0; height: 32px; padding: 0 9px; border-radius: 7px; border: 1px solid rgba(255, 255, 255, 0.1);
+  background: #111214; color: #f2f3f5; font-size: 0.78rem; }
+.share-pop-yt input:focus { outline: 2px solid #5865f2; outline-offset: -1px; }
+.share-pop-btn { min-height: 32px; padding: 0 10px; border: 0; border-radius: 7px; background: #2b2d31; color: #f2f3f5; font: inherit;
+  font-size: 0.78rem; font-weight: 600; cursor: pointer; white-space: nowrap; transition: background 0.12s; }
+.share-pop-btn:hover:not(:disabled) { background: #35373c; }
+.share-pop-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.share-pop-btn[hidden] { display: none; }
+.share-pop-btn.is-wide { width: 100%; }
+.share-pop-btn.is-primary { background: #5865f2; color: #fff; }
+.share-pop-btn.is-primary:hover { background: #4752c4; }
+.share-pop-btn.is-on { background: #248046; color: #fff; }
+.share-pop-btn.is-on:hover { background: #1a6334; }
+.share-pop-btn.is-danger { background: rgba(218, 55, 60, 0.16); color: #ff8a8d; }
+.share-pop-btn.is-danger:hover { background: #da373c; color: #fff; }
+.share-pop-btn.is-quiet { background: transparent; border: 1px solid rgba(255, 255, 255, 0.1); color: #b5bac1; }
+.share-pop-btn.is-toggle[aria-pressed="true"] { background: rgba(88, 101, 242, 0.22); color: #c9cdfb; box-shadow: inset 0 0 0 1px #5865f2; }
+.share-pop-note { min-height: 0; margin: 0; color: #b5bac1; font-size: 0.72rem; line-height: 1.35; }
+.share-pop-note:empty { display: none; }
+@media (prefers-reduced-motion: reduce) { .share-pop { animation: none; } }
+
+/* Sinema odak modu (2D): yayın sahneyi kaplar, kameralar alt şeritte küçülür. */
+body.stage-focus .stage-card.has-media #stage-self, body.stage-focus .stage-card.has-share #stage-self { display: none !important; }
+body.stage-focus .stage-cams { top: auto; left: 0; right: 0; width: auto; height: 84px; flex-direction: row; align-items: stretch; padding: 6px; }
+body.stage-focus .stage-cams-head { flex-direction: column; justify-content: flex-start; padding: 0; }
+body.stage-focus .stage-cams-title { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 0.62rem; }
+body.stage-focus .stage-cams-list { flex-direction: row; overflow-x: auto; overflow-y: hidden; }
+body.stage-focus .stage-cams .voice-tile.is-mini { height: 100%; width: auto; }
+body.stage-focus .stage-cams .voice-tile.is-mini .tile-avatar { width: 30px; height: 30px; font-size: 0.8rem; }
+body.stage-focus .stage-card.has-cams #stage-youtube, body.stage-focus .stage-card.has-cams #stage-share-video { left: 0; right: 0; top: 0; bottom: auto; width: 100%; height: calc(100% - 90px); }
+body.stage-focus .stage-card.has-cams .stage-watch-corner { right: 12px; bottom: 100px; }
