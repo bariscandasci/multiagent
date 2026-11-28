@@ -448,23 +448,65 @@ function makeFounder() {
 
 function makeChair(parent, x, z, yaw) {
   const seat = standard(0x3a2418, { roughness: 0.62 });
+  const wood = standard(0x1a120e, { roughness: 0.55 });
   const group = new THREE.Group();
   group.position.set(x, 0, z);
   group.rotation.y = yaw;
-  addMesh(group, new THREE.BoxGeometry(0.52, 0.08, 0.52), seat, 0, 0.46, 0);
-  addMesh(group, new THREE.BoxGeometry(0.52, 0.42, 0.08), seat, 0, 0.72, -0.22);
-  const leg = new THREE.BoxGeometry(0.05, 0.42, 0.05);
+  addMesh(group, createRoundedBox(0.52, 0.1, 0.52, 0.07, 2), seat, 0, 0.46, 0);
+  addMesh(group, createRoundedBox(0.52, 0.42, 0.1, 0.05, 2), seat, 0, 0.72, -0.22);
   [[-0.2, -0.2], [0.2, -0.2], [-0.2, 0.2], [0.2, 0.2]].forEach(([lx, lz]) => {
-    addMesh(group, leg, standard(0x1a120e), lx, 0.21, lz);
+    addMesh(group, new THREE.CylinderGeometry(0.028, 0.04, 0.42, 10), wood, lx, 0.21, lz);
   });
   parent.add(group);
   return group;
 }
 
+function ensureSitRing(seat) {
+  if (seat.userData.sitRing) return seat.userData.sitRing;
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.38, 0.52, 40),
+    new THREE.MeshBasicMaterial({
+      color: 0xffe08a,
+      transparent: true,
+      opacity: 0.75,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.03;
+  ring.visible = false;
+  ring.renderOrder = 2;
+  seat.add(ring);
+  seat.userData.sitRing = ring;
+  return ring;
+}
+
 function markSeat(group) {
   group.userData.kind = "seat";
+  ensureSitRing(group);
   seats.push(group);
   return group;
+}
+
+function updateSitRings(time) {
+  if (!founder || !seats.length) return;
+  const sitWorld = new THREE.Vector3();
+  seats.forEach((seat) => {
+    const ring = ensureSitRing(seat);
+    if (pose === "sit" && ownSeatId && seat.userData.seatId === ownSeatId) {
+      ring.visible = false;
+      return;
+    }
+    seat.getWorldPosition(sitWorld);
+    const dist = Math.hypot(founder.position.x - sitWorld.x, founder.position.z - sitWorld.z);
+    const near = dist < 2.15;
+    ring.visible = near;
+    if (near) {
+      ring.material.opacity = 0.4 + 0.4 * (0.5 + 0.5 * Math.sin((time || 0) * 3.2));
+      ring.scale.setScalar(0.92 + 0.08 * Math.sin((time || 0) * 2.4));
+    }
+  });
 }
 
 let gameRoomGroup = null;
@@ -726,13 +768,15 @@ function makeLoungeChair(parent, x, z, yaw, cushionHex = "#2dd4bf") {
   const group = new THREE.Group();
   group.position.set(x, 0, z);
   group.rotation.y = yaw;
-  addMesh(group, new THREE.BoxGeometry(0.62, 0.1, 0.58), pad, 0, 0.46, 0.02);
-  addMesh(group, new THREE.BoxGeometry(0.62, 0.52, 0.12), pad, 0, 0.78, -0.24);
-  addMesh(group, new THREE.BoxGeometry(0.1, 0.22, 0.5), pad, -0.28, 0.58, 0.02);
-  addMesh(group, new THREE.BoxGeometry(0.1, 0.22, 0.5), pad, 0.28, 0.58, 0.02);
-  addMesh(group, new THREE.BoxGeometry(0.5, 0.08, 0.14), pad, 0, 0.92, -0.2, false);
-  [[-0.24, -0.22], [0.24, -0.22], [-0.24, 0.22], [0.24, 0.22]].forEach(([lx, lz]) => {
-    addMesh(group, new THREE.CylinderGeometry(0.035, 0.04, 0.42, 10), frame, lx, 0.21, lz);
+  // Pofuduk oturma + sırt + kolçaklar (yuvarlatılmış)
+  addMesh(group, createRoundedBox(0.68, 0.14, 0.62, 0.09, 3), pad, 0, 0.48, 0.02);
+  addMesh(group, createRoundedBox(0.66, 0.5, 0.16, 0.07, 3), pad, 0, 0.82, -0.26);
+  addMesh(group, createRoundedBox(0.12, 0.26, 0.52, 0.05, 2), pad, -0.3, 0.62, 0.02);
+  addMesh(group, createRoundedBox(0.12, 0.26, 0.52, 0.05, 2), pad, 0.3, 0.62, 0.02);
+  addMesh(group, createRoundedBox(0.48, 0.1, 0.16, 0.05, 2), pad, 0, 0.98, -0.18, false);
+  // Konik ahşap ayaklar
+  [[-0.26, -0.24], [0.26, -0.24], [-0.26, 0.24], [0.26, 0.24]].forEach(([lx, lz]) => {
+    addMesh(group, new THREE.CylinderGeometry(0.028, 0.045, 0.44, 12), frame, lx, 0.22, lz);
   });
   parent.add(group);
   return group;
@@ -746,7 +790,7 @@ function makeStool(parent, x, z) {
 }
 
 function buildGameTable(def) {
-  // Boş masa: yalnızca yuvarlak ahşap + yeşil çuha. Oyun prop'ları syncGamePlay ile gelir.
+  // Yuvarlatılmış ahşap çerçeve + yeşil çuha. Oyun prop'ları syncGamePlay ile gelir.
   const group = new THREE.Group();
   group.position.set(def.x, 0, def.z);
   group.userData.kind = "game-table";
@@ -755,17 +799,14 @@ function buildGameTable(def) {
   const wood = standard(0x5a3420, { roughness: 0.48, metalness: 0.1 });
   const feltMap = fabricTexture("#146b3a", "#00000033");
   const cloth = new THREE.MeshStandardMaterial({ map: feltMap, roughness: 0.86, metalness: 0.02 });
-  [[-0.85, -0.85], [0.85, -0.85], [-0.85, 0.85], [0.85, 0.85]].forEach(([lx, lz]) => {
-    addMesh(group, new THREE.CylinderGeometry(0.09, 0.11, 0.68, 14), wood, lx, 0.34, lz);
+  [[-0.9, -0.9], [0.9, -0.9], [-0.9, 0.9], [0.9, 0.9]].forEach(([lx, lz]) => {
+    addMesh(group, new THREE.CylinderGeometry(0.08, 0.11, 0.7, 14), wood, lx, 0.35, lz);
   });
-  addMesh(group, new THREE.CylinderGeometry(1.28, 1.32, 0.14, 48), wood, 0, 0.74, 0);
-  const rim = addMesh(group, new THREE.TorusGeometry(1.18, 0.05, 10, 48), wood, 0, 0.84, 0, false);
-  rim.rotation.x = Math.PI / 2;
-  const felt = addMesh(group, new THREE.CylinderGeometry(1.12, 1.12, 0.04, 48), cloth, 0, 0.84, 0, false);
+  addMesh(group, createRoundedBox(2.35, 0.14, 2.35, 0.16, 3), wood, 0, 0.74, 0);
+  const felt = addMesh(group, createRoundedBox(1.95, 0.04, 1.95, 0.12, 2), cloth, 0, 0.84, 0, false);
   felt.userData.kind = "game-table";
   felt.userData.gameSlot = def.id;
   felt.userData.gameLabel = def.label;
-  // Alçak yan ışık (görüşü kesmeyen)
   const lamp = new THREE.PointLight(0xff9f5a, 1.2, 5.5, 1.7);
   lamp.position.set(1.35, 1.35, 0.2);
   group.add(lamp);
@@ -779,14 +820,16 @@ function buildGameTable(def) {
   const angles = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
   const chairColors = ["#2dd4bf", "#14b8a6", "#2dd4bf", "#0d9488"];
   angles.forEach((yaw, index) => {
-    const dist = 1.62;
+    const dist = 1.72;
     const chair = markSeat(makeLoungeChair(group, Math.sin(yaw) * dist, Math.cos(yaw) * dist, yaw + Math.PI, chairColors[index]));
     chair.userData.gameTable = def.id;
     chair.userData.gameSeat = index;
     chair.userData.gameLabel = def.label;
     chair.userData.gameSlot = def.id;
   });
-  obstacles.push({ x: def.x, z: def.z, r: 1.7, game: true });
+  // Köşe tabureler
+  [[1.45, 1.45], [-1.45, 1.45], [1.45, -1.45], [-1.45, -1.45]].forEach(([sx, sz]) => makeStool(group, sx, sz));
+  obstacles.push({ x: def.x, z: def.z, r: 1.85, game: true });
   return group;
 }
 
@@ -823,14 +866,14 @@ function makeRoundPouf(parent, x, z, hex) {
 
 function makeDaybed(parent, x, z) {
   const wood = standard(0x6b4226, { roughness: 0.45, metalness: 0.08 });
-  addMesh(parent, new THREE.BoxGeometry(3.4, 0.16, 1.45), wood, x, 0.3, z);
-  addMesh(parent, new THREE.BoxGeometry(3.45, 0.05, 1.5), wood, x, 0.4, z, false);
+  addMesh(parent, createRoundedBox(3.4, 0.16, 1.45, 0.12, 3), wood, x, 0.3, z);
+  addMesh(parent, createRoundedBox(3.45, 0.05, 1.5, 0.1, 2), wood, x, 0.4, z, false);
   [[-1.35, -0.55], [0, -0.55], [1.35, -0.55], [-1.35, 0.55], [0, 0.55], [1.35, 0.55]].forEach(([dx, dz]) => {
-    addMesh(parent, new THREE.CylinderGeometry(0.05, 0.05, 0.28, 10), wood, x + dx, 0.14, z + dz);
+    addMesh(parent, new THREE.CylinderGeometry(0.04, 0.055, 0.28, 10), wood, x + dx, 0.14, z + dz);
   });
   const led = addMesh(
     parent,
-    new THREE.BoxGeometry(3.2, 0.02, 0.04),
+    createRoundedBox(3.2, 0.025, 0.05, 0.02, 1),
     standard(0xfbbf24, { emissive: 0xfbbf24, emissiveIntensity: 1.4, roughness: 0.35 }),
     x,
     0.42,
@@ -838,7 +881,7 @@ function makeDaybed(parent, x, z) {
     false,
   );
   led.castShadow = false;
-  const stripLight = new THREE.PointLight(0xffb347, 1.1, 5.5, 1.8);
+  const stripLight = new THREE.PointLight(0xffb347, 1.25, 5.5, 1.8);
   stripLight.position.set(x, 0.7, z + 0.4);
   parent.add(stripLight);
   const poufColors = ["#c0265a", "#2563eb", "#d4af37", "#0d9488", "#7c3aed"];
@@ -846,7 +889,7 @@ function makeDaybed(parent, x, z) {
     const map = fabricTexture(hex, "#00000022");
     const mat = new THREE.MeshStandardMaterial({ map, roughness: 0.9, metalness: 0.02 });
     const pouf = new THREE.Mesh(new THREE.SphereGeometry(0.28, 20, 16), mat);
-    pouf.scale.set(1.15, 0.62, 1.05);
+    pouf.scale.set(1.2, 0.58, 1.1);
     pouf.position.set(x - 1.2 + index * 0.6, 0.58, z + (index % 2 ? 0.18 : -0.12));
     pouf.castShadow = true;
     pouf.receiveShadow = true;
@@ -855,17 +898,33 @@ function makeDaybed(parent, x, z) {
   obstacles.push({ x, z, r: 1.85, game: true });
 }
 
+function makeCoffeeTable(parent, x, z) {
+  const wood = standard(0x5a3420, { roughness: 0.48, metalness: 0.08 });
+  addMesh(parent, createRoundedBox(1.15, 0.08, 0.72, 0.1, 3), wood, x, 0.42, z);
+  [[-0.42, -0.24], [0.42, -0.24], [-0.42, 0.24], [0.42, 0.24]].forEach(([lx, lz]) => {
+    addMesh(parent, new THREE.CylinderGeometry(0.03, 0.045, 0.4, 10), wood, x + lx, 0.2, z + lz);
+  });
+  // Kitap yığını
+  addMesh(parent, createRoundedBox(0.22, 0.03, 0.16, 0.01, 1), standard(0x1e3a5f), x - 0.22, 0.48, z + 0.08, false);
+  addMesh(parent, createRoundedBox(0.2, 0.03, 0.15, 0.01, 1), standard(0x7c2d12), x - 0.2, 0.51, z + 0.06, false);
+  addMesh(parent, createRoundedBox(0.18, 0.03, 0.14, 0.01, 1), standard(0x365314), x - 0.18, 0.54, z + 0.05, false);
+  // Küçük saksı
+  addMesh(parent, new THREE.CylinderGeometry(0.06, 0.05, 0.09, 12), standard(0xc47a45), x + 0.28, 0.5, z - 0.1, false);
+  addMesh(parent, new THREE.SphereGeometry(0.08, 12, 10), standard(0x3e8f55), x + 0.28, 0.58, z - 0.1, false);
+  obstacles.push({ x, z, r: 0.75, game: true });
+}
+
 function makeConsoleUnit(parent, x, z) {
   const wood = standard(0x4a2c1a, { roughness: 0.5, metalness: 0.08 });
-  addMesh(parent, new THREE.BoxGeometry(4.4, 0.55, 0.55), wood, x, 0.35, z);
-  addMesh(parent, new THREE.BoxGeometry(4.5, 0.06, 0.6), wood, x, 0.66, z);
+  addMesh(parent, createRoundedBox(4.4, 0.55, 0.55, 0.08, 2), wood, x, 0.35, z);
+  addMesh(parent, createRoundedBox(4.5, 0.06, 0.6, 0.06, 2), wood, x, 0.66, z);
   [-1.5, -0.5, 0.5, 1.5].forEach((dx) => {
-    addMesh(parent, new THREE.BoxGeometry(0.9, 0.35, 0.04), standard(0x2a1a12), x + dx, 0.35, z + 0.26, false);
+    addMesh(parent, createRoundedBox(0.9, 0.35, 0.04, 0.03, 1), standard(0x2a1a12), x + dx, 0.35, z + 0.26, false);
   });
   makePlant(parent, x - 1.7, z - 0.05);
   makePlant(parent, x + 1.7, z - 0.05);
-  addMesh(parent, new THREE.BoxGeometry(0.35, 0.08, 0.16), standard(0x111827), x - 0.3, 0.74, z, false);
-  addMesh(parent, new THREE.BoxGeometry(0.35, 0.08, 0.16), standard(0x1f2937), x + 0.25, 0.74, z + 0.05, false);
+  addMesh(parent, createRoundedBox(0.35, 0.08, 0.16, 0.03, 1), standard(0x111827), x - 0.3, 0.74, z, false);
+  addMesh(parent, createRoundedBox(0.35, 0.08, 0.16, 0.03, 1), standard(0x1f2937), x + 0.25, 0.74, z + 0.05, false);
   const glow = new THREE.PointLight(0xff9f5a, 0.85, 5, 1.7);
   glow.position.set(x, 1.1, z + 0.4);
   parent.add(glow);
@@ -876,8 +935,8 @@ function makeFloorLamp(parent, x, z) {
   const metal = standard(0x2a1a12, { roughness: 0.4, metalness: 0.35 });
   addMesh(parent, new THREE.CylinderGeometry(0.18, 0.22, 0.05, 16), metal, x, 0.03, z, false);
   addMesh(parent, new THREE.CylinderGeometry(0.03, 0.03, 1.55, 10), metal, x, 0.8, z);
-  addMesh(parent, new THREE.CylinderGeometry(0.22, 0.3, 0.28, 16), standard(0xf5d0fe, { emissive: 0xc084fc, emissiveIntensity: 0.45, roughness: 0.65 }), x, 1.7, z, false);
-  const light = new THREE.PointLight(0xe9d5ff, 1.35, 7, 1.6);
+  addMesh(parent, new THREE.CylinderGeometry(0.24, 0.32, 0.3, 16), standard(0xffd7a8, { emissive: 0xff9f5a, emissiveIntensity: 0.7, roughness: 0.55 }), x, 1.7, z, false);
+  const light = new THREE.PointLight(0xff9f5a, 1.55, 7.5, 1.55);
   light.position.set(x, 1.65, z);
   light.castShadow = true;
   light.shadow.mapSize.set(512, 512);
@@ -982,9 +1041,10 @@ function buildGameRoom() {
   watchRug.receiveShadow = true;
   gameRoomGroup.add(watchRug);
 
-  // Yarım ay koltuklar ekrana ( -X ) bakacak şekilde
+  // Yarım ay mor kanepeler ekrana (-X) bakacak şekilde + orta sehpa
   makeCrescentSofa(gameRoomGroup, -2.0, 1.85, -Math.PI / 2);
   makeCrescentSofa(gameRoomGroup, -2.0, -1.85, -Math.PI / 2);
+  makeCoffeeTable(gameRoomGroup, -3.2, 0);
   makeRoundPouf(gameRoomGroup, -4.6, 1.1, "#c0265a");
   makeRoundPouf(gameRoomGroup, -4.6, -1.1, "#0d9488");
   makeRoundPouf(gameRoomGroup, -5.2, 0, "#d4af37");
@@ -1173,14 +1233,16 @@ function leaveGameTable(options = {}) {
     if (camMode === "table") {
       camMode = "third";
       charMode = "third";
+      followFounder = true;
+      followOrbitYaw = 0;
+      followOrbitPitch = 0;
       thirdGoal = behindFounder();
       camBlend = camera
         ? { fromPos: camera.position.clone(), fromQuat: camera.quaternion.clone(), t: 0 }
         : null;
-      if (controls && !camBlend) {
-        controls.enabled = true;
-        controls.update();
-      }
+      if (controls) controls.enabled = false;
+      paintCameraHud();
+      syncCameraModeToggle();
     }
   }
   if (!options.silent && pose === "sit") standUp();
@@ -1324,8 +1386,38 @@ function gameSend(payload) {
   }
 }
 
-function makeBeveledBox(w, h, d, mat) {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+/** Yuvarlatılmış kutu: XZ kesiti ExtrudeGeometry + hafif bevel (Y yüksekliği). */
+function createRoundedBox(w, h, d, radius = 0.06, bevel = 2) {
+  const hw = Math.max(0.02, w / 2);
+  const hd = Math.max(0.02, d / 2);
+  const r = Math.min(Math.max(0.001, radius), hw - 0.001, hd - 0.001);
+  const shape = new THREE.Shape();
+  shape.moveTo(-hw + r, -hd);
+  shape.lineTo(hw - r, -hd);
+  shape.absarc(hw - r, -hd + r, r, -Math.PI / 2, 0, false);
+  shape.lineTo(hw, hd - r);
+  shape.absarc(hw - r, hd - r, r, 0, Math.PI / 2, false);
+  shape.lineTo(-hw + r, hd);
+  shape.absarc(-hw + r, hd - r, r, Math.PI / 2, Math.PI, false);
+  shape.lineTo(-hw, -hd + r);
+  shape.absarc(-hw + r, -hd + r, r, Math.PI, Math.PI * 1.5, false);
+  const bevelSize = Math.min(r * 0.35, 0.035) * Math.min(1, bevel / 2);
+  const geom = new THREE.ExtrudeGeometry(shape, {
+    depth: Math.max(0.02, h),
+    bevelEnabled: bevel > 0,
+    bevelThickness: Math.min(0.028, h * 0.18) * Math.min(1, bevel / 2),
+    bevelSize,
+    bevelSegments: Math.max(1, bevel | 0),
+    curveSegments: 6,
+  });
+  geom.rotateX(-Math.PI / 2);
+  geom.translate(0, h / 2, 0);
+  geom.computeVertexNormals();
+  return geom;
+}
+
+function makeBeveledBox(w, h, d, mat, radius = 0.05, bevel = 2) {
+  const mesh = new THREE.Mesh(createRoundedBox(w, h, d, radius, bevel), mat);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   return mesh;
@@ -1919,8 +2011,9 @@ function buildShell() {
   ceiling.receiveShadow = true;
   const led = standard(0xfff6e8, { emissive: 0xfff1d6, emissiveIntensity: 1.8, roughness: 0.28 });
   ceilingLightRig = [];
-  [[-6.2, -4.2], [-6.2, 3.6], [0, -0.2], [0, 5.2], [6.2, -4.2], [6.2, 3.6]].forEach(([x, z]) => {
-    const panel = addMesh(scene, new THREE.BoxGeometry(1.8, 0.045, 0.46), led, x, WALL_HEIGHT - 0.03, z, false);
+  [[-6.2, -4.2], [-6.2, 3.6], [0, -0.2], [0, 5.2], [6.2, -4.2], [6.2, 3.6], [-2.4, 2.2], [3.2, -2.8]].forEach(([x, z]) => {
+    // Dairesel gömme spot paneli
+    const panel = addMesh(scene, new THREE.CylinderGeometry(0.42, 0.42, 0.04, 28), led, x, WALL_HEIGHT - 0.03, z, false);
     panel.castShadow = false;
     ceilingLightRig.push(panel);
     const spot = new THREE.SpotLight(0xffe0b8, 7.5, 16, 0.62, 0.55, 1);
@@ -2677,19 +2770,12 @@ function updateFounder(time, reduced, dt) {
   }
   poseFounder(time, moving);
   publishPose();
-  if (followFounder && !glide && camMode === "third" && !camBlend) {
-    const focus = founder.position.clone();
-    focus.y = 1.2;
-    const back = new THREE.Vector3(-Math.sin(founder.rotation.y) * 3.6, 2.6, -Math.cos(founder.rotation.y) * 3.6);
-    camera.position.lerp(focus.clone().add(back), reduced ? 1 : 0.12);
-    controls.target.lerp(focus, reduced ? 1 : 0.18);
-  }
+  updateSitRings(time);
 }
 
 // ---- Kamera modları ----
-// third: OrbitControls (varsayılan, mevcut davranış) · first: göz hizası, sürükleyerek bakış
-// free: karakter yerinde kalır, kamera WASD + Q/E ile uçar. Geçişler konum lerp + yön slerp ile yumuşar.
-const CAMERA_LABELS = { third: "Üçüncü Şahıs", first: "Birinci Şahıs", free: "Serbest Kamera", table: "Masa Üstü" };
+// third = Takip Kamerası (omuz üstü follow) · free = Serbest Kamera · first/table dahili
+const CAMERA_LABELS = { third: "Takip Kamerası", first: "Birinci Şahıs", free: "Serbest Kamera", table: "Masa Üstü" };
 let camMode = "third";
 let charMode = "third";
 let camYaw = 0;
@@ -2701,6 +2787,12 @@ const freeHeld = { up: false, down: false };
 let camBlend = null;
 let savedOrbit = null;
 let thirdGoal = null;
+let followOrbitYaw = 0;
+let followOrbitPitch = 0;
+let followLookDragging = false;
+const FOLLOW_LERP = 0.12;
+const followFocus = new THREE.Vector3();
+const followDesired = new THREE.Vector3();
 const rigPos = new THREE.Vector3();
 const rigQuat = new THREE.Quaternion();
 const rigEuler = new THREE.Euler(0, 0, 0, "YXZ");
@@ -2725,11 +2817,28 @@ function eyePosition(out) {
   return out;
 }
 
+function followCameraPose(outPos, outTarget) {
+  // offset (0, 2.35, 3.6) lokal arkada; odak = avatar + forward*2.5 + (0,1.1,0)
+  const yaw = founder.rotation.y + followOrbitYaw;
+  const sx = Math.sin(yaw);
+  const cz = Math.cos(yaw);
+  const hipY = pose === "sit" ? 0.55 : 0;
+  outTarget.set(
+    founder.position.x + sx * 2.5,
+    founder.position.y + hipY + 1.1,
+    founder.position.z + cz * 2.5,
+  );
+  outPos.set(
+    founder.position.x - sx * 3.6,
+    founder.position.y + hipY + 2.35 + followOrbitPitch * 1.15,
+    founder.position.z - cz * 3.6,
+  );
+  return { position: outPos, target: outTarget };
+}
+
 function behindFounder() {
-  const focus = founder.position.clone();
-  focus.y = pose === "sit" ? 0.95 : 1.2;
-  const yaw = founder.rotation.y;
-  return { position: focus.clone().add(new THREE.Vector3(-Math.sin(yaw) * 3.6, 1.6, -Math.cos(yaw) * 3.6)), target: focus };
+  followCameraPose(followDesired, followFocus);
+  return { position: followDesired.clone(), target: followFocus.clone() };
 }
 
 function setFounderFirstPerson(on) {
@@ -2756,7 +2865,10 @@ function setCameraMode(next, options = {}) {
   }
   if (next === "third") {
     charMode = "third";
-    thirdGoal = prev === "free" && savedOrbit ? savedOrbit : behindFounder();
+    followOrbitYaw = 0;
+    followOrbitPitch = 0;
+    thirdGoal = behindFounder();
+    followFounder = true;
   }
   if (next === "free") {
     const dir = camera.getWorldDirection(new THREE.Vector3());
@@ -2765,9 +2877,10 @@ function setCameraMode(next, options = {}) {
     freePitch = Math.asin(THREE.MathUtils.clamp(dir.y, -1, 1));
     freeHeld.up = false;
     freeHeld.down = false;
+    followFounder = false;
   }
   glide = null;
-  followFounder = false;
+  if (next !== "third") followFounder = false;
   camMode = next;
   controls.enabled = false;
   setFounderFirstPerson(next === "first" || next === "table");
@@ -2776,17 +2889,22 @@ function setCameraMode(next, options = {}) {
   camBlend = options.instant ? null : { fromPos: camera.position.clone(), fromQuat: camera.quaternion.clone(), t: 0 };
   if (!camBlend) finishCameraBlend();
   paintCameraHud();
+  syncCameraModeToggle();
 }
 
 function forceThirdCamera() {
   if (camMode === "third" && !camBlend) return;
   camMode = "third";
   charMode = "third";
+  followFounder = true;
+  followOrbitYaw = 0;
+  followOrbitPitch = 0;
   camBlend = null;
   setFounderFirstPerson(false);
   releaseLook();
-  if (controls) controls.enabled = true;
+  if (controls) controls.enabled = false;
   paintCameraHud();
+  syncCameraModeToggle();
 }
 
 function toggleFirstPerson() {
@@ -2821,7 +2939,8 @@ function cameraGoal(outPos, outQuat) {
     lookQuaternion(freeYaw, freePitch, outQuat);
     return;
   }
-  const goal = thirdGoal || behindFounder();
+  followCameraPose(followDesired, followFocus);
+  const goal = thirdGoal || { position: followDesired, target: followFocus };
   outPos.copy(goal.position);
   rigMatrix.lookAt(goal.position, goal.target, camera.up);
   outQuat.setFromRotationMatrix(rigMatrix);
@@ -2834,8 +2953,9 @@ function finishCameraBlend() {
   const goal = thirdGoal || behindFounder();
   camera.position.copy(goal.position);
   controls.target.copy(goal.target);
-  controls.enabled = true;
-  controls.update();
+  controls.enabled = false;
+  rigMatrix.lookAt(goal.position, goal.target, camera.up);
+  camera.quaternion.setFromRotationMatrix(rigMatrix);
 }
 
 function moveFreeCam(dt) {
@@ -2861,8 +2981,8 @@ function updateCameraRig(dt, reduced) {
     if (travel) camYaw = dampAngle(camYaw, founder.rotation.y, 0.12);
     else if (pose !== "sit") founder.rotation.y = camYaw;
   }
-  cameraGoal(rigPos, rigQuat);
   if (camBlend) {
+    cameraGoal(rigPos, rigQuat);
     camBlend.t = Math.min(1, camBlend.t + (reduced ? 1 : dt / 0.45));
     const eased = camBlend.t * camBlend.t * (3 - 2 * camBlend.t);
     camera.position.lerpVectors(camBlend.fromPos, rigPos, eased);
@@ -2870,6 +2990,22 @@ function updateCameraRig(dt, reduced) {
     if (camBlend.t >= 1) finishCameraBlend();
     return;
   }
+  if (camMode === "third" && founder && !glide) {
+    if (!followLookDragging) {
+      followOrbitYaw = THREE.MathUtils.damp(followOrbitYaw, 0, 3.8, dt);
+      followOrbitPitch = THREE.MathUtils.damp(followOrbitPitch, 0, 3.8, dt);
+    }
+    followCameraPose(followDesired, followFocus);
+    const blend = reduced ? 1 : FOLLOW_LERP;
+    camera.position.lerp(followDesired, blend);
+    controls.target.lerp(followFocus, blend);
+    rigMatrix.lookAt(camera.position, controls.target, camera.up);
+    rigQuat.setFromRotationMatrix(rigMatrix);
+    camera.quaternion.slerp(rigQuat, reduced ? 1 : 0.18);
+    clampCameraInside();
+    return;
+  }
+  cameraGoal(rigPos, rigQuat);
   camera.position.copy(rigPos);
   camera.quaternion.copy(rigQuat);
 }
@@ -2894,14 +3030,42 @@ function hint(key, text) {
   return row;
 }
 
+function syncCameraModeToggle() {
+  const btn = document.getElementById("camera-mode-toggle");
+  if (!btn) return;
+  const atTable = camMode === "table" || tableCamActive;
+  btn.hidden = atTable;
+  const follow = camMode === "third";
+  btn.textContent = follow ? "Takip Kamerası" : "Serbest Kamera";
+  btn.setAttribute("aria-pressed", follow ? "true" : "false");
+  btn.dataset.mode = camMode === "free" ? "free" : "follow";
+  btn.classList.toggle("is-follow", follow);
+  btn.classList.toggle("is-free", camMode === "free");
+}
+
+function toggleFollowFreeCam() {
+  if (tableCamActive || camMode === "table") return;
+  if (camMode === "free") setCameraMode("third");
+  else setCameraMode("free");
+}
+
 function paintCameraHud() {
   const hud = document.getElementById("camera-hud");
   if (!hud) return;
-  hud.dataset.mode = camMode;
+  hud.dataset.mode = camMode === "third" ? "follow" : camMode;
   const title = document.createElement("strong");
   title.className = "camera-hud-mode";
-  title.textContent = CAMERA_LABELS[camMode];
-  const rows = [hint("V", "Bakış Açısı"), hint("Orta Tık", "Serbest Kamera")];
+  title.textContent = CAMERA_LABELS[camMode] || "Takip Kamerası";
+  const toggle = document.createElement("button");
+  toggle.type = "button";
+  toggle.id = "camera-hud-toggle";
+  toggle.className = "camera-hud-toggle";
+  toggle.textContent = camMode === "free" ? "Takip'e Geç" : "Serbest'e Geç";
+  toggle.addEventListener("click", (event) => {
+    event.preventDefault();
+    toggleFollowFreeCam();
+  });
+  const rows = [hint("Sağ Tık", "Etrafa bak"), hint("Orta Tık", "Serbest / Takip")];
   if (camMode === "first") {
     rows.push(pointerLocked() ? hint("Fare", "Etrafa bak") : hint("Tıkla", "Fareyi kilitle"));
     if (pointerLocked()) rows.push(hint("ESC", "İmleci serbest bırak"));
@@ -2910,10 +3074,12 @@ function paintCameraHud() {
   if (camMode === "table") {
     hud.replaceChildren();
     paintLookVeil();
+    syncCameraModeToggle();
     return;
   }
-  hud.replaceChildren(title, ...rows);
+  hud.replaceChildren(title, toggle, ...rows);
   paintLookVeil();
+  syncCameraModeToggle();
 }
 
 // ---- Kontrol ayarları (localStorage) ----
@@ -2947,6 +3113,9 @@ function applyLook(dx, dy, scale) {
   } else if (camMode === "free") {
     freeYaw -= dx * sens;
     freePitch = THREE.MathUtils.clamp(freePitch - vertical * sens, -1.45, 1.45);
+  } else if (camMode === "third") {
+    followOrbitYaw -= dx * sens * 1.15;
+    followOrbitPitch = THREE.MathUtils.clamp(followOrbitPitch - vertical * sens * 0.9, -0.55, 0.65);
   }
 }
 
@@ -3009,7 +3178,12 @@ function releaseLook() {
 }
 
 function bindCameraInput(canvas) {
-  if (controls) controls.mouseButtons.MIDDLE = null;
+  if (controls) {
+    controls.mouseButtons.MIDDLE = null;
+    controls.mouseButtons.LEFT = -1;
+    controls.mouseButtons.RIGHT = -1;
+    controls.enabled = false;
+  }
   officeCanvas = canvas;
   let look = null;
   // Birinci şahısta kilit yokken tuvali örten şeffaf katman: tek tık kilidi başlatır.
@@ -3024,10 +3198,20 @@ function bindCameraInput(canvas) {
     requestLook();
   });
   if (canvas.parentElement) canvas.parentElement.appendChild(lookVeil);
+  canvas.addEventListener("contextmenu", (event) => {
+    if (officeVisible() && camMode === "third") event.preventDefault();
+  });
   canvas.addEventListener("pointerdown", (event) => {
     if (event.button === 1) {
       event.preventDefault();
-      if (officeVisible()) toggleFreeCam();
+      if (officeVisible()) toggleFollowFreeCam();
+      return;
+    }
+    if (event.button === 2 && camMode === "third" && !tableCamActive) {
+      event.preventDefault();
+      followLookDragging = true;
+      look = { x: event.clientX, y: event.clientY, follow: true };
+      try { canvas.setPointerCapture(event.pointerId); } catch (_) { /* ignore */ }
       return;
     }
     if (event.button !== 0 || camMode === "third") return;
@@ -3053,24 +3237,36 @@ function bindCameraInput(canvas) {
     if (isTypingTarget(event.target)) releaseLook();
   });
   canvas.addEventListener("mousedown", (event) => {
-    if (event.button === 1) event.preventDefault();
+    if (event.button === 1 || event.button === 2) event.preventDefault();
   });
   canvas.addEventListener("auxclick", (event) => {
     if (event.button === 1) event.preventDefault();
   });
   window.addEventListener("pointermove", (event) => {
-    if (!look || camMode === "third" || pointerLocked()) return;
+    if (!look || pointerLocked()) return;
+    if (look.follow || camMode === "third") {
+      if (!followLookDragging) return;
+      const dx = event.clientX - look.x;
+      const dy = event.clientY - look.y;
+      look = { x: event.clientX, y: event.clientY, follow: true };
+      applyLook(dx, dy, 0.0048);
+      return;
+    }
+    if (camMode === "third") return;
     const dx = event.clientX - look.x;
     const dy = event.clientY - look.y;
     look = { x: event.clientX, y: event.clientY };
     applyLook(dx, dy, 0.0042);
   });
-  window.addEventListener("pointerup", () => { look = null; });
+  window.addEventListener("pointerup", () => {
+    look = null;
+    followLookDragging = false;
+  });
   window.addEventListener("keydown", (event) => {
     if (!officeVisible() || isTypingTarget(event.target) || event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.code === "KeyV" && !event.repeat) {
       event.preventDefault();
-      toggleFirstPerson();
+      toggleFollowFreeCam();
       return;
     }
     if (event.code === "Escape" && settingsOpen()) {
@@ -3220,8 +3416,12 @@ function setOfficeFollow(on) {
   followFounder = Boolean(on);
   const button = document.getElementById("office-follow");
   if (button) button.setAttribute("aria-pressed", followFounder ? "true" : "false");
-  if (followFounder) glide = null;
+  if (followFounder) {
+    glide = null;
+    if (camMode !== "table" && camMode !== "first") setCameraMode("third", { instant: true });
+  }
   lockRoomCamera();
+  syncCameraModeToggle();
 }
 
 function handleHits(hits) {
@@ -3296,7 +3496,6 @@ function bindOfficeInput(canvas) {
     const dy = event.clientY - down.y;
     down = null;
     if (dx * dx + dy * dy > 36) {
-      if (followFounder) setOfficeFollow(false);
       return;
     }
     const rect = canvas.getBoundingClientRect();
@@ -4523,13 +4722,12 @@ function frame(now) {
   updateFounder(time, reduced, dt);
   stepRemotes(time, reduced, dt);
   lastFrame = now;
-  if (camMode === "third" && !camBlend) {
+  if (camMode === "third" || camMode === "free" || camMode === "first" || camMode === "table" || camBlend) {
+    updateCameraRig(dt, reduced);
+  } else if (controls) {
     clampCameraTarget();
     controls.update();
     clampCameraInside();
-    clampCameraTarget();
-  } else {
-    updateCameraRig(dt, reduced);
   }
   updateScreenPip();
   paintMediaBar();
@@ -4642,6 +4840,25 @@ async function bootOffice() {
   clampCameraTarget();
   controls.update();
   bindCameraInput(renderer.domElement);
+  ensureCameraHud();
+  followFounder = true;
+  followOrbitYaw = 0;
+  followOrbitPitch = 0;
+  if (founder) {
+    const start = behindFounder();
+    camera.position.copy(start.position);
+    controls.target.copy(start.target);
+    controls.enabled = false;
+    rigMatrix.lookAt(start.position, start.target, camera.up);
+    camera.quaternion.setFromRotationMatrix(rigMatrix);
+  }
+  paintCameraHud();
+  syncCameraModeToggle();
+  const camToggle = document.getElementById("camera-mode-toggle");
+  if (camToggle && !camToggle.dataset.bound) {
+    camToggle.dataset.bound = "1";
+    camToggle.addEventListener("click", () => toggleFollowFreeCam());
+  }
   ensureScreenPip(host);
   resize();
   if (typeof ResizeObserver !== "undefined") {

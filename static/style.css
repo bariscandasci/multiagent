@@ -377,9 +377,19 @@ body.room-live .meet-bar .meet-sit, body.room-live .meet-bar .meet-exit { width:
 }
 .camera-hud-mode { display: flex; align-items: center; gap: 0.35rem; color: #f3ddb0; font-size: 0.78rem; font-weight: 700; }
 .camera-hud-mode::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #e8c99a; box-shadow: 0 0 8px #e8c99a; }
+.camera-hud[data-mode="follow"] .camera-hud-mode::before,
+.camera-hud[data-mode="third"] .camera-hud-mode::before { background: #e8c99a; box-shadow: 0 0 8px #e8c99a; }
 .camera-hud[data-mode="first"] .camera-hud-mode::before { background: #57f287; box-shadow: 0 0 8px #57f287; }
 .camera-hud[data-mode="free"] .camera-hud-mode::before { background: #7dd3fc; box-shadow: 0 0 8px #7dd3fc; }
+.camera-hud-toggle {
+  pointer-events: auto; align-self: flex-start; margin: 0.15rem 0 0.2rem; cursor: pointer;
+  border: 1px solid rgba(232, 201, 154, 0.45); border-radius: 8px; padding: 0.28rem 0.55rem;
+  background: rgba(232, 201, 154, 0.14); color: #f3ddb0; font: inherit; font-weight: 700; font-size: 0.7rem;
+}
+.camera-hud-toggle:hover { background: rgba(232, 201, 154, 0.28); }
 .camera-hud-hint { color: #b5bac1; white-space: nowrap; }
+#camera-mode-toggle.is-follow { box-shadow: inset 0 0 0 1px rgba(232, 201, 154, 0.55); color: #f3ddb0; }
+#camera-mode-toggle.is-free { box-shadow: inset 0 0 0 1px rgba(125, 211, 252, 0.55); color: #bae6fd; }
 .camera-hud kbd {
   display: inline-block; min-width: 1.2rem; padding: 0 0.3rem; border-radius: 4px; text-align: center;
   background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.14); color: #fafafa; font: inherit; font-size: 0.68rem;
