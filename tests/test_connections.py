@@ -152,3 +152,23 @@ def test_oauth_login_requires_client_id(monkeypatch, tmp_path):
         assert res.status_code == 503
     finally:
         ada.__exit__(None, None, None)
+
+
+def test_detected_game_from_local_processes(monkeypatch, tmp_path):
+    _lock(monkeypatch, tmp_path)
+    monkeypatch.setattr(game_activity, "list_processes", lambda: ["explorer.exe", "cs2.exe", "chrome.exe"])
+    app = create_app(Orchestrator())
+    ada = _person(app, "ada")
+    try:
+        res = ada.get("/api/connections/detected-game")
+        assert res.status_code == 200
+        body = res.json()
+        assert body["activity"]["game_name"] == "Counter-Strike 2"
+        assert body["activity"]["exe"].lower() == "cs2.exe"
+        assert body["source"] == "local_process"
+        assert ada.patch("/api/connections/activity", json={"show_activity": False}).status_code == 200
+        hidden = ada.get("/api/connections/detected-game").json()
+        assert hidden["activity"] is None
+        assert hidden["source"] == "privacy"
+    finally:
+        ada.__exit__(None, None, None)

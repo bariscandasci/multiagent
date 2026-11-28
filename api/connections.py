@@ -25,7 +25,7 @@ from api.auth import (
     effective_account,
     load_store,
 )
-from tools.game_activity import clean_activity, load_catalog
+from tools.game_activity import clean_activity, detect_running_game, load_catalog
 from tools.json_store import json_lock
 
 router = APIRouter(prefix="/api/connections", tags=["baglantilar"])
@@ -347,6 +347,18 @@ def games_catalog(request: Request) -> dict:
         "custom_games": prefs["custom_games"],
         "show_activity": prefs["show_activity"],
     }
+
+
+@router.get("/detected-game")
+def detected_game(request: Request) -> dict:
+    """Yerel Python sunucusunun PC'sinde çalışan oyunu döner (tarayıcı + private_server yedeği)."""
+    account = _require(request)
+    prefs = activity_prefs(_record(account))
+    if not prefs.get("show_activity", True):
+        return {"activity": None, "source": "privacy"}
+    activity = detect_running_game(prefs.get("custom_games") or [])
+    # started_at her istekte yenilenmesin: aynı exe ise istemci kendi started_at'ini korur.
+    return {"activity": activity, "source": "local_process"}
 
 
 class ActivityPrefsBody(BaseModel):

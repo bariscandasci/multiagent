@@ -83,29 +83,54 @@ ipcMain.handle("desktop:get-close-to-tray", () => closeToTray());
 ipcMain.handle("desktop:get-activity-enabled", () => readSettings().activityEnabled !== false);
 ipcMain.on("desktop:set-activity-enabled", (_event, enabled) => {
   writeSettings({ activityEnabled: Boolean(enabled) });
-  if (!enabled) broadcastActivity(null);
+  if (!enabled) {
+    activeGame = null;
+    lastActivityKey = "";
+    broadcastActivity(null);
+  } else {
+    lastActivityKey = "";
+    scanGames();
+  }
 });
 ipcMain.on("desktop:set-custom-games", (_event, games) => {
   writeSettings({ customGames: Array.isArray(games) ? games.slice(0, 40) : [] });
   refreshCatalog();
+  lastActivityKey = "";
+  scanGames();
+});
+ipcMain.handle("desktop:get-activity", () => (activeGame ? activityPayload(activeGame) : { clear: true }));
+ipcMain.on("desktop:request-activity", (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (!win || win.isDestroyed()) return;
+  win.webContents.send("desktop:activity", activeGame ? activityPayload(activeGame) : { clear: true });
 });
 app.on("before-quit", () => {
   quitting = true;
   stopGameWatcher();
 });
 
-// ---- Oyun algılama (Rich Presence): 5 sn'de bir süreç taraması ----
+// ---- Oyun algılama (Rich Presence): 4 sn'de bir Windows tasklist taraması ----
 let gameWatcherTimer = null;
 let lastActivityKey = "";
 let gameCatalog = [];
+let activeGame = null;
 
 function refreshCatalog() {
-  try {
-    const raw = JSON.parse(fs.readFileSync(path.join(__dirname, "game_catalog.json"), "utf8"));
-    gameCatalog = Array.isArray(raw.games) ? raw.games.filter((g) => g && g.exe && !g.ignore) : [];
-  } catch (_) {
-    gameCatalog = [];
+  const paths = [
+    path.join(__dirname, "game_catalog.json"),
+    path.join(process.resourcesPath || "", "game_catalog.json"),
+  ];
+  let loaded = [];
+  for (const file of paths) {
+    try {
+      const raw = JSON.parse(fs.readFileSync(file, "utf8"));
+      if (Array.isArray(raw.games)) {
+        loaded = raw.games.filter((g) => g && g.exe && !g.ignore);
+        break;
+      }
+    } catch (_) { /* sonraki yol */ }
   }
+  gameCatalog = loaded.slice();
   const custom = readSettings().customGames || [];
   custom.forEach((item) => {
     if (item && item.exe && item.name) {
@@ -135,7 +160,8 @@ async function listProcessNames() {
     const { stdout } = await execFileAsync("tasklist", ["/FO", "CSV", "/NH"], {
       windowsHide: true,
       timeout: 5000,
-      maxBuffer: 4 * 1024 * 1024,
+      maxBuffer: 8 * 1024 * 1024,
+      encoding: "utf8",
     });
     return String(stdout || "").split(/\r?\n/).map((line) => {
       const match = /^"([^"]+)"/.exec(line.trim());
@@ -148,6 +174,7 @@ async function listProcessNames() {
 
 function matchGame(names) {
   const known = catalogMap();
+  // Önce bilinen oyunlar (katalog sırası); launcher'lar ignore ile zaten elendi.
   for (const name of names) {
     const base = String(name).split(/[/\\]/).pop().toLowerCase();
     const hit = known.get(base);
@@ -156,25 +183,26 @@ function matchGame(names) {
   return null;
 }
 
+function activityPayload(activity) {
+  if (!activity) return { clear: true };
+  return {
+    game_name: activity.name || activity.game_name,
+    game_icon: activity.icon || activity.game_icon || "🎮",
+    started_at: activity.started_at,
+    exe: activity.exe || "",
+  };
+}
+
 function broadcastActivity(activity) {
-  const payload = activity
-    ? {
-        game_name: activity.name || activity.game_name,
-        game_icon: activity.icon || activity.game_icon || "🎮",
-        started_at: activity.started_at,
-        exe: activity.exe || "",
-      }
-    : { clear: true };
+  const payload = activityPayload(activity);
   BrowserWindow.getAllWindows().forEach((win) => {
     if (!win.isDestroyed()) win.webContents.send("desktop:activity", payload);
   });
 }
 
-let activeGame = null;
-
-async function scanGames() {
+async function scanGames(force) {
   if (readSettings().activityEnabled === false) {
-    if (activeGame) {
+    if (activeGame || force) {
       activeGame = null;
       lastActivityKey = "";
       broadcastActivity(null);
@@ -184,27 +212,29 @@ async function scanGames() {
   const names = await listProcessNames();
   const hit = matchGame(names);
   const key = hit ? String(hit.exe).toLowerCase() : "";
-  if (key === lastActivityKey) return;
+  if (!force && key === lastActivityKey) return;
   lastActivityKey = key;
   if (!hit) {
     activeGame = null;
     broadcastActivity(null);
     return;
   }
-  activeGame = {
-    name: hit.name,
-    icon: hit.icon || "🎮",
-    exe: hit.exe,
-    started_at: Date.now(),
-  };
+  if (!activeGame || String(activeGame.exe).toLowerCase() !== key) {
+    activeGame = {
+      name: hit.name,
+      icon: hit.icon || "🎮",
+      exe: hit.exe,
+      started_at: Date.now(),
+    };
+  }
   broadcastActivity(activeGame);
 }
 
 function startGameWatcher() {
   refreshCatalog();
   if (gameWatcherTimer) return;
-  scanGames();
-  gameWatcherTimer = setInterval(scanGames, 5000);
+  scanGames(true);
+  gameWatcherTimer = setInterval(() => scanGames(false), 4000);
   if (gameWatcherTimer.unref) gameWatcherTimer.unref();
 }
 
@@ -293,6 +323,11 @@ function createWindow() {
   // Sunucu yavaşsa kullanıcı splash ekranında beklemez.
   setTimeout(reveal, 2500);
   mainWindow.on("closed", () => { mainWindow = null; });
+  mainWindow.webContents.on("did-finish-load", () => {
+    // Sayfa (yeniden) yüklendiğinde mevcut oyunu arayüze tekrar ilet.
+    if (activeGame) broadcastActivity(activeGame);
+    else scanGames(true);
+  });
   mainWindow.loadURL(START_URL);
 }
 

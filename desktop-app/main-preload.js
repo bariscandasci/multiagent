@@ -1,7 +1,15 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
-// Ana pencereye yalnız masaüstü kabuğu ayarları, pencereyi öne getirme ve oyun etkinliği açılır.
-contextBridge.exposeInMainWorld("bcdDesktop", {
+function onGameActivity(callback) {
+  if (typeof callback !== "function") return () => {};
+  const handler = (_event, payload) => callback(payload);
+  ipcRenderer.on("desktop:activity", handler);
+  // Sayfa yüklenince mevcut oyunu hemen iste (WS bağlanmadan önce algılanmış olabilir).
+  try { ipcRenderer.send("desktop:request-activity"); } catch (_) { /* yok */ }
+  return () => ipcRenderer.removeListener("desktop:activity", handler);
+}
+
+const desktopApi = {
   isDesktop: true,
   show() {
     ipcRenderer.send("desktop:show");
@@ -21,10 +29,20 @@ contextBridge.exposeInMainWorld("bcdDesktop", {
   setCustomGames(games) {
     ipcRenderer.send("desktop:set-custom-games", Array.isArray(games) ? games : []);
   },
-  onActivity(callback) {
-    if (typeof callback !== "function") return () => {};
-    const handler = (_event, payload) => callback(payload);
-    ipcRenderer.on("desktop:activity", handler);
-    return () => ipcRenderer.removeListener("desktop:activity", handler);
+  getActivity() {
+    return ipcRenderer.invoke("desktop:get-activity");
   },
+  requestActivity() {
+    ipcRenderer.send("desktop:request-activity");
+  },
+  onActivity: onGameActivity,
+  onGameActivity,
+};
+
+// Ana pencere: masaüstü kabuğu + Rich Presence oyun etkinliği.
+contextBridge.exposeInMainWorld("bcdDesktop", desktopApi);
+contextBridge.exposeInMainWorld("electronAPI", {
+  onGameActivity,
+  getGameActivity: () => ipcRenderer.invoke("desktop:get-activity"),
+  requestGameActivity: () => ipcRenderer.send("desktop:request-activity"),
 });

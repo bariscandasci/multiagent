@@ -249,7 +249,7 @@
       const m = Math.floor((total % 3600) / 60);
       const s = total % 60;
       const pad = (n) => String(n).padStart(2, "0");
-      const clock = h > 0 ? pad(h) + ":" + pad(m) + ":" + pad(s) : pad(m) + ":" + pad(s);
+      const clock = pad(h) + ":" + pad(m) + ":" + pad(s);
       line.append(
         el("span", "member-activity-icon", activity.game_icon || "🎮"),
         el("span", "member-activity-text", activity.game_name + " oynuyor"),

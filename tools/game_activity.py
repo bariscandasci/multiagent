@@ -1,9 +1,11 @@
-"""Oyun etkinliği: katalog, süreç eşlemesi ve temiz activity nesnesi."""
+"""Oyun etkinliği: katalog, süreç eşlemesi, yerel tasklist tarama ve temiz activity nesnesi."""
 
 from __future__ import annotations
 
 import json
 import re
+import subprocess
+import sys
 import time
 from pathlib import Path
 from typing import Any
@@ -20,6 +22,56 @@ _EXE = re.compile(r"^[A-Za-z0-9._\- ]{2,80}\.exe$", re.IGNORECASE)
 
 def _now_ms() -> int:
     return int(time.time() * 1000)
+
+
+def list_processes() -> list[str]:
+    """Yerel Windows tasklist / Unix ps çıktısından süreç adları."""
+    if sys.platform == "win32":
+        try:
+            out = subprocess.check_output(
+                ["tasklist", "/FO", "CSV", "/NH"],
+                text=True,
+                encoding="utf-8",
+                errors="ignore",
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                timeout=5,
+            )
+        except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired):
+            return []
+        names: list[str] = []
+        for line in out.splitlines():
+            line = line.strip()
+            if line.startswith('"'):
+                parts = line.split('"', 2)
+                if len(parts) >= 2 and parts[1]:
+                    names.append(parts[1])
+        return names
+    try:
+        out = subprocess.check_output(
+            ["ps", "-A", "-o", "comm="],
+            text=True,
+            encoding="utf-8",
+            errors="ignore",
+            timeout=5,
+        )
+        return [line.strip() for line in out.splitlines() if line.strip()]
+    except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired):
+        return []
+
+
+def detect_running_game(extra: list[dict] | None = None) -> dict[str, Any] | None:
+    """Yerel süreç listesinde bilinen ilk oyunu activity nesnesi olarak döner."""
+    hit = match_processes(list_processes(), extra)
+    if not hit:
+        return None
+    return clean_activity(
+        {
+            "game_name": hit.get("name"),
+            "game_icon": hit.get("icon") or "🎮",
+            "started_at": _now_ms(),
+            "exe": hit.get("exe") or "",
+        }
+    )
 
 
 def load_catalog() -> dict[str, Any]:

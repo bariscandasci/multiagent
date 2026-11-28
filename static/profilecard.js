@@ -192,14 +192,17 @@
       const m = Math.floor((total % 3600) / 60);
       const s = total % 60;
       const pad = (n) => String(n).padStart(2, "0");
-      const clock = h > 0 ? pad(h) + ":" + pad(m) + ":" + pad(s) : pad(m) + ":" + pad(s);
-      const line = el("p", "member-activity profile-pop-activity");
-      line.append(
-        el("span", "member-activity-icon", activity.game_icon || "🎮"),
-        el("span", "member-activity-text", activity.game_name + " oynuyor"),
-        el("span", "member-activity-time", clock)
-      );
-      body.append(line);
+      const clock = pad(h) + ":" + pad(m) + ":" + pad(s);
+      const card = el("div", "profile-now-playing");
+      card.dataset.startedAt = String(activity.started_at || "");
+      card.append(el("p", "profile-now-playing-label", "ŞU AN OYNUYOR"));
+      const row = el("div", "profile-now-playing-row");
+      const icon = el("span", "profile-now-playing-icon", activity.game_icon || "🎮");
+      const meta = el("div", "profile-now-playing-meta");
+      meta.append(el("strong", "", activity.game_name), el("span", "member-activity-time", clock));
+      row.append(icon, meta);
+      card.append(row);
+      body.append(card);
     }
     if (data.limited) {
       body.append(el("p", "profile-pop-private", "🔒 Bu kullanıcı profil ayrıntılarını gizli tutuyor."));

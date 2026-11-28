@@ -34,6 +34,13 @@ def load_games(path: Path, custom: list | None = None) -> dict[str, dict]:
 
 
 def list_processes() -> list[str]:
+    # Ortak tarayıcı: tools.game_activity (Electron dışı / sunucu yedeği).
+    try:
+        from tools.game_activity import list_processes as _list
+
+        return _list()
+    except Exception:
+        pass
     if sys.platform == "win32":
         try:
             out = subprocess.check_output(
@@ -67,7 +74,7 @@ def match(names: list[str], catalog: dict[str, dict]) -> dict | None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="BCD oyun süreç izleyici")
-    parser.add_argument("--interval", type=float, default=5.0)
+    parser.add_argument("--interval", type=float, default=4.0)
     parser.add_argument("--catalog", type=Path, default=DEFAULT_CATALOG)
     parser.add_argument("--custom", type=Path, default=None, help="Özel oyun JSON listesi")
     args = parser.parse_args()
