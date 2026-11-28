@@ -1609,6 +1609,9 @@
   // Varsayılan sunucunun ve tüm toplulukların sesli kanalları aynı satırı kullanır.
   function fillVoiceList(list, heard, where) {
     if (!list) return;
+    // Yalnız yeni katılan kişinin satırı giriş animasyonu alır (liste sık yeniden çizilir).
+    const before = new Set(String(list.dataset.keys || "").split("|").filter(Boolean));
+    list.dataset.keys = heard.map((person) => person.key).join("|");
     list.replaceChildren();
     heard.forEach((person) => {
       const row = personRow(
@@ -1616,6 +1619,7 @@
         person.avatar, person.style, person.userId || person.username, person.activity
       );
       row.classList.toggle("is-speaking", person.speaking);
+      if (list.dataset.seen && !before.has(person.key)) row.classList.add("is-enter");
       row.dataset.participant = person.key;
       if (person.userId) row.dataset.username = person.userId;
       if (!person.self && person.id) {
@@ -1625,6 +1629,7 @@
       }
       list.appendChild(row);
     });
+    list.dataset.seen = "1";
     // Müzik çalan kanalda Müzik Botu da katılımcı olarak görünür.
     if (window.bcdMusic && window.bcdMusic.activeIn(where)) {
       const bot = personRow("Müzik Botu", "BOT", false, null, "");

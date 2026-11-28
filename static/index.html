@@ -255,7 +255,7 @@
       .iso-bob, .iso-arm, .iso-screen, .role-dot { animation: none !important; }
     }
   </style>
-  <link rel="stylesheet" href="/style.css?v=20261128-32">
+  <link rel="stylesheet" href="/style.css?v=20261128-33">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Comic+Neue:wght@700&family=Orbitron:wght@700&family=Pacifico&family=Permanent+Marker&family=Press+Start+2P&family=Roboto+Mono:wght@700&family=UnifrakturCook:wght@700&display=swap">
 </head>
 <body data-mode="team" class="members-off">
@@ -2687,11 +2687,23 @@
       memberToggle.setAttribute("aria-label", open ? "Üye listesini gizle" : "Üye listesini göster");
     }
     memberToggle.addEventListener("click", () => {
+      const panel = document.getElementById("member-panel");
+      if (!document.body.classList.contains("members-off") && window.bcdAnimateOut) {
+        window.bcdAnimateOut(panel, () => {
+          document.body.classList.add("members-off");
+          paintMemberToggle();
+        });
+        return;
+      }
       document.body.classList.toggle("members-off");
       paintMemberToggle();
     });
     paintMemberToggle();
-    document.getElementById("chat-close").addEventListener("click", () => document.body.classList.remove("chat-open"));
+    document.getElementById("chat-close").addEventListener("click", () => {
+      const close = () => document.body.classList.remove("chat-open");
+      if (window.bcdAnimateOut) window.bcdAnimateOut(document.getElementById("view-channels"), close);
+      else close();
+    });
     document.getElementById("message-search").addEventListener("input", (event) => {
       const query = event.target.value.toLocaleLowerCase("tr");
       document.querySelectorAll("#channel-log .msg").forEach((row) => {
@@ -3315,7 +3327,7 @@
   <script src="/ui.js?v=20261128-1"></script>
   <script src="/sounds.js?v=20261128-1"></script>
   <script src="/chatflow.js?v=20261128-1"></script>
-  <script src="/collab.js?v=20261128-20"></script>
+  <script src="/collab.js?v=20261128-21"></script>
   <script src="/mobile.js?v=20261128-1"></script>
   <script src="/mentions.js?v=20261127-1"></script>
   <script src="/communities.js?v=20261128-8"></script>
@@ -3323,7 +3335,7 @@
   <script src="/chatshare.js?v=20261128-4"></script>
   <script src="/music.js?v=20261128-2"></script>
   <script src="/games.js?v=20261128-12"></script>
-  <script src="/social.js?v=20261128-6"></script>
+  <script src="/social.js?v=20261128-7"></script>
   <script src="/sharepop.js?v=20261128-2"></script>
   <script src="/peercard.js?v=20261128-3"></script>
   <script src="/settings.js?v=20261128-4"></script>
@@ -3332,6 +3344,6 @@
   <script src="/account.js?v=20261128-3"></script>
   <script src="/bots.js?v=20261128-1"></script>
   <script type="module" src="/office.js?v=20261128-22"></script>
-  <script src="/app.js?v=20261128-6"></script>
+  <script src="/app.js?v=20261128-7"></script>
 </body>
 </html>
