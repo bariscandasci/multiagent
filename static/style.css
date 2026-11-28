@@ -1308,3 +1308,65 @@ body.density-compact .channel-log .msg .avatar { width: 30px; height: 30px; font
   .stage-cams .voice-tile.is-mini { height: 100%; width: auto; }
 }
 @media (prefers-reduced-motion: reduce) { .stage-cams, .stage-cams-badge { animation: none; } }
+
+/* ---- Müzik Botu: şu an çalıyor paneli, kuyruk, bot kartları, komut menüsü ---- */
+.music-dock { display: grid; grid-template-columns: 44px 1fr auto; grid-template-areas: "cover info buttons" "progress progress progress" "volume volume volume";
+  gap: 6px 8px; margin: 0 0.45rem 0.4rem; padding: 8px; border-radius: 12px; background: linear-gradient(135deg, rgba(88, 101, 242, 0.16), rgba(35, 165, 90, 0.1));
+  border: 1px solid rgba(255,255,255,0.07); }
+.music-dock[hidden] { display: none !important; }
+.music-cover { grid-area: cover; width: 44px; height: 44px; border-radius: 8px; object-fit: cover; background: #23262d; }
+.music-info { grid-area: info; min-width: 0; }
+.music-kicker { margin: 0; color: #23a55a; font-size: 0.62rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+.music-title-wrap { overflow: hidden; white-space: nowrap; }
+.music-title { display: inline-block; color: #f2f3f5; font-size: 0.82rem; font-weight: 700; }
+.music-title-wrap.is-scrolling .music-title { padding-right: 2rem; animation: music-marquee 12s linear infinite; }
+.music-artist { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #949ba4; font-size: 0.72rem; }
+.music-buttons { grid-area: buttons; display: flex; align-items: center; gap: 2px; }
+.music-btn { width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 8px; background: transparent; color: #dbdee1; cursor: pointer; }
+.music-btn svg { width: 16px; height: 16px; fill: currentColor; }
+.music-btn:hover { background: rgba(255,255,255,0.08); color: #fff; }
+.music-btn.is-attention { background: #23a55a; color: #fff; animation: music-pulse 1.4s infinite; }
+.music-progress { grid-area: progress; display: flex; align-items: center; gap: 6px; color: #949ba4; font-size: 0.64rem; font-variant-numeric: tabular-nums; }
+.music-bar { flex: 1; height: 4px; border-radius: 2px; background: rgba(255,255,255,0.1); overflow: hidden; }
+.music-bar span { display: block; height: 100%; width: 0; background: #23a55a; transition: width 0.45s linear; }
+.music-volume { grid-area: volume; display: flex; align-items: center; gap: 6px; color: #949ba4; }
+.music-volume svg { width: 14px; height: 14px; fill: currentColor; flex: none; }
+.music-volume input { flex: 1; min-width: 0; accent-color: #23a55a; }
+.music-toast { position: fixed; left: 50%; bottom: 96px; z-index: 92; transform: translateX(-50%); max-width: calc(100% - 32px); padding: 0.55rem 0.9rem;
+  border-radius: 10px; background: #1b1e24; color: #f2f3f5; font-size: 0.85rem; border: 1px solid rgba(35, 165, 90, 0.45);
+  box-shadow: 0 12px 30px rgba(0,0,0,0.45); opacity: 0; pointer-events: none; transition: opacity 0.25s ease; }
+.music-toast.is-on { opacity: 1; }
+.music-bot-avatar { background: linear-gradient(135deg, #23a55a, #5865f2) !important; color: #fff; display: grid; place-items: center; font-weight: 800; }
+.command-menu-head { margin: 0; padding: 6px 10px 4px; color: #949ba4; font-size: 0.66rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
+.voice-roster li.is-music-bot { color: #8fe3b0; }
+.music-queue-modal { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 16px; background: rgba(5, 6, 8, 0.66); }
+.music-queue-modal.hidden { display: none; }
+.music-queue-card { width: min(480px, 100%); max-height: 80vh; display: flex; flex-direction: column; padding: 1rem 1.1rem; border-radius: 14px;
+  background: #15181d; border: 1px solid rgba(255,255,255,0.07); box-shadow: 0 30px 70px rgba(0,0,0,0.55); }
+.music-queue-card header { display: flex; align-items: center; justify-content: space-between; }
+.music-queue-card h2 { margin: 0; font-size: 1rem; color: #fff; }
+.music-queue-card header button { width: 30px; height: 30px; border: 0; border-radius: 8px; background: transparent; color: #b5bac1; font-size: 1.2rem; cursor: pointer; }
+.music-queue-now { margin: 0.6rem 0 0.2rem; color: #f2f3f5; font-size: 0.86rem; font-weight: 600; }
+.music-queue-meta { margin: 0 0 0.6rem; color: #949ba4; font-size: 0.76rem; }
+.music-queue-list { margin: 0; padding: 0; list-style: none; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+.music-queue-list li { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 8px; background: rgba(255,255,255,0.03); }
+.music-queue-index { width: 20px; color: #949ba4; font-size: 0.75rem; text-align: right; flex: none; }
+.music-queue-text { display: flex; flex-direction: column; min-width: 0; }
+.music-queue-text strong, .music-queue-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.music-queue-text strong { color: #f2f3f5; font-size: 0.84rem; }
+.music-queue-text small, .music-queue-empty { color: #949ba4; font-size: 0.74rem; }
+.msg-embed { display: flex; gap: 12px; max-width: 520px; margin-top: 4px; padding: 10px 12px; border-radius: 8px; background: #1e2026;
+  border-left: 4px solid #5865f2; }
+.msg-embed.embed-now_playing { border-left-color: #23a55a; }
+.msg-embed.embed-queued { border-left-color: #f0b232; }
+.msg-embed-main { flex: 1; min-width: 0; }
+.msg-embed-title { display: block; color: #fff; font-weight: 700; font-size: 0.9rem; text-decoration: none; }
+a.msg-embed-title:hover { text-decoration: underline; }
+.msg-embed-text { margin: 4px 0 0; color: #dbdee1; font-size: 0.84rem; white-space: pre-line; overflow-wrap: anywhere; }
+.msg-embed-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 6px 12px; margin: 8px 0 0; }
+.msg-embed-fields dt { color: #b5bac1; font-size: 0.7rem; font-weight: 700; }
+.msg-embed-fields dd { margin: 1px 0 0; color: #f2f3f5; font-size: 0.8rem; }
+.msg-embed-thumb { flex: none; width: 80px; height: 60px; border-radius: 6px; object-fit: cover; }
+@keyframes music-marquee { from { transform: translateX(0); } to { transform: translateX(-100%); } }
+@keyframes music-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(35, 165, 90, 0.5); } 50% { box-shadow: 0 0 0 5px rgba(35, 165, 90, 0); } }
+@media (prefers-reduced-motion: reduce) { .music-title-wrap.is-scrolling .music-title, .music-btn.is-attention { animation: none; } }

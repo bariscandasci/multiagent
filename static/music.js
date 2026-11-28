@@ -15,6 +15,7 @@
   const NAMES = new Set(COMMANDS.map((item) => item.name));
   const VOLUME_KEY = "bcd-music-volume";
   const DRIFT = 0.35;
+  const NOTE_COVER = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 44"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#23a55a"/><stop offset="1" stop-color="#5865f2"/></linearGradient></defs><rect width="44" height="44" rx="8" fill="url(#g)"/><text x="22" y="30" font-size="22" text-anchor="middle" fill="#fff">♪</text></svg>');
   const ICONS = {
     pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>',
     play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>',
@@ -147,6 +148,12 @@
 
   window.addEventListener("bcd:music", (event) => {
     const payload = event.detail || {};
+    if (payload.type === "music_reset") {
+      states.clear();
+      sync();
+      changed();
+      return;
+    }
     if (payload.type === "music_notice") {
       toast(payload.text || "Müzik komutu çalıştırılamadı.");
       return;
@@ -298,8 +305,9 @@
     const cover = $("music-cover");
     if (cover && cover.dataset.src !== track.thumbnail) {
       cover.dataset.src = track.thumbnail || "";
-      if (/^https:\/\//.test(track.thumbnail || "")) cover.src = track.thumbnail;
-      else cover.removeAttribute("src");
+      // Kapak yüklenemezse (ağ / engel) kırık resim yerine nota simgesi gösterilir.
+      cover.onerror = () => { cover.onerror = null; cover.src = NOTE_COVER; };
+      cover.src = /^https:\/\//.test(track.thumbnail || "") ? track.thumbnail : NOTE_COVER;
     }
     const title = $("music-title");
     if (title && title.textContent !== track.title) {

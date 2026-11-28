@@ -151,6 +151,10 @@
         box.append(row);
         if (kind === "voice" && window.bcdVoicePeople) {
           const people = window.bcdVoicePeople(channel.key);
+          // Müzik çalan kanalda Müzik Botu da listelenir.
+          if (window.bcdMusic && window.bcdMusic.activeIn(channel.key)) {
+            people.push({ name: "Müzik Botu", speaking: window.bcdMusic.playingIn(channel.key), muted: false, bot: true });
+          }
           if (people.length) {
             const roster = el("ul", "voice-roster");
             people.forEach((person) => {
@@ -665,6 +669,7 @@
     active: () => state.active,
     detail: () => state.detail,
     list: () => state.list.slice(),
+    repaint: () => { if (state.active !== DEFAULT_ID) paintChannels(); },
     refresh,
     select,
   };

@@ -533,10 +533,32 @@
   window.bcdCurrentChannel = () => channel;
   window.bcdPeerName = (id) => ((peers.get(id) || {}).name || "");
 
+  // Müzik Botu (static/music.js) için olay köprüsü.
+  function musicBridge(payload) {
+    if (payload.type === "music_state" || payload.type === "music_notice") {
+      window.dispatchEvent(new CustomEvent("bcd:music", { detail: payload }));
+    } else if (payload.type === "welcome") {
+      window.dispatchEvent(new CustomEvent("bcd:music", { detail: { type: "music_reset" } }));
+      (payload.music || []).forEach((state) => window.dispatchEvent(new CustomEvent("bcd:music", { detail: state })));
+    }
+  }
+  window.bcdSendOffice = (payload) => {
+    if (!socket || socket.readyState !== WebSocket.OPEN) return false;
+    socket.send(JSON.stringify(payload));
+    return true;
+  };
+
   function onEvent(payload) {
+    if (payload.type === "music_state" || payload.type === "music_notice") {
+      musicBridge(payload);
+      return;
+    }
     if (payload.type !== "welcome") shareBridge(payload);
     if (payload.type === "welcome") {
-      window.setTimeout(() => shareBridge(payload), 0);
+      window.setTimeout(() => {
+        shareBridge(payload);
+        musicBridge(payload);
+      }, 0);
       selfId = payload.self && payload.self.id;
       if (payload.self && payload.self.userId) {
         accountUser = payload.self.userId;
@@ -936,7 +958,7 @@
     });
     const online = uniquePeople(people);
     // Her sesli kanalın altında yalnız o kanaldakiler; sayaç da o kanalın sayısı.
-    const fill = (list, heard) => {
+    const fill = (list, heard, where) => {
       if (!list) return;
       list.replaceChildren();
       heard.forEach((person) => {
@@ -945,15 +967,27 @@
         row.dataset.participant = person.key;
         list.appendChild(row);
       });
+      // Müzik çalan kanalda Müzik Botu da katılımcı olarak görünür.
+      if (window.bcdMusic && window.bcdMusic.activeIn(where)) {
+        const bot = personRow("Müzik Botu", "BOT", false, null, "");
+        bot.classList.add("is-music-bot");
+        const face = bot.querySelector(".avatar");
+        if (face) {
+          face.classList.add("music-bot-avatar");
+          face.textContent = "♪";
+        }
+        bot.classList.toggle("is-speaking", window.bcdMusic.playingIn(where));
+        list.appendChild(bot);
+      }
     };
     const heard = voiceParticipants("room");
-    fill(voice, heard);
+    fill(voice, heard, "room");
     const count = document.getElementById("room-count");
     if (count) count.textContent = String(heard.length);
     document.querySelectorAll("[data-voice-roster]").forEach((list) => {
       const name = list.dataset.voiceRoster;
       const rows = voiceParticipants(name);
-      fill(list, rows);
+      fill(list, rows, name);
       const badge = document.querySelector('[data-voice-count="' + CSS.escape(name) + '"]');
       if (badge) badge.textContent = rows.length ? String(rows.length) : "";
     });
@@ -986,6 +1020,11 @@
       });
     }
   }
+
+  window.bcdPaintRoster = () => {
+    paintRoster();
+    if (window.bcdCommunities && window.bcdCommunities.repaint) window.bcdCommunities.repaint();
+  };
 
   function refreshDirectory() {
     fetch("/api/auth/directory", { credentials: "same-origin" })
@@ -1820,6 +1859,56 @@
     return frag;
   }
 
+  // Bot mesajlarındaki zengin kart (Müzik Botu: şimdi çalıyor, sıraya eklendi, kuyruk...).
+  function embedCard(embed) {
+    if (!embed || typeof embed !== "object" || !embed.title) return null;
+    const card = document.createElement("div");
+    card.className = "msg-embed embed-" + String(embed.kind || "info").replace(/[^a-z_]/g, "");
+    const main = document.createElement("div");
+    main.className = "msg-embed-main";
+    const title = document.createElement(/^https:\/\//.test(embed.url || "") ? "a" : "strong");
+    title.className = "msg-embed-title";
+    title.textContent = embed.title;
+    if (title.tagName === "A") {
+      title.href = embed.url;
+      title.target = "_blank";
+      title.rel = "noopener noreferrer";
+    }
+    main.append(title);
+    if (embed.description) {
+      const text = document.createElement("p");
+      text.className = "msg-embed-text";
+      text.textContent = embed.description;
+      main.append(text);
+    }
+    const fields = Array.isArray(embed.fields) ? embed.fields.slice(0, 6) : [];
+    if (fields.length) {
+      const grid = document.createElement("dl");
+      grid.className = "msg-embed-fields";
+      fields.forEach((field) => {
+        const box = document.createElement("div");
+        const name = document.createElement("dt");
+        name.textContent = String(field.name || "");
+        const value = document.createElement("dd");
+        value.textContent = String(field.value || "");
+        box.append(name, value);
+        grid.append(box);
+      });
+      main.append(grid);
+    }
+    card.append(main);
+    if (/^https:\/\/i\.ytimg\.com\//.test(embed.thumbnail || "")) {
+      const thumb = document.createElement("img");
+      thumb.className = "msg-embed-thumb";
+      thumb.src = embed.thumbnail;
+      thumb.alt = "";
+      thumb.loading = "lazy";
+      thumb.addEventListener("error", () => thumb.remove());
+      card.append(thumb);
+    }
+    return card;
+  }
+
   function appendChannelLine(item, replace, fresh) {
     const box = document.getElementById("channel-log");
     if (!box) return;
@@ -1852,6 +1941,15 @@
       const text = document.createElement("p");
       text.append(renderMessageBody(item.text));
       body.append(text);
+    }
+    const card = embedCard(item.embed);
+    if (card) {
+      // Embed kartı varken metin yedeği tekrar gösterilmez.
+      const plain = body.querySelector("p:not(:first-child)");
+      if (plain) plain.remove();
+      body.append(card);
+      avatar.classList.add("music-bot-avatar");
+      avatar.textContent = "♪";
     }
     const files = attachmentBlock(item.attachments);
     if (files) body.append(files);
@@ -2301,6 +2399,8 @@
   function sendVoiceState() {
     const state = { type: "voice", voice: voiceOn, channel: voiceOn ? voiceChannel : "", muted: localMuted(), deaf: deaf, speaking: voiceOn && speaking && !localMuted(), camera: Boolean(cameraTrack) };
     const blob = JSON.stringify(state);
+    // Müzik Botu sesli kanal / kulaklık değişimini izler (static/music.js).
+    window.dispatchEvent(new CustomEvent("bcd:voice"));
     if (blob === lastVoiceState || !socket || socket.readyState !== WebSocket.OPEN) return;
     lastVoiceState = blob;
     send(state);
@@ -2607,7 +2707,7 @@
     paintDevices();
   };
   window.joinVoice = joinVoice;
-  window.bcdVoiceState = () => ({ on: voiceOn, channel: voiceChannel });
+  window.bcdVoiceState = () => ({ on: voiceOn, channel: voiceChannel, deaf: deaf });
   window.bcdVoicePeople = (target) => voiceParticipants(target).map((person) => ({ name: person.name, speaking: person.speaking, muted: person.muted, avatar: person.avatar }));
 
   async function attachShare(stream) {
@@ -2718,6 +2818,11 @@
       return;
     }
     stopTyping();
+    // "/play", "/skip" ... Müzik Botu komutlarıdır; sohbete mesaj olarak gitmez.
+    if (!files.length && window.bcdMusic && window.bcdMusic.runCommand(channel, input.value)) {
+      input.value = "";
+      return;
+    }
     if (say(channel, input.value, false, "", files)) input.value = "";
   });
   const attachButton = document.getElementById("attach-button");
@@ -2769,6 +2874,10 @@
     event.preventDefault();
     const input = document.getElementById("room-text");
     stopTyping();
+    if (window.bcdMusic && window.bcdMusic.runCommand("room", input.value)) {
+      input.value = "";
+      return;
+    }
     say("room", input.value, false);
     input.value = "";
   });
