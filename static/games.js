@@ -5,7 +5,26 @@
   root.innerHTML = [
     '<div id="game-join-bar" class="game-join-bar hidden" hidden>',
     '  <span id="game-join-label">Oyun masası</span>',
-    '  <button id="game-join-open" type="button">Oyuna Katıl / Masayı Aç</button>',
+    '  <button id="game-join-open" type="button">Masa Kurulumu</button>',
+    "</div>",
+    '<div id="game-setup" class="game-setup hidden" hidden>',
+    '  <div class="game-setup-card">',
+    '    <button id="game-setup-close" class="game-setup-x" type="button" aria-label="Kapat">×</button>',
+    '    <div class="game-setup-banner" id="game-setup-banner">',
+    '      <div class="game-setup-icon" id="game-setup-icon" aria-hidden="true">🀄</div>',
+    '      <div>',
+    '        <p class="game-setup-slot" id="game-setup-slot">Masa 1</p>',
+    '        <h2 id="game-setup-title">Okey</h2>',
+    '        <p id="game-setup-players">4 oyuncu</p>',
+    "      </div>",
+    "    </div>",
+    '    <p class="game-setup-label">Oyun seç</p>',
+    '    <div class="game-setup-games" id="game-setup-games"></div>',
+    '    <p class="game-setup-label">Hamle süresi</p>',
+    '    <div class="game-setup-timers" id="game-setup-timers"></div>',
+    '    <label class="game-setup-bots"><input id="game-setup-fill-bots" type="checkbox" checked> Boş koltukları bot ile doldur</label>',
+    '    <button id="game-setup-go" class="game-setup-go" type="button">Masayı kur</button>',
+    "  </div>",
     "</div>",
     '<div id="game-modal" class="game-modal hidden" hidden>',
     '  <div class="game-shell">',
@@ -30,6 +49,16 @@
   const joinBar = document.getElementById("game-join-bar");
   const joinLabel = document.getElementById("game-join-label");
   const joinOpen = document.getElementById("game-join-open");
+  const setup = document.getElementById("game-setup");
+  const setupBanner = document.getElementById("game-setup-banner");
+  const setupIcon = document.getElementById("game-setup-icon");
+  const setupSlot = document.getElementById("game-setup-slot");
+  const setupTitle = document.getElementById("game-setup-title");
+  const setupPlayers = document.getElementById("game-setup-players");
+  const setupGames = document.getElementById("game-setup-games");
+  const setupTimers = document.getElementById("game-setup-timers");
+  const setupFillBots = document.getElementById("game-setup-fill-bots");
+  const setupGo = document.getElementById("game-setup-go");
   const modal = document.getElementById("game-modal");
   const board = document.getElementById("game-board");
   const title = document.getElementById("game-title");
@@ -37,10 +66,26 @@
   const log = document.getElementById("game-log");
   const flash = document.getElementById("game-flash");
   let activeTable = "";
+  let activeSlot = "";
   let states = {};
   let offered = "";
+  let offeredLabel = "";
   let lastPistiLog = "";
   let tavlaFrom = null;
+  let setupKind = "okey";
+  let setupTimer = 30;
+
+  const GAME_OPTS = [
+    { id: "okey", label: "Okey", players: 4, icon: "🀄" },
+    { id: "okey101", label: "101 Okey", players: 4, icon: "🔢" },
+    { id: "pisti", label: "Pişti", players: 4, icon: "🃏" },
+    { id: "tavla", label: "Tavla", players: 2, icon: "🎲" },
+  ];
+  const TIMER_OPTS = [
+    { id: 15, label: "Hızlı", hint: "15 sn" },
+    { id: 30, label: "Normal", hint: "30 sn" },
+    { id: 60, label: "Yavaş", hint: "60 sn" },
+  ];
 
   const SUIT = { S: "♠", H: "♥", D: "♦", C: "♣" };
   const SUIT_CLASS = { S: "spade", H: "heart", D: "diamond", C: "club" };
@@ -57,14 +102,62 @@
 
   function showJoin(tableId, label) {
     offered = tableId || "";
+    offeredLabel = label || "";
     if (!offered) {
       joinBar.hidden = true;
       joinBar.classList.add("hidden");
       return;
     }
-    joinLabel.textContent = (label || "Oyun") + " masası";
+    joinLabel.textContent = (label || "Oyun") + " · kurulum";
     joinBar.hidden = false;
     joinBar.classList.remove("hidden");
+  }
+
+  function paintSetup() {
+    const opt = GAME_OPTS.find((item) => item.id === setupKind) || GAME_OPTS[0];
+    setupSlot.textContent = offeredLabel || activeSlot || "Masa";
+    setupTitle.textContent = opt.label;
+    setupPlayers.textContent = opt.players + " oyuncu";
+    setupIcon.textContent = opt.icon;
+    setupBanner.dataset.kind = opt.id;
+    setupGames.replaceChildren();
+    GAME_OPTS.forEach((item) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "game-setup-game" + (item.id === setupKind ? " is-on" : "");
+      btn.innerHTML = "<span>" + item.icon + "</span><strong>" + item.label + "</strong>";
+      btn.addEventListener("click", () => {
+        setupKind = item.id;
+        paintSetup();
+      });
+      setupGames.append(btn);
+    });
+    setupTimers.replaceChildren();
+    TIMER_OPTS.forEach((item) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "game-setup-timer" + (item.id === setupTimer ? " is-on" : "");
+      btn.innerHTML = "<strong>" + item.label + "</strong><em>" + item.hint + "</em>";
+      btn.addEventListener("click", () => {
+        setupTimer = item.id;
+        paintSetup();
+      });
+      setupTimers.append(btn);
+    });
+  }
+
+  function openSetup(slotId, label) {
+    activeSlot = slotId || offered || "masa1";
+    offered = activeSlot;
+    offeredLabel = label || offeredLabel || activeSlot;
+    paintSetup();
+    setup.hidden = false;
+    setup.classList.remove("hidden");
+  }
+
+  function closeSetup() {
+    setup.hidden = true;
+    setup.classList.add("hidden");
   }
 
   function openModal(tableId) {
@@ -79,6 +172,28 @@
   function closeModal() {
     modal.hidden = true;
     modal.classList.add("hidden");
+  }
+
+  async function confirmSetup() {
+    const opt = GAME_OPTS.find((item) => item.id === setupKind) || GAME_OPTS[0];
+    const tableId = opt.id;
+    activeTable = tableId;
+    closeSetup();
+    if (typeof window.bcdSitAtGameTable === "function") {
+      window.bcdSitAtGameTable(activeSlot || offered || "masa1", 0);
+    }
+    if (typeof window.bcdSetGameTableLabel === "function") {
+      window.bcdSetGameTableLabel(activeSlot || offered || "masa1", (offeredLabel || "Masa") + " · " + opt.label);
+    }
+    window.__bcdGameTimer = setupTimer;
+    openModal(tableId);
+    if (setupFillBots.checked) {
+      const need = Math.max(0, opt.players - 1);
+      for (let i = 0; i < need; i += 1) {
+        send({ type: "game", action: "add_bot", table_id: tableId });
+      }
+    }
+    setTimeout(() => send({ type: "game", action: "start", table_id: tableId }), 180);
   }
 
   function showFlash(text) {
@@ -563,11 +678,19 @@
     board.append(wrap);
   }
 
-  joinOpen.addEventListener("click", () => { if (offered) openModal(offered); });
+  joinOpen.addEventListener("click", () => {
+    if (offered) openSetup(offered, offeredLabel);
+  });
+  document.getElementById("game-setup-close").addEventListener("click", closeSetup);
+  setup.addEventListener("click", (event) => {
+    if (event.target === setup) closeSetup();
+  });
+  setupGo.addEventListener("click", () => { confirmSetup(); });
   document.getElementById("game-close").addEventListener("click", closeModal);
   document.getElementById("game-leave").addEventListener("click", () => {
     if (activeTable) send({ type: "game", action: "leave", table_id: activeTable });
     closeModal();
+    if (typeof window.bcdLeaveGameTable === "function") window.bcdLeaveGameTable();
   });
   document.getElementById("game-add-bot").addEventListener("click", () => {
     if (activeTable) send({ type: "game", action: "add_bot", table_id: activeTable });
@@ -578,6 +701,14 @@
 
   window.bcdGameOffer = showJoin;
   window.bcdGameOpen = openModal;
+  window.bcdOpenTableSetup = openSetup;
+  window.bcdOnLeaveGameTable = () => {
+    if (activeTable) send({ type: "game", action: "leave", table_id: activeTable });
+    closeModal();
+    if (activeSlot && typeof window.bcdSetGameTableLabel === "function") {
+      window.bcdSetGameTableLabel(activeSlot, (offeredLabel || "Masa") + " (Boş)");
+    }
+  };
   window.bcdOnGameEvent = (payload) => {
     if (!payload) return;
     if (payload.state && payload.table_id) {

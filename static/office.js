@@ -471,34 +471,114 @@ let gameRoomGroup = null;
 let roomThemeName = "default";
 let agentsBeforeGame = true;
 let savedFloorMaterial = null;
+let tableCam = null;
+let tableCamActive = false;
+let leaveTableBtn = null;
 const GAME_TABLES = [
-  { id: "okey", label: "Okey Masası", x: -7.2, z: -5.2, seats: 4, kind: "okey" },
-  { id: "okey101", label: "Okey 101 Masası", x: 7.2, z: -5.2, seats: 4, kind: "okey101" },
-  { id: "pisti", label: "Pişti Masası", x: -6.6, z: 5.4, seats: 4, kind: "pisti" },
-  { id: "tavla", label: "Tavla Masası", x: 6.8, z: 5.4, seats: 2, kind: "tavla" },
+  { id: "masa1", label: "Masa 1", x: -5.4, z: 1.8, seats: 4 },
+  { id: "masa2", label: "Masa 2", x: 5.4, z: 1.8, seats: 4 },
 ];
+const gameTableMeta = Object.create(null);
 
 function gameHallFloorTexture() {
   return canvasTexture(512, 512, (ctx, width, height) => {
-    ctx.fillStyle = "#3a2418";
+    ctx.fillStyle = "#4a2c1a";
     ctx.fillRect(0, 0, width, height);
-    for (let row = 0; row < 10; row += 1) {
-      for (let col = 0; col < 10; col += 1) {
-        ctx.fillStyle = (row + col) % 2 ? "#4a2f20" : "#2f1c13";
-        ctx.fillRect(col * 51.2, row * 51.2, 51.2, 51.2);
+    for (let row = 0; row < 8; row += 1) {
+      const y = row * 64;
+      ctx.fillStyle = row % 2 ? "#5a3620" : "#3f2414";
+      ctx.fillRect(0, y, width, 62);
+      ctx.strokeStyle = "rgba(20, 10, 4, 0.45)";
+      ctx.strokeRect(0.5, y + 0.5, width - 1, 61);
+      for (let line = 0; line < 4; line += 1) {
+        ctx.strokeStyle = `rgba(90, 50, 24, ${0.2 + line * 0.08})`;
+        ctx.beginPath();
+        ctx.moveTo(0, y + 12 + line * 12);
+        ctx.bezierCurveTo(140, y + 8 + line * 10, 320, y + 18 + line * 9, 512, y + 10 + line * 11);
+        ctx.stroke();
       }
-    }
-    ctx.strokeStyle = "rgba(90, 55, 30, 0.45)";
-    for (let i = 0; i < 12; i += 1) {
-      ctx.beginPath();
-      ctx.moveTo(0, i * 42);
-      ctx.lineTo(width, i * 42 + 8);
-      ctx.stroke();
     }
   });
 }
 
+function citySkylineTexture() {
+  return canvasTexture(1024, 512, (ctx, width, height) => {
+    const sky = ctx.createLinearGradient(0, 0, 0, height);
+    sky.addColorStop(0, "#1a1030");
+    sky.addColorStop(0.55, "#3a1848");
+    sky.addColorStop(1, "#0c0818");
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, width, height);
+    ctx.fillStyle = "rgba(255,210,140,0.55)";
+    ctx.beginPath();
+    ctx.arc(820, 90, 28, 0, Math.PI * 2);
+    ctx.fill();
+    const buildings = [
+      [40, 220, 70], [120, 280, 90], [220, 180, 60], [300, 320, 110], [420, 240, 80],
+      [520, 300, 95], [630, 200, 70], [720, 340, 120], [860, 250, 85], [950, 180, 55],
+    ];
+    buildings.forEach(([x, h, w], index) => {
+      ctx.fillStyle = index % 2 ? "#12081c" : "#1a0e28";
+      ctx.fillRect(x, height - h, w, h);
+      for (let row = 0; row < 8; row += 1) {
+        for (let col = 0; col < 3; col += 1) {
+          if ((row + col + index) % 3 === 0) continue;
+          ctx.fillStyle = `rgba(255, ${160 + (row * 10) % 60}, 80, ${0.35 + (col % 2) * 0.25})`;
+          ctx.fillRect(x + 10 + col * 22, height - h + 16 + row * 28, 10, 14);
+        }
+      }
+    });
+  });
+}
+
+function neonCrescentTexture() {
+  return canvasTexture(512, 512, (ctx, width, height) => {
+    ctx.clearRect(0, 0, width, height);
+    ctx.fillStyle = "rgba(0,0,0,0)";
+    ctx.fillRect(0, 0, width, height);
+    ctx.shadowColor = "#ff4fd8";
+    ctx.shadowBlur = 28;
+    ctx.strokeStyle = "#ff7ae8";
+    ctx.lineWidth = 18;
+    ctx.beginPath();
+    ctx.arc(260, 256, 140, -0.9, 2.4);
+    ctx.stroke();
+    ctx.shadowColor = "#c084fc";
+    ctx.strokeStyle = "#e9d5ff";
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.arc(260, 256, 140, -0.9, 2.4);
+    ctx.stroke();
+    ctx.fillStyle = "#f5d0fe";
+    ctx.font = "700 42px Georgia, serif";
+    ctx.textAlign = "center";
+    ctx.fillText("BCD", 300, 270);
+  });
+}
+
+function ensureLeaveTableButton() {
+  if (leaveTableBtn) return leaveTableBtn;
+  leaveTableBtn = document.createElement("button");
+  leaveTableBtn.id = "game-leave-table";
+  leaveTableBtn.type = "button";
+  leaveTableBtn.className = "game-leave-table hidden";
+  leaveTableBtn.hidden = true;
+  leaveTableBtn.textContent = "Masadan Kalk";
+  leaveTableBtn.addEventListener("click", () => leaveGameTable());
+  document.body.appendChild(leaveTableBtn);
+  return leaveTableBtn;
+}
+
+function setLeaveTableVisible(on) {
+  const btn = ensureLeaveTableButton();
+  btn.hidden = !on;
+  btn.classList.toggle("hidden", !on);
+}
+
 function clearGameRoom() {
+  const onGameSeat = pose === "sit" && seats.some((seat) => seat.userData && seat.userData.gameTable && seat.userData.seatId === ownSeatId);
+  leaveGameTable({ silent: true });
+  if (onGameSeat) standUp();
   if (floor && savedFloorMaterial) {
     floor.material = savedFloorMaterial;
     savedFloorMaterial = null;
@@ -519,67 +599,103 @@ function clearGameRoom() {
     gameRoomGroup = null;
     indexSeats();
   }
+  Object.keys(gameTableMeta).forEach((key) => { delete gameTableMeta[key]; });
   if (window.bcdGameOffer) window.bcdGameOffer("");
+}
+
+function makeLoungeChair(parent, x, z, yaw, cushion = 0x2dd4bf) {
+  const frame = standard(0x2a1a12, { roughness: 0.55 });
+  const pad = standard(cushion, { roughness: 0.7 });
+  const group = new THREE.Group();
+  group.position.set(x, 0, z);
+  group.rotation.y = yaw;
+  addMesh(group, new THREE.BoxGeometry(0.56, 0.08, 0.56), pad, 0, 0.48, 0);
+  addMesh(group, new THREE.BoxGeometry(0.56, 0.46, 0.1), pad, 0, 0.74, -0.24);
+  [[-0.22, -0.22], [0.22, -0.22], [-0.22, 0.22], [0.22, 0.22]].forEach(([lx, lz]) => {
+    addMesh(group, new THREE.BoxGeometry(0.06, 0.44, 0.06), frame, lx, 0.22, lz);
+  });
+  parent.add(group);
+  return group;
+}
+
+function makeStool(parent, x, z) {
+  const wood = standard(0x6b4226, { roughness: 0.5 });
+  addMesh(parent, new THREE.CylinderGeometry(0.18, 0.16, 0.06, 16), wood, x, 0.52, z);
+  addMesh(parent, new THREE.CylinderGeometry(0.04, 0.05, 0.48, 8), wood, x, 0.24, z);
 }
 
 function buildGameTable(def) {
   const group = new THREE.Group();
   group.position.set(def.x, 0, def.z);
-  const wood = standard(0x5a3420, { roughness: 0.55, metalness: 0.08 });
-  const cloth = standard(def.kind === "tavla" ? 0x6b3a1e : 0x146b3a, { roughness: 0.72 });
-  addMesh(group, new THREE.CylinderGeometry(0.08, 0.1, 0.7, 10), wood, -0.95, 0.35, -0.95);
-  addMesh(group, new THREE.CylinderGeometry(0.08, 0.1, 0.7, 10), wood, 0.95, 0.35, -0.95);
-  addMesh(group, new THREE.CylinderGeometry(0.08, 0.1, 0.7, 10), wood, -0.95, 0.35, 0.95);
-  addMesh(group, new THREE.CylinderGeometry(0.08, 0.1, 0.7, 10), wood, 0.95, 0.35, 0.95);
-  addMesh(group, new THREE.BoxGeometry(2.5, 0.14, 2.5), wood, 0, 0.72, 0);
-  addMesh(group, new THREE.BoxGeometry(2.25, 0.05, 2.25), cloth, 0, 0.81, 0, false);
-  if (def.kind === "tavla") {
-    addMesh(group, new THREE.BoxGeometry(2.05, 0.06, 1.15), standard(0xc9a36a, { roughness: 0.4 }), 0, 0.86, 0, false);
-    addMesh(group, new THREE.BoxGeometry(0.06, 0.12, 1.15), wood, 0, 0.9, 0, false);
-    for (let i = 0; i < 6; i += 1) {
-      const light = standard(0xe8d9b8, { roughness: 0.45 });
-      const dark = standard(0x5a1e1e, { roughness: 0.5 });
-      addMesh(group, new THREE.ConeGeometry(0.09, 0.42, 3), i % 2 ? dark : light, -0.85 + i * 0.26, 0.98, -0.28, false).rotation.x = Math.PI;
-      addMesh(group, new THREE.ConeGeometry(0.09, 0.42, 3), i % 2 ? light : dark, -0.85 + i * 0.26, 0.98, 0.28, false);
-      addMesh(group, new THREE.CylinderGeometry(0.07, 0.07, 0.05, 16), standard(0xf4f0e6), -0.7 + (i % 3) * 0.16, 0.92 + (i % 2) * 0.05, -0.02, false);
-      addMesh(group, new THREE.CylinderGeometry(0.07, 0.07, 0.05, 16), standard(0x1a120e), 0.45 + (i % 3) * 0.16, 0.92 + (i % 2) * 0.05, 0.08, false);
-    }
-    addMesh(group, new THREE.BoxGeometry(0.12, 0.12, 0.12), standard(0xf2f3f5), 0.15, 0.95, 0, false);
-    addMesh(group, new THREE.BoxGeometry(0.12, 0.12, 0.12), standard(0xf2f3f5), 0.32, 0.95, 0.08, false);
-  } else if (def.kind === "pisti") {
-    [[-0.12, 0.05], [0.05, -0.04], [0.14, 0.1], [-0.02, 0.14]].forEach(([x, z], index) => {
-      const card = addMesh(group, new THREE.BoxGeometry(0.28, 0.01, 0.4), standard(index ? 0xf7f7f7 : 0x1e3a8a), x, 0.88 + index * 0.008, z, false);
-      card.rotation.y = (index - 1.5) * 0.18;
-    });
-    addMesh(group, new THREE.BoxGeometry(0.3, 0.05, 0.42), standard(0x7f1d1d), 0.55, 0.9, -0.35, false);
-  } else {
-    [[-0.55, 0.55], [0.55, 0.55], [-0.55, -0.55], [0.55, -0.55]].forEach(([x, z]) => {
-      addMesh(group, new THREE.BoxGeometry(0.85, 0.05, 0.22), standard(0xd2b48c, { roughness: 0.48 }), x * 0.55, 0.88, z * 0.55, false);
-    });
-    for (let i = 0; i < 8; i += 1) {
-      addMesh(group, new THREE.BoxGeometry(0.12, 0.04, 0.16), standard(0xf3e6c8), -0.2 + (i % 4) * 0.12, 0.9 + Math.floor(i / 4) * 0.04, -0.05, false);
-    }
-    addMesh(group, new THREE.BoxGeometry(0.14, 0.05, 0.18), standard(0xda373c, { emissive: 0xda373c, emissiveIntensity: 0.35 }), 0.42, 0.92, 0.1, false);
+  group.userData.kind = "game-table";
+  group.userData.gameSlot = def.id;
+  group.userData.gameLabel = def.label;
+  const wood = standard(0x5a3420, { roughness: 0.52, metalness: 0.08 });
+  const cloth = standard(0x146b3a, { roughness: 0.78 });
+  addMesh(group, new THREE.CylinderGeometry(0.09, 0.11, 0.68, 10), wood, -0.95, 0.34, -0.95);
+  addMesh(group, new THREE.CylinderGeometry(0.09, 0.11, 0.68, 10), wood, 0.95, 0.34, -0.95);
+  addMesh(group, new THREE.CylinderGeometry(0.09, 0.11, 0.68, 10), wood, -0.95, 0.34, 0.95);
+  addMesh(group, new THREE.CylinderGeometry(0.09, 0.11, 0.68, 10), wood, 0.95, 0.34, 0.95);
+  addMesh(group, new THREE.BoxGeometry(2.45, 0.14, 2.45), wood, 0, 0.72, 0);
+  const felt = addMesh(group, new THREE.BoxGeometry(2.2, 0.05, 2.2), cloth, 0, 0.81, 0, false);
+  felt.userData.kind = "game-table";
+  felt.userData.gameSlot = def.id;
+  felt.userData.gameLabel = def.label;
+  [[-0.5, 0.5], [0.5, 0.5], [-0.5, -0.5], [0.5, -0.5]].forEach(([x, z]) => {
+    addMesh(group, new THREE.BoxGeometry(0.78, 0.04, 0.2), standard(0xd2b48c, { roughness: 0.48 }), x * 0.7, 0.88, z * 0.7, false);
+  });
+  for (let i = 0; i < 6; i += 1) {
+    addMesh(group, new THREE.BoxGeometry(0.11, 0.035, 0.15), standard(0xf3e6c8), -0.18 + (i % 3) * 0.12, 0.9 + Math.floor(i / 3) * 0.035, 0, false);
   }
-  const lamp = new THREE.PointLight(0xffb067, 1.35, 5.5, 1.6);
-  lamp.position.set(0, 2.1, 0);
+  const lamp = new THREE.PointLight(0xffb067, 1.5, 5.8, 1.5);
+  lamp.position.set(0, 2.05, 0);
   group.add(lamp);
   const labelHost = document.createElement("div");
   labelHost.className = "game-table-label";
-  labelHost.textContent = def.label;
+  labelHost.textContent = def.label + " (Boş)";
   const label = new CSS2DObject(labelHost);
-  label.position.set(0, 1.7, 0);
+  label.position.set(0, 1.65, 0);
   group.add(label);
-  const angles = def.seats === 2 ? [0, Math.PI] : [0, Math.PI / 2, Math.PI, -Math.PI / 2];
+  gameTableMeta[def.id] = { def, labelHost, group };
+  const angles = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
   angles.forEach((yaw, index) => {
-    const dist = 1.5;
-    const chair = markSeat(makeChair(group, Math.sin(yaw) * dist, Math.cos(yaw) * dist, yaw + Math.PI));
+    const dist = 1.48;
+    const chair = markSeat(makeLoungeChair(group, Math.sin(yaw) * dist, Math.cos(yaw) * dist, yaw + Math.PI, 0x2dd4bf));
     chair.userData.gameTable = def.id;
     chair.userData.gameSeat = index;
     chair.userData.gameLabel = def.label;
+    chair.userData.gameSlot = def.id;
   });
-  obstacles.push({ x: def.x, z: def.z, r: 1.4, game: true });
+  makeStool(group, 1.85, 0.35);
+  makeStool(group, -1.85, -0.25);
+  obstacles.push({ x: def.x, z: def.z, r: 1.55, game: true });
   return group;
+}
+
+function makeSofaSet(parent, x, z, yaw) {
+  const group = new THREE.Group();
+  group.position.set(x, 0, z);
+  group.rotation.y = yaw;
+  const body = standard(0x3b1d3a, { roughness: 0.72 });
+  const cushion = standard(0x6b2d5c, { roughness: 0.68 });
+  addMesh(group, new THREE.BoxGeometry(2.2, 0.35, 0.85), body, 0, 0.35, 0);
+  addMesh(group, new THREE.BoxGeometry(2.2, 0.45, 0.16), body, 0, 0.7, -0.34);
+  addMesh(group, new THREE.BoxGeometry(0.95, 0.16, 0.7), cushion, -0.5, 0.58, 0.05, false);
+  addMesh(group, new THREE.BoxGeometry(0.95, 0.16, 0.7), cushion, 0.5, 0.58, 0.05, false);
+  parent.add(group);
+  obstacles.push({ x, z, r: 1.15, game: true });
+}
+
+function makeDaybed(parent, x, z) {
+  const wood = standard(0x6b4226, { roughness: 0.5 });
+  addMesh(parent, new THREE.BoxGeometry(3.2, 0.18, 1.35), wood, x, 0.28, z);
+  [[-1.2, -0.45], [0, -0.45], [1.2, -0.45], [-1.2, 0.45], [0, 0.45], [1.2, 0.45]].forEach(([dx, dz]) => {
+    addMesh(parent, new THREE.BoxGeometry(0.08, 0.28, 0.08), wood, x + dx, 0.14, z + dz);
+  });
+  [0xc0265a, 0x2563eb, 0xd4af37, 0x0d9488].forEach((color, index) => {
+    addMesh(parent, new THREE.BoxGeometry(0.55, 0.22, 0.45), standard(color, { roughness: 0.75 }), x - 1.05 + index * 0.7, 0.48, z + (index % 2 ? 0.15 : -0.1), false);
+  });
+  obstacles.push({ x, z, r: 1.7, game: true });
 }
 
 function buildGameRoom() {
@@ -592,55 +708,128 @@ function buildGameRoom() {
     const map = gameHallFloorTexture();
     map.wrapS = THREE.RepeatWrapping;
     map.wrapT = THREE.RepeatWrapping;
-    map.repeat.set(6, 5);
-    floor.material = new THREE.MeshStandardMaterial({ map, roughness: 0.78, metalness: 0.04 });
+    map.repeat.set(5, 4);
+    floor.material = new THREE.MeshStandardMaterial({ map, roughness: 0.76, metalness: 0.04 });
   }
-  const rug = new THREE.Mesh(
-    new THREE.CircleGeometry(3.2, 48),
-    standard(0x6b1e2a, { roughness: 0.9 }),
+  // Mor-bordo duvar örtüleri (mevcut shell üstüne)
+  const wallPaint = standard(0x3b1240, { roughness: 0.88 });
+  addMesh(gameRoomGroup, new THREE.PlaneGeometry(20.5, 4.6), wallPaint, 0, 2.6, -8.84, false).rotation.y = 0;
+  addMesh(gameRoomGroup, new THREE.PlaneGeometry(17.5, 4.6), wallPaint, -10.88, 2.6, 0, false).rotation.y = Math.PI / 2;
+  addMesh(gameRoomGroup, new THREE.PlaneGeometry(17.5, 4.6), wallPaint, 10.88, 2.6, 0, false).rotation.y = -Math.PI / 2;
+
+  const cityMap = citySkylineTexture();
+  const windowPane = addMesh(
+    gameRoomGroup,
+    new THREE.PlaneGeometry(5.6, 3.1),
+    new THREE.MeshStandardMaterial({ map: cityMap, emissive: 0x4c1d95, emissiveMap: cityMap, emissiveIntensity: 0.45 }),
+    10.82,
+    2.55,
+    0.4,
+    false,
   );
-  rug.rotation.x = -Math.PI / 2;
-  rug.position.set(0, 0.02, 0);
-  gameRoomGroup.add(rug);
-  [[-9.2, -7.2], [9.2, -7.2], [-9.2, 7.2], [9.2, 7.2]].forEach(([x, z]) => {
-    addMesh(gameRoomGroup, new THREE.CylinderGeometry(0.35, 0.4, 0.75, 16), standard(0x3f2a1d), x, 0.38, z);
-    addMesh(gameRoomGroup, new THREE.CylinderGeometry(0.08, 0.08, 1.1, 8), standard(0x2a1a12), x, 1.1, z);
-    const wallLamp = new THREE.PointLight(0xff9a4a, 1.1, 7, 1.8);
-    wallLamp.position.set(x * 0.92, 2.4, z * 0.2);
+  windowPane.rotation.y = -Math.PI / 2;
+  addMesh(gameRoomGroup, new THREE.BoxGeometry(0.12, 3.3, 5.9), standard(0x2a1a12), 10.7, 2.55, 0.4, false);
+
+  const neonMap = neonCrescentTexture();
+  const neon = addMesh(
+    gameRoomGroup,
+    new THREE.PlaneGeometry(2.4, 2.4),
+    new THREE.MeshStandardMaterial({
+      map: neonMap,
+      transparent: true,
+      emissive: 0xff4fd8,
+      emissiveMap: neonMap,
+      emissiveIntensity: 0.9,
+      depthWrite: false,
+    }),
+    -3.2,
+    3.5,
+    -8.8,
+    false,
+  );
+  neon.castShadow = false;
+  const neonLight = new THREE.PointLight(0xff4fd8, 2.4, 9, 1.5);
+  neonLight.position.set(-3.0, 3.3, -7.2);
+  gameRoomGroup.add(neonLight);
+
+  [[-1.2, 3.2], [1.6, 3.0], [3.8, 3.4]].forEach(([x, y], index) => {
+    const art = canvasTexture(256, 320, (ctx, w, h) => {
+      ctx.fillStyle = "#1a0f18";
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = "#d4af37";
+      ctx.lineWidth = 10;
+      ctx.strokeRect(8, 8, w - 16, h - 16);
+      ctx.fillStyle = ["#7c3aed", "#be123c", "#0f766e"][index];
+      ctx.fillRect(36, 48, w - 72, h - 96);
+    });
+    addMesh(
+      gameRoomGroup,
+      new THREE.PlaneGeometry(1.1, 1.35),
+      new THREE.MeshStandardMaterial({ map: art }),
+      x,
+      y,
+      -8.82,
+      false,
+    );
+  });
+
+  const rugA = new THREE.Mesh(new THREE.CircleGeometry(2.4, 48), standard(0x1e3a5f, { roughness: 0.92 }));
+  rugA.rotation.x = -Math.PI / 2;
+  rugA.position.set(-1.2, 0.02, -3.4);
+  gameRoomGroup.add(rugA);
+  const rugB = new THREE.Mesh(new THREE.CircleGeometry(2.1, 48), standard(0x6b1e2a, { roughness: 0.92 }));
+  rugB.rotation.x = -Math.PI / 2;
+  rugB.position.set(2.4, 0.02, -2.8);
+  gameRoomGroup.add(rugB);
+  makeSofaSet(gameRoomGroup, -1.2, -4.2, 0.15);
+  makeSofaSet(gameRoomGroup, 2.6, -3.6, -0.4);
+  makeDaybed(gameRoomGroup, 8.2, 0.3);
+
+  [[-9.2, -7.0], [9.2, -7.0], [-9.2, 7.0]].forEach(([x, z]) => {
+    addMesh(gameRoomGroup, new THREE.CylinderGeometry(0.32, 0.38, 0.7, 16), standard(0x3f2a1d), x, 0.36, z);
+    const wallLamp = new THREE.PointLight(0xff9a4a, 1.25, 7.5, 1.7);
+    wallLamp.position.set(x * 0.9, 2.5, z * 0.15);
     gameRoomGroup.add(wallLamp);
   });
+
   const signMap = canvasTexture(640, 160, (ctx, width, height) => {
-    ctx.fillStyle = "#1a120e";
+    ctx.fillStyle = "#1a0a18";
     ctx.fillRect(0, 0, width, height);
     ctx.strokeStyle = "#d4af37";
     ctx.lineWidth = 8;
     ctx.strokeRect(10, 10, width - 20, height - 20);
-    ctx.fillStyle = "#ffb347";
-    ctx.font = "700 64px Georgia, serif";
+    ctx.fillStyle = "#f0abfc";
+    ctx.font = "700 58px Georgia, serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText("OYUN SALONU", width / 2, height / 2 + 4);
   });
-  const sign = addMesh(
+  addMesh(
     gameRoomGroup,
-    new THREE.PlaneGeometry(4.4, 1.1),
-    new THREE.MeshStandardMaterial({ map: signMap, emissive: 0xffb347, emissiveMap: signMap, emissiveIntensity: 0.55 }),
-    0,
-    4.2,
+    new THREE.PlaneGeometry(4.2, 1.05),
+    new THREE.MeshStandardMaterial({ map: signMap, emissive: 0xf0abfc, emissiveMap: signMap, emissiveIntensity: 0.55 }),
+    0.4,
+    4.35,
     -8.8,
     false,
-  );
-  sign.castShadow = false;
-  const neon = new THREE.PointLight(0xffb347, 2.2, 10, 1.4);
-  neon.position.set(0, 4.0, -7.4);
-  gameRoomGroup.add(neon);
-  const warm = new THREE.PointLight(0xffc27a, 2.8, 20, 1.3);
-  warm.position.set(0, 3.6, 0);
+  ).castShadow = false;
+
+  const warm = new THREE.PointLight(0xffb07a, 3.0, 22, 1.25);
+  warm.position.set(0, 3.5, 0);
   gameRoomGroup.add(warm);
+  const violet = new THREE.PointLight(0xa855f7, 1.6, 14, 1.4);
+  violet.position.set(-4, 3.2, -4);
+  gameRoomGroup.add(violet);
+
   GAME_TABLES.forEach((def) => gameRoomGroup.add(buildGameTable(def)));
   scene.add(gameRoomGroup);
   indexSeats();
-  if (scene.fog) scene.fog.color.set(0xb8895a);
+  if (scene.fog) scene.fog.color.set(0x4a2048);
+}
+
+function setGameTableLabel(slotId, text) {
+  const meta = gameTableMeta[slotId];
+  if (meta && meta.labelHost) meta.labelHost.textContent = text;
 }
 
 function setGameRoomAgentsHidden(hidden) {
@@ -672,6 +861,10 @@ function applyOfficeTheme(name) {
   }
 }
 
+function openGameTableSetup(slotId, label) {
+  if (window.bcdOpenTableSetup) window.bcdOpenTableSetup(slotId, label || slotId);
+}
+
 function refreshGameOffer() {
   if (!window.bcdGameOffer) return;
   if (pose !== "sit" || !ownSeatId) {
@@ -682,6 +875,87 @@ function refreshGameOffer() {
   if (seat && seat.userData.gameTable) window.bcdGameOffer(seat.userData.gameTable, seat.userData.gameLabel);
   else window.bcdGameOffer("");
 }
+
+function enterTableCamera(slotId) {
+  const meta = gameTableMeta[slotId];
+  if (!meta || !founder || !camera) return;
+  const def = meta.def;
+  const yaw = founder.rotation.y;
+  const eye = new THREE.Vector3(
+    founder.position.x + Math.sin(yaw) * 0.12,
+    1.28,
+    founder.position.z + Math.cos(yaw) * 0.12,
+  );
+  const look = new THREE.Vector3(def.x, 0.92, def.z);
+  tableCam = { position: eye, target: look, slotId };
+  tableCamActive = true;
+  followFounder = false;
+  glide = null;
+  if (controls) controls.enabled = false;
+  setFounderFirstPerson(true);
+  camMode = "table";
+  camBlend = { fromPos: camera.position.clone(), fromQuat: camera.quaternion.clone(), t: 0 };
+  setLeaveTableVisible(true);
+  if (typeof paintCameraHud === "function") paintCameraHud();
+}
+
+function leaveGameTable(options = {}) {
+  const wasActive = tableCamActive;
+  tableCamActive = false;
+  tableCam = null;
+  setLeaveTableVisible(false);
+  if (wasActive) {
+    setFounderFirstPerson(false);
+    if (camMode === "table") {
+      camMode = "third";
+      charMode = "third";
+      thirdGoal = behindFounder();
+      camBlend = camera
+        ? { fromPos: camera.position.clone(), fromQuat: camera.quaternion.clone(), t: 0 }
+        : null;
+      if (controls && !camBlend) {
+        controls.enabled = true;
+        controls.update();
+      }
+    }
+  }
+  if (!options.silent && pose === "sit") standUp();
+  if (!options.silent && typeof window.bcdOnLeaveGameTable === "function") window.bcdOnLeaveGameTable();
+}
+
+function sitAtGameTable(slotId, seatIndex) {
+  if (!founder) return false;
+  const chairs = seats.filter((seat) => seat.userData && seat.userData.gameTable === slotId);
+  if (!chairs.length) return false;
+  let chair = chairs.find((item) => item.userData.gameSeat === seatIndex);
+  if (!chair) chair = chairs[0];
+  const sit = new THREE.Vector3();
+  const forward = new THREE.Vector3(0, 0, 1);
+  chair.updateWorldMatrix(true, false);
+  chair.getWorldPosition(sit);
+  forward.applyQuaternion(chair.getWorldQuaternion(new THREE.Quaternion()));
+  const yaw = Math.atan2(forward.x, forward.z);
+  travel = null;
+  releaseOwnSeat();
+  ownSeatId = chair.userData.seatId || "";
+  founder.position.set(sit.x, 0, sit.z);
+  founder.rotation.y = yaw;
+  pose = "sit";
+  syncSeatOwners();
+  if (ownSeatId) {
+    const record = SEAT_POSITIONS.find((item) => item.id === ownSeatId);
+    if (record) record.occupiedBy = "self";
+  }
+  enterTableCamera(slotId);
+  refreshGameOffer();
+  publishPose();
+  return true;
+}
+
+window.bcdSitAtGameTable = sitAtGameTable;
+window.bcdLeaveGameTable = leaveGameTable;
+window.bcdSetGameTableLabel = setGameTableLabel;
+window.bcdOpenGameTableSetup = openGameTableSetup;
 
 function makePlant(parent, x, z) {
   const pot = addMesh(parent, new THREE.CylinderGeometry(0.16, 0.13, 0.22, 16), standard(0xc47a45, { roughness: 0.55 }), x, 0.11, z);
@@ -1285,6 +1559,18 @@ function releaseOwnSeat() {
 
 function standUp() {
   const wasSitting = pose === "sit";
+  if (tableCamActive) {
+    tableCamActive = false;
+    tableCam = null;
+    setLeaveTableVisible(false);
+    setFounderFirstPerson(false);
+    if (camMode === "table") {
+      camMode = "third";
+      charMode = "third";
+      thirdGoal = null;
+      if (controls) controls.enabled = true;
+    }
+  }
   releaseOwnSeat();
   travel = null;
   pose = "stand";
@@ -1490,7 +1776,7 @@ function updateFounder(time, reduced, dt) {
 // ---- Kamera modları ----
 // third: OrbitControls (varsayılan, mevcut davranış) · first: göz hizası, sürükleyerek bakış
 // free: karakter yerinde kalır, kamera WASD + Q/E ile uçar. Geçişler konum lerp + yön slerp ile yumuşar.
-const CAMERA_LABELS = { third: "Üçüncü Şahıs", first: "Birinci Şahıs", free: "Serbest Kamera" };
+const CAMERA_LABELS = { third: "Üçüncü Şahıs", first: "Birinci Şahıs", free: "Serbest Kamera", table: "Masa Üstü" };
 let camMode = "third";
 let charMode = "third";
 let camYaw = 0;
@@ -1543,6 +1829,11 @@ function setFounderFirstPerson(on) {
 
 function setCameraMode(next, options = {}) {
   if (!camera || !controls || !founder || next === camMode) return;
+  if (tableCamActive && next !== "table") {
+    tableCamActive = false;
+    tableCam = null;
+    setLeaveTableVisible(false);
+  }
   const prev = camMode;
   if (prev === "third") savedOrbit = { position: camera.position.clone(), target: controls.target.clone() };
   if (next === "first") {
@@ -1566,7 +1857,7 @@ function setCameraMode(next, options = {}) {
   followFounder = false;
   camMode = next;
   controls.enabled = false;
-  setFounderFirstPerson(next === "first");
+  setFounderFirstPerson(next === "first" || next === "table");
   if (next === "first") requestLook();
   else releaseLook();
   camBlend = options.instant ? null : { fromPos: camera.position.clone(), fromQuat: camera.quaternion.clone(), t: 0 };
@@ -1598,6 +1889,21 @@ function toggleFreeCam() {
 }
 
 function cameraGoal(outPos, outQuat) {
+  if (camMode === "table" && tableCam) {
+    outPos.copy(tableCam.position);
+    if (founder) {
+      const yaw = founder.rotation.y;
+      outPos.set(
+        founder.position.x + Math.sin(yaw) * 0.1,
+        1.3,
+        founder.position.z + Math.cos(yaw) * 0.1,
+      );
+      tableCam.position.copy(outPos);
+    }
+    rigMatrix.lookAt(outPos, tableCam.target, camera.up);
+    outQuat.setFromRotationMatrix(rigMatrix);
+    return;
+  }
   if (camMode === "first") {
     eyePosition(outPos);
     lookQuaternion(camYaw, camPitch, outQuat);
@@ -1616,6 +1922,7 @@ function cameraGoal(outPos, outQuat) {
 
 function finishCameraBlend() {
   camBlend = null;
+  if (camMode === "table") return;
   if (camMode !== "third") return;
   const goal = thirdGoal || behindFounder();
   camera.position.copy(goal.position);
@@ -1693,6 +2000,7 @@ function paintCameraHud() {
     if (pointerLocked()) rows.push(hint("ESC", "İmleci serbest bırak"));
   }
   if (camMode === "free") rows.push(hint("WASD", "Uç"), hint("Q / E", "Alçal / Yüksel"), hint("Sürükle", "Bak"));
+  if (camMode === "table") rows.push(hint("Masadan Kalk", "Oda kamerasına dön"), hint("E", "Ayağa kalk"));
   hud.replaceChildren(title, ...rows);
   paintLookVeil();
 }
@@ -1991,7 +2299,7 @@ function clampCameraTarget() {
 }
 
 function clampCameraInside() {
-  if (!camera) return;
+  if (!camera || camMode === "table") return;
   camera.position.x = THREE.MathUtils.clamp(camera.position.x, -9.8, 9.8);
   camera.position.y = THREE.MathUtils.clamp(camera.position.y, 1.2, 4.5);
   camera.position.z = THREE.MathUtils.clamp(camera.position.z, -7.8, 7.8);
@@ -2016,7 +2324,15 @@ function handleHits(hits) {
       else meetOfficeAgent(owner.userData.agent);
       return;
     }
+    if (owner.userData.kind === "game-table" || (owner.userData && owner.userData.gameSlot && owner.userData.kind !== "seat")) {
+      openGameTableSetup(owner.userData.gameSlot || owner.userData.gameTable, owner.userData.gameLabel);
+      return;
+    }
     if (owner.userData.kind === "seat") {
+      if (owner.userData.gameTable && roomThemeName === "game") {
+        openGameTableSetup(owner.userData.gameTable, owner.userData.gameLabel);
+        return;
+      }
       sitOn(owner);
       return;
     }
