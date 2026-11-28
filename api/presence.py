@@ -276,8 +276,6 @@ class PresenceHub:
         self._n = 0
         # Müzik Botu: sesli kanal anahtarı -> kuyruk ve çalma durumu (api/music_bot.py).
         self.music: dict[str, dict[str, Any]] = {}
-        # Metin kanalı ekran paylaşımları: kanal anahtarı -> {"peer", "name"}. Kanal başına tek yayın.
-        self.chat_shares: dict[str, dict[str, str]] = {}
 
     @contextmanager
     def _at(self, office: str):
@@ -381,7 +379,6 @@ class PresenceHub:
         self.conn_peer.clear()
         self.peer_conns.clear()
         self.user_peer.clear()
-        self.chat_shares = {}
         self.channels = {name: [] for name in CHANNELS}
         self._office = DEFAULT_OFFICE
         self.media = _blank_media()
@@ -515,8 +512,6 @@ class PresenceHub:
         if user_key and self.user_peer.get(user_key) == peer_id:
             self.user_peer.pop(user_key, None)
         office = self.office_of(peer_id)
-        # Kopan kişinin metin kanalı yayını da biter (istemciler "peer-left" ile paneli kapatır).
-        self.chat_shares = {key: share for key, share in self.chat_shares.items() if share["peer"] != peer_id}
         with self._at(office):
             owned_media = self.media.get("from") == peer_id
             self.peers.pop(peer_id, None)
@@ -535,7 +530,6 @@ class PresenceHub:
             "peers": [self.peer_view(item) for item in self.peers if item != peer_id],
             "channels": self.visible_channels(peer_id=peer_id),
             "catalog": self.catalog_view(),
-            "chat_shares": self.visible_shares(peer_id),
             "media": screen,
             "office_screen_state": screen,
             "music": snapshot(self, peer_id),
@@ -654,57 +648,24 @@ class PresenceHub:
             }
         if payload.get("action") == "screen_media" or kind in {"media", "youtube", "media_sync", "screen_media", "media_update"}:
             return self._media(peer_id, payload)
-        if kind == "chat_share":
-            return self._chat_share(peer_id, payload)
-        if kind == "share_signal":
-            # Metin kanalı yayınının WebRTC sinyali: yalnız yayıncı ile izleyici arasında taşınır.
-            target = str(payload.get("to") or "")
-            data = payload.get("data")
-            if target not in self.peer_conns or target == peer_id or not self.peer_conns[target] or not isinstance(data, dict):
-                return None
-            sharing = {share["peer"] for share in self.chat_shares.values()}
-            if peer_id not in sharing and target not in sharing:
-                return None
-            return {"type": "share_signal", "to": target, "from": peer_id, "data": data}
         if kind == "signal":
             target = str(payload.get("to") or "")
             data = payload.get("data")
             if target not in self.peer_conns or target == peer_id or not self.peer_conns[target] or not isinstance(data, dict):
                 return None
+            # Ses / kamera / ekran paylaşımı bağlantısı yalnız aynı sesli kanaldaki iki kişi arasında kurulur:
+            # sesli kanalda olmayan biri odanın yayınını ve sesini hiçbir şekilde alamaz.
+            if not self.same_voice_room(peer_id, target):
+                return None
             return {"type": "signal", "to": target, "from": peer_id, "data": data}
         return None
 
-    def visible_shares(self, peer_id: str) -> list[dict[str, str]]:
-        return [
-            {"channel": key, "peer": share["peer"], "name": share["name"]}
-            for key, share in self.chat_shares.items()
-            if self.may_use(peer_id, key)
-        ]
-
-    def _chat_share(self, peer_id: str, payload: dict[str, Any]) -> dict[str, Any] | None:
-        """Metin kanalında ekran paylaşımı başlatır / durdurur. Sesli kanala bağlı olmak gerekmez."""
-        action = str(payload.get("action") or "")
-        if action == "start":
-            channel = str(payload.get("channel") or "")[:80]
-            if not channel or not self.may_use(peer_id, channel):
-                return {"type": "error", "detail": "Bu kanalda ekran paylaşamazsınız.", "_direct": True}
-            current = self.chat_shares.get(channel)
-            if current and current["peer"] != peer_id and current["peer"] in self.peers:
-                return {"type": "error", "detail": current["name"] + " bu kanalda zaten ekranını paylaşıyor.", "_direct": True}
-            # Kişi aynı anda tek kanalda yayın yapar; önceki yayını biter.
-            for key in [key for key, share in self.chat_shares.items() if share["peer"] == peer_id and key != channel]:
-                self.chat_shares.pop(key, None)
-            name = str(self.peers[peer_id].get("name") or "Biri")
-            self.chat_shares[channel] = {"peer": peer_id, "name": name}
-            return {"type": "chat_share", "action": "start", "channel": channel, "peer": peer_id, "name": name}
-        if action == "stop":
-            owned = [key for key, share in self.chat_shares.items() if share["peer"] == peer_id]
-            if not owned:
-                return None
-            for key in owned:
-                self.chat_shares.pop(key, None)
-            return {"type": "chat_share", "action": "stop", "channel": owned[0], "peer": peer_id}
-        return None
+    def same_voice_room(self, one: str, two: str) -> bool:
+        first, second = self.peers.get(one) or {}, self.peers.get(two) or {}
+        if not first.get("voice") or not second.get("voice"):
+            return False
+        room = str(first.get("voice_channel") or "room")
+        return bool(room) and room == str(second.get("voice_channel") or "room")
 
     def _motion(self, peer_id: str) -> dict[str, Any]:
         peer = self.peers[peer_id]
@@ -1130,7 +1091,7 @@ async def serve_office(websocket: WebSocket) -> None:
             if outcome.pop("_direct", False):
                 await websocket.send_json(outcome)
                 continue
-            if outcome.get("type") in {"signal", "share_signal"}:
+            if outcome.get("type") == "signal":
                 target = str(outcome.pop("to"))
                 await hub.send_to(target, outcome)
                 continue
@@ -1145,7 +1106,7 @@ async def serve_office(websocket: WebSocket) -> None:
                 continue
             # "yazıyor" sinyali yazan kişinin kendi sekmelerine geri gönderilmez.
             # Topluluk kanallarının mesajları yalnız o topluluğun üyelerine gider.
-            channel = str(outcome.get("channel") or "") if outcome.get("type") in {"chat", "typing", "message_deleted", "chat_share"} else ""
+            channel = str(outcome.get("channel") or "") if outcome.get("type") in {"chat", "typing", "message_deleted"} else ""
             audience = (lambda target: hub.may_use(target, channel)) if _community_key(channel) else None
             await hub.broadcast(outcome, skip=peer_id if outcome.get("type") == "typing" else "", audience=audience)
     except (WebSocketDisconnect, RuntimeError, TypeError, ValueError, json.JSONDecodeError):

@@ -31,7 +31,7 @@ def test_channel_page_and_script_are_served():
     assert 'id="nav-projeler"' in page.text
     assert "Genel Toplantı Odası" in page.text
     assert ">3D Oda</button>" in page.text
-    assert 'src="/collab.js?v=20261128-5"' in page.text
+    assert 'src="/collab.js?v=20261128-6"' in page.text
     assert "Kayıtlı Ekip Üyeleri" in page.text
     assert "← Odaya Dön (ESC)" in page.text
     assert "3D Odadan Çık" in page.text
@@ -83,6 +83,11 @@ def test_two_employees_share_pose_chat_and_screen():
                 assert media["mode"] == "youtube"
                 assert media["youtubeId"] == "jNQXAC9IVRw"
 
+                # Sinyal yalnız aynı sesli kanaldakiler arasında taşınır: önce ikisi de katılır.
+                for ws in (first, second):
+                    ws.send_json({"type": "voice", "voice": True, "channel": "room"})
+                    assert first.receive_json()["type"] == "peer"
+                    assert second.receive_json()["type"] == "peer"
                 second.send_json({"type": "signal", "to": welcome["self"]["id"], "data": {"sdp": {"type": "offer", "sdp": "v=0"}}})
                 signal = first.receive_json()
                 assert signal["type"] == "signal"
