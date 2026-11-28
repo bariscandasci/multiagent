@@ -589,6 +589,22 @@
     }
   }
 
+  async function syncOpenAtLoginToggle() {
+    const row = $("acc-open-at-login-row");
+    const input = $("acc-open-at-login");
+    if (!row || !input) return;
+    if (!(window.bcdDesktop && window.bcdDesktop.isDesktop && window.bcdDesktop.getOpenAtLogin)) {
+      row.hidden = true;
+      return;
+    }
+    row.hidden = false;
+    try {
+      input.checked = Boolean(await window.bcdDesktop.getOpenAtLogin());
+    } catch (_) {
+      input.checked = false;
+    }
+  }
+
   function renderActivity() {
     if ($("acc-show-activity")) $("acc-show-activity").checked = activityPrefs.show_activity !== false;
     const list = $("acc-custom-games");
@@ -604,6 +620,7 @@
     if (window.bcdDesktop && window.bcdDesktop.setActivityEnabled) {
       window.bcdDesktop.setActivityEnabled(activityPrefs.show_activity !== false);
     }
+    syncOpenAtLoginToggle();
     paintDetectBox(null);
   }
 
@@ -768,6 +785,13 @@
     }
   });
   on("acc-show-activity", "change", (event) => saveActivity({ show_activity: event.target.checked }));
+  on("acc-open-at-login", "change", (event) => {
+    if (!(window.bcdDesktop && window.bcdDesktop.setOpenAtLogin)) return;
+    window.bcdDesktop.setOpenAtLogin(event.target.checked);
+    note("acc-activity-note", event.target.checked
+      ? "Windows açılışında arka planda başlatma açıldı."
+      : "Windows açılışında otomatik başlatma kapatıldı.");
+  });
   on("acc-detect-rescan", "click", async () => {
     const btn = $("acc-detect-rescan");
     if (btn) { btn.disabled = true; btn.textContent = "Taranıyor…"; }

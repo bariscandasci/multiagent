@@ -27,6 +27,7 @@ let mainWindow = null;
 let launched = false;
 let tray = null;
 let quitting = false;
+const startHidden = process.argv.includes("--hidden") || process.argv.includes("/hidden");
 
 // ---- Sistem tepsisi: X ile pencere gizlenir, uygulama tepside çalışmaya devam eder ----
 const SETTINGS_FILE = () => path.join(app.getPath("userData"), "desktop-settings.json");
@@ -50,12 +51,45 @@ function writeSettings(change) {
 }
 
 function closeToTray() {
+  // Discord gibi: kapatma her zaman tepsiye indirir (açıkça kapatılmadıkça).
   return readSettings().closeToTray !== false;
+}
+
+function activityEnabled() {
+  return readSettings().activityEnabled !== false;
+}
+
+function openAtLoginEnabled() {
+  return readSettings().openAtLogin === true;
+}
+
+function applyLoginItemSettings(enabled) {
+  const on = Boolean(enabled);
+  writeSettings({ openAtLogin: on });
+  try {
+    app.setLoginItemSettings({
+      openAtLogin: on,
+      openAsHidden: on,
+      path: process.execPath,
+      args: on ? ["--hidden"] : [],
+    });
+  } catch (_) { /* paket dışı / desteklenmeyen ortam */ }
+  return on;
+}
+
+function syncLoginItemFromOs() {
+  try {
+    const settings = app.getLoginItemSettings({ path: process.execPath, args: ["--hidden"] });
+    if (typeof settings.openAtLogin === "boolean") {
+      writeSettings({ openAtLogin: settings.openAtLogin });
+    }
+  } catch (_) { /* yok */ }
 }
 
 function showMain() {
   if (!mainWindow || mainWindow.isDestroyed()) {
-    if (launched) createWindow();
+    createWindow({ reveal: true });
+    launched = true;
     return;
   }
   if (mainWindow.isMinimized()) mainWindow.restore();
@@ -63,16 +97,55 @@ function showMain() {
   mainWindow.focus();
 }
 
+function hideToTray() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  mainWindow.hide();
+}
+
+function trayTooltip() {
+  if (activeGame && activeGame.name) return "BCD Ofis · " + activeGame.name + " oynuyor";
+  return "BCD Ofis";
+}
+
+function refreshTrayMenu() {
+  if (!tray) return;
+  const scanning = activityEnabled();
+  tray.setToolTip(trayTooltip());
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: "BCD Ofis'i Aç", click: showMain },
+    {
+      label: scanning ? "Oyun Taraması: Aktif" : "Oyun Taraması: Kapalı",
+      type: "checkbox",
+      checked: scanning,
+      click: (item) => {
+        writeSettings({ activityEnabled: item.checked });
+        if (!item.checked) {
+          activeGame = null;
+          lastActivityKey = "";
+          broadcastActivity(null);
+        } else {
+          lastActivityKey = "";
+          scanGames(true);
+        }
+        refreshTrayMenu();
+      },
+    },
+    { type: "separator" },
+    {
+      label: "Tamamen Çıkış Yap",
+      click: () => {
+        quitting = true;
+        app.quit();
+      },
+    },
+  ]));
+}
+
 function createTray() {
   if (tray) return;
   const image = nativeImage.createFromPath(path.join(__dirname, "icon.ico"));
   tray = new Tray(image.isEmpty() ? nativeImage.createEmpty() : image);
-  tray.setToolTip("BCD TECHNOLOGIES");
-  tray.setContextMenu(Menu.buildFromTemplate([
-    { label: "Uygulamayı Aç", click: showMain },
-    { type: "separator" },
-    { label: "Tamamen Çıkış Yap", click: () => { quitting = true; app.quit(); } },
-  ]));
+  refreshTrayMenu();
   tray.on("click", showMain);
   tray.on("double-click", showMain);
 }
@@ -80,7 +153,7 @@ function createTray() {
 ipcMain.on("desktop:show", showMain);
 ipcMain.on("desktop:close-to-tray", (_event, enabled) => writeSettings({ closeToTray: Boolean(enabled) }));
 ipcMain.handle("desktop:get-close-to-tray", () => closeToTray());
-ipcMain.handle("desktop:get-activity-enabled", () => readSettings().activityEnabled !== false);
+ipcMain.handle("desktop:get-activity-enabled", () => activityEnabled());
 ipcMain.on("desktop:set-activity-enabled", (_event, enabled) => {
   writeSettings({ activityEnabled: Boolean(enabled) });
   if (!enabled) {
@@ -91,12 +164,20 @@ ipcMain.on("desktop:set-activity-enabled", (_event, enabled) => {
     lastActivityKey = "";
     scanGames();
   }
+  refreshTrayMenu();
 });
 ipcMain.on("desktop:set-custom-games", (_event, games) => {
   writeSettings({ customGames: Array.isArray(games) ? games.slice(0, 40) : [] });
   refreshCatalog();
   lastActivityKey = "";
   scanGames();
+});
+ipcMain.handle("desktop:get-open-at-login", () => {
+  syncLoginItemFromOs();
+  return openAtLoginEnabled();
+});
+ipcMain.on("desktop:set-open-at-login", (_event, enabled) => {
+  applyLoginItemSettings(enabled);
 });
 ipcMain.handle("desktop:get-activity", () => (activeGame ? activityPayload(activeGame) : { clear: true }));
 ipcMain.handle("desktop:scan-now", async () => {
@@ -272,6 +353,10 @@ function broadcastActivity(activity) {
   BrowserWindow.getAllWindows().forEach((win) => {
     if (!win.isDestroyed()) win.webContents.send("desktop:activity", payload);
   });
+  if (tray) {
+    tray.setToolTip(trayTooltip());
+    refreshTrayMenu();
+  }
 }
 
 async function scanGames(force) {
@@ -362,7 +447,13 @@ function closeSplash() {
   if (splash && !splash.isDestroyed()) splash.close();
 }
 
-function createWindow() {
+function createWindow(options) {
+  const opts = options || {};
+  const shouldReveal = opts.reveal !== false && !startHidden;
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (shouldReveal || opts.reveal) showMain();
+    return mainWindow;
+  }
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 840,
@@ -378,15 +469,17 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
-      // Tepsideyken de bildirimler ve ses bağlantısı çalışsın.
+      // Tepsideyken de bildirimler, WebSocket ve oyun etkinliği çalışsın.
       backgroundThrottling: false,
     },
   });
   mainWindow.setMenuBarVisibility(false);
   mainWindow.on("close", (event) => {
-    if (quitting || !closeToTray()) return;
+    if (quitting) return;
+    // Discord gibi: X = gizle, tepside oyun taraması devam eder.
     event.preventDefault();
-    mainWindow.hide();
+    hideToTray();
+    closeSplash();
   });
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     shell.openExternal(url);
@@ -394,12 +487,16 @@ function createWindow() {
   });
   const reveal = () => {
     if (!mainWindow || mainWindow.isDestroyed() || mainWindow.isVisible()) return;
+    if (!shouldReveal && !opts.reveal) {
+      closeSplash();
+      return;
+    }
     mainWindow.show();
     closeSplash();
   };
   mainWindow.once("ready-to-show", reveal);
   // Sunucu yavaşsa kullanıcı splash ekranında beklemez.
-  setTimeout(reveal, 2500);
+  setTimeout(reveal, shouldReveal ? 2500 : 0);
   mainWindow.on("closed", () => { mainWindow = null; });
   mainWindow.webContents.on("did-finish-load", () => {
     // Sayfa (yeniden) yüklendiğinde mevcut oyunu arayüze tekrar ilet.
@@ -407,21 +504,27 @@ function createWindow() {
     else scanGames(true);
   });
   mainWindow.loadURL(START_URL);
+  return mainWindow;
 }
 
 function openMain() {
   if (launched) return;
   launched = true;
-  createWindow();
   createTray();
+  createWindow({ reveal: !startHidden });
 }
 
 function startUpdateFlow() {
   const started = Date.now();
   const proceed = () => {
-    const wait = Math.max(0, SPLASH_MIN_MS - (Date.now() - started));
+    const wait = startHidden ? 0 : Math.max(0, SPLASH_MIN_MS - (Date.now() - started));
     setTimeout(openMain, wait);
   };
+  if (startHidden) {
+    closeSplash();
+    proceed();
+    return;
+  }
   if (!app.isPackaged) {
     splashStatus({ state: "dev" });
     proceed();
@@ -516,21 +619,35 @@ app.whenReady().then(() => {
     const wantsAudio = Boolean(request && request.audioRequested) && process.platform === "win32";
     callback(wantsAudio ? { video: screen, audio: "loopback" } : { video: screen });
   }, { useSystemPicker: true });
-  createSplash();
-  startUpdateFlow();
+  syncLoginItemFromOs();
+  // Oyun taraması pencere görünür olmasa da çalışır.
   startGameWatcher();
+  createTray();
+  if (startHidden) {
+    openMain();
+  } else {
+    createSplash();
+    startUpdateFlow();
+  }
   app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    if (BrowserWindow.getAllWindows().length === 0) createWindow({ reveal: true });
+    else showMain();
   });
 });
 
+// Tepsi modunda pencere gizlenince uygulama kapanmaz.
 app.on("window-all-closed", () => {
-  if (process.platform !== "darwin") app.quit();
+  if (quitting) return;
+  if (process.platform === "darwin") return;
+  // Windows/Linux: tepsi + oyun izleyici ayakta kalsın.
+  if (!tray) createTray();
 });
 
 // İkinci kez açılınca yeni pencere yerine tepsideki pencere öne gelir.
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on("second-instance", showMain);
+  app.on("second-instance", (_event, argv) => {
+    if (!(argv || []).includes("--hidden") && !(argv || []).includes("/hidden")) showMain();
+  });
 }

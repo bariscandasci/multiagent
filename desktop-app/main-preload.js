@@ -26,6 +26,12 @@ const desktopApi = {
   setActivityEnabled(enabled) {
     ipcRenderer.send("desktop:set-activity-enabled", Boolean(enabled));
   },
+  getOpenAtLogin() {
+    return ipcRenderer.invoke("desktop:get-open-at-login");
+  },
+  setOpenAtLogin(enabled) {
+    ipcRenderer.send("desktop:set-open-at-login", Boolean(enabled));
+  },
   setCustomGames(games) {
     ipcRenderer.send("desktop:set-custom-games", Array.isArray(games) ? games : []);
   },
