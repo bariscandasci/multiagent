@@ -88,3 +88,17 @@ async def send(username: str, body: MessageBody, request: Request) -> dict:
     # Gerçek zamanlı: yalnız iki tarafın açık sekmelerine gider.
     await _hub().notify_users([username, me], {"type": "dm", "message": item})
     return item
+
+
+@router.post("/blocks")
+async def block(body: RequestBody, request: Request) -> dict:
+    me = _user(request)
+    await _call(social.block, me, body.username)
+    await _hub().notify_users([body.username, me], {"type": "social", "event": "removed"})
+    return {"status": "blocked"}
+
+
+@router.delete("/blocks/{username}")
+async def unblock(username: str, request: Request) -> dict:
+    await _call(social.unblock, _user(request), username)
+    return {"status": "none"}

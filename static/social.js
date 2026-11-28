@@ -48,6 +48,9 @@
     face.appendChild(dot);
     const label = el("span", "friend-name", person.name);
     label.title = "@" + person.username;
+    // Avatar ve ada tıklamak profil kartını açar (satırın kendisi sohbeti açar).
+    face.dataset.profileUser = person.username;
+    label.dataset.profileUser = person.username;
     item.append(face, label);
     (actions || []).forEach((button) => item.appendChild(button));
     return item;
@@ -354,6 +357,7 @@
 
   // İyimser gönderim: mesaj hemen görünür, sunucu kaydı gelince gerçeğiyle değişir.
   async function sendText(text) {
+    if (window.bcdChatPrefs) text = window.bcdChatPrefs.transform(text);
     const key = state.active;
     const person = state.friends.find((item) => chatKey(item.username) === key);
     if (!person) return;
@@ -393,7 +397,7 @@
     presenceTimer = window.setTimeout(refresh, 1500);
   });
 
-  window.bcdSocial = { refresh, openChat };
+  window.bcdSocial = { refresh, openChat, isFriend: (username) => state.friends.some((item) => item.username.toLocaleLowerCase("tr") === String(username || "").toLocaleLowerCase("tr")) };
   fetch("/api/auth/me", { credentials: "same-origin" })
     .then((response) => (response.ok ? response.json() : null))
     .then((body) => { if (body && body.username) account = String(body.username); })

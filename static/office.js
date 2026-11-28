@@ -5240,6 +5240,7 @@ function ensureRemote(peer) {
   let entry = remotes.get(peer.id);
   if (entry) {
     setBadgeName(entry.badge, peer.name + (peer.title ? " (" + peer.title + ")" : ""));
+    entry.badge.dataset.user = peer.userId || "";
     entry.badge.classList.toggle("is-speaking", Boolean(peer.speaking));
     applyAppearance(entry.group, peer.appearance);
     return entry;
@@ -5252,8 +5253,16 @@ function ensureRemote(peer) {
   group.rotation.y = Number(peer.yaw) || Math.PI;
   scene.add(group);
   const badge = document.createElement("span");
-  badge.className = "role-tag";
+  badge.className = "role-tag is-profile-link";
   setBadgeName(badge, peer.name + (peer.title ? " (" + peer.title + ")" : ""));
+  // Etikete tıklamak profil kartını açar (profilecard.js); kamera ve oda etkilenmez.
+  badge.dataset.user = peer.userId || "";
+  badge.style.pointerEvents = "auto";
+  badge.addEventListener("pointerdown", (event) => event.stopPropagation());
+  badge.addEventListener("click", (event) => {
+    event.stopPropagation();
+    if (badge.dataset.user) window.dispatchEvent(new CustomEvent("bcd:profile", { detail: { username: badge.dataset.user, anchor: badge } }));
+  });
   const label = new CSS2DObject(badge);
   label.position.set(0, 1.85, 0);
   group.add(label);

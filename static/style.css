@@ -2410,3 +2410,111 @@ button.settings-chip.is-on { border-color: var(--bcd-accent, #5865f2); backgroun
 }
 .settings-field .settings-note { text-transform: none; letter-spacing: normal; font-weight: 400; }
 .settings-card > .acc-form-actions, .settings-card > .settings-note { padding: 0 1rem 0.8rem; }
+
+/* ---- UYGULAMA AYARLARI (appsettings.js) ---- */
+/* Temalar */
+html[data-theme="saf-siyah"] { --bcd-rail: #000; --bcd-side: #0a0a0b; --bcd-main: #000; --bcd-dock: #050506; --bcd-raise: #0e0e10; --bcd-line: rgba(255,255,255,0.08); }
+html[data-theme="saf-siyah"] .stage-bar { background: rgba(0,0,0,0.82); }
+html[data-theme="saf-siyah"] .settings-shell, html[data-theme="saf-siyah"] .settings-body { background: #000; }
+html[data-theme="mor-lounge"] { --bcd-rail: #1a1326; --bcd-side: #231a33; --bcd-main: #2b2040; --bcd-dock: #1d1530; --bcd-raise: #1a1326; --bcd-line: rgba(196,181,253,0.1); }
+html[data-theme="mor-lounge"] .stage-bar { background: rgba(35,26,51,0.8); }
+html[data-theme="mor-lounge"] .settings-shell, html[data-theme="mor-lounge"] .settings-body { background: #2b2040; }
+/* Açık tema: koyu arayüz renk-tersine çevrilir; görseller, video ve 3D tuval özgün renklerinde kalır. 3D ofiste kapalı. */
+html[data-theme="acik"] body:not([data-view="office"]) { filter: invert(0.92) hue-rotate(180deg); background: #0f0f10; }
+html[data-theme="acik"] body:not([data-view="office"]) :is(img, video, canvas, iframe, .avatar.has-photo, .msg-sticker, .acc-card-banner, .acc-swatch-art, .theme-swatch) { filter: invert(1) hue-rotate(180deg); }
+
+/* Görünüm */
+body.custom-chat-font .channel-log .msg > div > p:not(:first-child), body.custom-chat-font .dm-msg, body.custom-chat-font .look-preview .msg > div > p:not(:first-child) { font-size: var(--chat-font-size); line-height: 1.45; }
+body.show-wallpaper .channel-log { background-image: linear-gradient(rgba(49,51,56,0.86), rgba(49,51,56,0.9)), var(--server-wallpaper, none); background-size: cover; background-position: center; background-attachment: local; }
+.look-preview { display: flex; flex-direction: column; gap: 0.2rem; margin-bottom: 1.2rem; padding: 0.8rem; border-radius: 12px; background: var(--bcd-main, #313338); border: 1px solid var(--bcd-line, rgba(255,255,255,0.06)); pointer-events: auto; }
+.look-preview .msg { display: flex; gap: 0.8rem; padding: 0.4rem 0.5rem; }
+.look-preview .msg .avatar { display: grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: 50%; color: #fff; font-weight: 700; }
+.look-preview .msg p { margin: 0; color: #dbdee1; }
+.look-preview .msg p:first-child { display: flex; gap: 0.5rem; align-items: baseline; }
+.look-preview .msg strong { color: #f2f3f5; }
+.look-preview .msg time { color: #949ba4; font-size: 0.72rem; }
+body.density-compact .look-preview .msg { padding-top: 0.1rem; padding-bottom: 0.1rem; }
+.settings-field input[type="range"] { width: 100%; accent-color: var(--bcd-accent, #5865f2); }
+
+/* Temalar sekmesi */
+.theme-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 0.7rem; }
+.theme-card { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.6rem; border: 2px solid transparent; border-radius: 12px; background: #1e1f22; color: #f2f3f5; font: inherit; font-size: 0.85rem; text-align: left; cursor: pointer; transition: border-color 0.15s ease, transform 0.12s ease; }
+.theme-card:hover { transform: translateY(-1px); }
+.theme-card.is-on { border-color: var(--bcd-accent, #5865f2); }
+.theme-swatch { display: grid; grid-template-columns: 1fr 2fr 4fr; grid-template-rows: 46px; overflow: hidden; border-radius: 8px; position: relative; }
+.theme-swatch i:nth-child(4) { position: absolute; right: 8px; bottom: 8px; width: 18px; height: 18px; border-radius: 50%; }
+.theme-css { width: 100%; min-height: 200px; resize: vertical; border: 1px solid var(--bcd-line, rgba(255,255,255,0.06)); border-radius: 10px; background: #0f1216; color: #e4e6eb; padding: 0.8rem; font: 0.82rem/1.55 "Roboto Mono", ui-monospace, Consolas, monospace; tab-size: 2; }
+.theme-css:focus { outline: none; border-color: var(--bcd-accent, #5865f2); }
+.theme-css-bar { justify-content: space-between; margin-top: 0.4rem; flex-wrap: wrap; }
+
+/* Bildirimler & Sesler */
+#notify-permission-status[data-state="granted"] { color: #3ba55d; }
+#notify-permission-status[data-state="denied"] { color: #f87171; }
+.sound-list .settings-row { color: #dbdee1; font-size: 0.88rem; }
+body.hide-unread .nav-unread, body.hide-unread #dm-badge, body.hide-unread .friend-unread { display: none !important; }
+body.hide-unread .rail-logo.has-unread::after { display: none !important; }
+
+/* Sohbet */
+.msg-link { color: #00a8fc; text-decoration: none; }
+.msg-link:hover { text-decoration: underline; }
+.msg-link-preview { display: block; max-width: min(360px, 100%); max-height: 260px; margin-top: 0.4rem; border-radius: 8px; object-fit: contain; background: #1e1f22; }
+body.hide-link-previews .msg-link-preview, body.hide-link-previews .msg-gif, body.hide-link-previews .msg-embed-thumb, body.hide-link-previews .attachment-image, body.hide-link-previews .msg-attachments img { display: none !important; }
+body.hide-reactions .msg-reactions { display: none !important; }
+.msg-spoiler { padding: 0 0.2rem; border-radius: 4px; background: #1e1f22; color: transparent; cursor: pointer; transition: background 0.15s ease, color 0.15s ease; user-select: none; }
+.msg-spoiler * { visibility: hidden; }
+.msg-spoiler:hover { background: #2b2d31; }
+.msg-spoiler.is-revealed, body.spoilers-always .msg-spoiler { background: rgba(255,255,255,0.08); color: inherit; cursor: text; user-select: text; }
+.msg-spoiler.is-revealed *, body.spoilers-always .msg-spoiler * { visibility: visible; }
+.acc-chips.is-left { justify-content: flex-start; }
+.settings-chip input { accent-color: var(--bcd-accent, #5865f2); }
+.emoticon-table { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 0.35rem; margin-top: 0.4rem; color: #dbdee1; font-size: 0.85rem; }
+.emoticon-table span { padding: 0.35rem 0.5rem; border-radius: 8px; background: #1e1f22; }
+.emoticon-table code { color: #f2c94c; }
+
+/* Ses ve Video */
+.ptt-bind { min-width: 140px; font-family: "Roboto Mono", ui-monospace, monospace; }
+.ptt-bind.is-recording { border-color: #da373c; color: #f87171; animation: acc-pulse 1.2s ease-in-out infinite; }
+#media-ptt-row { margin-top: 0.4rem; text-transform: none; }
+
+/* ---- Kullanıcı Profil Kartı (profilecard.js) ---- */
+[data-profile-user], .msg[data-user] > .avatar, .msg[data-user] > div > p:first-child > strong, .role-tag.is-profile-link { cursor: pointer; }
+.msg[data-user] > div > p:first-child > strong:hover, [data-profile-user] .friend-name:hover, [data-profile-user] .member-name:hover { text-decoration: underline; }
+.profile-pop { position: fixed; z-index: 90; max-height: calc(100vh - 24px); overflow-y: auto; outline: none; animation: profile-pop-in 0.16s var(--bcd-ease, ease); }
+.profile-pop.hidden { display: none; }
+.profile-pop.is-centered { left: 50% !important; top: 50% !important; transform: translate(-50%, -50%); animation: none; }
+.profile-pop .acc-card-banner { height: 96px; background-size: cover; background-position: center; }
+.profile-pop-close { position: absolute; top: 8px; right: 8px; z-index: 2; width: 28px; height: 28px; border: 0; border-radius: 50%; background: rgba(0,0,0,0.45); color: #fff; cursor: pointer; }
+.profile-pop .acc-card-avatar { width: 92px; height: 92px; margin-top: -46px; }
+.profile-pop-status { position: absolute; right: 0; bottom: 2px; width: 18px; height: 18px; border: 4px solid #232428; border-radius: 50%; }
+.profile-pop-name { display: inline-block; }
+.profile-pop-handle { margin: 0.1rem 0 0; color: #b5bac1; font-size: 0.85rem; }
+.profile-pop-meta { margin: 0.2rem 0 0.6rem; color: #949ba4; font-size: 0.78rem; }
+.profile-pop-meta[data-status="online"] { color: #3ba55d; }
+.profile-pop-meta[data-status="idle"] { color: #f0b232; }
+.profile-pop-meta[data-status="busy"] { color: #f23f43; }
+.profile-pop-private { margin: 0.6rem 0; padding: 0.7rem; border-radius: 10px; background: #1e1f22; color: #b5bac1; font-size: 0.84rem; }
+.profile-pop-section { padding: 0.7rem; border-radius: 10px; background: #1e1f22; }
+.profile-pop-section h4 { margin: 0.5rem 0 0.15rem; color: #f2f3f5; font-size: 0.7rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; }
+.profile-pop-section h4:first-child { margin-top: 0; }
+.profile-pop-section p { margin: 0; color: #dbdee1; font-size: 0.85rem; line-height: 1.45; overflow-wrap: anywhere; }
+.profile-pop-tabs { display: flex; gap: 1rem; margin: 0.8rem 0 0.4rem; border-bottom: 1px solid var(--bcd-line, rgba(255,255,255,0.06)); }
+.profile-pop-tab { padding: 0.45rem 0; border: 0; border-bottom: 2px solid transparent; background: none; color: #b5bac1; font: inherit; font-size: 0.8rem; font-weight: 600; cursor: pointer; }
+.profile-pop-tab.is-on { border-bottom-color: var(--pop-accent, #5865f2); color: #f2f3f5; }
+.profile-pop-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.3rem; }
+.profile-pop-list li { display: flex; align-items: center; gap: 0.6rem; padding: 0.45rem 0.5rem; border-radius: 8px; color: #dbdee1; font-size: 0.85rem; }
+.profile-pop-list li.is-empty { color: #8b8f98; justify-content: center; }
+.profile-pop-community { cursor: pointer; }
+.profile-pop-community:hover { background: rgba(255,255,255,0.05); }
+.profile-pop-community-icon { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 10px; background: #5865f2 center / cover no-repeat; color: #fff; font-weight: 700; }
+.profile-pop-connection .acc-connection-icon { width: 30px; height: 30px; font-size: 0.7rem; }
+.profile-pop-connection-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.profile-pop-connection-text small { color: #949ba4; font-size: 0.7rem; }
+.profile-pop-connection-text a { color: #00a8fc; text-decoration: none; overflow: hidden; text-overflow: ellipsis; }
+.profile-pop-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.9rem; }
+.profile-pop-actions .settings-button.is-primary { flex: 1; }
+.profile-pop-loading { padding: 2rem 1rem; color: #b5bac1; text-align: center; }
+@keyframes profile-pop-in { from { opacity: 0; transform: translateY(4px) scale(0.98); } }
+@media (prefers-reduced-motion: reduce) { .profile-pop { animation: none; } }
+.profile-pop-list[hidden] { display: none; }
+.settings-pane:is([data-settings-pane="media"], [data-settings-pane="look"], [data-settings-pane="notify"], [data-settings-pane="chat"], [data-settings-pane="themes"]) > :is(.settings-field, .settings-grid, .settings-card) { margin-bottom: 1.1rem; }
+.settings-pane .settings-field > .settings-note { margin-top: 0.1rem; }

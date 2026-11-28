@@ -347,6 +347,7 @@
   // force: @bahsetme bildirimi, "sesli bildirim kapalı" tercihini ezer.
   function chime(force) {
     if (!force && !notifyPrefs.sound) return;
+    if (window.bcdSounds) { window.bcdSounds.play("message"); return; }
     try {
       const Context = window.AudioContext || window.webkitAudioContext;
       if (!Context) return;
@@ -657,7 +658,12 @@
       refreshTeam();
       return;
     }
+    if (payload.type === "profile_update") {
+      window.dispatchEvent(new CustomEvent("bcd:profile-update", { detail: { username: payload.username || "" } }));
+      return;
+    }
     if (payload.type === "peer" && payload.peer) {
+      if (payload.peer.userId) window.dispatchEvent(new CustomEvent("bcd:profile-update", { detail: { username: payload.peer.userId, peer: payload.peer } }));
       const before = peers.get(payload.peer.id);
       const joined = voiceOn && payload.peer.voice && (payload.peer.voiceChannel || "room") === voiceChannel
         && !(before && before.voice && (before.voiceChannel || "room") === voiceChannel) && payload.peer.id !== selfId;
@@ -838,9 +844,12 @@
     }
   }
 
-  function personRow(name, mark, offline, devices, avatarUrl, style) {
+  window.bcdPaintStyledName = paintStyledName;
+
+  function personRow(name, mark, offline, devices, avatarUrl, style, username) {
     const item = document.createElement("li");
     if (offline) item.className = "offline";
+    if (username) item.dataset.profileUser = username;
     const avatar = document.createElement("span");
     avatar.className = "avatar sm";
     paintAvatarNode(avatar, { name, avatarUrl });
@@ -971,20 +980,25 @@
     document.querySelectorAll("audio[id^='voice-']").forEach((node) => {
       const id = node.id.slice("voice-".length);
       const pref = volumePref(peerKeyOf(id));
-      const silent = deaf || pref.muted;
-      const boost = !silent && pref.volume > 100 ? routeVoice(id, node.srcObject, node) : null;
+      // Ayarlar > Ses ve Video "çıkış ses düzeyi" kişi başı ses seviyesiyle çarpılır.
+      const output = window.bcdMediaPrefs && window.bcdMediaPrefs.outputVolume ? window.bcdMediaPrefs.outputVolume() / 100 : 1;
+      const level = pref.volume * output;
+      const silent = deaf || pref.muted || level <= 0;
+      const boost = !silent && level > 100 ? routeVoice(id, node.srcObject, node) : null;
       if (boost) {
         // Boost: ses Web Audio'dan gelir, öğe sessiz kalır (çift ses olmasın).
         node.muted = true;
-        boost.gain.gain.setTargetAtTime(pref.volume / 100, boost.gain.context.currentTime, 0.03);
+        boost.gain.gain.setTargetAtTime(level / 100, boost.gain.context.currentTime, 0.03);
       } else {
         unrouteVoice(id);
         node.muted = silent;
-        node.volume = silent ? 0 : Math.min(1, pref.volume / 100);
+        node.volume = silent ? 0 : Math.min(1, level / 100);
         playVoice(node);
       }
     });
   }
+
+  window.bcdApplyVoiceVolume = applyDeafState;
 
   // Tarayıcı / Electron otomatik oynatmayı durdurduysa ilk etkileşimde bütün uzak sesler yeniden başlar.
   function resumeVoiceAudio() {
@@ -998,6 +1012,8 @@
   // Kulaklık kapalıysa veya Ayarlar > Bildirimler'de sesler kapalıysa çalmaz.
   function voiceCue(kind) {
     if (deaf || !notifyPrefs.sound) return;
+    window.bcdLastVoiceCue = kind;
+    if (window.bcdSounds) { window.bcdSounds.play(kind); return; }
     try {
       const Context = window.AudioContext || window.webkitAudioContext;
       if (!Context) return;
@@ -1345,7 +1361,7 @@
       if (!list) return;
       list.replaceChildren();
       heard.forEach((person) => {
-        const row = personRow(person.name, "", false, { muted: person.muted, deaf: person.deaf }, person.avatar, person.style);
+        const row = personRow(person.name, "", false, { muted: person.muted, deaf: person.deaf }, person.avatar, person.style, person.userId || person.username);
         row.classList.toggle("is-speaking", person.speaking);
         row.dataset.participant = person.key;
         if (!person.self && person.id) {
@@ -1394,7 +1410,7 @@
       members.replaceChildren();
       online.forEach((person) => {
         const title = String(person.title || "").toLocaleLowerCase("tr");
-        members.appendChild(personRow(person.name, title.includes("kurucu") ? "👑" : "", false, null, person.avatar, person.style));
+        members.appendChild(personRow(person.name, title.includes("kurucu") ? "👑" : "", false, null, person.avatar, person.style, person.userId || person.username));
       });
       ROOM_AGENTS.forEach((agent) => members.appendChild(personRow(agent, "BOT")));
     }
@@ -1404,7 +1420,7 @@
       offline.replaceChildren();
       directory.forEach((person) => {
         if (!person || !person.name || onlineKeys.has(personKey(person))) return;
-        offline.appendChild(personRow(person.name, "", true, null, person.avatar, person.style));
+        offline.appendChild(personRow(person.name, "", true, null, person.avatar, person.style, person.username));
       });
     }
   }
@@ -2208,7 +2224,66 @@
   }
   window.bcdIsMentionForMe = isMentionForMe;
 
+  // Spoiler (||metin||), bağlantılar ve görsel bağlantı önizlemesi; kalan düz metinde @bahsetme rozetleri.
+  const SPOILER_RE = /\|\|([\s\S]+?)\|\|/g;
+  const URL_RE = /\bhttps?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)\]]/gi;
+  const IMAGE_URL_RE = /\.(png|jpe?g|gif|webp)(\?[^\s]*)?$/i;
   function renderMessageBody(text) {
+    const frag = document.createDocumentFragment();
+    const previews = [];
+    let last = 0;
+    let match;
+    SPOILER_RE.lastIndex = 0;
+    while ((match = SPOILER_RE.exec(text))) {
+      if (match.index > last) frag.append(renderLinks(text.slice(last, match.index), previews));
+      const spoiler = document.createElement("span");
+      spoiler.className = "msg-spoiler";
+      spoiler.tabIndex = 0;
+      spoiler.setAttribute("role", "button");
+      spoiler.setAttribute("aria-label", "Spoiler — göstermek için tıkla");
+      spoiler.append(renderLinks(match[1], null));
+      const reveal = () => spoiler.classList.add("is-revealed");
+      spoiler.addEventListener("click", reveal);
+      spoiler.addEventListener("keydown", (event) => { if (event.key === "Enter") reveal(); });
+      frag.append(spoiler);
+      last = match.index + match[0].length;
+    }
+    if (last < text.length) frag.append(renderLinks(text.slice(last), previews));
+    previews.slice(0, 3).forEach((url) => {
+      const img = document.createElement("img");
+      img.className = "msg-link-preview";
+      img.src = url;
+      img.alt = "";
+      img.loading = "lazy";
+      img.referrerPolicy = "no-referrer";
+      img.addEventListener("error", () => img.remove());
+      frag.append(img);
+    });
+    return frag;
+  }
+
+  function renderLinks(text, previews) {
+    const frag = document.createDocumentFragment();
+    let last = 0;
+    let match;
+    URL_RE.lastIndex = 0;
+    while ((match = URL_RE.exec(text))) {
+      if (match.index > last) frag.append(renderMentions(text.slice(last, match.index)));
+      const link = document.createElement("a");
+      link.className = "msg-link";
+      link.href = match[0];
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = match[0];
+      frag.append(link);
+      if (previews && IMAGE_URL_RE.test(match[0])) previews.push(match[0]);
+      last = match.index + match[0].length;
+    }
+    if (last < text.length) frag.append(renderMentions(text.slice(last)));
+    return frag;
+  }
+
+  function renderMentions(text) {
     const frag = document.createDocumentFragment();
     let last = 0;
     let match;
@@ -2530,7 +2605,8 @@
   }
 
   function say(target, text, agent, agentName, attachments) {
-    const clean = String(text || "").trim();
+    const typed = !agent && window.bcdChatPrefs ? window.bcdChatPrefs.transform(String(text || "")) : text;
+    const clean = String(typed || "").trim();
     const files = Array.isArray(attachments) ? attachments : [];
     if (!clean && !files.length) return false;
     const message = {
@@ -2733,7 +2809,10 @@
     }
     try {
       const audioPrefs = window.bcdMediaPrefs ? window.bcdMediaPrefs.audio() : true;
-      localStream = await navigator.mediaDevices.getUserMedia({ audio: audioPrefs, video: false });
+      const raw = await navigator.mediaDevices.getUserMedia({ audio: audioPrefs, video: false });
+      localStream = window.bcdMediaPrefs && window.bcdMediaPrefs.process ? window.bcdMediaPrefs.process(raw) : raw;
+      // Bas Konuş: mikrofon kapalı başlar, atanan tuş basılıyken açılır.
+      if (window.bcdMediaPrefs && window.bcdMediaPrefs.pushToTalk && window.bcdMediaPrefs.pushToTalk()) micMuted = true;
       applyMicState();
     } catch (error) {
       note("Mikrofon izni verilmedi.");
@@ -2785,6 +2864,7 @@
 
   let toggleToneCtx = null;
   function playToggleTone(isMuted) {
+    if (window.bcdSounds) { window.bcdSounds.play(isMuted ? "mic-off" : "mic-on"); return; }
     try {
       const Ctx = window.AudioContext || window.webkitAudioContext;
       if (!Ctx) return;
@@ -3240,6 +3320,14 @@
     paintDevices();
   };
   window.joinVoice = joinVoice;
+  window.bcdPushToTalk = (active) => {
+    if (!voiceOn || !localStream || !localStream.getAudioTracks().length) return;
+    const next = !active;
+    if (micMuted === next) return;
+    micMuted = next;
+    applyMicState();
+    paintDevices();
+  };
   window.bcdVoiceState = () => ({ on: voiceOn, channel: voiceChannel, deaf: deaf });
   window.bcdVoicePeople = (target) => voiceParticipants(target).map((person) => ({
     name: person.name, speaking: person.speaking, muted: person.muted, avatar: person.avatar,

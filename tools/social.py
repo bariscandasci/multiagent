@@ -32,6 +32,12 @@ CREATE TABLE IF NOT EXISTS direct_messages (
     at TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS direct_messages_pair ON direct_messages (pair, id);
+CREATE TABLE IF NOT EXISTS user_blocks (
+    blocker TEXT NOT NULL,
+    blocked TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (blocker, blocked)
+);
 """
 
 
@@ -153,7 +159,8 @@ def overview(user: str, online: set[str] | None = None) -> dict:
         else:
             incoming.append(view)
     friends.sort(key=lambda item: (not item["online"], item["name"].casefold()))
-    return {"friends": friends, "incoming": incoming, "outgoing": outgoing}
+    blocked = [_person(people, name, online) for name in blocked_by(me) if name in people]
+    return {"friends": friends, "incoming": incoming, "outgoing": outgoing, "blocked": blocked}
 
 
 def request(user: str, target: str) -> str:
@@ -165,6 +172,8 @@ def request(user: str, target: str) -> str:
         raise SocialError(422, "Kendinizi arkadaş olarak ekleyemezsiniz.")
     if other not in _directory():
         raise SocialError(404, "Bu kullanıcı adıyla bir hesap yok.")
+    if is_blocked(me, other):
+        raise SocialError(403, "Bu kişiyle aranızda engelleme var.")
     row = _row(me, other)
     if row and row["status"] == "accepted":
         raise SocialError(409, "Zaten arkadaşsınız.")
@@ -218,6 +227,95 @@ def are_friends(one: str, two: str) -> bool:
     return bool(row and row["status"] == "accepted")
 
 
+# ---- engelleme ----
+
+
+def blocked_by(user: str) -> list[str]:
+    me = _key(user)
+    pool = _pg()
+    if pool is not None:
+        with pool.connection() as conn:
+            rows = conn.execute("select blocked from user_blocks where blocker = %s order by created_at", (me,)).fetchall()
+        return [row["blocked"] for row in rows]
+    with _sqlite() as conn:
+        rows = conn.execute("SELECT blocked FROM user_blocks WHERE blocker = ? ORDER BY created_at", (me,)).fetchall()
+    return [row["blocked"] for row in rows]
+
+
+def block_state(user: str, target: str) -> str:
+    """"blocked": ben engelledim, "blocked_by": o beni engelledi, "": yok."""
+    me, other = _key(user), _key(target)
+    pool = _pg()
+    if pool is not None:
+        with pool.connection() as conn:
+            rows = conn.execute(
+                "select blocker from user_blocks where (blocker = %s and blocked = %s) or (blocker = %s and blocked = %s)",
+                (me, other, other, me),
+            ).fetchall()
+    else:
+        with _sqlite() as conn:
+            rows = conn.execute(
+                "SELECT blocker FROM user_blocks WHERE (blocker = ? AND blocked = ?) OR (blocker = ? AND blocked = ?)",
+                (me, other, other, me),
+            ).fetchall()
+    blockers = {row["blocker"] for row in rows}
+    if me in blockers:
+        return "blocked"
+    return "blocked_by" if other in blockers else ""
+
+
+def is_blocked(one: str, two: str) -> bool:
+    return bool(block_state(one, two))
+
+
+def block(user: str, target: str) -> None:
+    """Engellenen kişiyle arkadaşlık/istek silinir; iki yönde de istek ve DM kapanır."""
+    me, other = _key(user), _key(target)
+    if not other or other == me:
+        raise SocialError(422, "Kendinizi engelleyemezsiniz.")
+    if other not in _directory():
+        raise SocialError(404, "Bu kullanıcı adıyla bir hesap yok.")
+    _write(
+        "insert into user_blocks (blocker, blocked) values (%s, %s) on conflict do nothing",
+        "INSERT OR IGNORE INTO user_blocks (blocker, blocked, created_at) VALUES (?, ?, ?)",
+        (me, other),
+        (me, other, _now()),
+    )
+    a, b = _pair(me, other)
+    _write(
+        "delete from friendships where user_a = %s and user_b = %s",
+        "DELETE FROM friendships WHERE user_a = ? AND user_b = ?",
+        (a, b),
+    )
+
+
+def unblock(user: str, target: str) -> None:
+    me, other = _key(user), _key(target)
+    if block_state(me, other) != "blocked":
+        raise SocialError(404, "Bu kişi engellenmemiş.")
+    _write(
+        "delete from user_blocks where blocker = %s and blocked = %s",
+        "DELETE FROM user_blocks WHERE blocker = ? AND blocked = ?",
+        (me, other),
+    )
+
+
+def relation(user: str, target: str) -> str:
+    """Profil kartı için: self / friend / incoming / outgoing / blocked / blocked_by / none."""
+    me, other = _key(user), _key(target)
+    if not me or me == other:
+        return "self"
+    state = block_state(me, other)
+    if state:
+        return state
+    row = _row(me, other)
+    if not row:
+        return "none"
+    if row["status"] == "accepted":
+        return "friend"
+    return "outgoing" if _key(row["requester"]) == me else "incoming"
+
+
 # ---- özel mesajlar ----
 
 
@@ -255,6 +353,8 @@ def messages(user: str, target: str, before: int = 0) -> list[dict]:
 
 def send(user: str, target: str, text: str, nonce: str = "") -> dict:
     pair = _require_friend(user, target)
+    if is_blocked(user, target):
+        raise SocialError(403, "Bu kişiyle aranızda engelleme var.")
     from api.account import allows
 
     if not allows(target, "direct_messages"):
@@ -306,6 +406,8 @@ def rename_user(old: str, new: str) -> None:
                     (a, b, requester, row["status"], row["created_at"], row["accepted_at"]),
                 )
             _rename_messages(conn, was, now, "%s")
+            conn.execute("update user_blocks set blocker = %s where blocker = %s", (now, was))
+            conn.execute("update user_blocks set blocked = %s where blocked = %s", (now, was))
         return
     with _sqlite() as conn:
         rows = conn.execute(
@@ -321,6 +423,8 @@ def rename_user(old: str, new: str) -> None:
                 (a, b, requester, row["status"], row["created_at"], row["accepted_at"]),
             )
         _rename_messages(conn, was, now, "?")
+        conn.execute("UPDATE OR IGNORE user_blocks SET blocker = ? WHERE blocker = ?", (now, was))
+        conn.execute("UPDATE OR IGNORE user_blocks SET blocked = ? WHERE blocked = ?", (now, was))
 
 
 def _rename_messages(conn, was: str, now: str, mark: str) -> None:

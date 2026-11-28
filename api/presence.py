@@ -1075,6 +1075,10 @@ class PresenceHub:
             self.peers[peer_id]["appearance"] = dict(appearance)
             await self.broadcast({"type": "peer", "peer": self.peer_view(peer_id)})
 
+    async def announce_profile(self, username: str) -> None:
+        """Süs, bağlantı, gizlilik veya profil stili değişti: istemciler o kişinin kart önbelleğini tazeler."""
+        await self.broadcast({"type": "profile_update", "username": str(username or "")})
+
     async def rename_user(self, old: str, new: str) -> None:
         """Kullanıcı adı değişince açık oturum ve hafızadaki mesaj sahipliği yeni ada geçer."""
         was = str(old or "").casefold()

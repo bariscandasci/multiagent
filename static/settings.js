@@ -11,7 +11,10 @@
   const prefs = (() => {
     let saved = {};
     try { saved = JSON.parse(localStorage.getItem(PREFS_KEY) || "{}"); } catch (error) { saved = {}; }
-    return Object.assign({ input: "", output: "", camera: "", noise: true, echo: true, accent: "blurple", density: "cozy", fontScale: 1 }, saved);
+    return Object.assign({
+      input: "", output: "", camera: "", noise: true, echo: true, accent: "blurple", density: "cozy", fontScale: 1,
+      noiseMode: "focused", inputVolume: 100, outputVolume: 100, voiceMode: "activity", pttKey: "", pttLabel: "",
+    }, saved);
   })();
   const $ = (id) => document.getElementById(id);
 
@@ -20,13 +23,55 @@
   }
 
   // collab.js mikrofonu, kamerayı ve hoparlörü bu tercihlerle açar.
+  // Gürültü engelleme modu: Odaklanmış ses (hepsi açık), Doğrudan giriş (hepsi kapalı), Özel (kutucuklar).
+  function processingFlags() {
+    if (prefs.noiseMode === "direct") return { noise: false, echo: false, gain: false };
+    if (prefs.noiseMode === "custom") return { noise: prefs.noise, echo: prefs.echo, gain: true };
+    return { noise: true, echo: true, gain: true };
+  }
+
+  // Giriş ses düzeyi: %100 dışındaysa mikrofon Web Audio kazanç düğümünden geçer.
+  // İşlenmiş iz durdurulunca ham mikrofon ve ses bağlamı da kapanır.
+  let activeGain = null;
+  function processMic(raw) {
+    const Context = window.AudioContext || window.webkitAudioContext;
+    if (!raw || !Context || Number(prefs.inputVolume) === 100 || !raw.getAudioTracks().length) return raw;
+    try {
+      const context = new Context();
+      if (context.state === "suspended") context.resume().catch(() => {});
+      const source = context.createMediaStreamSource(raw);
+      const gain = context.createGain();
+      gain.gain.value = Number(prefs.inputVolume) / 100;
+      const out = context.createMediaStreamDestination();
+      source.connect(gain).connect(out);
+      const track = out.stream.getAudioTracks()[0];
+      const stop = track.stop.bind(track);
+      track.stop = () => {
+        stop();
+        raw.getTracks().forEach((item) => item.stop());
+        context.close().catch(() => {});
+        if (activeGain === gain) activeGain = null;
+      };
+      activeGain = gain;
+      return out.stream;
+    } catch (error) {
+      return raw;
+    }
+  }
+
   window.bcdMediaPrefs = {
-    audio: () => ({
-      deviceId: prefs.input ? { exact: prefs.input } : undefined,
-      noiseSuppression: prefs.noise,
-      echoCancellation: prefs.echo,
-      autoGainControl: true,
-    }),
+    audio: () => {
+      const flags = processingFlags();
+      return {
+        deviceId: prefs.input ? { exact: prefs.input } : undefined,
+        noiseSuppression: flags.noise,
+        echoCancellation: flags.echo,
+        autoGainControl: flags.gain,
+      };
+    },
+    process: processMic,
+    outputVolume: () => Math.min(200, Math.max(0, Number(prefs.outputVolume) || 0)),
+    pushToTalk: () => prefs.voiceMode === "ptt" && Boolean(prefs.pttKey),
     video: () => (prefs.camera ? { deviceId: { exact: prefs.camera } } : true),
     output: () => prefs.output,
   };
@@ -306,7 +351,7 @@
     if (!window.replaceOfficeMic || !window.bcdVoiceState || !window.bcdVoiceState().on) return;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: window.bcdMediaPrefs.audio() });
-      window.replaceOfficeMic(stream);
+      window.replaceOfficeMic(processMic(stream));
     } catch (error) {
       const note = $("media-note");
       if (note) note.textContent = "Mikrofon değiştirilemedi.";
@@ -330,9 +375,11 @@
       const context = new (window.AudioContext || window.webkitAudioContext)();
       const analyser = context.createAnalyser();
       analyser.fftSize = 512;
-      context.createMediaStreamSource(stream).connect(analyser);
+      const testGain = context.createGain();
+      testGain.gain.value = Number(prefs.inputVolume) / 100;
+      context.createMediaStreamSource(stream).connect(testGain).connect(analyser);
       const data = new Uint8Array(analyser.fftSize);
-      test = { stream, context, frame: 0 };
+      test = { stream, context, frame: 0, gain: testGain };
       const fillBar = $("mic-meter-fill");
       const tick = () => {
         if (!test) return;
@@ -651,7 +698,11 @@
 
   const clearLocal = $("privacy-clear-local");
   if (clearLocal) clearLocal.addEventListener("click", () => {
-    Object.assign(prefs, { input: "", output: "", camera: "", noise: true, echo: true, accent: "blurple", density: "cozy", fontScale: 1 });
+    Object.assign(prefs, {
+      input: "", output: "", camera: "", noise: true, echo: true, accent: "blurple", density: "cozy", fontScale: 1,
+      noiseMode: "focused", inputVolume: 100, outputVolume: 100, voiceMode: "activity", pttKey: "", pttLabel: "",
+    });
+    try { localStorage.removeItem("bcd-app-prefs"); localStorage.removeItem("bcd-sounds"); } catch (error) { /* depolama kapalı */ }
     save();
     applyLook();
     if (window.bcdSaveProfile) window.bcdSaveProfile({ bannerColor: "", bannerImage: "", bio: "" });
@@ -717,6 +768,101 @@
       applyLook();
     });
   }
+
+  // ---- Ses ve Video: gürültü modu, giriş/çıkış düzeyi, Bas Konuş ----
+  function paintNoiseMode() {
+    document.querySelectorAll('input[name="media-noise-mode"]').forEach((input) => { input.checked = input.value === prefs.noiseMode; });
+    const custom = $("media-custom-flags");
+    if (custom) custom.hidden = prefs.noiseMode !== "custom";
+  }
+  document.querySelectorAll('input[name="media-noise-mode"]').forEach((input) => input.addEventListener("change", () => {
+    prefs.noiseMode = input.value;
+    save();
+    paintNoiseMode();
+    applyInput();
+    if (test) { stopMicTest(); startMicTest(); }
+  }));
+  paintNoiseMode();
+
+  let inputTimer = 0;
+  [["media-input-volume", "inputVolume"], ["media-output-volume", "outputVolume"]].forEach(([id, key]) => {
+    const slider = $(id);
+    if (!slider) return;
+    const read = $(id + "-read");
+    slider.value = prefs[key];
+    if (read) read.textContent = prefs[key] + "%";
+    slider.addEventListener("input", () => {
+      const before = Number(prefs[key]);
+      prefs[key] = Number(slider.value);
+      if (read) read.textContent = prefs[key] + "%";
+      save();
+      if (key === "outputVolume") {
+        if (window.bcdApplyVoiceVolume) window.bcdApplyVoiceVolume();
+        return;
+      }
+      if (test && test.gain) test.gain.gain.value = prefs[key] / 100;
+      if (activeGain) activeGain.gain.value = prefs[key] / 100;
+      else if (before === 100 && prefs[key] !== 100) {
+        // Kazanç düğümü yoksa (önceki düzey %100) mikrofon bir kez işlenmiş hâliyle yeniden alınır.
+        clearTimeout(inputTimer);
+        inputTimer = setTimeout(applyInput, 300);
+      }
+    });
+  });
+
+  function keyLabel(event) {
+    if (event.code === "Space") return "Boşluk";
+    if (/^Key[A-Z]$/.test(event.code)) return event.code.slice(3);
+    if (/^Digit\d$/.test(event.code)) return event.code.slice(5);
+    return event.key && event.key.length === 1 ? event.key.toUpperCase() : event.code;
+  }
+  function paintPtt() {
+    document.querySelectorAll('input[name="media-voice-mode"]').forEach((input) => { input.checked = input.value === prefs.voiceMode; });
+    const row = $("media-ptt-row");
+    if (row) row.hidden = prefs.voiceMode !== "ptt";
+    const bind = $("media-ptt-bind");
+    if (bind && !bind.classList.contains("is-recording")) bind.textContent = prefs.pttLabel || "Tuş ata";
+  }
+  document.querySelectorAll('input[name="media-voice-mode"]').forEach((input) => input.addEventListener("change", () => {
+    prefs.voiceMode = input.value;
+    save();
+    paintPtt();
+    // Bas Konuş'a geçince açık mikrofon kapanır; ses etkinliğine dönünce açılır.
+    if (window.bcdPushToTalk) window.bcdPushToTalk(prefs.voiceMode !== "ptt");
+  }));
+  const pttBind = $("media-ptt-bind");
+  if (pttBind) pttBind.addEventListener("click", () => {
+    pttBind.classList.add("is-recording");
+    pttBind.textContent = "Bir tuşa bas... (Esc: iptal)";
+    const capture = (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      window.removeEventListener("keydown", capture, true);
+      pttBind.classList.remove("is-recording");
+      if (event.key !== "Escape") {
+        prefs.pttKey = event.code;
+        prefs.pttLabel = keyLabel(event);
+        save();
+      }
+      paintPtt();
+    };
+    window.addEventListener("keydown", capture, true);
+  });
+  paintPtt();
+  const typingTarget = (node) => node && (node.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(node.tagName));
+  let pttDown = false;
+  window.addEventListener("keydown", (event) => {
+    if (prefs.voiceMode !== "ptt" || !prefs.pttKey || event.code !== prefs.pttKey || event.repeat || typingTarget(event.target)) return;
+    pttDown = true;
+    if (window.bcdPushToTalk) window.bcdPushToTalk(true);
+  });
+  const release = () => {
+    if (!pttDown) return;
+    pttDown = false;
+    if (window.bcdPushToTalk) window.bcdPushToTalk(false);
+  };
+  window.addEventListener("keyup", (event) => { if (event.code === prefs.pttKey) release(); });
+  window.addEventListener("blur", release);
 
   // Masaüstü uygulaması: kapat butonu tepsiye küçültsün mü (ana süreçte saklanır).
   const trayRow = $("tray-row");

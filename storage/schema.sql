@@ -260,6 +260,14 @@ create table if not exists friendships (
 );
 create index if not exists friendships_user_b on friendships (user_b);
 
+-- Engellemeler: blocker -> blocked (küçük harfli kullanıcı adları).
+create table if not exists user_blocks (
+    blocker text not null,
+    blocked text not null,
+    created_at timestamptz not null default now(),
+    primary key (blocker, blocked)
+);
+
 -- Birebir özel mesajlar. pair = "user_a|user_b" (sıralı kullanıcı adları).
 create table if not exists direct_messages (
     id bigserial primary key,

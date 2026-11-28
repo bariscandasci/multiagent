@@ -231,3 +231,84 @@ def test_founder_credentials_stay_env_managed(monkeypatch):
         assert founder.patch("/api/account/cosmetics", json={"frame": "neon-altin"}).status_code == 200
     finally:
         _close(founder)
+
+
+def test_profile_card_shows_customizations_and_respects_privacy(monkeypatch):
+    _lock(monkeypatch)
+    app = create_app(Orchestrator())
+    ada, deniz, ece = _register(app, "ada"), _register(app, "deniz"), _register(app, "ece")
+    try:
+        ada.patch("/api/auth/me", json={"name": "Ada", "title": "Tasarım", "style": {"font": "retro", "nameColor": "#FF00AA", "bannerColor": "#eb459e", "bio": "Piksel sever"}})
+        ada.patch("/api/account/cosmetics", json={"frame": "sakura", "plate": "neon-altin", "effect": "gece-taci"})
+        ada.put("/api/account/connections/github", json={"handle": "ada-dev"})
+        card = deniz.get("/api/account/card/ada").json()
+        assert card["limited"] is False and card["relation"] == "none"
+        assert card["style"]["font"] == "retro" and card["style"]["bio"] == "Piksel sever"
+        assert card["cosmetics"] == {"frame": "sakura", "plate": "neon-altin", "effect": "gece-taci"}
+        assert card["connections"][0]["handle"] == "ada-dev"
+        assert [item["id"] for item in card["mutual_communities"]] == ["bcd"]
+        assert ada.get("/api/account/card/ada").json()["relation"] == "self"
+        assert deniz.get("/api/account/card/yok").status_code == 404
+
+        ada.patch("/api/account/privacy", json={"visibility": "friends"})
+        hidden = deniz.get("/api/account/card/ada").json()
+        assert hidden["limited"] is True and "style" not in hidden and "connections" not in hidden
+        deniz.post("/api/social/requests", json={"username": "ada"})
+        assert ada.get("/api/account/card/deniz").json()["relation"] == "incoming"
+        ada.post("/api/social/requests/deniz/accept")
+        assert deniz.get("/api/account/card/ada").json()["limited"] is False
+        ada.patch("/api/account/privacy", json={"visibility": "private"})
+        assert deniz.get("/api/account/card/ada").json()["limited"] is True
+        assert ece.get("/api/account/card/ada").json()["relation"] == "none"
+    finally:
+        _close(ada, deniz, ece)
+
+
+def test_block_cuts_friendship_requests_and_dms(monkeypatch):
+    _lock(monkeypatch)
+    app = create_app(Orchestrator())
+    ada, deniz = _register(app, "ada"), _register(app, "deniz")
+    try:
+        deniz.post("/api/social/requests", json={"username": "ada"})
+        ada.post("/api/social/requests/deniz/accept")
+        assert ada.post("/api/social/blocks", json={"username": "ada"}).status_code == 422
+        assert ada.post("/api/social/blocks", json={"username": "deniz"}).status_code == 200
+        assert ada.get("/api/social").json()["friends"] == []
+        assert [row["username"] for row in ada.get("/api/social").json()["blocked"]] == ["deniz"]
+        assert ada.get("/api/account/card/deniz").json()["relation"] == "blocked"
+        assert deniz.get("/api/account/card/ada").json()["relation"] == "blocked_by"
+        assert deniz.post("/api/social/requests", json={"username": "ada"}).status_code == 403
+        assert ada.post("/api/social/requests", json={"username": "deniz"}).status_code == 403
+        assert deniz.post("/api/social/dm/ada", json={"text": "selam"}).status_code == 403
+        assert deniz.delete("/api/social/blocks/ada").status_code == 404
+        assert ada.delete("/api/social/blocks/deniz").status_code == 200
+        assert deniz.post("/api/social/requests", json={"username": "ada"}).status_code == 200
+    finally:
+        _close(ada, deniz)
+
+
+def test_app_prefs_and_profile_update_broadcast(monkeypatch):
+    _lock(monkeypatch)
+    reset_hub()
+    app = create_app(Orchestrator())
+    ada, deniz = _register(app, "ada"), _register(app, "deniz")
+    try:
+        assert ada.get("/api/account/prefs").json() == {"theme": "koyu-gece", "custom_css": ""}
+        assert ada.put("/api/account/prefs", json={"theme": "pembe"}).status_code == 422
+        assert ada.put("/api/account/prefs", json={"custom_css": "x" * 20001}).status_code == 422
+        saved = ada.put("/api/account/prefs", json={"theme": "mor-lounge", "custom_css": ".msg { color: red; }"}).json()
+        assert saved == {"theme": "mor-lounge", "custom_css": ".msg { color: red; }"}
+        assert deniz.get("/api/account/prefs").json()["theme"] == "koyu-gece"
+        with deniz.websocket_connect("/ws/office") as theirs:
+            theirs.send_json({"type": "hello", "name": "Deniz", "title": "Ekip"})
+            theirs.receive_json()
+            ada.patch("/api/account/cosmetics", json={"frame": "neon-altin"})
+            for _ in range(10):
+                event = theirs.receive_json()
+                if event.get("type") == "profile_update":
+                    break
+            else:
+                raise AssertionError("profile_update yayını gelmedi")
+            assert event["username"] == "ada"
+    finally:
+        _close(ada, deniz)

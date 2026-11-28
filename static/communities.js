@@ -211,6 +211,7 @@
   function memberRow(member, role) {
     const online = state.online.has(String(member.username).toLocaleLowerCase("tr"));
     const row = el("li", "member-row" + (online ? "" : " offline"));
+    row.dataset.profileUser = member.username;
     const avatar = el("span", "avatar sm");
     const me = String(window.officeIdentity && (window.officeIdentity.username || window.officeIdentity.userId) || "").toLocaleLowerCase("tr");
     const self = me && me === String(member.username).toLocaleLowerCase("tr");

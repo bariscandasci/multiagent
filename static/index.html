@@ -255,7 +255,7 @@
       .iso-bob, .iso-arm, .iso-screen, .role-dot { animation: none !important; }
     }
   </style>
-  <link rel="stylesheet" href="/style.css?v=20261128-23">
+  <link rel="stylesheet" href="/style.css?v=20261128-24">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Comic+Neue:wght@700&family=Orbitron:wght@700&family=Pacifico&family=Permanent+Marker&family=Press+Start+2P&family=Roboto+Mono:wght@700&family=UnifrakturCook:wght@700&display=swap">
 </head>
 <body data-mode="team" class="members-off">
@@ -972,10 +972,12 @@
           <button type="button" role="tab" aria-selected="false" data-settings-tab="referral" data-settings-group="account" data-settings-search="referans davet bağlantısı link arkadaş davet et ödül kopyala beklemede geçerli reddedildi">Referans</button>
           <button type="button" role="tab" aria-selected="false" data-settings-tab="privacy" data-settings-group="account" data-settings-search="gizlilik veri profil görünürlüğü herkese açık ortak topluluklar arkadaşlar sadece ben arkadaşlık isteği direkt mesaj dm arama çağrı verilerimi dışa aktar indir depolama yerel temizle">Gizlilik</button>
           <button type="button" role="tab" aria-selected="false" data-settings-tab="connections" data-settings-group="account" data-settings-search="bağlantılar bağlı hesaplar github steam twitch kick spotify entegrasyon profil kartında göster">Bağlantılar</button>
-          <p class="settings-section-label" data-settings-group="system">Deneyimler &amp; Sistem</p>
-          <button type="button" role="tab" aria-selected="false" data-settings-tab="media" data-settings-group="system" data-settings-search="ses görüntü mikrofon kamera hoparlör cihaz gürültü">Ses ve Görüntü</button>
-          <button type="button" role="tab" aria-selected="false" data-settings-tab="look" data-settings-group="system" data-settings-search="görünüm tema yoğunluk yazı tipi ölçek vurgu renk">Görünüm</button>
-          <button type="button" role="tab" aria-selected="false" data-settings-tab="notify" data-settings-group="system" data-settings-search="bildirim ses masaüstü">Bildirimler</button>
+          <p class="settings-section-label" data-settings-group="system">UYGULAMA AYARLARI</p>
+          <button type="button" role="tab" aria-selected="false" data-settings-tab="look" data-settings-group="system" data-settings-search="görünüm yakınlaştırma zoom ölçek yazı tipi boyutu font mesaj grupları boşluk rahat yoğun duvar kağıdı sunucu önizleme vurgu renk">Görünüm</button>
+          <button type="button" role="tab" aria-selected="false" data-settings-tab="themes" data-settings-group="system" data-settings-search="tema temalar koyu gece saf siyah açık aydınlık mor lounge hızlı css özel css custom">Temalar</button>
+          <button type="button" role="tab" aria-selected="false" data-settings-tab="notify" data-settings-group="system" data-settings-search="bildirim bildirimler ses sesler masaüstü izin okunmamış rozet ana ses düzeyi sessiz kapat önizle mikrofon kanal">Bildirimler &amp; Sesler</button>
+          <button type="button" role="tab" aria-selected="false" data-settings-tab="chat" data-settings-group="system" data-settings-search="sohbet bağlantı medya önizleme emoji tepki spoiler emotikon gülen yüz">Sohbet</button>
+          <button type="button" role="tab" aria-selected="false" data-settings-tab="media" data-settings-group="system" data-settings-search="ses video görüntü mikrofon hoparlör kamera cihaz giriş çıkış ses düzeyi bas konuş push to talk tuş mikrofon testi gürültü engelleme odaklanmış doğrudan giriş">Ses ve Video</button>
           <button type="button" role="tab" aria-selected="false" data-settings-tab="shortcuts" data-settings-group="system" data-settings-search="kısayol klavye">Kısayollar</button>
           <p id="settings-section-admin" class="settings-section-label hidden" data-settings-group="admin">BCD Yönetim</p>
           <button id="settings-tab-team" class="hidden" type="button" role="tab" aria-selected="false" data-settings-tab="team" data-settings-group="admin" data-settings-search="ekip üye rol yetki founder kurucu">Kayıtlı Ekip Üyeleri</button>
@@ -1329,25 +1331,54 @@
         </section>
 
         <section class="settings-pane" data-settings-pane="media" role="tabpanel" hidden>
-          <h2>Ses ve Görüntü</h2>
+          <h2>Ses ve Video</h2>
           <div class="settings-grid">
-            <label class="settings-field">Mikrofon (giriş)<select id="media-input"></select></label>
-            <label class="settings-field">Hoparlör / kulaklık (çıkış)<select id="media-output"></select></label>
-            <label class="settings-field">Kamera<select id="media-camera"></select></label>
+            <label class="settings-field">Giriş cihazı (mikrofon)<select id="media-input"></select></label>
+            <label class="settings-field">Çıkış cihazı (hoparlör / kulaklık)<select id="media-output"></select></label>
+          </div>
+          <div class="settings-grid">
+            <label class="settings-field">Giriş ses düzeyi <span id="media-input-volume-read" class="settings-field-read">100%</span>
+              <input id="media-input-volume" type="range" min="0" max="200" step="5" value="100">
+            </label>
+            <label class="settings-field">Çıkış ses düzeyi <span id="media-output-volume-read" class="settings-field-read">100%</span>
+              <input id="media-output-volume" type="range" min="0" max="200" step="5" value="100">
+            </label>
           </div>
           <div class="settings-field">Mikrofon testi
             <div class="mic-test">
               <button id="mic-test" class="settings-button" type="button">Testi başlat</button>
               <div class="mic-meter" aria-hidden="true"><span id="mic-meter-fill"></span></div>
             </div>
+            <small class="settings-note">Konuşun; çubuk giriş ses düzeyi ve gürültü ayarlarıyla canlı tepki verir.</small>
           </div>
-          <label class="settings-switch"><input id="media-noise" type="checkbox"> <span>Gürültü engelleme (noise suppression)</span></label>
-          <label class="settings-switch"><input id="media-echo" type="checkbox"> <span>Yankı engelleme</span></label>
+          <div class="settings-field">Giriş modu
+            <div class="acc-radio-list" role="radiogroup" aria-label="Giriş modu">
+              <label class="acc-radio"><input type="radio" name="media-voice-mode" value="activity"><span><strong>Ses etkinliği</strong><small>Mikrofon açıkken konuştuğunuz duyulur.</small></span></label>
+              <label class="acc-radio"><input type="radio" name="media-voice-mode" value="ptt"><span><strong>Bas Konuş (Push-to-Talk)</strong><small>Yalnız atanan tuşa basılıyken mikrofon açılır.</small></span></label>
+            </div>
+            <div id="media-ptt-row" class="acc-inline" hidden>
+              <span class="settings-row-label">Kısayol</span>
+              <button id="media-ptt-bind" class="settings-button ptt-bind" type="button">Tuş ata</button>
+            </div>
+          </div>
+          <div class="settings-field">Gürültü engelleme
+            <div class="acc-radio-list" role="radiogroup" aria-label="Gürültü engelleme modu">
+              <label class="acc-radio"><input type="radio" name="media-noise-mode" value="focused"><span><strong>Odaklanmış ses</strong><small>Gürültü ve yankı engelleme + otomatik kazanç açık.</small></span></label>
+              <label class="acc-radio"><input type="radio" name="media-noise-mode" value="direct"><span><strong>Doğrudan giriş</strong><small>Hiçbir işleme yok; stüdyo mikrofonları için.</small></span></label>
+              <label class="acc-radio"><input type="radio" name="media-noise-mode" value="custom"><span><strong>Özel</strong><small>Gürültü ve yankı engellemeyi ayrı ayrı seç.</small></span></label>
+            </div>
+            <div id="media-custom-flags" hidden>
+              <label class="settings-switch"><input id="media-noise" type="checkbox"> <span>Gürültü engelleme (noise suppression)</span></label>
+              <label class="settings-switch"><input id="media-echo" type="checkbox"> <span>Yankı engelleme</span></label>
+            </div>
+          </div>
+          <label class="settings-field">Kamera<select id="media-camera"></select></label>
           <p id="media-note" class="settings-note"></p>
         </section>
 
         <section class="settings-pane" data-settings-pane="look" role="tabpanel" hidden>
           <h2>Görünüm</h2>
+          <div id="look-preview" class="look-preview channel-log" aria-label="Canlı sohbet önizlemesi"></div>
           <div class="settings-field">Vurgu rengi
             <div class="accent-picks" role="radiogroup" aria-label="Vurgu rengi">
               <button type="button" class="accent-pick" data-accent="blurple" role="radio"><span style="background:#5865f2"></span>Blurple</button>
@@ -1356,24 +1387,84 @@
               <button type="button" class="accent-pick" data-accent="ice" role="radio"><span style="background:#38bdf8"></span>Buz Mavisi</button>
             </div>
           </div>
-          <label class="settings-field">Mesaj yoğunluğu
+          <label class="settings-field">Uygulama yakınlaştırma düzeyi <span id="look-zoom-read" class="settings-field-read">100%</span>
+            <span class="acc-inline">
+              <input id="look-zoom" type="range" min="50" max="200" step="10" value="100">
+              <button id="look-zoom-reset" class="settings-button is-ghost" type="button">Sıfırla</button>
+            </span>
+            <small class="settings-note">3D ofis görünümünde yakınlaştırma geçici olarak %100'e döner.</small>
+          </label>
+          <label class="settings-field">Sohbet yazı tipi boyutu <span id="look-chat-font-read" class="settings-field-read">Varsayılan</span>
+            <input id="look-chat-font" type="range" min="13" max="18" step="1" value="16">
+          </label>
+          <label class="settings-field">Mesaj grupları arası boşluk
             <select id="look-density">
               <option value="cozy">Rahat</option>
-              <option value="compact">Sıkışık</option>
+              <option value="compact">Yoğun</option>
             </select>
           </label>
-          <label class="settings-field">Yazı tipi ölçeği <span id="look-font-scale-read" class="settings-field-read">100%</span>
+          <label class="settings-field">Genel yazı tipi ölçeği <span id="look-font-scale-read" class="settings-field-read">100%</span>
             <input id="look-font-scale" type="range" min="0.85" max="1.25" step="0.05" value="1">
           </label>
+          <label class="settings-switch"><input id="look-wallpaper" type="checkbox"> <span>Sunucu duvar kağıdını sohbet arka planında göster</span></label>
           <label id="tray-row" class="settings-switch" hidden><input id="look-tray" type="checkbox"> <span>Kapat butonuna basınca sistem tepsisine küçült</span></label>
           <p class="settings-note" id="tray-note"></p>
         </section>
 
+        <section class="settings-pane" data-settings-pane="themes" role="tabpanel" hidden>
+          <h2>Temalar</h2>
+          <div id="theme-grid" class="theme-grid" role="radiogroup" aria-label="Temel tema"></div>
+          <h3 class="acc-heading">Hızlı CSS</h3>
+          <p class="settings-note">Yazdığın CSS anında bu sayfaya uygulanır; bu tarayıcıda ve hesabında saklanır, yalnız sana görünür.</p>
+          <textarea id="theme-css" class="theme-css" rows="10" spellcheck="false" maxlength="20000" placeholder=".channel-log .msg strong { letter-spacing: 0.02em; }&#10;:root { --bcd-accent: #eb459e; }" aria-label="Hızlı CSS editörü"></textarea>
+          <div class="acc-inline theme-css-bar">
+            <small id="theme-css-count" class="settings-note">0 / 20000</small>
+            <small id="theme-css-note" class="settings-note"></small>
+            <button id="theme-css-reset" class="settings-button is-ghost" type="button">CSS'i temizle</button>
+          </div>
+        </section>
+
         <section class="settings-pane" data-settings-pane="notify" role="tabpanel" hidden>
-          <h2>Bildirimler</h2>
+          <h2>Bildirimler &amp; Sesler</h2>
+          <div class="settings-card">
+            <div class="settings-row">
+              <div class="settings-row-text">
+                <span class="settings-row-label">Masaüstü bildirim izni</span>
+                <span id="notify-permission-status" class="settings-row-value">—</span>
+              </div>
+              <button id="notify-permission" class="settings-button" type="button">İzin iste</button>
+            </div>
+          </div>
           <label class="settings-switch"><input id="notify-desktop" type="checkbox"> <span>Masaüstü bildirimleri (pencere arka plandayken)</span></label>
-          <label class="settings-switch"><input id="notify-sound" type="checkbox"> <span>Bildirim sesleri</span></label>
-          <p class="settings-note">Masaüstü bildirimi için tarayıcı ya da Windows izni gerekir.</p>
+          <label class="settings-switch"><input id="notify-sound" type="checkbox"> <span>Bildirim ve kanal sesleri</span></label>
+          <label class="settings-switch"><input id="notify-unread" type="checkbox"> <span>Okunmamış mesaj rozetlerini göster</span></label>
+          <h3 class="acc-heading">Sesler</h3>
+          <label class="settings-field">Ana ses düzeyi <span id="sound-volume-read" class="settings-field-read">100%</span>
+            <input id="sound-volume" type="range" min="0" max="200" step="5" value="100">
+          </label>
+          <label class="settings-switch"><input id="sound-mute" type="checkbox"> <span>Tüm uygulama seslerini kapat</span></label>
+          <div class="settings-card sound-list">
+            <div class="settings-row"><span>Mesaj bildirimi</span><button type="button" class="settings-button is-ghost" data-sound-preview="message">▶ Sesi Önizle</button></div>
+            <div class="settings-row"><span>Kanal sesi — katılma</span><button type="button" class="settings-button is-ghost" data-sound-preview="join">▶ Sesi Önizle</button></div>
+            <div class="settings-row"><span>Kanal sesi — ayrılma</span><button type="button" class="settings-button is-ghost" data-sound-preview="leave">▶ Sesi Önizle</button></div>
+            <div class="settings-row"><span>Mikrofon açıldı</span><button type="button" class="settings-button is-ghost" data-sound-preview="mic-on">▶ Sesi Önizle</button></div>
+            <div class="settings-row"><span>Mikrofon kapandı</span><button type="button" class="settings-button is-ghost" data-sound-preview="mic-off">▶ Sesi Önizle</button></div>
+          </div>
+          <small id="sound-note" class="settings-note"></small>
+        </section>
+
+        <section class="settings-pane" data-settings-pane="chat" role="tabpanel" hidden>
+          <h2>Sohbet</h2>
+          <label class="settings-switch"><input id="chat-link-previews" type="checkbox"> <span>Bağlantı ve medya önizlemelerini göster (görsel bağlantılar, GIF, ekler)</span></label>
+          <label class="settings-switch"><input id="chat-reactions" type="checkbox"> <span>Mesajlarda emoji tepkilerini göster</span></label>
+          <div class="settings-field">Spoiler içeriği <small class="settings-note">Mesajda ||böyle|| yazılan metin gizlenir.</small>
+            <div class="acc-chips is-left" role="radiogroup" aria-label="Spoiler içeriği">
+              <label class="settings-chip"><input type="radio" name="chat-spoilers" value="click"> Tıklayınca göster</label>
+              <label class="settings-chip"><input type="radio" name="chat-spoilers" value="always"> Her zaman göster</label>
+            </div>
+          </div>
+          <label class="settings-switch"><input id="chat-emoticons" type="checkbox"> <span>Metin emotikonlarını gönderirken emojiye dönüştür</span></label>
+          <div id="chat-emoticon-table" class="emoticon-table" aria-label="Dönüştürülen emotikonlar"></div>
         </section>
 
         <section class="settings-pane" data-settings-pane="shortcuts" role="tabpanel" hidden>
@@ -3032,17 +3123,20 @@
       <ol id="music-queue-list" class="music-queue-list"></ol>
     </div>
   </div>
-  <script src="/collab.js?v=20261128-11"></script>
+  <script src="/sounds.js?v=20261128-1"></script>
+  <script src="/collab.js?v=20261128-12"></script>
   <script src="/mentions.js?v=20261127-1"></script>
-  <script src="/communities.js?v=20261128-3"></script>
+  <script src="/communities.js?v=20261128-4"></script>
   <script src="/channels.js?v=20261127-1"></script>
   <script src="/chatshare.js?v=20261128-4"></script>
   <script src="/music.js?v=20261128-2"></script>
   <script src="/games.js?v=20261128-11"></script>
-  <script src="/social.js?v=20261127-7"></script>
-  <script src="/settings.js?v=20261128-2"></script>
+  <script src="/social.js?v=20261127-8"></script>
+  <script src="/settings.js?v=20261128-3"></script>
+  <script src="/appsettings.js?v=20261128-1"></script>
+  <script src="/profilecard.js?v=20261128-1"></script>
   <script src="/account.js?v=20261128-2"></script>
-  <script type="module" src="/office.js?v=20261128-16"></script>
+  <script type="module" src="/office.js?v=20261128-17"></script>
   <script src="/app.js?v=20261128-3"></script>
 </body>
 </html>

@@ -341,7 +341,7 @@ class CosmeticsBody(BaseModel):
 
 
 @router.patch("/cosmetics")
-def update_cosmetics(body: CosmeticsBody, request: Request) -> dict:
+async def update_cosmetics(body: CosmeticsBody, request: Request) -> dict:
     account = _require(request)
 
     def change(record, store):
@@ -358,7 +358,9 @@ def update_cosmetics(body: CosmeticsBody, request: Request) -> dict:
         record["cosmetics"] = equipped
         return equipped
 
-    return {"equipped": _edit(account, change)}
+    equipped = _edit(account, change)
+    await _announce(account)
+    return {"equipped": equipped}
 
 
 class AppearanceBody(BaseModel):
@@ -640,7 +642,7 @@ class PrivacyBody(BaseModel):
 
 
 @router.patch("/privacy")
-def update_privacy(body: PrivacyBody, request: Request) -> dict:
+async def update_privacy(body: PrivacyBody, request: Request) -> dict:
     account = _require(request)
     if body.visibility is not None and body.visibility not in VISIBILITY:
         _fail(422, "Geçersiz görünürlük.")
@@ -652,7 +654,9 @@ def update_privacy(body: PrivacyBody, request: Request) -> dict:
         record["privacy"] = merged
         return merged
 
-    return {"privacy": _edit(account, change)}
+    saved = _edit(account, change)
+    await _announce(account)
+    return {"privacy": saved}
 
 
 @router.get("/export")
@@ -683,7 +687,7 @@ class ConnectionBody(BaseModel):
 
 
 @router.put("/connections/{provider}")
-def connect_account(provider: str, body: ConnectionBody, request: Request) -> dict:
+async def connect_account(provider: str, body: ConnectionBody, request: Request) -> dict:
     account = _require(request)
     if provider not in PROVIDERS:
         _fail(404, "Bilinmeyen hizmet.")
@@ -698,13 +702,15 @@ def connect_account(provider: str, body: ConnectionBody, request: Request) -> di
         record["connections"] = rows
 
     _edit(account, change)
+    await _announce(account)
     return {"connections": _connections(_record(account))}
 
 
 @router.delete("/connections/{provider}")
-def disconnect_account(provider: str, request: Request) -> dict:
+async def disconnect_account(provider: str, request: Request) -> dict:
     account = _require(request)
     _edit(account, lambda record, store: record.update(connections=[item for item in record.get("connections") or [] if isinstance(item, dict) and item.get("provider") != provider]))
+    await _announce(account)
     return {"connections": _connections(_record(account))}
 
 
@@ -713,9 +719,10 @@ class ShowBody(BaseModel):
 
 
 @router.patch("/connections")
-def show_connections(body: ShowBody, request: Request) -> dict:
+async def show_connections(body: ShowBody, request: Request) -> dict:
     account = _require(request)
     _edit(account, lambda record, store: record.update(show_connections=body.show))
+    await _announce(account)
     return {"show_connections": body.show}
 
 
@@ -729,3 +736,125 @@ def referral_link(request: Request) -> dict:
     from api.auth import current_invite_code
 
     return {"link": _referral_link(request, account) + "&davet=" + current_invite_code()}
+
+
+# ---- Profil kartı (başka kullanıcının profili) ----
+
+async def _announce(account: dict) -> None:
+    """Profil kartını etkileyen her değişiklikte açık istemcilerin kart önbelleği tazelenir."""
+    from api.presence import get_hub
+
+    await get_hub().announce_profile(account["username"])
+
+
+def _target(username: str) -> tuple[dict, dict] | None:
+    """Kullanıcı adından (hesap, kayıt). Kapatılmış hesaplar bulunmaz."""
+    from api.auth import LOCAL_USERNAME, founder_profile
+
+    store = load_store()
+    creds = admin_credentials()
+    wanted = _fold_name(username.strip())
+    founder_name = creds[0] if creds else LOCAL_USERNAME
+    if wanted and wanted == _fold_name(founder_name):
+        profile = founder_profile()
+        record = store.get("founder") if isinstance(store.get("founder"), dict) else {}
+        return {"username": founder_name, "role": "founder", "name": profile["name"], "title": profile["title"],
+                "avatar": profile["avatar"], "style": profile["style"]}, record
+    for user in store["users"]:
+        if isinstance(user, dict) and _fold_name(str(user.get("username") or "")) == wanted and not user.get("disabled"):
+            from api.auth import clean_avatar, clean_style
+
+            return {"username": str(user["username"]), "role": "employee", "name": str(user.get("name") or user["username"]),
+                    "title": str(user.get("title") or ""), "avatar": clean_avatar(user.get("avatar")),
+                    "style": clean_style(user.get("style"))}, user
+    return None
+
+
+def _mutual_communities(viewer: dict, target: dict) -> list[dict]:
+    from tools.communities import all_communities, member_role
+
+    rows = []
+    for doc in all_communities():
+        if member_role(doc, viewer) is not None and member_role(doc, target) is not None:
+            rows.append({"id": doc["id"], "name": doc.get("name") or doc["id"], "icon": doc.get("icon") or ""})
+    return rows
+
+
+def _status_of(username: str) -> str:
+    from api.presence import get_hub
+
+    key = _fold_name(username)
+    for peer in get_hub().peers.values():
+        if _fold_name(str(peer.get("user_id") or "")) == key:
+            status = str(peer.get("status") or "online")
+            return "offline" if status == "invisible" else status
+    return "offline"
+
+
+@router.get("/card/{username}")
+def profile_card(username: str, request: Request) -> dict:
+    from tools.social import relation
+
+    viewer = _require(request)
+    found = _target(username)
+    if not found:
+        _fail(404, "Kullanıcı bulunamadı.")
+    target, record = found
+    me = _fold_name(viewer["username"]) == _fold_name(target["username"])
+    link = "self" if me else relation(viewer["username"], target["username"])
+    mutual = [] if me else _mutual_communities(viewer, target)
+    visibility = privacy_of(record)["visibility"]
+    allowed = me or visibility == "public" or (visibility == "communities" and (mutual or link == "friend")) or (
+        visibility == "friends" and link == "friend")
+    base = {
+        "username": target["username"], "name": target["name"], "avatar": target["avatar"],
+        "status": _status_of(target["username"]), "relation": link, "limited": not allowed,
+    }
+    if not allowed:
+        return {**base, "visibility": visibility}
+    show = record.get("show_connections", True) is not False
+    return {
+        **base,
+        "title": target["title"], "role": target["role"], "style": target["style"],
+        "cosmetics": _cosmetics(record),
+        "connections": _connections(record) if show else [],
+        "mutual_communities": mutual,
+        "created_at": str(record.get("created_at") or ""),
+    }
+
+
+# ---- Uygulama tercihleri (tema, hızlı CSS): hesapta saklanır, yalnız sahibine uygulanır ----
+THEMES = ("koyu-gece", "saf-siyah", "acik", "mor-lounge")
+MAX_CSS = 20000
+
+
+class PrefsBody(BaseModel):
+    theme: str | None = None
+    custom_css: str | None = Field(default=None, max_length=MAX_CSS)
+
+
+def _prefs_of(record: dict) -> dict:
+    raw = record.get("app_prefs") if isinstance(record.get("app_prefs"), dict) else {}
+    return {
+        "theme": raw.get("theme") if raw.get("theme") in THEMES else "koyu-gece",
+        "custom_css": str(raw.get("custom_css") or "")[:MAX_CSS],
+    }
+
+
+@router.get("/prefs")
+def read_prefs(request: Request) -> dict:
+    return _prefs_of(_record(_require(request)))
+
+
+@router.put("/prefs")
+def save_prefs(body: PrefsBody, request: Request) -> dict:
+    account = _require(request)
+    if body.theme is not None and body.theme not in THEMES:
+        _fail(422, "Geçersiz tema.")
+
+    def change(record, store):
+        merged = {**_prefs_of(record), **{key: value for key, value in body.model_dump().items() if value is not None}}
+        record["app_prefs"] = merged
+        return merged
+
+    return _edit(account, change)

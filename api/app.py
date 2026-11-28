@@ -608,6 +608,18 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     def collab_script() -> FileResponse:
         return FileResponse(COLLAB_JS, media_type="text/javascript", headers={"Cache-Control": "no-cache"})
 
+    @app.get("/sounds.js", include_in_schema=False)
+    def sounds_script() -> FileResponse:
+        return FileResponse(ROOT / "static" / "sounds.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
+    @app.get("/appsettings.js", include_in_schema=False)
+    def appsettings_script() -> FileResponse:
+        return FileResponse(ROOT / "static" / "appsettings.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
+    @app.get("/profilecard.js", include_in_schema=False)
+    def profilecard_script() -> FileResponse:
+        return FileResponse(ROOT / "static" / "profilecard.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
     @app.get("/account.js", include_in_schema=False)
     def account_script() -> FileResponse:
         return FileResponse(ROOT / "static" / "account.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
@@ -747,11 +759,14 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
         return {**public_account(account), **public_extras(account)}
 
     @app.patch("/api/auth/me", tags=["kimlik"])
-    def auth_update_me(body: ProfileBody, request: Request) -> dict:
+    async def auth_update_me(body: ProfileBody, request: Request) -> dict:
         account = identity_from_scope(request.scope)
         if account is None:
             raise HTTPException(status_code=401, detail="Oturum yok.")
         saved = _call_auth(update_profile, account, body.name, body.title, body.avatar, body.style)
+        from api.presence import get_hub
+
+        await get_hub().announce_profile(saved["username"])
         return public_account(saved)
 
     @app.get("/api/auth/directory", tags=["kimlik"])
