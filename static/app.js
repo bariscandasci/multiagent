@@ -13,10 +13,47 @@
     panel.style.top = Math.min(rect.bottom / z + 8, window.innerHeight / z - 220) + "px";
   }
 
+  // Panel kapanış animasyonu: önce .is-leaving (sağa kayar), ~200 ms sonra gerçekten gizlenir.
+  function animateOut(node, done) {
+    const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!node || reduce || !node.offsetParent) {
+      done();
+      return;
+    }
+    node.classList.add("is-leaving");
+    window.setTimeout(() => {
+      node.classList.remove("is-leaving");
+      done();
+    }, 190);
+  }
+  window.bcdAnimateOut = animateOut;
+
+  // Sunucu / DM / görünüm değişince kanal listesi ve orta alan kısa bir geçişle yenilenir.
+  function swap(node) {
+    if (!node) return;
+    node.classList.remove("bcd-swap");
+    void node.offsetWidth;
+    node.classList.add("bcd-swap");
+  }
+  let lastView = document.body.dataset.view || "";
+  new MutationObserver(() => {
+    const view = document.body.dataset.view || "";
+    if (view === lastView) return;
+    lastView = view;
+    if (view !== "office") swap(document.querySelector("main.stage"));
+  }).observe(document.body, { attributes: true, attributeFilter: ["data-view"] });
+  window.addEventListener("bcd:community-changed", () => {
+    swap(document.querySelector(".channels"));
+    swap(document.querySelector("main.stage"));
+  });
+  const railHome = document.getElementById("rail-home");
+  if (railHome) railHome.addEventListener("click", () => swap(document.querySelector(".channels")));
+
   function toggleChat() {
     const view = document.body.dataset.view || "";
     if (view === "voice" || view === "office") {
-      document.body.classList.toggle("chat-open");
+      if (document.body.classList.contains("chat-open")) animateOut(document.getElementById("view-channels"), () => document.body.classList.remove("chat-open"));
+      else document.body.classList.add("chat-open");
       return;
     }
     if (window.showView) window.showView("channels");

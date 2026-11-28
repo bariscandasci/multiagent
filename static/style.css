@@ -3141,3 +3141,38 @@ body.stage-focus .stage-card.has-cams .stage-watch-corner { right: 12px; bottom:
 .voice-roster li > .member-body > span:first-child { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .voice-roster li > .roster-badge { flex: none; }
 .voice-roster li > .member-body + .roster-badge { margin-left: auto; }
+
+/* ===================== Mikro animasyonlar (yalnız transform + opacity) ===================== */
+:root { --bcd-spring: cubic-bezier(0.16, 1, 0.3, 1); }
+@keyframes bcd-slide-in-right { from { transform: translateX(100%); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes bcd-slide-out-right { to { transform: translateX(100%); opacity: 0; } }
+@keyframes bcd-menu-in { from { transform: translateY(-4px) scale(0.95); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes bcd-menu-up { from { transform: translateY(4px) scale(0.95); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes bcd-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes bcd-modal-in { from { transform: translateY(8px) scale(0.95); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes bcd-swap-in { from { transform: translateY(4px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes bcd-row-in { from { transform: translateX(-4px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* 1. Sağ yan paneller: sağdan kayarak açılır; kapanırken sağa kayar (.is-leaving, app.js). */
+  .shell { transition: grid-template-columns 220ms ease-out; }
+  .members, #dm-profile:not([hidden]) { animation: bcd-slide-in-right 240ms var(--bcd-spring) both; will-change: transform; }
+  body.chat-open[data-view="voice"] #view-channels, body.chat-open[data-view="office"] #view-channels { animation: bcd-slide-in-right 240ms var(--bcd-spring) both; }
+  .members.is-leaving, #dm-profile.is-leaving, #view-channels.is-leaving { animation: bcd-slide-out-right 200ms ease-in both; }
+
+  /* 2. Bağlam menüleri ve popover'lar: hafif ölçek + kayma. */
+  .channel-menu, .user-volume-menu, .dm-row-menu, .float-pop:not(.hidden), .user-status-popover:not(.hidden) { animation: bcd-menu-in 150ms var(--bcd-spring) both; transform-origin: top left; }
+  .dm-emoji-pop:not([hidden]), .dm-react-pop, .share-pop:not([hidden]) { animation: bcd-menu-up 150ms var(--bcd-spring) both; transform-origin: bottom center; }
+
+  /* 3. Ayarlar, profil kartı, kanal ve onay modalları: arka plan fade, kutu büyüyüp yukarı kayar. */
+  #profile-modal:not(.hidden), #channel-modal:not(.hidden), .bcd-confirm-backdrop { animation: bcd-fade-in 200ms ease-out both; }
+  #profile-modal:not(.hidden) .settings-shell, #channel-modal:not(.hidden) > form, .bcd-confirm-card { animation: bcd-modal-in 200ms var(--bcd-spring) both; }
+  #profile-modal, #channel-modal, .bcd-confirm-backdrop { backdrop-filter: blur(4px); }
+  #profile-pop.is-full:not(.hidden) { animation: bcd-modal-in 200ms var(--bcd-spring) both; }
+  .settings-pane:not([hidden]) { animation: bcd-fade-in 150ms ease-out both; }
+
+  /* 4. Sunucu / DM / görünüm geçişi: kanal listesi ve orta alan hafif fade + kayma. */
+  .bcd-swap { animation: bcd-swap-in 150ms ease-out both; }
+  .nav-btn::before { transition: transform 180ms var(--bcd-spring), opacity 180ms ease-out; }
+  .voice-roster li.is-enter { animation: bcd-row-in 180ms var(--bcd-spring) both; }
+}

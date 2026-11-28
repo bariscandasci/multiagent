@@ -1006,7 +1006,9 @@
     document.getElementById("dm-profile-toggle").addEventListener("click", () => {
       profileOpen = !profileOpen;
       try { localStorage.setItem(PROFILE_KEY, profileOpen ? "1" : "0"); } catch (error) { /* depolama kapalı */ }
-      paintHeader();
+      // Kapanırken panel sağa kayar (app.js bcdAnimateOut), sonra gizlenir.
+      if (!profileOpen && window.bcdAnimateOut) window.bcdAnimateOut(document.getElementById("dm-profile"), paintHeader);
+      else paintHeader();
     });
     const findBar = document.getElementById("dm-findbar");
     const findInput = document.getElementById("dm-find");
