@@ -1593,9 +1593,27 @@ body.chat-open[data-view="office"] #view-channels #message-search { width: 130px
 .camera-hud.is-table-hidden { display: none !important; }
 .game-setup {
   position: fixed; inset: 0; z-index: 70; display: grid; place-items: center;
-  background: rgba(8, 6, 14, 0.55); backdrop-filter: blur(4px);
+  background: rgba(8, 6, 14, 0.35);
 }
 .game-setup.hidden { display: none !important; }
+.game-hud {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 55;
+  display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
+  padding: 0.45rem 0.85rem; pointer-events: none;
+  background: linear-gradient(180deg, rgba(16, 10, 22, 0.82), rgba(16, 10, 22, 0.35), transparent);
+  color: #f3e8ff; font-size: 0.82rem;
+}
+.game-hud.hidden { display: none !important; }
+.game-hud-left { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.55rem; min-width: 0; }
+.game-hud-left strong { font-size: 0.92rem; }
+.game-hud-actions { display: flex; flex-wrap: wrap; gap: 0.35rem; pointer-events: auto; }
+.game-hud-actions button {
+  border: 0; border-radius: 10px; padding: 0.4rem 0.7rem; cursor: pointer; font-weight: 700;
+  background: rgba(42, 24, 56, 0.9); color: #f3e8ff; border: 1px solid rgba(168, 85, 247, 0.35);
+}
+.game-hud-actions #game-hud-finish { background: linear-gradient(180deg, #16a34a, #166534); border-color: transparent; }
+.game-hud-actions #game-hud-leave { background: rgba(24, 16, 36, 0.95); }
+.game-modal { display: none !important; }
 .game-setup-card {
   position: relative; width: min(420px, calc(100vw - 1.5rem)); border-radius: 22px; padding: 0.85rem 0.85rem 1rem;
   background: linear-gradient(180deg, #1c1424 0%, #120e18 100%); border: 1px solid rgba(168, 85, 247, 0.28);
