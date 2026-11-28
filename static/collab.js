@@ -289,9 +289,10 @@
       closeStatusPopover();
       return;
     }
+    const z = window.bcdUiZoom ? window.bcdUiZoom() : 1; // CSS zoom yedeği: görüntü px -> CSS px
     const rect = anchor.getBoundingClientRect();
-    popover.style.left = Math.max(12, Math.min(rect.left, window.innerWidth - STATUS_POPOVER_WIDTH - 12)) + "px";
-    popover.style.bottom = Math.max(12, window.innerHeight - rect.top + 8) + "px";
+    popover.style.left = Math.max(12, Math.min(rect.left / z, window.innerWidth / z - STATUS_POPOVER_WIDTH - 12)) + "px";
+    popover.style.bottom = Math.max(12, (window.innerHeight - rect.top) / z + 8) + "px";
     popover.style.top = "auto";
     popover.classList.remove("hidden");
     popover.dataset.anchor = anchor.id;
@@ -1199,7 +1200,9 @@
         speaking: speaking,
         self: true,
         video: cameraStream,
-        avatar: current.avatar || ""
+        avatar: current.avatar || "",
+        style: current.style,
+        userId: accountUser || current.username || ""
       });
     }
     const seen = new Set();
@@ -1219,7 +1222,10 @@
         speaking: Boolean(peer.speaking) && !peer.muted,
         self: false,
         video: peer.camera ? remoteCams.get(peer.id) || null : null,
-        avatar: peer.avatar || ""
+        // Profil fotoğrafı: presence'taki, yoksa kayıtlı üye dizinindeki; o da yoksa baş harf.
+        avatar: peer.avatar || avatarFor(peer.userId) || "",
+        style: peer.style,
+        userId: peer.userId || ""
       });
     });
     return rows;
@@ -1334,9 +1340,10 @@
     document.body.append(menu);
     const width = menu.offsetWidth;
     const height = menu.offsetHeight;
-    const left = alignRight ? x - width : x;
-    menu.style.left = Math.max(8, Math.min(left, window.innerWidth - width - 8)) + "px";
-    menu.style.top = Math.max(8, Math.min(y, window.innerHeight - height - 8)) + "px";
+    const z = window.bcdUiZoom ? window.bcdUiZoom() : 1; // CSS zoom yedeği: görüntü px -> CSS px
+    const left = alignRight ? x / z - width : x / z;
+    menu.style.left = Math.max(8, Math.min(left, window.innerWidth / z - width - 8)) + "px";
+    menu.style.top = Math.max(8, Math.min(y / z, window.innerHeight / z - height - 8)) + "px";
     volumeMenu = menu;
     slider.focus({ preventScroll: true });
   }
@@ -1490,6 +1497,51 @@
   }
   window.bcdRepaintStage = () => paintStage(voiceParticipants());
 
+  // Her sesli kanalın altında yalnız o kanaldakiler: avatar, ad, mikrofon / kulaklık durumu.
+  // Varsayılan sunucunun ve tüm toplulukların sesli kanalları aynı satırı kullanır.
+  function fillVoiceList(list, heard, where) {
+    if (!list) return;
+    list.replaceChildren();
+    heard.forEach((person) => {
+      const row = personRow(
+        person.name, "", false, { muted: person.muted, deaf: person.deaf },
+        person.avatar, person.style, person.userId || person.username, person.activity
+      );
+      row.classList.toggle("is-speaking", person.speaking);
+      row.dataset.participant = person.key;
+      if (person.userId) row.dataset.username = person.userId;
+      if (!person.self && person.id) {
+        row.dataset.peer = person.id;
+        const pref = volumePref(person.key);
+        if (pref.muted) row.append(localMuteIcon());
+      }
+      list.appendChild(row);
+    });
+    // Müzik çalan kanalda Müzik Botu da katılımcı olarak görünür.
+    if (window.bcdMusic && window.bcdMusic.activeIn(where)) {
+      const bot = personRow("Müzik Botu", "BOT", false, null, "");
+      bot.classList.add("is-music-bot");
+      const face = bot.querySelector(".avatar");
+      if (face) {
+        face.classList.add("music-bot-avatar");
+        face.textContent = "♪";
+      }
+      bot.classList.toggle("is-speaking", window.bcdMusic.playingIn(where));
+      list.appendChild(bot);
+    }
+  }
+
+  function fillVoiceRosters() {
+    document.querySelectorAll("[data-voice-roster]").forEach((list) => {
+      const name = list.dataset.voiceRoster;
+      const rows = voiceParticipants(name);
+      fillVoiceList(list, rows, name);
+      const badge = document.querySelector('[data-voice-count="' + CSS.escape(name) + '"]');
+      if (badge) badge.textContent = rows.length ? String(rows.length) : "";
+    });
+  }
+  window.bcdFillVoiceRosters = fillVoiceRosters;
+
   function paintRoster() {
     const voice = document.getElementById("voice-roster");
     const members = document.getElementById("member-list");
@@ -1503,49 +1555,11 @@
       if (peer && peer.name && !sameAccount(peer)) people.push(peer);
     });
     const online = uniquePeople(people);
-    // Her sesli kanalın altında yalnız o kanaldakiler; sayaç da o kanalın sayısı.
-    const fill = (list, heard, where) => {
-      if (!list) return;
-      list.replaceChildren();
-      heard.forEach((person) => {
-        const row = personRow(
-          person.name, "", false, { muted: person.muted, deaf: person.deaf },
-          person.avatar, person.style, person.userId || person.username, person.activity
-        );
-        row.classList.toggle("is-speaking", person.speaking);
-        row.dataset.participant = person.key;
-        if (person.userId) row.dataset.username = person.userId;
-        if (!person.self && person.id) {
-          row.dataset.peer = person.id;
-          const pref = volumePref(person.key);
-          if (pref.muted) row.append(localMuteIcon());
-        }
-        list.appendChild(row);
-      });
-      // Müzik çalan kanalda Müzik Botu da katılımcı olarak görünür.
-      if (window.bcdMusic && window.bcdMusic.activeIn(where)) {
-        const bot = personRow("Müzik Botu", "BOT", false, null, "");
-        bot.classList.add("is-music-bot");
-        const face = bot.querySelector(".avatar");
-        if (face) {
-          face.classList.add("music-bot-avatar");
-          face.textContent = "♪";
-        }
-        bot.classList.toggle("is-speaking", window.bcdMusic.playingIn(where));
-        list.appendChild(bot);
-      }
-    };
     const heard = voiceParticipants("room");
-    fill(voice, heard, "room");
+    fillVoiceList(voice, heard, "room");
     const count = document.getElementById("room-count");
     if (count) count.textContent = String(heard.length);
-    document.querySelectorAll("[data-voice-roster]").forEach((list) => {
-      const name = list.dataset.voiceRoster;
-      const rows = voiceParticipants(name);
-      fill(list, rows, name);
-      const badge = document.querySelector('[data-voice-count="' + CSS.escape(name) + '"]');
-      if (badge) badge.textContent = rows.length ? String(rows.length) : "";
-    });
+    fillVoiceRosters();
     document.querySelectorAll("[data-voice-nav]").forEach((button) => {
       button.classList.toggle("is-live", voiceOn && button.dataset.voiceNav === voiceChannel);
     });
@@ -4260,9 +4274,10 @@
     connBox.replaceChildren(loading);
     pop.hidden = false;
     pop.classList.remove("hidden");
+    const z = window.bcdUiZoom ? window.bcdUiZoom() : 1; // CSS zoom yedeği: görüntü px -> CSS px
     const rect = (anchor || document.body).getBoundingClientRect();
-    pop.style.top = Math.min(window.innerHeight - 240, Math.max(8, rect.top)) + "px";
-    pop.style.left = Math.min(window.innerWidth - 300, Math.max(8, rect.left - 280)) + "px";
+    pop.style.top = Math.min(window.innerHeight / z - 240, Math.max(8, rect.top / z)) + "px";
+    pop.style.left = Math.min(window.innerWidth / z - 300, Math.max(8, rect.left / z - 280)) + "px";
     if (user) {
       try {
         const res = await fetch("/api/connections/user/" + encodeURIComponent(user), { credentials: "same-origin" });

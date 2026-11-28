@@ -152,11 +152,15 @@
   function place() {
     if (!openKind || !anchorEl) return;
     const pop = pops[openKind];
-    const rect = anchorEl.getBoundingClientRect();
+    const z = window.bcdUiZoom ? window.bcdUiZoom() : 1; // CSS zoom yedeği: görüntü px -> CSS px
+    const raw = anchorEl.getBoundingClientRect();
+    const rect = { left: raw.left / z, top: raw.top / z, width: raw.width / z };
+    const vw = window.innerWidth / z;
+    const vh = window.innerHeight / z;
     const width = pop.offsetWidth;
-    const left = Math.max(12, Math.min(rect.left + rect.width / 2 - width / 2, window.innerWidth - width - 12));
+    const left = Math.max(12, Math.min(rect.left + rect.width / 2 - width / 2, vw - width - 12));
     pop.style.left = left + "px";
-    pop.style.bottom = Math.max(12, window.innerHeight - rect.top + 10) + "px";
+    pop.style.bottom = Math.max(12, vh - rect.top + 10) + "px";
     const arrow = Math.max(16, Math.min(rect.left + rect.width / 2 - left, width - 16));
     pop.style.setProperty("--arrow-x", arrow + "px");
   }

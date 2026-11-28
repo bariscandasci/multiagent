@@ -149,29 +149,16 @@
         });
         row.append(button);
         box.append(row);
-        if (kind === "voice" && window.bcdVoicePeople) {
-          const people = window.bcdVoicePeople(channel.key);
-          // Müzik çalan kanalda Müzik Botu da listelenir.
-          if (window.bcdMusic && window.bcdMusic.activeIn(channel.key)) {
-            people.push({ name: "Müzik Botu", speaking: window.bcdMusic.playingIn(channel.key), muted: false, bot: true });
-          }
-          if (people.length) {
-            const roster = el("ul", "voice-roster");
-            people.forEach((person) => {
-              const item = el("li", person.speaking ? "is-speaking" : "");
-              const avatar = el("span", "avatar sm");
-              paintAvatar(avatar, person.name, person.avatar);
-              item.append(avatar, el("span", "", person.name + (person.muted ? " 🔇" : "")));
-              // Sağ tıkla kullanıcı ses menüsü (collab.js); yerel susturulan kişide kırmızı simge.
-              if (person.id) item.dataset.peer = person.id;
-              if (person.localMuted) item.append(el("span", "local-mute-icon is-text", "🔇"));
-              roster.append(item);
-            });
-            box.append(roster);
-          }
+        if (kind === "voice") {
+          // Katılımcılar (avatar, ad, mikrofon / kulaklık durumu) varsayılan sunucudaki sesli
+          // kanallarla aynı satırla collab.js tarafından doldurulur ve ses durumu değiştikçe güncellenir.
+          const roster = el("ul", "voice-roster");
+          roster.dataset.voiceRoster = channel.key;
+          box.append(roster);
         }
       });
     });
+    if (window.bcdFillVoiceRosters) window.bcdFillVoiceRosters();
   }
 
   // ---- Üye listesi: rollere göre gruplu, rütbe sırasıyla ----

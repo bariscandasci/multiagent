@@ -31,7 +31,7 @@ def test_channel_page_and_script_are_served():
     assert 'id="nav-projeler"' in page.text
     assert "Genel Toplantı Odası" in page.text
     assert ">3D Oda</button>" in page.text
-    assert 'src="/collab.js?v=20261128-14"' in page.text
+    assert 'src="/collab.js?v=20261128-15"' in page.text
     assert 'src="/bots.js?v=20261128-1"' in page.text
     assert 'id="view-bots"' in page.text
     assert 'id="nav-bots"' in page.text
@@ -39,7 +39,7 @@ def test_channel_page_and_script_are_served():
     assert "← Odaya Dön (ESC)" in page.text
     assert "3D Odadan Çık" in page.text
     assert 'id="screen-panel"' not in page.text
-    assert 'src="/sharepop.js?v=20261128-1"' in page.text
+    assert 'src="/sharepop.js?v=20261128-2"' in page.text
     assert "function uniquePeople" in script.text
     assert script.status_code == 200
     assert "/ws/office" in script.text

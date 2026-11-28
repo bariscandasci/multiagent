@@ -78,12 +78,13 @@
   let hideTimer = 0;
 
   function placeTools(button) {
+    const z = window.bcdUiZoom ? window.bcdUiZoom() : 1; // CSS zoom yedeği: görüntü px -> CSS px
     const rect = button.getBoundingClientRect();
     tools.hidden = false;
     const width = tools.offsetWidth || 52;
     // Sağdaki kişi sayacının üstüne binmesin diye düğmenin iç sağ kenarına hizalanır.
-    tools.style.top = Math.round(rect.top + (rect.height - tools.offsetHeight) / 2) + "px";
-    tools.style.left = Math.round(rect.right - width - 4) + "px";
+    tools.style.top = Math.round((rect.top + rect.height / 2) / z - tools.offsetHeight / 2) + "px";
+    tools.style.left = Math.round(rect.right / z - width - 4) + "px";
   }
 
   function showTools(button) {
@@ -153,8 +154,9 @@
     menu.hidden = false;
     const width = menu.offsetWidth;
     const height = menu.offsetHeight;
-    menu.style.left = Math.min(event.clientX, window.innerWidth - width - 8) + "px";
-    menu.style.top = Math.min(event.clientY, window.innerHeight - height - 8) + "px";
+    const z = window.bcdUiZoom ? window.bcdUiZoom() : 1; // CSS zoom yedeği: görüntü px -> CSS px
+    menu.style.left = Math.min(event.clientX / z, window.innerWidth / z - width - 8) + "px";
+    menu.style.top = Math.min(event.clientY / z, window.innerHeight / z - height - 8) + "px";
     const first = menu.querySelector("button");
     if (first) first.focus({ preventScroll: true });
   });
