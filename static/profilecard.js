@@ -8,7 +8,7 @@
   let openedAt = 0;
 
   const STATUS = { online: "Çevrimiçi", idle: "Boşta", busy: "Rahatsız Etmeyin", offline: "Çevrimdışı" };
-  const PROVIDER_ICON = { github: "GH", steam: "ST", twitch: "TW", kick: "K", spotify: "SP" };
+  const PROVIDER_ICON = { github: "GH", steam: "ST", epic: "EG", riot: "RI", twitch: "TW", kick: "K", spotify: "SP" };
   const key = (username) => String(username || "").trim().toLocaleLowerCase("tr");
 
   function el(tag, className, text) {
@@ -183,6 +183,24 @@
     const status = el("p", "profile-pop-meta", STATUS[data.status] || "Çevrimdışı");
     status.dataset.status = data.status;
     body.append(avatarNode(data), plate, handle, status);
+    const activity = data.activity || (window.bcdActivities && window.bcdActivities[key(data.username)]);
+    if (activity && activity.game_name) {
+      const start = Number(activity.started_at) || Date.now();
+      const ms = Math.max(0, Date.now() - (start < 1e12 ? start * 1000 : start));
+      const total = Math.floor(ms / 1000);
+      const h = Math.floor(total / 3600);
+      const m = Math.floor((total % 3600) / 60);
+      const s = total % 60;
+      const pad = (n) => String(n).padStart(2, "0");
+      const clock = h > 0 ? pad(h) + ":" + pad(m) + ":" + pad(s) : pad(m) + ":" + pad(s);
+      const line = el("p", "member-activity profile-pop-activity");
+      line.append(
+        el("span", "member-activity-icon", activity.game_icon || "🎮"),
+        el("span", "member-activity-text", activity.game_name + " oynuyor"),
+        el("span", "member-activity-time", clock)
+      );
+      body.append(line);
+    }
     if (data.limited) {
       body.append(el("p", "profile-pop-private", "🔒 Bu kullanıcı profil ayrıntılarını gizli tutuyor."));
     } else {
@@ -346,9 +364,15 @@
       const peer = detail.peer;
       const status = peer.status === "invisible" ? "offline" : (peer.status || "online");
       const changed = hit.data.status !== status || hit.data.name !== peer.name
+        || JSON.stringify(hit.data.activity || null) !== JSON.stringify(peer.activity || null)
         || JSON.stringify(hit.data.style || {}) !== JSON.stringify(Object.assign({}, hit.data.style, peer.style || {}));
       if (!changed) return;
-      hit.data = Object.assign({}, hit.data, { status, name: peer.name || hit.data.name }, peer.style && !hit.data.limited ? { style: Object.assign({}, hit.data.style, peer.style) } : {});
+      hit.data = Object.assign(
+        {},
+        hit.data,
+        { status, name: peer.name || hit.data.name, activity: peer.activity || null },
+        peer.style && !hit.data.limited ? { style: Object.assign({}, hit.data.style, peer.style) } : {}
+      );
       if (open && key(open.username) === key(username)) render(hit.data);
       return;
     }

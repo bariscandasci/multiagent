@@ -2643,3 +2643,40 @@ body.hide-reactions .msg-reactions { display: none !important; }
 .peer-card-hint { margin: 0; color: #949ba4; font-size: 0.78rem; }
 @keyframes peer-card-in { from { opacity: 0; transform: scale(0.97); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .peer-card { animation: none; } }
+
+/* ---- Rich Presence / üye etkinliği ---- */
+.member-body { display: flex; flex-direction: column; gap: 0.1rem; min-width: 0; flex: 1; }
+.member-activity { display: flex; align-items: center; gap: 0.3rem; color: #23a55a; font-size: 0.68rem; line-height: 1.2; min-width: 0; }
+.member-activity-icon { flex: none; font-size: 0.75rem; }
+.member-activity-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 9.5rem; }
+.member-activity-time { flex: none; color: #3ba55d; font-variant-numeric: tabular-nums; opacity: 0.9; }
+.member-profile-pop {
+  position: fixed; z-index: 70; width: min(280px, calc(100vw - 1rem)); padding: 0.85rem 0.9rem 1rem;
+  border-radius: 12px; background: #1e1f22; border: 1px solid rgba(255,255,255,0.08);
+  box-shadow: 0 16px 40px rgba(0,0,0,0.45); color: #dbdee1;
+}
+.member-profile-pop.hidden, .member-profile-pop[hidden] { display: none !important; }
+.member-profile-pop [data-pop-name] { display: block; color: #fff; font-size: 1rem; }
+.member-pop-title { display: block; margin-top: 0.15rem; color: #949ba4; font-size: 0.78rem; }
+.member-pop-close { position: absolute; top: 0.35rem; right: 0.4rem; border: 0; background: transparent; color: #b5bac1; font-size: 1.1rem; cursor: pointer; }
+.member-pop-activity { margin-top: 0.65rem; padding: 0.45rem 0.5rem; border-radius: 8px; background: rgba(35,165,90,0.12); }
+.member-pop-connections { margin-top: 0.7rem; display: flex; flex-direction: column; gap: 0.35rem; }
+.member-pop-conn { display: grid; grid-template-columns: 1fr auto; gap: 0.15rem 0.5rem; padding: 0.45rem 0.5rem; border-radius: 8px; background: #121316; color: #dbdee1; text-decoration: none; font-size: 0.8rem; }
+.member-pop-conn strong { color: #fff; }
+.member-pop-conn span { grid-column: 1; color: #b5bac1; font-size: 0.75rem; }
+.member-pop-conn em { grid-row: 1 / 3; grid-column: 2; align-self: center; font-style: normal; color: #a5b0ff; font-size: 0.72rem; }
+.member-pop-empty { margin: 0; color: #949ba4; font-size: 0.78rem; }
+.acc-steam-box { margin: 0.75rem 0; padding: 0.75rem; border-radius: 10px; background: #121316; }
+.acc-steam-box h3 { margin: 0 0 0.5rem; font-size: 0.85rem; color: #fff; }
+.acc-custom-games { margin-top: 1rem; }
+.acc-custom-games h3 { margin: 0 0 0.45rem; font-size: 0.85rem; color: #dbdee1; }
+.acc-custom-games-list { list-style: none; margin: 0.55rem 0 0; padding: 0; display: flex; flex-direction: column; gap: 0.35rem; }
+.acc-custom-game { display: flex; align-items: center; gap: 0.55rem; padding: 0.4rem 0.5rem; border-radius: 8px; background: #121316; font-size: 0.82rem; }
+.acc-custom-game code { color: #a5b0ff; }
+.acc-custom-game span { flex: 1; color: #dbdee1; }
+.acc-pill.is-valid { background: rgba(35,165,90,0.18); color: #3ba55d; }
+.settings-lead { margin: 0 0 0.75rem; color: #b5bac1; font-size: 0.88rem; line-height: 1.45; }
+.acc-connection-icon[data-provider="steam"] { background: #1b2838; color: #66c0f4; }
+.acc-connection-icon[data-provider="epic"] { background: #2a2a2a; color: #fff; }
+.acc-connection-icon[data-provider="riot"] { background: #d13639; color: #fff; }
+.acc-connection-icon[data-provider="spotify"] { background: #1db954; color: #041b0c; }

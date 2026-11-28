@@ -423,6 +423,7 @@ class PresenceHub:
             "avatar": str(peer.get("avatar") or ""),
             "style": dict(peer.get("style") or {}),
             "appearance": dict(peer.get("appearance") or {}),
+            "activity": dict(peer["activity"]) if isinstance(peer.get("activity"), dict) else None,
         }
 
     def media_view(self, office: str | None = None) -> dict[str, Any]:
@@ -492,6 +493,7 @@ class PresenceHub:
             "muted": False,
             "deaf": False,
             "voice": False,
+            "activity": None,
         }
         if user_key:
             self.user_peer[user_key] = peer_id
@@ -663,6 +665,23 @@ class PresenceHub:
                 from api.auth import clean_style
 
                 self.peers[peer_id]["style"] = clean_style(payload.get("style"))
+            return {"type": "peer", "peer": self.peer_view(peer_id)}
+        if kind in {"activity_update", "activity"}:
+            from tools.game_activity import clean_activity
+
+            clear = bool(payload.get("clear")) or payload.get("activity") is None and "game_name" not in payload and "name" not in payload
+            raw = payload.get("activity") if isinstance(payload.get("activity"), dict) else payload
+            activity = None if clear else clean_activity(raw, clear=False)
+            username = str(self.peers[peer_id].get("user_id") or "")
+            if activity and username:
+                try:
+                    from api.connections import shows_activity
+
+                    if not shows_activity(username):
+                        activity = None
+                except Exception:
+                    pass
+            self.peers[peer_id]["activity"] = activity
             return {"type": "peer", "peer": self.peer_view(peer_id)}
         if kind == "ping":
             return {"type": "screen_sync", "office_screen_state": self.media_view(), "_direct": True}
@@ -1237,7 +1256,9 @@ async def serve_office(websocket: WebSocket) -> None:
             if gone and removed_id:
                 await hub.broadcast({"type": "peer-left", "id": removed_id})
                 if owned_media:
-                    await hub.broadcast(_board_event(), audience=hub.in_office(owned_media))
+                    # Ekran sıfırlama: ofis filtresi bazı senaryolarda (sesli kanal / lobi)
+                    # alıcıyı kaçırabiliyor; herkese gönderilir.
+                    await hub.broadcast(_board_event())
                 from api.table_games import get_table_games
 
                 for event in get_table_games().detach_peer(removed_id):

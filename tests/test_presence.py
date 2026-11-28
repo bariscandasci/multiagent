@@ -96,10 +96,18 @@ def test_two_employees_share_pose_chat_and_screen():
                 assert signal["type"] == "signal"
                 assert signal["from"] == second_welcome["self"]["id"]
 
-            left = first.receive_json()
-            board = first.receive_json()
+            left = None
+            board = None
+            for _ in range(10):
+                event = first.receive_json()
+                if event.get("type") == "peer-left":
+                    left = event
+                elif event.get("type") == "media":
+                    board = event
+                if left and board:
+                    break
             assert left == {"type": "peer-left", "id": second_welcome["self"]["id"]}
-            assert board["type"] == "media"
+            assert board is not None and board["type"] == "media"
             assert board["mode"] == "board"
             listing = client.get("/api/channels")
     body = listing.json()

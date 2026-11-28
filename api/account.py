@@ -86,12 +86,20 @@ APPEARANCE_MODELS = {
     "headphones": ("none", "on"),
 }
 HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
-PRIVACY_DEFAULT = {"visibility": "communities", "friend_requests": True, "direct_messages": True, "calls": "friends"}
+PRIVACY_DEFAULT = {
+    "visibility": "communities",
+    "friend_requests": True,
+    "direct_messages": True,
+    "calls": "friends",
+    "show_activity": True,
+}
 VISIBILITY = ("public", "communities", "friends", "private")
 CALLS = ("everyone", "friends", "nobody")
 PROVIDERS = {
     "github": {"name": "GitHub", "url": "https://github.com/{}"},
     "steam": {"name": "Steam", "url": "https://steamcommunity.com/id/{}"},
+    "epic": {"name": "Epic Games", "url": "https://store.epicgames.com/u/{}"},
+    "riot": {"name": "Riot Games", "url": "https://tracker.gg/valorant/profile/riot/{}"},
     "twitch": {"name": "Twitch", "url": "https://www.twitch.tv/{}"},
     "kick": {"name": "Kick", "url": "https://kick.com/{}"},
     "spotify": {"name": "Spotify", "url": "https://open.spotify.com/user/{}"},
@@ -226,7 +234,7 @@ def privacy_of(record: dict) -> dict:
         result["visibility"] = raw["visibility"]
     if raw.get("calls") in CALLS:
         result["calls"] = raw["calls"]
-    for key in ("friend_requests", "direct_messages"):
+    for key in ("friend_requests", "direct_messages", "show_activity"):
         if isinstance(raw.get(key), bool):
             result[key] = raw[key]
     return result
@@ -647,6 +655,7 @@ class PrivacyBody(BaseModel):
     friend_requests: bool | None = None
     direct_messages: bool | None = None
     calls: str | None = None
+    show_activity: bool | None = None
 
 
 @router.patch("/privacy")

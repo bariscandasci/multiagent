@@ -550,13 +550,14 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     app.add_middleware(AdminAuthMiddleware)
     app.add_middleware(RobotsTagMiddleware)
     app.add_middleware(ForwardedProxyMiddleware)
+    from api.account import router as account_router
     from api.bot_system import router as bots_router
     from api.communities import router as communities_router
+    from api.connections import router as connections_router
     from api.social import router as social_router
 
-    from api.account import router as account_router
-
     app.include_router(account_router)
+    app.include_router(connections_router)
     app.include_router(communities_router)
     app.include_router(social_router)
     app.include_router(bots_router)

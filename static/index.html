@@ -1013,7 +1013,8 @@
           <button type="button" role="tab" aria-selected="false" data-settings-tab="cosmetics" data-settings-group="account" data-settings-search="profil süsleri avatar çerçevesi isim plakası profil efekti gece tacı sakura neon altın takılı kozmetik 3d oda karakteri karakter yüz saç üst alt ayakkabı şapka gözlük kıyafet avatar görünüm">Profil Süsleri &amp; Oda Karakteri</button>
           <button type="button" role="tab" aria-selected="false" data-settings-tab="referral" data-settings-group="account" data-settings-search="referans davet bağlantısı link arkadaş davet et ödül kopyala beklemede geçerli reddedildi">Referans</button>
           <button type="button" role="tab" aria-selected="false" data-settings-tab="privacy" data-settings-group="account" data-settings-search="gizlilik veri profil görünürlüğü herkese açık ortak topluluklar arkadaşlar sadece ben arkadaşlık isteği direkt mesaj dm arama çağrı verilerimi dışa aktar indir depolama yerel temizle">Gizlilik</button>
-          <button type="button" role="tab" aria-selected="false" data-settings-tab="connections" data-settings-group="account" data-settings-search="bağlantılar bağlı hesaplar github steam twitch kick spotify entegrasyon profil kartında göster">Bağlantılar</button>
+          <button type="button" role="tab" aria-selected="false" data-settings-tab="activity" data-settings-group="account" data-settings-search="oyun algılama etkinlik gizlilik rich presence şu an oynuyor durum mesajı özel exe exe ekle masaüstü">Oyun İçi Arayüz</button>
+          <button type="button" role="tab" aria-selected="false" data-settings-tab="connections" data-settings-group="account" data-settings-search="bağlantılar bağlı hesaplar github steam epic riot twitch kick spotify entegrasyon profil kartında göster api anahtarı">Bağlantılar</button>
           <p class="settings-section-label" data-settings-group="system">UYGULAMA AYARLARI</p>
           <button type="button" role="tab" aria-selected="false" data-settings-tab="look" data-settings-group="system" data-settings-search="görünüm yakınlaştırma zoom ölçek yazı tipi boyutu font mesaj grupları boşluk rahat yoğun duvar kağıdı sunucu önizleme vurgu renk">Görünüm</button>
           <button type="button" role="tab" aria-selected="false" data-settings-tab="themes" data-settings-group="system" data-settings-search="tema temalar koyu gece saf siyah açık aydınlık mor lounge hızlı css özel css custom">Temalar</button>
@@ -1364,9 +1365,33 @@
           <p id="privacy-clear-note" class="settings-note"></p>
         </section>
 
+        <section class="settings-pane" data-settings-pane="activity" role="tabpanel" hidden>
+          <h2>Oyun İçi Arayüz / Etkinlik Gizliliği</h2>
+          <p class="settings-lead">Masaüstü uygulaması bilinen oyun süreçlerini algılar ve arkadaşlarına «Şu an oynuyor» olarak gösterir.</p>
+          <label class="settings-switch"><input id="acc-show-activity" type="checkbox"> <span>Mevcut etkinliği durum mesajı olarak göster</span></label>
+          <div class="acc-custom-games">
+            <h3>Özel oyun (.exe) ekle</h3>
+            <div class="acc-inline">
+              <input id="acc-game-exe" maxlength="80" placeholder="ornek.exe" aria-label="Oyun exe adı">
+              <input id="acc-game-name" maxlength="64" placeholder="Oyun adı" aria-label="Oyun görünen adı">
+              <button id="acc-game-add" class="settings-button" type="button">Ekle</button>
+            </div>
+            <ul id="acc-custom-games" class="acc-custom-games-list"></ul>
+          </div>
+          <small id="acc-activity-note" class="settings-note"></small>
+        </section>
+
         <section class="settings-pane" data-settings-pane="connections" role="tabpanel" hidden>
           <h2>Bağlantılar</h2>
-          <p class="settings-note">Hesaplarını bağla; profil kartında görünsün. Sahiplik henüz otomatik doğrulanmadığı için bağlantılar "doğrulanmamış" olarak işaretlenir.</p>
+          <p id="acc-connections-guide" class="settings-lead">Steam OpenID veya profil URL’si ile bağlanın. Epic / Riot / Spotify için OAuth istemci kimlikleri tanımlıysa otomatik akış açılır.</p>
+          <div class="acc-steam-box">
+            <h3>Steam</h3>
+            <div class="acc-inline">
+              <a id="acc-steam-openid" class="settings-button" href="/api/connections/steam/login">Steam ile bağlan (OpenID)</a>
+              <input id="acc-steam-profile" maxlength="120" placeholder="Steam ID64 veya profil URL" aria-label="Steam profil">
+              <button id="acc-steam-manual" class="settings-button is-ghost" type="button">ID / URL ile bağla</button>
+            </div>
+          </div>
           <ul id="acc-connections" class="acc-connections"></ul>
           <label class="settings-switch"><input id="acc-show-connections" type="checkbox"> <span>Bağlı hesapları profil kartımda göster</span></label>
           <small id="acc-connections-note" class="settings-note"></small>
@@ -3169,6 +3194,13 @@
       <p id="music-queue-meta" class="music-queue-meta"></p>
       <ol id="music-queue-list" class="music-queue-list"></ol>
     </div>
+  </div>
+  <div id="member-profile-pop" class="member-profile-pop hidden" hidden role="dialog" aria-label="Üye profili">
+    <button id="member-profile-pop-close" type="button" class="member-pop-close" aria-label="Kapat">×</button>
+    <strong data-pop-name>Üye</strong>
+    <span data-pop-title class="member-pop-title"></span>
+    <div data-pop-activity class="member-pop-activity" hidden></div>
+    <div data-pop-connections class="member-pop-connections"></div>
   </div>
   <!-- Bot Sistemi: detay / kurulum / oluştur / belgeler -->
   <div id="bot-detail-modal" class="bot-modal hidden" hidden role="dialog" aria-modal="true" aria-labelledby="bot-detail-name">

@@ -528,35 +528,134 @@
     renderPrivacy();
   }
 
-  // ================= Bağlantılar =================
-  const PROVIDER_ICON = { github: "GH", steam: "ST", twitch: "TW", kick: "K", spotify: "SP" };
+  // ================= Bağlantılar & etkinlik =================
+  const PROVIDER_ICON = { github: "GH", steam: "ST", epic: "EG", riot: "RI", twitch: "TW", kick: "K", spotify: "SP" };
+  let activityPrefs = { show_activity: true, custom_games: [] };
+
+  async function connApi(path, method, body) {
+    const response = await fetch("/api/connections" + path, {
+      method: method || "GET",
+      credentials: "same-origin",
+      headers: body ? { "content-type": "application/json" } : undefined,
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const detail = typeof data.detail === "string" ? data.detail : "İşlem tamamlanamadı.";
+      const error = new Error(detail);
+      error.status = response.status;
+      throw error;
+    }
+    return data;
+  }
+
+  async function loadActivity() {
+    try {
+      const status = await connApi("/status");
+      activityPrefs = status.activity || activityPrefs;
+      if (view && status.connections) view.connections = status.connections;
+      const guide = $("acc-connections-guide");
+      if (guide) {
+        guide.textContent = status.steam_api
+          ? "Steam Web API bağlı. OpenID veya profil URL’si ile hesabını doğrulayabilirsin."
+          : ((status.guide && status.guide.steam) || "STEAM_API_KEY yoksa Steam ID64 / profil URL’si ile bağlanabilirsin.");
+      }
+    } catch (_) { /* oturum yoksa sessiz */ }
+  }
+
+  function renderActivity() {
+    if ($("acc-show-activity")) $("acc-show-activity").checked = activityPrefs.show_activity !== false;
+    const list = $("acc-custom-games");
+    if (!list) return;
+    list.replaceChildren(...(activityPrefs.custom_games || []).map((game) => el("li", { class: "acc-custom-game" }, [
+      el("code", { text: game.exe }),
+      el("span", { text: game.name }),
+      el("button", { type: "button", class: "settings-button is-ghost", text: "Sil", onclick: () => removeCustomGame(game.exe) }),
+    ])));
+    if (window.bcdDesktop && window.bcdDesktop.setCustomGames) {
+      window.bcdDesktop.setCustomGames(activityPrefs.custom_games || []);
+    }
+    if (window.bcdDesktop && window.bcdDesktop.setActivityEnabled) {
+      window.bcdDesktop.setActivityEnabled(activityPrefs.show_activity !== false);
+    }
+  }
+
+  async function saveActivity(change) {
+    try {
+      activityPrefs = (await connApi("/activity", "PATCH", change)).activity;
+      note("acc-activity-note", "Etkinlik tercihi kaydedildi.");
+      if (change.show_activity === false && window.bcdPushActivity) window.bcdPushActivity({ clear: true });
+    } catch (error) {
+      note("acc-activity-note", error.message, true);
+    }
+    renderActivity();
+  }
+
+  async function addCustomGame() {
+    const exe = ($("acc-game-exe") && $("acc-game-exe").value || "").trim();
+    const name = ($("acc-game-name") && $("acc-game-name").value || "").trim();
+    if (!exe || !name) return note("acc-activity-note", "exe ve oyun adı gerekli.", true);
+    const next = (activityPrefs.custom_games || []).filter((item) => item.exe.toLowerCase() !== exe.toLowerCase());
+    next.push({ exe, name, icon: "🎮" });
+    await saveActivity({ custom_games: next });
+    if ($("acc-game-exe")) $("acc-game-exe").value = "";
+    if ($("acc-game-name")) $("acc-game-name").value = "";
+  }
+
+  async function removeCustomGame(exe) {
+    const next = (activityPrefs.custom_games || []).filter((item) => item.exe !== exe);
+    await saveActivity({ custom_games: next });
+  }
 
   function renderConnections() {
     const box = $("acc-connections");
     if (!box || !view) return;
     const linked = new Map(view.connections.map((row) => [row.provider, row]));
     box.replaceChildren(...view.providers.map((provider) => {
+      if (provider.id === "steam") return null;
       const row = linked.get(provider.id);
       const input = el("input", { maxlength: "60", placeholder: provider.name + " kullanıcı adın", "aria-label": provider.name + " kullanıcı adı" });
+      const badge = row
+        ? el("span", { class: "acc-pill " + (row.verified ? "is-valid" : "is-pending"), text: row.verified ? "doğrulandı" : "doğrulanmamış" })
+        : null;
       return el("li", { class: "acc-connection" + (row ? " is-linked" : ""), "data-provider": provider.id }, [
         el("span", { class: "acc-connection-icon", "data-provider": provider.id, text: PROVIDER_ICON[provider.id] || "?" }),
         el("div", { class: "acc-connection-text" }, row ? [
           el("strong", { text: provider.name }),
-          el("span", {}, [el("a", { href: row.url, target: "_blank", rel: "noopener noreferrer", text: row.handle }), el("span", { class: "acc-pill is-pending", text: "doğrulanmamış" })]),
+          el("span", {}, [el("a", { href: row.url, target: "_blank", rel: "noopener noreferrer", text: row.display_name || row.handle }), badge]),
         ] : [el("strong", { text: provider.name }), input]),
         row
           ? el("button", { type: "button", class: "settings-button is-ghost", text: "Kaldır", onclick: () => unlink(provider.id) })
           : el("button", { type: "button", class: "settings-button", text: "Bağla", onclick: () => link(provider.id, input.value) }),
       ]);
-    }));
+    }).filter(Boolean));
+    // Steam satırı (OpenID / manual kutunun altında özet)
+    const steam = linked.get("steam");
+    if (steam) {
+      box.prepend(el("li", { class: "acc-connection is-linked", "data-provider": "steam" }, [
+        el("span", { class: "acc-connection-icon", "data-provider": "steam", text: "ST" }),
+        el("div", { class: "acc-connection-text" }, [
+          el("strong", { text: "Steam" }),
+          el("span", {}, [
+            el("a", { href: steam.url, target: "_blank", rel: "noopener noreferrer", text: steam.display_name || steam.handle }),
+            el("span", { class: "acc-pill " + (steam.verified ? "is-valid" : "is-pending"), text: steam.verified ? "doğrulandı" : "doğrulanmamış" }),
+          ]),
+        ]),
+        el("button", { type: "button", class: "settings-button is-ghost", text: "Kaldır", onclick: () => unlink("steam") }),
+      ]));
+    }
     if ($("acc-show-connections")) $("acc-show-connections").checked = view.show_connections;
   }
 
   async function link(provider, handle) {
     if (!handle.trim()) return note("acc-connections-note", "Önce kullanıcı adını yaz.", true);
     try {
-      view.connections = (await api("/connections/" + provider, "PUT", { handle: handle.trim() })).connections;
-      note("acc-connections-note", "Hesap bağlandı (doğrulanmamış: sahipliği henüz kontrol edilmedi).");
+      if (["epic", "riot", "twitch", "spotify"].includes(provider)) {
+        view.connections = (await connApi("/" + provider + "/manual", "PUT", { handle: handle.trim() })).connections;
+      } else {
+        view.connections = (await api("/connections/" + provider, "PUT", { handle: handle.trim() })).connections;
+      }
+      note("acc-connections-note", "Hesap bağlandı.");
     } catch (error) {
       note("acc-connections-note", error.message, true);
     }
@@ -565,8 +664,25 @@
 
   async function unlink(provider) {
     try {
-      view.connections = (await api("/connections/" + provider, "DELETE")).connections;
+      try {
+        view.connections = (await connApi("/" + provider, "DELETE")).connections;
+      } catch (_) {
+        view.connections = (await api("/connections/" + provider, "DELETE")).connections;
+      }
       note("acc-connections-note", "Bağlantı kaldırıldı.");
+    } catch (error) {
+      note("acc-connections-note", error.message, true);
+    }
+    renderConnections();
+  }
+
+  async function steamManual() {
+    const profile = ($("acc-steam-profile") && $("acc-steam-profile").value || "").trim();
+    if (!profile) return note("acc-connections-note", "Steam ID veya profil URL’si yaz.", true);
+    try {
+      const data = await connApi("/steam/manual", "POST", { profile });
+      view.connections = data.connections;
+      note("acc-connections-note", data.steam_api ? "Steam bağlandı." : "Steam kaydedildi (API anahtarı yok; doğrulanmamış).");
     } catch (error) {
       note("acc-connections-note", error.message, true);
     }
@@ -582,20 +698,21 @@
     renderSecurity();
     renderDanger();
     renderPrivacy();
+    renderActivity();
     renderConnections();
   }
 
-  const ACCOUNT_TABS = new Set(["profile", "cosmetics", "referral", "privacy", "connections", "customize"]);
+  const ACCOUNT_TABS = new Set(["profile", "cosmetics", "referral", "privacy", "activity", "connections", "customize"]);
   document.querySelectorAll("[data-settings-tab]").forEach((button) => {
     button.addEventListener("click", () => {
       if (!ACCOUNT_TABS.has(button.dataset.settingsTab)) return;
-      load(true).then(renderAll).catch((error) => {
+      load(true).then(() => loadActivity()).then(renderAll).catch((error) => {
         if (error.status === 401) note("acc-cosmetic-note", "Bu ayarlar için oturum açmalısın.", true);
       });
     });
   });
   const opener = $("profile-open");
-  if (opener) opener.addEventListener("click", () => load(true).then(renderAll).catch(() => {}));
+  if (opener) opener.addEventListener("click", () => load(true).then(() => loadActivity()).then(renderAll).catch(() => {}));
   if (window.bcdOnProfileChange) window.bcdOnProfileChange(() => paintCosmeticPreview());
 
   const on = (id, type, fn) => { const node = $(id); if (node) node.addEventListener(type, fn); };
@@ -623,6 +740,9 @@
       note("acc-connections-note", error.message, true);
     }
   });
+  on("acc-show-activity", "change", (event) => saveActivity({ show_activity: event.target.checked }));
+  on("acc-game-add", "click", addCustomGame);
+  on("acc-steam-manual", "click", steamManual);
 
   window.bcdAccount = { load, view: () => view };
 })();

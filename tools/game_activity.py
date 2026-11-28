@@ -1,0 +1,116 @@
+"""Oyun etkinliği: katalog, süreç eşlemesi ve temiz activity nesnesi."""
+
+from __future__ import annotations
+
+import json
+import re
+import time
+from pathlib import Path
+from typing import Any
+
+from tools.json_store import read_json
+
+ROOT = Path(__file__).resolve().parents[1]
+# data/*.json gitignore'lı; katalog desktop-app altında versiyonlanır.
+CATALOG_PATH = ROOT / "desktop-app" / "game_catalog.json"
+DESKTOP_CATALOG = CATALOG_PATH
+
+_EXE = re.compile(r"^[A-Za-z0-9._\- ]{2,80}\.exe$", re.IGNORECASE)
+
+
+def _now_ms() -> int:
+    return int(time.time() * 1000)
+
+
+def load_catalog() -> dict[str, Any]:
+    data = read_json(CATALOG_PATH)
+    if not isinstance(data, dict) or not isinstance(data.get("games"), list):
+        data = {"version": 1, "games": []}
+    return data
+
+
+def catalog_by_exe(extra: list[dict] | None = None) -> dict[str, dict[str, Any]]:
+    """exe (casefold) → oyun kaydı. ignore=true olanlar eşleşmez."""
+    mapping: dict[str, dict[str, Any]] = {}
+    for item in load_catalog().get("games") or []:
+        if not isinstance(item, dict) or item.get("ignore"):
+            continue
+        exe = str(item.get("exe") or "").strip()
+        if not exe:
+            continue
+        mapping[exe.casefold()] = {
+            "exe": exe,
+            "name": str(item.get("name") or exe),
+            "icon": str(item.get("icon") or "🎮"),
+        }
+    for item in extra or []:
+        if not isinstance(item, dict):
+            continue
+        exe = str(item.get("exe") or "").strip()
+        name = str(item.get("name") or "").strip()
+        if not _EXE.fullmatch(exe) or len(name) < 2:
+            continue
+        mapping[exe.casefold()] = {"exe": exe, "name": name[:64], "icon": str(item.get("icon") or "🎮")}
+    return mapping
+
+
+def match_processes(process_names: list[str], extra: list[dict] | None = None) -> dict[str, Any] | None:
+    """Çalışan süreç adlarından ilk bilinen oyunu döner."""
+    known = catalog_by_exe(extra)
+    for raw in process_names:
+        name = str(raw or "").strip()
+        if not name:
+            continue
+        base = name.rsplit("\\", 1)[-1].rsplit("/", 1)[-1]
+        hit = known.get(base.casefold())
+        if hit:
+            return dict(hit)
+    return None
+
+
+def clean_activity(value: object, clear: bool = False) -> dict[str, Any] | None:
+    """WS / API için sınırlı activity nesnesi. clear veya boş → None."""
+    if clear or value is None or value is False:
+        return None
+    if not isinstance(value, dict):
+        return None
+    if value.get("clear"):
+        return None
+    name = str(value.get("game_name") or value.get("name") or "").strip()[:64]
+    if not name:
+        return None
+    icon = str(value.get("game_icon") or value.get("icon") or "🎮").strip()[:8] or "🎮"
+    started = value.get("started_at")
+    try:
+        started_at = int(started) if started is not None else _now_ms()
+    except (TypeError, ValueError):
+        started_at = _now_ms()
+    # saniye geldiyse ms'e çevir
+    if started_at < 10_000_000_000:
+        started_at *= 1000
+    exe = str(value.get("exe") or "").strip()[:80]
+    if exe and not _EXE.fullmatch(exe):
+        exe = ""
+    return {
+        "game_name": name,
+        "game_icon": icon,
+        "started_at": started_at,
+        "exe": exe,
+    }
+
+
+def format_elapsed(started_at: int, now_ms: int | None = None) -> str:
+    now = now_ms if now_ms is not None else _now_ms()
+    seconds = max(0, int((now - int(started_at or now)) / 1000))
+    hours, rem = divmod(seconds, 3600)
+    minutes, secs = divmod(rem, 60)
+    if hours:
+        return f"{hours:02d}:{minutes:02d}:{secs:02d}"
+    return f"{minutes:02d}:{secs:02d}"
+
+
+def sync_desktop_catalog() -> None:
+    """desktop-app kopyasını data kataloğuyla hizala (kurulum paketleri için)."""
+    data = load_catalog()
+    DESKTOP_CATALOG.parent.mkdir(parents=True, exist_ok=True)
+    DESKTOP_CATALOG.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

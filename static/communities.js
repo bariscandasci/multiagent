@@ -3,7 +3,7 @@
   // Yetkisiz butonlar gizlenir; asıl denetim sunucudadır (api/communities.py).
   const DEFAULT_ID = "bcd";
   const ACTIVE_KEY = "bcd-community";
-  const state = { list: [], active: DEFAULT_ID, detail: null, online: new Set() };
+  const state = { list: [], active: DEFAULT_ID, detail: null, online: new Set(), activities: {} };
 
   function readActive() {
     try { return localStorage.getItem(ACTIVE_KEY) || DEFAULT_ID; } catch (error) { return DEFAULT_ID; }
@@ -222,19 +222,42 @@
   }
 
   function memberRow(member, role) {
-    const online = state.online.has(String(member.username).toLocaleLowerCase("tr"));
+    const key = String(member.username).toLocaleLowerCase("tr");
+    const online = state.online.has(key);
     const row = el("li", "member-row" + (online ? "" : " offline"));
     row.dataset.profileUser = member.username;
+    row.dataset.username = member.username || "";
     const avatar = el("span", "avatar sm");
     const me = String(window.officeIdentity && (window.officeIdentity.username || window.officeIdentity.userId) || "").toLocaleLowerCase("tr");
-    const self = me && me === String(member.username).toLocaleLowerCase("tr");
+    const self = me && me === key;
     paintAvatar(avatar, member.name, (self && window.officeIdentity && window.officeIdentity.avatar) || member.avatar);
     const dot = el("span", "member-dot" + (online ? " is-online" : ""));
     avatar.append(dot);
+    const body = el("div", "member-body");
     const name = el("span", "member-name", member.name);
     name.style.color = role.color || "";
     name.title = member.title ? member.name + " · " + member.title : member.name;
-    row.append(avatar, name);
+    body.append(name);
+    const activity = (state.activities && state.activities[key]) || (window.bcdActivities && window.bcdActivities[key]);
+    if (activity && activity.game_name) {
+      const line = el("span", "member-activity");
+      line.dataset.startedAt = String(activity.started_at || "");
+      const start = Number(activity.started_at) || Date.now();
+      const ms = Math.max(0, Date.now() - (start < 1e12 ? start * 1000 : start));
+      const total = Math.floor(ms / 1000);
+      const h = Math.floor(total / 3600);
+      const m = Math.floor((total % 3600) / 60);
+      const s = total % 60;
+      const pad = (n) => String(n).padStart(2, "0");
+      const clock = h > 0 ? pad(h) + ":" + pad(m) + ":" + pad(s) : pad(m) + ":" + pad(s);
+      line.append(
+        el("span", "member-activity-icon", activity.game_icon || "🎮"),
+        el("span", "member-activity-text", activity.game_name + " oynuyor"),
+        el("span", "member-activity-time", clock)
+      );
+      body.append(line);
+    }
+    row.append(avatar, body);
     const below = member.rank < myRank();
     if (!self && below && has("manage_roles") && member.role !== "owner") {
       const select = el("select", "member-role");
@@ -753,6 +776,7 @@
   }
   window.addEventListener("bcd:presence", (event) => {
     state.online = new Set(((event.detail && event.detail.online) || []).map((name) => String(name).toLocaleLowerCase("tr")));
+    state.activities = (event.detail && event.detail.activities) || {};
     paintMembers();
     if (state.active !== DEFAULT_ID) paintChannels();
   });
