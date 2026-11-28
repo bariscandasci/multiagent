@@ -550,6 +550,7 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     app.add_middleware(AdminAuthMiddleware)
     app.add_middleware(RobotsTagMiddleware)
     app.add_middleware(ForwardedProxyMiddleware)
+    from api.bot_system import router as bots_router
     from api.communities import router as communities_router
     from api.social import router as social_router
 
@@ -558,6 +559,7 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     app.include_router(account_router)
     app.include_router(communities_router)
     app.include_router(social_router)
+    app.include_router(bots_router)
     runner = orchestrator or get_orchestrator()
     try:
         get_hub().load_persisted()
@@ -588,6 +590,10 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     def games_script() -> FileResponse:
         return FileResponse(ROOT / "static" / "games.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
 
+    @app.get("/peercard.js", include_in_schema=False)
+    def peercard_script() -> FileResponse:
+        return FileResponse(ROOT / "static" / "peercard.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
     @app.get("/chatshare.js", include_in_schema=False)
     def chatshare_script() -> FileResponse:
         return FileResponse(ROOT / "static" / "chatshare.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
@@ -603,6 +609,10 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     @app.get("/communities.js", include_in_schema=False)
     def communities_script() -> FileResponse:
         return FileResponse(ROOT / "static" / "communities.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
+    @app.get("/bots.js", include_in_schema=False)
+    def bots_script() -> FileResponse:
+        return FileResponse(ROOT / "static" / "bots.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
 
     @app.get("/collab.js", include_in_schema=False)
     def collab_script() -> FileResponse:

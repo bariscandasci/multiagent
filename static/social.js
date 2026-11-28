@@ -386,8 +386,23 @@
 
   window.addEventListener("bcd:social", (event) => {
     const payload = event.detail || {};
-    if (payload.type === "dm") onMessage(payload.message);
-    else refresh();
+    if (payload.type === "dm") {
+      onMessage(payload.message);
+      return;
+    }
+    // Gelen yeni arkadaşlık isteği / kabul bildirimi (sağ altta).
+    const before = new Set(state.incoming.map((person) => keyOf(person.username)));
+    const friendsBefore = new Set(state.friends.map((person) => keyOf(person.username)));
+    // "Kabul edildi" bildirimi yalnız isteği gönderen tarafa (kabul eden zaten kendi bildirimini görür).
+    const sentBefore = new Set(state.outgoing.map((person) => keyOf(person.username)));
+    refresh().then(() => {
+      if (!window.bcdToast) return;
+      const fresh = state.incoming.find((person) => !before.has(keyOf(person.username)));
+      if (payload.event === "request" && fresh) window.bcdToast(fresh.name + " sana arkadaşlık isteği gönderdi.", "ok");
+      const accepted = state.friends.find((person) => !friendsBefore.has(keyOf(person.username)) && sentBefore.has(keyOf(person.username)));
+      if (payload.event === "accepted" && accepted) window.bcdToast(accepted.name + " ile artık arkadaşsınız.", "ok");
+      window.dispatchEvent(new CustomEvent("bcd:social-changed"));
+    });
   });
   // Arkadaşların çevrimiçi durumu odaya girip çıktıkça güncellenir.
   let presenceTimer = 0;
@@ -397,7 +412,34 @@
     presenceTimer = window.setTimeout(refresh, 1500);
   });
 
-  window.bcdSocial = { refresh, openChat, isFriend: (username) => state.friends.some((item) => item.username.toLocaleLowerCase("tr") === String(username || "").toLocaleLowerCase("tr")) };
+  // 3D odadaki kişi kartı (static/peercard.js) için: aynı /api/social uçları ve aynı durum.
+  const keyOf = (username) => String(username || "").toLocaleLowerCase("tr");
+  function relation(username) {
+    const key = keyOf(username);
+    const has = (list) => list.some((person) => keyOf(person.username) === key);
+    if (has(state.friends)) return "friend";
+    if (has(state.incoming)) return "incoming";
+    if (has(state.outgoing)) return "outgoing";
+    return "none";
+  }
+  async function ensureLoaded() {
+    if (!state.loaded) await refresh();
+  }
+  async function change(path, method, body) {
+    const result = await api(path, body ? { method, body } : { method });
+    await refresh();
+    return result;
+  }
+  window.bcdSocial = {
+    refresh,
+    openChat,
+    ensureLoaded,
+    relation,
+    request: (username) => change("/api/social/requests", "POST", { username }),
+    accept: (username) => change("/api/social/requests/" + encodeURIComponent(username) + "/accept", "POST"),
+    cancel: (username) => change("/api/social/requests/" + encodeURIComponent(username), "DELETE"),
+    unfriend: (username) => change("/api/social/friends/" + encodeURIComponent(username), "DELETE"),
+  };
   fetch("/api/auth/me", { credentials: "same-origin" })
     .then((response) => (response.ok ? response.json() : null))
     .then((body) => { if (body && body.username) account = String(body.username); })

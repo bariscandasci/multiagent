@@ -206,6 +206,19 @@
         list.append(row);
       });
     }
+    const installed = Array.isArray(detail.installed_bots) ? detail.installed_bots : [];
+    if (installed.length) {
+      list.append(el("li", "member-group", "Sistem Botları — " + installed.length));
+      installed.forEach((bot) => {
+        const row = el("li", "member-row");
+        const avatar = el("span", "avatar sm system-bot-avatar");
+        avatar.textContent = bot.icon || "🤖";
+        const name = el("span", "member-name", bot.name || "Bot");
+        if (bot.color) name.style.color = bot.color;
+        row.append(avatar, name, el("span", "bot-tag", "BOT"));
+        list.append(row);
+      });
+    }
   }
 
   function memberRow(member, role) {

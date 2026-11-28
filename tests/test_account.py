@@ -89,6 +89,12 @@ def test_appearance_reaches_3d_peers_live(monkeypatch):
                 raise AssertionError("karakter güncellemesi diğer kişiye ulaşmadı")
             assert event["peer"]["appearance"]["glasses"] == "shades"
         assert ada.get("/api/auth/me").json()["appearance"]["top"] == "#ff0000"
+        # Modern avatarın kıyafet tarzı ve kulaklığı da aynı kayıtla saklanır ve doğrulanır.
+        assert ada.patch("/api/account/appearance", json={"outfit": "zırh"}).status_code == 422
+        assert ada.patch("/api/account/appearance", json={"headphones": "belki"}).status_code == 422
+        styled = ada.patch("/api/account/appearance", json={"outfit": "jacket", "headphones": "on"}).json()["appearance"]
+        assert styled["outfit"] == "jacket" and styled["headphones"] == "on" and styled["hat"] == "crown"
+        assert ada.get("/api/auth/me").json()["appearance"]["outfit"] == "jacket"
     finally:
         _close(ada, deniz)
 

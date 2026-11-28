@@ -5,6 +5,7 @@
   const TTL = 60000;
   let open = null; // { username, anchor, tab }
   let card = null;
+  let openedAt = 0;
 
   const STATUS = { online: "Çevrimiçi", idle: "Boşta", busy: "Rahatsız Etmeyin", offline: "Çevrimdışı" };
   const PROVIDER_ICON = { github: "GH", steam: "ST", twitch: "TW", kick: "K", spotify: "SP" };
@@ -260,6 +261,7 @@
       return;
     }
     open = { username, anchor, tab: "communities" };
+    openedAt = performance.now();
     const cached = cache.get(key(username));
     if (cached) render(cached.data);
     else box.replaceChildren(el("div", "profile-pop-loading", "Profil yükleniyor..."));
@@ -310,6 +312,8 @@
       show(hit.username, hit.anchor);
       return;
     }
+    // 3D sahnede kart pointerup'ta açılır; hemen ardından gelen "click" onu kapatmasın.
+    if (performance.now() - openedAt < 350) return;
     if (card && !card.classList.contains("hidden") && !card.contains(event.target)) close();
   }, true);
   document.addEventListener("keydown", (event) => {
@@ -351,5 +355,11 @@
     refresh(username);
   });
 
-  window.bcdProfileCard = { show, close, invalidate: (username) => cache.delete(key(username)) };
+  // Ekran koordinatından açma (3D avatar tıklaması): nokta büyüklüğünde sanal bir çapa.
+  function showAt(username, x, y) {
+    const point = { left: x, right: x, top: y, bottom: y, width: 0, height: 0 };
+    return show(username, { getBoundingClientRect: () => point });
+  }
+
+  window.bcdProfileCard = { show, showAt, close, invalidate: (username) => cache.delete(key(username)) };
 })();

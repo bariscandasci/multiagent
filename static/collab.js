@@ -734,6 +734,14 @@
       }
       return;
     }
+    if (payload.type === "bot_notice") {
+      if (payload.text && window.bcdToast) window.bcdToast(payload.text);
+      else if (payload.text) {
+        const note = document.getElementById("room-note");
+        if (note) note.textContent = payload.text;
+      }
+      return;
+    }
     if (payload.type === "dm" || payload.type === "social") {
       window.dispatchEvent(new CustomEvent("bcd:social", { detail: payload }));
       return;
@@ -2360,6 +2368,27 @@
       main.append(grid);
     }
     card.append(main);
+    const actions = Array.isArray(embed.actions) ? embed.actions.slice(0, 4) : [];
+    if (actions.length) {
+      const bar = document.createElement("div");
+      bar.className = "msg-embed-actions";
+      actions.forEach((action) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "msg-embed-btn";
+        btn.textContent = String(action.label || "Tamam");
+        btn.addEventListener("click", () => {
+          send({
+            type: "bot_action",
+            action: String(action.id || ""),
+            mid: String(embed._mid || card.dataset.mid || ""),
+            channel: channel,
+          });
+        });
+        bar.append(btn);
+      });
+      main.append(bar);
+    }
     if (/^https:\/\/i\.ytimg\.com\//.test(embed.thumbnail || "")) {
       const thumb = document.createElement("img");
       thumb.className = "msg-embed-thumb";
@@ -2427,9 +2456,19 @@
       // Embed kartı varken metin yedeği tekrar gösterilmez.
       const plain = body.querySelector("p:not(:first-child)");
       if (plain) plain.remove();
+      if (item.embed && item.mid) {
+        item.embed._mid = item.mid;
+        card.dataset.mid = item.mid;
+      }
       body.append(card);
-      avatar.classList.add("music-bot-avatar");
-      avatar.textContent = "♪";
+      if (item.bot || item.bot_id) {
+        avatar.classList.add("system-bot-avatar");
+        const icons = { "bcd-mod": "🛡️", "bcd-level": "📈", "bcd-giveaway": "🎉", "bcd-ai": "🤖", "bcd-music": "🎵", "bcd-support": "🎫", "bcd-role": "🎭" };
+        avatar.textContent = icons[item.bot_id] || (item.name && item.name.includes("Müzik") ? "♪" : "🤖");
+      } else {
+        avatar.classList.add("music-bot-avatar");
+        avatar.textContent = "♪";
+      }
     }
     const files = attachmentBlock(item.attachments);
     if (files) body.append(files);

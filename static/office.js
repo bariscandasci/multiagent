@@ -241,11 +241,32 @@ function addMesh(parent, geometry, material, x, y, z, shadow = true) {
   return mesh;
 }
 
-// ---- Stilize avatar ----
-// Kök grup ayak tabanındadır ve +z yönüne bakar. Eklemler pivot gruplarıdır:
-// kalça → uyluk → diz → baldır/bot; gövde → omuz → dirsek → el; boyun → baş.
+// ---- Modern stilize avatar ----
+// Kök grup ayak tabanındadır ve +z yönüne bakar. Gövde "figure" alt grubundadır: görünüm değişince yalnız
+// figure yeniden kurulur, köke bağlı isim etiketi / konuşma işareti yerinde kalır.
+// Eklemler pivot gruplarıdır (kalça → uyluk → diz → baldır/ayakkabı; gövde → omuz → dirsek → el;
+// boyun → baş). Her pivotta uzuvla aynı çap ve malzemede küresel eklem vardır: bükülmede kopma görünmez.
 // Döndürme kuralı: pivotun x ekseninde negatif açı uzvu ileri (+z) taşır.
-const AVATAR = { hip: 0.9, thigh: 0.42, shin: 0.4, upper: 0.27, fore: 0.24, sitHip: 0.575 };
+const AVATAR = { hip: 0.92, hipJoint: 0.02, thigh: 0.42, shin: 0.4, ankle: 0.08, upper: 0.27, fore: 0.24, sitHip: 0.575 };
+const AVATAR_LOOK = {
+  skin: "#e8b896", hair: "#2b1d14", top: "#2563eb", pants: "#262a36", shoes: "#f1f1f1", accessory: "none", outfit: "hoodie",
+  hat: "none", glasses: "none",
+};
+const AVATAR_TOPS = ["#2563eb", "#0f766e", "#b45309", "#7c3aed", "#be123c", "#334155"];
+const AVATAR_MODEL_URL = "/static/models/avatar.glb";
+
+// Kişinin görünümü: kayıtlı karakter ya da kullanıcı adından türetilen (herkeste aynı) varsayılan.
+function avatarLook(character, seed) {
+  const base = Object.assign({}, AVATAR_LOOK);
+  if (!character) {
+    let hash = 0;
+    String(seed || "").split("").forEach((char) => { hash = (hash * 31 + char.charCodeAt(0)) >>> 0; });
+    base.top = AVATAR_TOPS[hash % AVATAR_TOPS.length];
+    return base;
+  }
+  return Object.assign(base, character);
+}
+const lookKey = (look) => JSON.stringify(look || {});
 
 function pivot(parent, x, y, z) {
   const group = new THREE.Group();
@@ -254,110 +275,335 @@ function pivot(parent, x, y, z) {
   return group;
 }
 
-function limb(parent, radius, length, material) {
-  const mesh = new THREE.Mesh(new THREE.CapsuleGeometry(radius, Math.max(0.01, length - radius * 2), 6, 14), material);
-  mesh.position.y = -length / 2;
+// Pürüzsüz, sivrilen uzuv (LatheGeometry): üstte r1, altta r2 yarıçaplı yuvarlak uçlar ve aralarında
+// kesintisiz geçiş. Üst uç pivotta (eklem merkezinde) durur; alt uzuv aynı çapla başladığı için omuz,
+// dirsek, kalça ve dizde basamak ya da boşluk görünmez, bükülmede uzuvlar birbirinden kopmaz.
+const limbCache = new Map();
+function taperGeometry(r1, r2, length) {
+  const key = [r1, r2, length].join("|");
+  if (limbCache.has(key)) return limbCache.get(key);
+  const points = [];
+  const steps = 8;
+  for (let i = 0; i <= steps; i += 1) {
+    const a = (Math.PI / 2) * (i / steps);
+    points.push(new THREE.Vector2(Math.sin(a) * r1, Math.cos(a) * r1));
+  }
+  for (let i = 0; i <= steps; i += 1) {
+    const a = (Math.PI / 2) * (i / steps);
+    points.push(new THREE.Vector2(Math.cos(a) * r2, -length - Math.sin(a) * r2));
+  }
+  // LatheGeometry profili aşağıdan yukarıya bekler; aksi halde yüzler ters döner (uzvun içi görünür).
+  points.reverse();
+  const geometry = new THREE.LatheGeometry(points, 22);
+  geometry.computeVertexNormals();
+  limbCache.set(key, geometry);
+  return geometry;
+}
+
+function limb(parent, radius, length, material, bottomRadius = radius) {
+  const mesh = new THREE.Mesh(taperGeometry(radius, bottomRadius, length), material);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   parent.add(mesh);
   return mesh;
 }
 
-function blob(parent, radius, material, x, y, z, sx = 1, sy = 1, sz = 1, segments = 18) {
-  const mesh = addMesh(parent, new THREE.SphereGeometry(radius, segments, Math.max(10, segments - 4)), material, x, y, z);
+function blob(parent, radius, material, x, y, z, sx = 1, sy = 1, sz = 1, segments = 24) {
+  const mesh = addMesh(parent, new THREE.SphereGeometry(radius, segments, Math.max(12, segments - 6)), material, x, y, z);
   mesh.scale.set(sx, sy, sz);
   return mesh;
 }
 
-function makeAvatar(options = {}) {
-  const tone = {
-    cloth: 0x2563eb, pants: 0x262a36, hair: 0x1f1610, skin: 0xf0c2a0, shoe: 0x17120e, founder: false,
-    clothRoughness: 0.7, clothMetalness: 0.04, ...options,
-  };
+// Yumuşak profilden döndürülmüş gövde parçası (LatheGeometry): keskin kenar yok.
+function lathe(parent, points, material, y, depthScale) {
+  const profile = points.map(([r, h]) => new THREE.Vector2(r, h));
+  const mesh = addMesh(parent, new THREE.LatheGeometry(profile, 36), material, 0, y, 0);
+  mesh.scale.z = depthScale;
+  return mesh;
+}
+
+// createRoundedBox tabanı yüksekliğin yarısından başlar; avatar parçaları için merkezli sürüm.
+function centeredBox(w, h, d, radius, bevel) {
+  const geometry = createRoundedBox(w, h, d, radius, bevel);
+  geometry.translate(0, -h, 0);
+  return geometry;
+}
+
+function shade(hex, amount) {
+  const color = new THREE.Color(hex);
+  const hsl = {};
+  color.getHSL(hsl);
+  color.setHSL(hsl.h, hsl.s, Math.max(0, Math.min(1, hsl.l + amount)));
+  return color;
+}
+
+function buildFigure(root, look, options = {}) {
+  const old = root.userData.figure;
+  if (old) {
+    root.remove(old);
+    const shared = new Set(limbCache.values());
+    old.traverse((node) => {
+      if (node.geometry && !shared.has(node.geometry)) node.geometry.dispose();
+    });
+  }
+  const figure = new THREE.Group();
+  figure.name = "avatar-figure";
+  root.add(figure);
+  root.userData.figure = figure;
+  root.userData.look = look;
+  root.userData.lookKey = lookKey(look);
+  if (avatarModel.ready) {
+    buildGlbFigure(root, figure, look);
+    return;
+  }
+  const outfit = look.outfit;
+  // Mat-saten PBR (roughness 0.55-0.75): kumaş daha mat, cilt ve ayakkabı biraz daha parlak.
   const mats = {
-    skin: standard(tone.skin, { roughness: 0.55, metalness: 0.0 }),
-    cloth: standard(tone.cloth, { roughness: tone.clothRoughness, metalness: tone.clothMetalness }),
-    pants: standard(tone.pants, { roughness: 0.82, metalness: 0.02 }),
-    shoe: standard(tone.shoe, { roughness: 0.36, metalness: 0.18 }),
-    hair: standard(tone.hair, { roughness: 0.6, metalness: 0.05 }),
-    white: standard(0xf8f6f2, { roughness: 0.25 }),
-    pupil: standard(0x1d1b22, { roughness: 0.12, metalness: 0.1 }),
-    brow: standard(tone.hair, { roughness: 0.7 }),
-    lip: standard(0xb46b5e, { roughness: 0.5 }),
-    accent: tone.founder
-      ? standard(0xe8c99a, { roughness: 0.32, metalness: 0.62, emissive: 0xe8c99a, emissiveIntensity: 0.22 })
-      : standard(0xf3efe7, { roughness: 0.6 }),
+    skin: standard(look.skin, { roughness: 0.6, metalness: 0 }),
+    hair: standard(look.hair, { roughness: 0.68, metalness: 0.02 }),
+    top: standard(look.top, { roughness: 0.72, metalness: 0.02 }),
+    trim: standard(shade(look.top, -0.12), { roughness: 0.74, metalness: 0.02 }),
+    inner: standard(0xece8df, { roughness: 0.7 }),
+    pants: standard(look.pants, { roughness: 0.75, metalness: 0.02 }),
+    shoes: standard(look.shoes, { roughness: 0.58, metalness: 0.04 }),
+    sole: standard(0xf6f5f2, { roughness: 0.62 }),
+    dark: standard(0x1b1d22, { roughness: 0.55, metalness: 0.1 }),
+    lip: standard(shade(look.skin, -0.18), { roughness: 0.6 }),
+    accent: options.founder
+      ? standard(0xe8c99a, { roughness: 0.4, metalness: 0.6, emissive: 0xe8c99a, emissiveIntensity: 0.18 })
+      : standard(0xd9dee7, { roughness: 0.6 }),
   };
-  const root = new THREE.Group();
-  const hips = pivot(root, 0, AVATAR.hip, 0);
-  blob(hips, 0.15, mats.pants, 0, 0.02, 0, 1.25, 0.72, 0.9);
+  const hips = pivot(figure, 0, AVATAR.hip, 0);
+  // Pelvis: döndürülmüş profil, uyluklara yumuşak geçiş.
+  lathe(hips, [[0.0, -0.11], [0.11, -0.1], [0.152, -0.055], [0.16, 0.0], [0.156, 0.05], [0.15, 0.085], [0.0, 0.09]], mats.pants, 0, 0.72);
 
   const thighs = [];
   const knees = [];
+  const feet = [];
   [-1, 1].forEach((side) => {
-    const thigh = pivot(hips, side * 0.1, -0.02, 0);
-    limb(thigh, 0.072, AVATAR.thigh, mats.pants);
+    const thigh = pivot(hips, side * 0.09, -AVATAR.hipJoint, 0);
+    limb(thigh, 0.078, AVATAR.thigh, mats.pants, 0.062);
     const knee = pivot(thigh, 0, -AVATAR.thigh, 0);
-    limb(knee, 0.06, AVATAR.shin, mats.pants);
-    const boot = blob(knee, 0.07, mats.shoe, 0, -AVATAR.shin + 0.005, 0.045, 0.92, 0.62, 1.55, 16);
-    boot.castShadow = true;
+    // Alt uzvun üst ucu üsttekinin ucunun biraz içinde kalır: eklemde çizgi / top görünmez.
+    limb(knee, 0.059, AVATAR.shin, mats.pants, 0.05);
+    // Spor ayakkabı: yuvarlak gövde + beyaz taban; taban altı ayakta tam zemindedir.
+    const foot = pivot(knee, 0, -AVATAR.shin, 0);
+    const upper = blob(foot, 0.062, mats.shoes, 0, -0.03, 0.045, 0.95, 0.72, 1.75, 20);
+    upper.castShadow = true;
+    const sole = addMesh(foot, centeredBox(0.12, 0.028, 0.25, 0.012, 2), mats.sole, 0, -AVATAR.ankle + 0.014, 0.045);
+    sole.castShadow = true;
     thighs.push(thigh);
     knees.push(knee);
+    feet.push(foot);
   });
 
   const spine = pivot(hips, 0, 0.04, 0);
-  const chest = blob(spine, 0.2, mats.cloth, 0, 0.3, 0, 1.12, 1.18, 0.78, 22);
-  blob(spine, 0.17, mats.cloth, 0, 0.12, 0, 1.0, 0.8, 0.74, 20);
-  if (tone.founder) {
-    addMesh(spine, new THREE.BoxGeometry(0.06, 0.3, 0.03), mats.accent, 0, 0.3, 0.155, false);
-    addMesh(spine, new THREE.BoxGeometry(0.13, 0.035, 0.07), mats.accent, -0.19, 0.5, 0, false);
-    addMesh(spine, new THREE.BoxGeometry(0.13, 0.035, 0.07), mats.accent, 0.19, 0.5, 0, false);
+  // Üst kıyafet gövdesi: belden omuza yumuşak profil.
+  const chest = lathe(spine, [
+    [0.0, 0.0], [0.15, 0.0], [0.155, 0.07], [0.168, 0.2], [0.188, 0.34], [0.196, 0.42], [0.17, 0.485], [0.1, 0.525], [0.0, 0.535],
+  ], mats.top, 0, 0.7);
+  if (outfit === "hoodie") {
+    const hood = addMesh(spine, new THREE.TorusGeometry(0.098, 0.048, 14, 30), mats.trim, 0, 0.5, -0.045);
+    hood.rotation.x = Math.PI / 2.4;
+    hood.scale.set(1, 1.15, 0.9);
+    addMesh(spine, centeredBox(0.2, 0.1, 0.03, 0.02, 2), mats.trim, 0, 0.13, 0.112);
+    [-1, 1].forEach((side) => addMesh(spine, new THREE.CapsuleGeometry(0.006, 0.08, 4, 8), mats.inner, side * 0.035, 0.41, 0.135, false));
+  } else if (outfit === "jacket") {
+    // Ceket: önde açık yaka ve iç tişört, iki yaka kanadı.
+    const shirt = addMesh(spine, centeredBox(0.11, 0.36, 0.03, 0.02, 2), mats.inner, 0, 0.3, 0.12);
+    shirt.rotation.x = -0.08;
+    [-1, 1].forEach((side) => {
+      const lapel = addMesh(spine, centeredBox(0.05, 0.2, 0.018, 0.01, 2), mats.trim, side * 0.07, 0.4, 0.13);
+      lapel.rotation.set(-0.12, 0, side * 0.32);
+    });
   }
-  const collar = addMesh(spine, new THREE.TorusGeometry(0.075, 0.022, 8, 22), mats.accent, 0, 0.555, 0.0, false);
+  const collar = addMesh(spine, new THREE.TorusGeometry(0.068, 0.016, 10, 28), mats.accent, 0, 0.53, 0, false);
   collar.rotation.x = Math.PI / 2;
-  const neck = addMesh(spine, new THREE.CylinderGeometry(0.052, 0.058, 0.1, 14), mats.skin, 0, 0.6, 0);
+  const neck = pivot(spine, 0, 0.53, 0);
+  limb(neck, 0.05, 0.1, mats.skin, 0.052).position.y = 0.1;
 
-  const head = pivot(spine, 0, 0.77, 0.01);
-  blob(head, 0.145, mats.skin, 0, 0, 0, 1, 1.08, 0.98, 26);
-  blob(head, 0.152, mats.hair, 0, 0.055, -0.014, 1.04, 0.7, 1.06, 22);
-  blob(head, 0.11, mats.hair, 0, 0.0, -0.075, 1.15, 1.0, 0.8, 16);
+  const head = pivot(spine, 0, 0.72, 0.005);
+  blob(head, 0.14, mats.skin, 0, 0, 0, 1, 1.09, 1.0, 32);
+  // Saç: üstü saran küre başlığı + arka.
+  const cap = addMesh(head, new THREE.SphereGeometry(0.148, 32, 20, 0, Math.PI * 2, 0, Math.PI * 0.52), mats.hair, 0, 0.02, -0.006);
+  cap.rotation.x = -0.28;
+  cap.scale.set(1.02, 1.08, 1.04);
+  blob(head, 0.125, mats.hair, 0, -0.01, -0.06, 1.1, 1.0, 0.82, 20);
   [-1, 1].forEach((side) => {
-    blob(head, 0.03, mats.skin, side * 0.143, -0.005, 0, 0.5, 1, 0.8, 10);
-    blob(head, 0.026, mats.white, side * 0.052, 0.018, 0.122, 1, 1.1, 0.55, 12);
-    blob(head, 0.014, mats.pupil, side * 0.052, 0.016, 0.137, 1, 1.1, 0.6, 10);
-    const brow = addMesh(head, new THREE.BoxGeometry(0.05, 0.012, 0.014), mats.brow, side * 0.054, 0.062, 0.133, false);
-    brow.rotation.z = side * -0.12;
+    blob(head, 0.028, mats.skin, side * 0.14, -0.008, 0, 0.5, 1, 0.8, 12);
+    const eye = addMesh(head, new THREE.CapsuleGeometry(0.012, 0.012, 4, 8), mats.dark, side * 0.05, 0.012, 0.13, false);
+    eye.scale.set(1, 1, 0.6);
+    const brow = addMesh(head, centeredBox(0.048, 0.01, 0.012, 0.004, 1), mats.hair, side * 0.052, 0.058, 0.133, false);
+    brow.rotation.z = side * -0.1;
   });
-  blob(head, 0.018, mats.skin, 0, -0.012, 0.145, 1, 1.1, 1, 10);
-  addMesh(head, new THREE.BoxGeometry(0.045, 0.009, 0.008), mats.lip, 0, -0.058, 0.134, false);
+  blob(head, 0.017, mats.skin, 0, -0.016, 0.142, 1, 1.1, 1, 12);
+  addMesh(head, centeredBox(0.042, 0.008, 0.008, 0.003, 1), mats.lip, 0, -0.058, 0.13, false);
+  if (look.accessory === "headphones") {
+    // Kafa bandı: kulaktan kulağa başın üstünden geçen yarım halka.
+    addMesh(head, new THREE.TorusGeometry(0.158, 0.013, 10, 40, Math.PI), mats.dark, 0, 0.02, -0.005, false);
+    [-1, 1].forEach((side) => {
+      const cup = addMesh(head, new THREE.CylinderGeometry(0.048, 0.048, 0.036, 24), mats.dark, side * 0.158, 0.0, 0, false);
+      cup.rotation.z = Math.PI / 2;
+      const ring = addMesh(head, new THREE.TorusGeometry(0.04, 0.006, 8, 24), mats.accent, side * 0.178, 0.0, 0, false);
+      ring.rotation.y = Math.PI / 2;
+    });
+  }
+
+  // Şapka / gözlük (Oda Karakteri).
+  ["hat", "glasses"].forEach((kind) => {
+    if (look[kind] && look[kind] !== "none") head.add(buildAccessory(kind, look[kind]));
+  });
 
   const shoulders = [];
   const elbows = [];
+  const sleeve = outfit === "tee" ? mats.skin : mats.top;
   [-1, 1].forEach((side) => {
-    blob(spine, 0.082, mats.cloth, side * 0.21, 0.49, 0, 1, 0.9, 0.95, 16);
-    const shoulder = pivot(spine, side * 0.235, 0.49, 0);
-    limb(shoulder, 0.054, AVATAR.upper, mats.cloth);
+    // Omuz pivotu gövdenin içine yakın: kol üstü gövdeye yumuşak oturur.
+    const shoulder = pivot(spine, side * 0.19, 0.452, 0);
+    limb(shoulder, 0.058, AVATAR.upper, mats.top, 0.049);
     const elbow = pivot(shoulder, 0, -AVATAR.upper, 0);
-    limb(elbow, 0.047, AVATAR.fore, mats.cloth);
-    blob(elbow, 0.05, mats.skin, 0, -AVATAR.fore - 0.025, 0.008, 0.9, 1.15, 0.75, 14);
+    limb(elbow, outfit === "tee" ? 0.044 : 0.0465, AVATAR.fore, sleeve, 0.041);
+    // Uzun kollu kıyafette bilekte manşet; tişörtte kol dirsekte biter, ön kol çıplaktır.
+    if (outfit !== "tee") addMesh(elbow, new THREE.CylinderGeometry(0.043, 0.045, 0.035, 18), mats.trim, 0, -AVATAR.fore + 0.03, 0, false);
+    blob(elbow, 0.05, mats.skin, 0, -AVATAR.fore - 0.03, 0.006, 0.88, 1.12, 0.72, 16);
     shoulders.push(shoulder);
     elbows.push(elbow);
   });
 
-  root.userData.avatar = { hips, spine, chest, head, neck, shoulders, elbows, thighs, knees, chestScale: chest.scale.clone() };
+  // Avatar kendi üstüne gölge almaz: üst üste binen eklem yüzeylerinde gölge lekesi (acne) oluşmaz.
+  figure.traverse((node) => { if (node.isMesh) node.receiveShadow = false; });
+  root.userData.avatar = { hips, spine, chest, head, neck, shoulders, elbows, thighs, knees, feet, chestScale: chest.scale.clone(), state: null };
   root.userData.arms = shoulders;
   root.userData.legs = thighs;
-  root.userData.cloth = mats.cloth;
-  root.userData.mats = mats;
+  root.userData.cloth = mats.top;
+}
+
+function makeAvatar(options = {}) {
+  const root = new THREE.Group();
+  root.userData.founderStyle = Boolean(options.founder);
+  root.userData.seed = options.seed || "";
+  buildFigure(root, options.look || avatarLook(null, options.seed), { founder: options.founder });
   return root;
 }
 
-// ---- Oda karakteri (Ayarlar > Profil Süsleri & Oda Karakteri) ----
-// Yalnız renk ve şapka/gözlük modeli; kamera, oda ve oyun sistemleri etkilenmez.
-const LOOK_DEFAULT = { face: "#f0c2a0", hair: "#1f1610", top: "#2563eb", bottom: "#262a36", shoes: "#17120e", hat: "none", glasses: "none" };
+// Görünüm değişince (ayarlardan ya da başka kullanıcının güncellemesinden) yalnız figure yeniden kurulur.
+function restyleAvatar(root, look) {
+  if (!root || root.userData.lookKey === lookKey(look)) return;
+  const firstPerson = root.userData.firstPerson;
+  buildFigure(root, look, { founder: root.userData.founderStyle });
+  if (firstPerson) hideHead(root, true);
+}
+
+function hideHead(root, hidden) {
+  const a = root && root.userData.avatar;
+  if (!a) return;
+  root.userData.firstPerson = hidden;
+  if (a.glb) {
+    if (a.head && a.head.scale) a.head.scale.setScalar(hidden ? 0.0001 : 1);
+    return;
+  }
+  a.head.visible = !hidden;
+  a.neck.visible = !hidden;
+}
+
+// ---- Harici rigged GLB (Ready Player Me / Mixamo) desteği ----
+// static/models/avatar.glb varsa yüklenir ve bütün avatarlar ona geçer; yoksa yukarıdaki prosedürel
+// model kullanılır. Malzeme adları Skin / Hair / Top / Pants / Shoes içeriyorsa renk özelleştirmesi uygulanır.
+const avatarModel = { ready: false, scene: null, clips: [], height: 1.8, clone: null };
+
+async function loadAvatarModel() {
+  try {
+    const probe = await fetch(AVATAR_MODEL_URL, { method: "HEAD", credentials: "same-origin" });
+    if (!probe.ok) return;
+    const [{ GLTFLoader }, { clone }] = await Promise.all([
+      import("three/addons/loaders/GLTFLoader.js"),
+      import("three/addons/utils/SkeletonUtils.js"),
+    ]);
+    const gltf = await new GLTFLoader().loadAsync(AVATAR_MODEL_URL);
+    const box = new THREE.Box3().setFromObject(gltf.scene);
+    avatarModel.height = Math.max(0.5, box.max.y - box.min.y);
+    avatarModel.scene = gltf.scene;
+    avatarModel.clips = gltf.animations || [];
+    avatarModel.clone = clone;
+    avatarModel.ready = true;
+    // Önceden kurulmuş avatarlar da modele geçer.
+    allAvatarRoots().forEach((root) => {
+      const look = root.userData.look;
+      root.userData.lookKey = "";
+      restyleAvatar(root, look);
+    });
+  } catch (error) {
+    avatarModel.ready = false;
+  }
+}
+
+function buildGlbFigure(root, figure, look) {
+  const model = avatarModel.clone(avatarModel.scene);
+  model.scale.setScalar(1.8 / avatarModel.height);
+  const paint = { skin: look.skin, hair: look.hair, top: look.top, shirt: look.top, pants: look.pants, shoe: look.shoes };
+  let head = null;
+  model.traverse((node) => {
+    if (node.isBone && !head && /head$/i.test(node.name.replace(/^mixamorig:?/i, ""))) head = node;
+    if (!node.isMesh) return;
+    node.castShadow = true;
+    node.receiveShadow = true;
+    const name = String((node.material && node.material.name) || node.name || "").toLowerCase();
+    const key = Object.keys(paint).find((part) => name.includes(part));
+    if (key && node.material) {
+      node.material = node.material.clone();
+      if (node.material.color) node.material.color.set(paint[key]);
+    }
+  });
+  figure.add(model);
+  const mixer = new THREE.AnimationMixer(model);
+  const pick = (pattern) => {
+    const clip = avatarModel.clips.find((item) => pattern.test(item.name));
+    return clip ? mixer.clipAction(clip) : null;
+  };
+  const actions = { idle: pick(/idle|stand/i), walk: pick(/walk|run/i), sit: pick(/sit/i) };
+  root.userData.avatar = { glb: true, mixer, actions, current: null, head: head || model, neck: new THREE.Group(), state: null };
+}
+
+function animateGlb(root, mode, time) {
+  const a = root.userData.avatar;
+  const last = a.lastTime === undefined ? time : a.lastTime;
+  a.lastTime = time;
+  const wanted = a.actions[mode === "walk" ? "walk" : mode === "sit" || mode === "type" ? "sit" : "idle"] || a.actions.idle;
+  if (wanted && a.current !== wanted) {
+    wanted.reset().fadeIn(0.25).play();
+    if (a.current) a.current.fadeOut(0.25);
+    a.current = wanted;
+  }
+  a.mixer.update(Math.max(0, Math.min(0.1, time - last)));
+}
+
+// ---- Animasyon: sinüzoidal hedef poz + sönümlü (damped) geçiş ----
+// mode: "idle" | "walk" | "sit" | "type" | "greet". Ayakta ve yürürken kalça yüksekliği, en aşağıdaki ayak
+// tam zemine değecek şekilde bacak açılarından hesaplanır: ayak ne gömülür ne havada kalır.
+
+// ---- Oda karakteri (Ayarlar > Profil Süsleri & Oda Karakteri, /api/account/appearance) ----
+// Tek kaynak: hesabın "appearance" kaydı (yüz/ten, saç, üst, alt, ayakkabı renkleri; şapka, gözlük,
+// kıyafet tarzı, kulaklık). Hiç özelleştirilmemişse kullanıcı adından türetilen varsayılan görünüm.
+const LOOK_DEFAULT = {
+  face: "#f0c2a0", hair: "#1f1610", top: "#2563eb", bottom: "#262a36", shoes: "#17120e",
+  hat: "none", glasses: "none", outfit: "hoodie", headphones: "none",
+};
 
 function lookIsDefault(look) {
   return Object.keys(LOOK_DEFAULT).every((key) => String(look[key] || LOOK_DEFAULT[key]).toLowerCase() === LOOK_DEFAULT[key]);
+}
+
+function lookFromAppearance(appearance, seed) {
+  if (!appearance || typeof appearance !== "object" || lookIsDefault(appearance)) return avatarLook(null, seed);
+  const pick = (value, fallback) => (/^#[0-9a-f]{6}$/i.test(value || "") ? value : fallback);
+  const a = Object.assign({}, LOOK_DEFAULT, appearance);
+  return avatarLook({
+    skin: pick(a.face, AVATAR_LOOK.skin), hair: pick(a.hair, AVATAR_LOOK.hair), top: pick(a.top, AVATAR_LOOK.top),
+    pants: pick(a.bottom, AVATAR_LOOK.pants), shoes: pick(a.shoes, AVATAR_LOOK.shoes),
+    outfit: ["hoodie", "jacket", "tee"].includes(a.outfit) ? a.outfit : "hoodie",
+    accessory: a.headphones === "on" ? "headphones" : "none",
+    hat: a.hat || "none", glasses: a.glasses || "none",
+  }, seed);
 }
 
 function buildAccessory(kind, model) {
@@ -402,70 +648,46 @@ function buildAccessory(kind, model) {
   return group;
 }
 
-function applyAppearance(root, look) {
-  if (!root || !root.userData.mats || !look || typeof look !== "object") return;
-  const key = JSON.stringify(look);
-  if (root.userData.lookKey === key) return;
-  const first = root.userData.lookKey === undefined;
-  root.userData.lookKey = key;
-  // Hiç özelleştirilmemiş karakter odadaki özgün rengini (kurucu takımı, ziyaretçi paleti) korur.
-  if (first && lookIsDefault(look)) return;
-  const mats = root.userData.mats;
-  const paint = (material, value) => { if (material && /^#[0-9a-f]{6}$/i.test(value || "")) material.color.set(value); };
-  paint(mats.skin, look.face);
-  paint(mats.hair, look.hair);
-  paint(mats.brow, look.hair);
-  paint(mats.cloth, look.top);
-  paint(mats.pants, look.bottom);
-  paint(mats.shoe, look.shoes);
-  const head = root.userData.avatar && root.userData.avatar.head;
-  if (!head) return;
-  ["hat", "glasses"].forEach((kind) => {
-    const slot = "look_" + kind;
-    if (root.userData[slot]) head.remove(root.userData[slot]);
-    root.userData[slot] = null;
-    if (look[kind] && look[kind] !== "none") {
-      root.userData[slot] = buildAccessory(kind, look[kind]);
-      head.add(root.userData[slot]);
-    }
-  });
+// Görünüm değişince model bu görünümle yeniden kurulur (renk, kıyafet, aksesuar).
+function applyAppearance(root, appearance) {
+  if (!root) return;
+  restyleAvatar(root, lookFromAppearance(appearance, root.userData.seed || ""));
 }
 
-// mode: "idle" | "walk" | "sit" | "type" | "greet". Kök grubun y konumuna dokunmaz; oturmayı kalça yüksekliği taşır.
 function avatarPose(mode, t, options = {}) {
   const pose = {
-    hipY: AVATAR.hip, lean: 0.02, twist: 0,
-    th: [0.04, 0.04], kn: [0.05, 0.05], sh: [0.06, 0.06], el: [-0.12, -0.12], spread: [-0.09, 0.09],
+    sit: false, lean: 0.02, twist: 0, headX: 0,
+    th: [0.03, 0.03], kn: [0.05, 0.05], sh: [0.06, 0.06], el: [-0.14, -0.14], spread: [-0.08, 0.08],
   };
   if (mode === "walk") {
-    const s = Math.sin(t * 8.5);
-    pose.th = [-s * 0.55, s * 0.55];
-    pose.kn = [
-      0.12 + Math.max(0, pose.th[0]) * 1.25 + Math.max(0, Math.cos(t * 8.5)) * 0.25,
-      0.12 + Math.max(0, pose.th[1]) * 1.25 + Math.max(0, -Math.cos(t * 8.5)) * 0.25,
-    ];
-    pose.sh = [s * 0.5, -s * 0.5];
-    pose.el = [-0.28 - Math.max(0, -pose.sh[0]) * 0.5, -0.28 - Math.max(0, -pose.sh[1]) * 0.5];
-    pose.hipY += Math.abs(Math.cos(t * 8.5)) * 0.028;
-    pose.lean = 0.07;
-    pose.twist = s * 0.09;
+    const p = t * 8.2;
+    const s = Math.sin(p);
+    const c = Math.cos(p);
+    pose.th = [-s * 0.5, s * 0.5];
+    // Öne salınan bacakta diz kıvrılır (ayak yerden kalkar), destek bacağı hemen hemen düz kalır.
+    pose.kn = [0.08 + Math.max(0, c) * 0.85, 0.08 + Math.max(0, -c) * 0.85];
+    pose.sh = [s * 0.42, -s * 0.42];
+    pose.el = [-0.32 - Math.max(0, -pose.sh[0]) * 0.45, -0.32 - Math.max(0, -pose.sh[1]) * 0.45];
+    pose.lean = 0.08;
+    pose.twist = s * 0.08;
+    pose.headX = -0.04;
   } else if (mode === "sit" || mode === "type") {
-    pose.hipY = AVATAR.sitHip;
-    pose.th = [-1.45, -1.45];
-    pose.kn = [1.45, 1.45];
-    pose.spread = [-0.05, 0.05];
-    pose.lean = -0.05;
+    // Oturuş: uyluklar hafif aşağı eğik, baldırlar dik; ayak tabanı zemine, kalça sandalye minderine oturur.
+    pose.sit = true;
+    pose.th = [-1.4, -1.4];
+    pose.kn = [1.4, 1.4];
+    pose.spread = [-0.06, 0.06];
+    pose.lean = -0.04;
     if (mode === "type") {
       const tap = options.running ? Math.sin(t * 11) * 0.12 : Math.sin(t * 2.2) * 0.03;
       pose.sh = [-0.95 + tap, -0.95 - tap];
       pose.el = [-0.6, -0.6];
       pose.lean = 0.08;
     } else {
-      pose.sh = [-0.5, -0.5];
-      pose.el = [-0.6, -0.6];
+      pose.sh = [-0.42, -0.42];
+      pose.el = [-0.7, -0.7];
     }
   } else if (mode === "greet") {
-    // Ayakta karşılama: sağ kol havada el sallar, gövde hafif öne eğilir.
     pose.sh = [0.04, -2.75];
     pose.spread = [-0.09, 0.32];
     pose.el = [-0.12, -0.45 + Math.sin(t * 9) * 0.35];
@@ -473,42 +695,89 @@ function avatarPose(mode, t, options = {}) {
   } else {
     const sway = Math.sin(t * 1.2) * 0.035;
     pose.sh = [0.05 + sway, 0.05 - sway];
+    pose.headX = Math.sin(t * 0.7) * 0.03;
   }
   return pose;
 }
 
+const POSE_KEYS = ["lean", "twist", "headX"];
+const POSE_PAIRS = ["th", "kn", "sh", "el", "spread"];
+
 function mixPose(from, to, k) {
-  const lerp = (x, y) => x + (y - x) * k;
-  const pair = (x, y) => [lerp(x[0], y[0]), lerp(x[1], y[1])];
-  return {
-    hipY: lerp(from.hipY, to.hipY), lean: lerp(from.lean, to.lean), twist: lerp(from.twist, to.twist),
-    th: pair(from.th, to.th), kn: pair(from.kn, to.kn), sh: pair(from.sh, to.sh), el: pair(from.el, to.el),
-    spread: pair(from.spread, to.spread),
-  };
+  const out = { sit: k < 0.5 ? from.sit : to.sit };
+  POSE_KEYS.forEach((key) => { out[key] = from[key] + (to[key] - from[key]) * k; });
+  POSE_PAIRS.forEach((key) => { out[key] = [from[key][0] + (to[key][0] - from[key][0]) * k, from[key][1] + (to[key][1] - from[key][1]) * k]; });
+  out.hipY = from.hipY + ((to.hipY === undefined ? from.hipY : to.hipY) - from.hipY) * k;
+  return out;
 }
 
-// options.from + options.blend (0..1): iki poz arasında yumuşak geçiş (ör. oturuştan ayağa kalkma).
+// Ayakta / yürürken: en aşağıdaki ayak zemine değsin (uyluk + baldırın düşey uzunluğu).
+function groundedHip(pose) {
+  let drop = 0;
+  for (let i = 0; i < 2; i += 1) {
+    drop = Math.max(drop, AVATAR.thigh * Math.cos(pose.th[i]) + AVATAR.shin * Math.cos(pose.th[i] + pose.kn[i]));
+  }
+  return AVATAR.ankle + AVATAR.hipJoint + drop;
+}
+
+function wrapAngle(value) {
+  return Math.atan2(Math.sin(value), Math.cos(value));
+}
+
+// options.from + options.blend (0..1): iki poz arasında açık geçiş (ajanların karşılaması). Aksi halde
+// bütün açılar ve kalça yüksekliği sönümlü olarak hedefe ilerler (otur / kalk, yürü / dur yumuşak).
 function animateAvatar(root, mode, time, options = {}) {
   const a = root && root.userData.avatar;
   if (!a) return;
+  if (a.glb) {
+    animateGlb(root, mode, time);
+    return;
+  }
   const t = time + (options.phase || 0);
   const breath = Math.sin(t * 1.9);
-  let pose = avatarPose(mode, t, options);
-  if (options.from && options.blend !== undefined && options.blend < 1) {
+  let target = avatarPose(mode, t, options);
+  target.hipY = target.sit ? AVATAR.sitHip : groundedHip(target);
+  const explicit = options.from && options.blend !== undefined && options.blend < 1;
+  if (explicit) {
     const k = Math.max(0, options.blend);
-    const eased = k * k * (3 - 2 * k);
-    pose = mixPose(avatarPose(options.from, t, options), pose, eased);
+    const from = avatarPose(options.from, t, options);
+    from.hipY = from.sit ? AVATAR.sitHip : groundedHip(from);
+    target = mixPose(from, target, k * k * (3 - 2 * k));
   }
+  const st = a.state || (a.state = { cur: null, time: null, yaw: root.rotation.y, bank: 0 });
+  const dt = st.time === null ? 0 : Math.max(0, Math.min(0.1, time - st.time));
+  st.time = time;
+  if (!st.cur || dt === 0 || explicit) {
+    st.cur = mixPose(target, target, 1);
+  } else {
+    // Oturup kalkarken daha yavaş, yürüyüşte hızlı takip.
+    const rate = st.cur.sit !== target.sit ? 5 : 14;
+    st.cur = mixPose(st.cur, target, 1 - Math.exp(-dt * rate));
+    st.cur.sit = target.sit;
+  }
+  const pose = st.cur;
+  // Dönüşte gövde hafifçe içe eğilir (banking).
+  const turn = dt > 0 ? wrapAngle(root.rotation.y - st.yaw) / dt : 0;
+  st.yaw = root.rotation.y;
+  const bankGoal = Math.max(-0.14, Math.min(0.14, -turn * 0.045));
+  st.bank += (bankGoal - st.bank) * (dt > 0 ? 1 - Math.exp(-dt * 6) : 1);
+
   const resting = mode !== "walk";
-  a.hips.position.y = pose.hipY + (resting ? breath * 0.004 : 0);
+  // Ayakta zemin teması korunur; oturuşta hafif nefes.
+  const contact = pose.sit ? pose.hipY : groundedHip(pose);
+  a.hips.position.y = (pose.sit ? pose.hipY : contact) + (resting ? breath * 0.003 : 0);
   a.spine.rotation.x = pose.lean;
   a.spine.rotation.y = pose.twist;
-  a.chest.scale.set(a.chestScale.x * (1 + breath * 0.012), a.chestScale.y * (1 + breath * 0.018), a.chestScale.z * (1 + breath * 0.02));
-  a.head.rotation.x = -pose.lean * 0.6 + (mode === "idle" ? Math.sin(t * 0.7) * 0.03 : 0);
+  a.spine.rotation.z = st.bank;
+  a.chest.scale.set(a.chestScale.x * (1 + breath * 0.01), a.chestScale.y * (1 + breath * 0.014), a.chestScale.z * (1 + breath * 0.018));
+  a.head.rotation.x = -pose.lean * 0.6 + pose.headX;
+  a.head.rotation.z = -st.bank * 0.5;
   for (let i = 0; i < 2; i += 1) {
     a.thighs[i].rotation.x = pose.th[i];
     a.thighs[i].rotation.z = mode === "walk" ? 0 : pose.spread[i] * 0.4;
     a.knees[i].rotation.x = pose.kn[i];
+    // Ayak tabanı zemine paralel kalır.
+    a.feet[i].rotation.x = -(pose.th[i] + pose.kn[i]);
     a.shoulders[i].rotation.x = pose.sh[i];
     a.shoulders[i].rotation.z = pose.spread[i];
     a.elbows[i].rotation.x = pose.el[i];
@@ -516,16 +785,38 @@ function animateAvatar(root, mode, time, options = {}) {
 }
 
 function makePerson(color) {
-  return makeAvatar({ cloth: color, pants: 0x2c3140 });
+  const look = Object.assign({}, AVATAR_LOOK, { top: "#" + new THREE.Color(color).getHexString(), pants: "#2c3140" });
+  return makeAvatar({ look });
+}
+
+function localSeed() {
+  const who = window.officeIdentity || {};
+  return who.username || who.name || "";
 }
 
 function makeFounder() {
-  const group = makeAvatar({
-    cloth: 0x14110e, pants: 0x1c140e, hair: 0x1a120e, founder: true, clothRoughness: 0.42, clothMetalness: 0.22,
-  });
+  const group = makeAvatar({ look: lookFromAppearance(pendingLook || window.officeAppearance, localSeed()), founder: true, seed: localSeed() });
   group.userData.kind = "founder";
   return group;
 }
+
+// İsim etiketi: yeni karakter boyuna göre (saç / kulaklık üstü).
+const AVATAR_LABEL_Y = 2.0;
+
+function peerLook(peer) {
+  return lookFromAppearance(peer && peer.appearance, (peer && (peer.userId || peer.name)) || "");
+}
+
+function allAvatarRoots() {
+  const roots = [];
+  if (founder) roots.push(founder);
+  remotes.forEach((entry) => roots.push(entry.group));
+  Object.values(people || {}).forEach((person) => { if (person && person.userData && person.userData.avatar) roots.push(person); });
+  (botEntries || []).forEach((entry) => { if (entry && entry.person) roots.push(entry.person); });
+  return roots;
+}
+
+loadAvatarModel();
 
 function makeChair(parent, x, z, yaw) {
   const seat = standard(0x3a2418, { roughness: 0.62 });
@@ -2367,7 +2658,7 @@ function buildBots() {
       tag.appendChild(role);
     }
     const label = new CSS2DObject(tag);
-    label.position.set(0, 1.95, 0);
+    label.position.set(0, AVATAR_LABEL_Y + 0.06, 0);
     person.add(label);
     scene.add(group);
     const world = (lx, lz) => {
@@ -2941,9 +3232,8 @@ function behindFounder() {
 
 function setFounderFirstPerson(on) {
   if (!founder) return;
-  const avatar = founder.userData.avatar;
-  avatar.head.visible = !on;
-  avatar.neck.visible = !on;
+  // 1. şahısta baş, saç ve kulaklık görüşü kapatmasın diye gizlenir.
+  hideHead(founder, on);
   if (founderLabel) founderLabel.classList.toggle("is-first-person", on);
 }
 
@@ -3541,7 +3831,11 @@ function handleHits(hits) {
   for (const hit of hits) {
     const owner = ownerOf(hit.object);
     if (!owner) continue;
-    if (owner.userData.kind === "founder" || owner.userData.kind === "remote") continue;
+    if (owner.userData.kind === "founder") continue;
+    if (owner.userData.kind === "remote" && owner.userData.peerId) {
+      openPeerCard(owner.userData.peerId, lastClick.x, lastClick.y);
+      return;
+    }
     if (playSurface && (String(owner.userData.kind || "").startsWith("okey-") || String(owner.userData.kind || "").startsWith("pisti-") || String(owner.userData.kind || "").startsWith("tavla-") || owner.userData.kind === "play-surface")) {
       return;
     }
@@ -3575,6 +3869,77 @@ function handleHits(hits) {
   if (floorHit) walkTo(floorHit.point);
 }
 
+// ---- Odadaki diğer kişiler: üzerine gelince vurgu, tıklayınca profil kartı (static/peercard.js) ----
+const lastClick = { x: 0, y: 0 };
+const hoverRay = new THREE.Raycaster();
+const hoverPointer = new THREE.Vector2();
+let hoveredPeer = "";
+let hoverStamp = 0;
+
+function remoteUnder(hits) {
+  for (const hit of hits) {
+    const owner = ownerOf(hit.object);
+    if (!owner) continue;
+    if (owner.userData.kind === "remote" && owner.userData.peerId) return owner.userData.peerId;
+    // Önde başka bir nesne (duvar, masa) varsa arkadaki kişi seçilmez.
+    if (owner.userData.kind !== "founder") return "";
+  }
+  return "";
+}
+
+// Hafif vurgu: avatar malzemelerine kısa süreli ışıma.
+function highlightRemote(peerId, on) {
+  const entry = remotes.get(peerId);
+  if (!entry) return;
+  entry.group.traverse((node) => {
+    if (!node.isMesh || !node.material || !node.material.emissive) return;
+    const mat = node.material;
+    if (mat.userData.baseEmissive === undefined) {
+      mat.userData.baseEmissive = mat.emissive.getHex();
+      mat.userData.baseIntensity = mat.emissiveIntensity;
+    }
+    if (on) {
+      mat.emissive.setHex(0x5865f2);
+      mat.emissiveIntensity = 0.28;
+    } else {
+      mat.emissive.setHex(mat.userData.baseEmissive);
+      mat.emissiveIntensity = mat.userData.baseIntensity;
+    }
+  });
+  entry.badge.classList.toggle("is-hover", on);
+}
+
+function hoverPeer(peerId) {
+  if (peerId === hoveredPeer) return;
+  if (hoveredPeer) highlightRemote(hoveredPeer, false);
+  hoveredPeer = peerId || "";
+  if (hoveredPeer) highlightRemote(hoveredPeer, true);
+}
+
+function hoverPeers(canvas, event) {
+  if (!camera || document.pointerLockElement === canvas || !remotes.size) return;
+  const now = performance.now();
+  if (now - hoverStamp < 60) return;
+  hoverStamp = now;
+  const rect = canvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  hoverPointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+  hoverPointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+  hoverRay.setFromCamera(hoverPointer, camera);
+  const peerId = remoteUnder(hoverRay.intersectObjects(scene.children, true));
+  hoverPeer(peerId);
+  canvas.style.cursor = peerId ? "pointer" : "";
+}
+
+function openPeerCard(peerId, x, y) {
+  const entry = remotes.get(peerId);
+  if (!entry || !window.bcdOpenPeerCard) return;
+  // Kart açılırken fare kilidi bırakılır; imleç serbest kalır.
+  if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
+  held.f = held.b = held.l = held.r = false;
+  window.bcdOpenPeerCard(Object.assign({}, entry.goal || {}, { id: peerId }), x, y);
+}
+
 function bindOfficeInput(canvas) {
   let down = null;
   canvas.addEventListener("pointerdown", (event) => {
@@ -3592,6 +3957,11 @@ function bindOfficeInput(canvas) {
   canvas.addEventListener("pointermove", (event) => {
     if (tableCamActive) handlePlayPointerMove(event);
     else if (playDrag) handlePlayPointerMove(event);
+    else hoverPeers(canvas, event);
+  });
+  canvas.addEventListener("pointerleave", () => {
+    hoverPeer(null);
+    canvas.style.cursor = "";
   });
   canvas.addEventListener("pointerup", (event) => {
     if (playDrag || (down && down.play)) {
@@ -3605,7 +3975,20 @@ function bindOfficeInput(canvas) {
       return;
     }
     if (!down || !camera) return;
-    if (document.pointerLockElement === canvas || (camMode === "first" && down.lockClick)) {
+    if (document.pointerLockElement === canvas) {
+      // Fare kilitliyken ekranın ortasındaki kişiye tıklanırsa kilit bırakılır ve kartı açılır.
+      down = null;
+      pointer.set(0, 0);
+      raycaster.setFromCamera(pointer, camera);
+      const target = remoteUnder(raycaster.intersectObjects(scene.children, true));
+      if (target) {
+        if (document.exitPointerLock) document.exitPointerLock();
+        const rect = canvas.getBoundingClientRect();
+        openPeerCard(target, rect.left + rect.width / 2, rect.top + rect.height / 2);
+      }
+      return;
+    }
+    if (camMode === "first" && down.lockClick) {
       down = null;
       return;
     }
@@ -3619,6 +4002,8 @@ function bindOfficeInput(canvas) {
     if (!rect.width || !rect.height) return;
     pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
     pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+    lastClick.x = event.clientX;
+    lastClick.y = event.clientY;
     raycaster.setFromCamera(pointer, camera);
     handleHits(raycaster.intersectObjects(scene.children, true));
   });
@@ -3697,7 +4082,7 @@ function buildFounder() {
   const who = window.officeIdentity;
   setBadgeName(badge, who && who.name ? who.name + " (" + (who.title || "Kurucu") + ")" : "Barış (Kurucu)");
   const label = new CSS2DObject(badge);
-  label.position.set(0, 1.85, 0);
+  label.position.set(0, AVATAR_LABEL_Y, 0);
   founder.add(label);
   founderLabel = badge;
   trackedLabels.push({ element: badge, object3d: founder });
@@ -5240,38 +5625,41 @@ function ensureRemote(peer) {
   let entry = remotes.get(peer.id);
   if (entry) {
     setBadgeName(entry.badge, peer.name + (peer.title ? " (" + peer.title + ")" : ""));
-    entry.badge.dataset.user = peer.userId || "";
     entry.badge.classList.toggle("is-speaking", Boolean(peer.speaking));
     applyAppearance(entry.group, peer.appearance);
     return entry;
   }
-  const group = makeAvatar({ cloth: REMOTE_COLORS[(peer.id || "").length % REMOTE_COLORS.length] });
+  // Herkes kendi seçtiği karakter görünümüyle görünür (ayarlanmamışsa kullanıcı adına göre varsayılan).
+  const group = makeAvatar({ look: peerLook(peer), seed: (peer.userId || peer.name || "") });
   group.userData.kind = "remote";
   applyAppearance(group, peer.appearance);
   group.userData.phase = ((peer.id || "").length % 7) * 0.9;
   group.position.set(peer.x || 0, 0, peer.z || 3);
   group.rotation.y = Number(peer.yaw) || Math.PI;
+  group.userData.peerId = peer.id;
   scene.add(group);
   const badge = document.createElement("span");
-  badge.className = "role-tag is-profile-link";
+  badge.className = "role-tag is-peer";
+  badge.dataset.peerLabel = peer.id;
+  badge.title = "Profili göster";
   setBadgeName(badge, peer.name + (peer.title ? " (" + peer.title + ")" : ""));
-  // Etikete tıklamak profil kartını açar (profilecard.js); kamera ve oda etkilenmez.
-  badge.dataset.user = peer.userId || "";
-  badge.style.pointerEvents = "auto";
+  // İsim etiketine tıklayınca kişinin kartı açılır.
   badge.addEventListener("pointerdown", (event) => event.stopPropagation());
   badge.addEventListener("click", (event) => {
     event.stopPropagation();
-    if (badge.dataset.user) window.dispatchEvent(new CustomEvent("bcd:profile", { detail: { username: badge.dataset.user, anchor: badge } }));
+    openPeerCard(peer.id, event.clientX, event.clientY);
   });
+  badge.addEventListener("pointerenter", () => highlightRemote(peer.id, true));
+  badge.addEventListener("pointerleave", () => highlightRemote(peer.id, false));
   const label = new CSS2DObject(badge);
-  label.position.set(0, 1.85, 0);
+  label.position.set(0, AVATAR_LABEL_Y, 0);
   group.add(label);
   trackedLabels.push({ element: badge, object3d: group });
   const speak = new THREE.Mesh(
     new THREE.SphereGeometry(0.05, 12, 8),
     new THREE.MeshBasicMaterial({ color: 0x23a55a }),
   );
-  speak.position.set(0, 2.02, 0);
+  speak.position.set(0, AVATAR_LABEL_Y + 0.13, 0);
   speak.visible = Boolean(peer.speaking);
   group.add(speak);
   entry = { group, badge, speak, goal: peer };
