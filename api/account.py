@@ -86,12 +86,20 @@ APPEARANCE_MODELS = {
     "headphones": ("none", "on"),
 }
 HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
-PRIVACY_DEFAULT = {"visibility": "communities", "friend_requests": True, "direct_messages": True, "calls": "friends"}
+PRIVACY_DEFAULT = {
+    "visibility": "communities",
+    "friend_requests": True,
+    "direct_messages": True,
+    "calls": "friends",
+    "show_activity": True,
+}
 VISIBILITY = ("public", "communities", "friends", "private")
 CALLS = ("everyone", "friends", "nobody")
 PROVIDERS = {
     "github": {"name": "GitHub", "url": "https://github.com/{}"},
     "steam": {"name": "Steam", "url": "https://steamcommunity.com/id/{}"},
+    "epic": {"name": "Epic Games", "url": "https://store.epicgames.com/u/{}"},
+    "riot": {"name": "Riot Games", "url": "https://tracker.gg/valorant/profile/riot/{}"},
     "twitch": {"name": "Twitch", "url": "https://www.twitch.tv/{}"},
     "kick": {"name": "Kick", "url": "https://kick.com/{}"},
     "spotify": {"name": "Spotify", "url": "https://open.spotify.com/user/{}"},
@@ -226,7 +234,7 @@ def privacy_of(record: dict) -> dict:
         result["visibility"] = raw["visibility"]
     if raw.get("calls") in CALLS:
         result["calls"] = raw["calls"]
-    for key in ("friend_requests", "direct_messages"):
+    for key in ("friend_requests", "direct_messages", "show_activity"):
         if isinstance(raw.get(key), bool):
             result[key] = raw[key]
     return result
@@ -647,6 +655,7 @@ class PrivacyBody(BaseModel):
     friend_requests: bool | None = None
     direct_messages: bool | None = None
     calls: str | None = None
+    show_activity: bool | None = None
 
 
 @router.patch("/privacy")
@@ -789,12 +798,21 @@ def _mutual_communities(viewer: dict, target: dict) -> list[dict]:
 
 
 def _activity_of(username: str) -> dict | None:
+    """Kartın "Şu an oynuyor" bilgisi: masaüstü Rich Presence (peer.activity), yoksa 3D oyun masası."""
     from api.presence import get_hub
     from api.table_games import get_table_games
 
     key = _fold_name(username)
-    ids = {peer_id for peer_id, peer in get_hub().peers.items() if _fold_name(str(peer.get("user_id") or "")) == key}
-    return get_table_games().activity_of(ids) if ids else None
+    peers = {peer_id: peer for peer_id, peer in get_hub().peers.items() if _fold_name(str(peer.get("user_id") or "")) == key}
+    for peer in peers.values():
+        activity = peer.get("activity")
+        if isinstance(activity, dict) and activity.get("game_name"):
+            return dict(activity)
+    table = get_table_games().activity_of(set(peers)) if peers else None
+    if not table:
+        return None
+    return {"source": "table", "game_name": table["name"], "game": table["game"], "state": table["state"],
+            "players": table["players"], "seats": table["seats"]}
 
 
 def _status_of(username: str) -> str:
@@ -837,7 +855,7 @@ def profile_card(username: str, request: Request) -> dict:
         "connections": _connections(record) if show else [],
         "mutual_communities": mutual,
         "created_at": str(record.get("created_at") or ""),
-        "activity": _activity_of(target["username"]),
+        "activity": _activity_of(target["username"]) if privacy_of(record).get("show_activity", True) else None,
     }
 
 

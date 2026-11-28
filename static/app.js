@@ -6,10 +6,11 @@
     document.querySelectorAll(".float-pop").forEach((node) => node.classList.add("hidden"));
     if (!open) return;
     panel.classList.remove("hidden");
+    const z = window.bcdUiZoom ? window.bcdUiZoom() : 1; // CSS zoom yedeği: görüntü px -> CSS px
     const rect = anchor.getBoundingClientRect();
-    const left = Math.min(rect.left, window.innerWidth - 300);
+    const left = Math.min(rect.left / z, window.innerWidth / z - 300);
     panel.style.left = Math.max(8, left) + "px";
-    panel.style.top = Math.min(rect.bottom + 8, window.innerHeight - 220) + "px";
+    panel.style.top = Math.min(rect.bottom / z + 8, window.innerHeight / z - 220) + "px";
   }
 
   function toggleChat() {
@@ -284,14 +285,14 @@
     });
   }
 
-  ["stage-mic", "stage-deafen", "stage-camera", "stage-share", "stage-3d", "stage-leave"].forEach((id) => {
+  // Ekran paylaşımı butonu (stage-share) kendi açılır penceresini açar: static/sharepop.js.
+  ["stage-mic", "stage-deafen", "stage-camera", "stage-3d", "stage-leave"].forEach((id) => {
     const button = document.getElementById(id);
     if (!button) return;
     const target = {
       "stage-mic": "room-mic",
       "stage-deafen": "dock-deafen",
       "stage-camera": "voice-camera",
-      "stage-share": "room-share",
       "stage-3d": "room-3d",
       "stage-leave": "room-leave"
     }[id];
@@ -335,6 +336,17 @@
       paintFull();
     });
     document.addEventListener("fullscreenchange", paintFull);
+    // Sesli sahneden çıkılınca (3D oda, metin kanalı, başka topluluk) sahne tam ekranı ve
+    // uygulama içi tam sahne modu kapanır: kenar çubukları ve "Sesli sohbette" paneli geri gelir.
+    new MutationObserver(() => {
+      if (document.body.dataset.view === "voice") return;
+      const fullEl = document.fullscreenElement;
+      if (fullEl && fullEl.closest && fullEl.closest("#view-voice")) document.exitFullscreen().catch(() => {});
+      if (document.body.classList.contains("stage-full")) {
+        document.body.classList.remove("stage-full");
+        paintFull();
+      }
+    }).observe(document.body, { attributes: true, attributeFilter: ["data-view"] });
     document.addEventListener("keydown", (event) => {
       if (event.key === "Escape" && document.body.classList.contains("stage-full")) {
         document.body.classList.remove("stage-full");

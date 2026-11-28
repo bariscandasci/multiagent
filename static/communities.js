@@ -3,7 +3,7 @@
   // Yetkisiz butonlar gizlenir; asıl denetim sunucudadır (api/communities.py).
   const DEFAULT_ID = "bcd";
   const ACTIVE_KEY = "bcd-community";
-  const state = { list: [], active: DEFAULT_ID, detail: null, online: new Set() };
+  const state = { list: [], active: DEFAULT_ID, detail: null, online: new Set(), activities: {} };
 
   function readActive() {
     try { return localStorage.getItem(ACTIVE_KEY) || DEFAULT_ID; } catch (error) { return DEFAULT_ID; }
@@ -149,29 +149,16 @@
         });
         row.append(button);
         box.append(row);
-        if (kind === "voice" && window.bcdVoicePeople) {
-          const people = window.bcdVoicePeople(channel.key);
-          // Müzik çalan kanalda Müzik Botu da listelenir.
-          if (window.bcdMusic && window.bcdMusic.activeIn(channel.key)) {
-            people.push({ name: "Müzik Botu", speaking: window.bcdMusic.playingIn(channel.key), muted: false, bot: true });
-          }
-          if (people.length) {
-            const roster = el("ul", "voice-roster");
-            people.forEach((person) => {
-              const item = el("li", person.speaking ? "is-speaking" : "");
-              const avatar = el("span", "avatar sm");
-              paintAvatar(avatar, person.name, person.avatar);
-              item.append(avatar, el("span", "", person.name + (person.muted ? " 🔇" : "")));
-              // Sağ tıkla kullanıcı ses menüsü (collab.js); yerel susturulan kişide kırmızı simge.
-              if (person.id) item.dataset.peer = person.id;
-              if (person.localMuted) item.append(el("span", "local-mute-icon is-text", "🔇"));
-              roster.append(item);
-            });
-            box.append(roster);
-          }
+        if (kind === "voice") {
+          // Katılımcılar (avatar, ad, mikrofon / kulaklık durumu) varsayılan sunucudaki sesli
+          // kanallarla aynı satırla collab.js tarafından doldurulur ve ses durumu değiştikçe güncellenir.
+          const roster = el("ul", "voice-roster");
+          roster.dataset.voiceRoster = channel.key;
+          box.append(roster);
         }
       });
     });
+    if (window.bcdFillVoiceRosters) window.bcdFillVoiceRosters();
   }
 
   // ---- Üye listesi: rollere göre gruplu, rütbe sırasıyla ----
@@ -222,19 +209,44 @@
   }
 
   function memberRow(member, role) {
-    const online = state.online.has(String(member.username).toLocaleLowerCase("tr"));
+    const key = String(member.username).toLocaleLowerCase("tr");
+    const online = state.online.has(key);
     const row = el("li", "member-row" + (online ? "" : " offline"));
     row.dataset.profileUser = member.username;
+    row.dataset.username = member.username || "";
     const avatar = el("span", "avatar sm");
     const me = String(window.officeIdentity && (window.officeIdentity.username || window.officeIdentity.userId) || "").toLocaleLowerCase("tr");
-    const self = me && me === String(member.username).toLocaleLowerCase("tr");
+    const self = me && me === key;
     paintAvatar(avatar, member.name, (self && window.officeIdentity && window.officeIdentity.avatar) || member.avatar);
     const dot = el("span", "member-dot" + (online ? " is-online" : ""));
     avatar.append(dot);
+    const body = el("div", "member-body");
     const name = el("span", "member-name", member.name);
     name.style.color = role.color || "";
     name.title = member.title ? member.name + " · " + member.title : member.name;
-    row.append(avatar, name);
+    body.append(name);
+    const activity = (state.activities && state.activities[key]) || (window.bcdActivities && window.bcdActivities[key]);
+    if (activity && activity.game_name) {
+      const line = el("span", "member-activity");
+      line.title = activity.game_name + " oynuyor";
+      if (window.bcdActivityArt) line.append(window.bcdActivityArt(activity));
+      else {
+        const art = el("span", "member-activity-art");
+        if (activity.game_image) {
+          const img = document.createElement("img");
+          img.className = "member-activity-img";
+          img.src = activity.game_image;
+          img.alt = "";
+          art.append(img);
+        }
+        line.append(art);
+      }
+      const text = el("span", "member-activity-text");
+      text.append(el("strong", "member-activity-game", activity.game_name), el("span", "member-activity-verb", " oynuyor"));
+      line.append(text);
+      body.append(line);
+    }
+    row.append(avatar, body);
     const below = member.rank < myRank();
     if (!self && below && has("manage_roles") && member.role !== "owner") {
       const select = el("select", "member-role");
@@ -258,10 +270,19 @@
       kick.type = "button";
       kick.setAttribute("aria-label", member.name + " üyesini topluluktan at");
       kick.addEventListener("click", async () => {
-        if (!window.confirm(member.name + " topluluktan atılsın mı?")) return;
+        const ok = await window.bcdConfirm({
+          title: "Üyeyi At",
+          message: member.name + " topluluktan atılsın mı?",
+          confirmText: "At",
+          cancelText: "İptal",
+          danger: true,
+          preview: "@" + member.username,
+        });
+        if (!ok) return;
         try {
           await api("/api/communities/" + state.active + "/members/" + encodeURIComponent(member.username), { method: "DELETE" });
           await refresh();
+          if (window.bcdToast) window.bcdToast({ type: "success", message: member.name + " topluluktan atıldı." });
         } catch (error) { toast(error.message); }
       });
       row.append(kick);
@@ -720,11 +741,19 @@
       const leave = el("button", "community-danger", "Topluluktan ayrıl");
       leave.type = "button";
       leave.addEventListener("click", async () => {
-        if (!window.confirm(detail.name + " topluluğundan ayrılmak istiyor musunuz?")) return;
+        const ok = await window.bcdConfirm({
+          title: "Topluluktan Ayrıl",
+          message: detail.name + " topluluğundan ayrılmak istiyor musunuz?",
+          confirmText: "Ayrıl",
+          cancelText: "İptal",
+          danger: true,
+        });
+        if (!ok) return;
         try {
           await api("/api/communities/" + state.active + "/members/me", { method: "DELETE" });
           closePanels();
           await select(DEFAULT_ID);
+          if (window.bcdToast) window.bcdToast({ type: "success", message: "Topluluktan ayrıldınız." });
         } catch (failure) { fail(failure); }
       });
       card.append(leave);
@@ -753,6 +782,7 @@
   }
   window.addEventListener("bcd:presence", (event) => {
     state.online = new Set(((event.detail && event.detail.online) || []).map((name) => String(name).toLocaleLowerCase("tr")));
+    state.activities = (event.detail && event.detail.activities) || {};
     paintMembers();
     if (state.active !== DEFAULT_ID) paintChannels();
   });

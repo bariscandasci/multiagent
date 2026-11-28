@@ -33,12 +33,17 @@
   function place(x, y) {
     const width = card.offsetWidth;
     const height = card.offsetHeight;
+    const z = window.bcdUiZoom ? window.bcdUiZoom() : 1; // CSS zoom yedeği: görüntü px -> CSS px
+    const vw = window.innerWidth / z;
+    const vh = window.innerHeight / z;
+    x /= z;
+    y /= z;
     // Tıklanan noktanın sağında; sığmazsa solunda. Ekran dışına taşmaz.
     let left = x + 14;
-    if (left + width > window.innerWidth - 12) left = x - width - 14;
+    if (left + width > vw - 12) left = x - width - 14;
     let top = y - 24;
-    card.style.left = Math.max(12, Math.min(left, window.innerWidth - width - 12)) + "px";
-    card.style.top = Math.max(12, Math.min(top, window.innerHeight - height - 12)) + "px";
+    card.style.left = Math.max(12, Math.min(left, vw - width - 12)) + "px";
+    card.style.top = Math.max(12, Math.min(top, vh - height - 12)) + "px";
   }
 
   // Arkadaşlık bölümü: arkadaş / gönderilmiş istek / gelen istek / hiçbiri.

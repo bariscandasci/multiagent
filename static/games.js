@@ -440,9 +440,13 @@
     okeyGhost.hidden = false;
     okeyGhost.classList.remove("hidden");
     okeyGhost.innerHTML = tileHtml(tile);
-    okeyGhost.style.left = event.clientX + "px";
-    okeyGhost.style.top = event.clientY + "px";
+    okeyGhost.style.left = event.clientX / uiZoom() + "px";
+    okeyGhost.style.top = event.clientY / uiZoom() + "px";
     tileEl.classList.add("is-dragging");
+  }
+
+  function uiZoom() {
+    return window.bcdUiZoom ? window.bcdUiZoom() : 1; // CSS zoom yedeği: görüntü px -> CSS px
   }
 
   function onPointerMove(event) {
@@ -450,8 +454,8 @@
     const dx = event.clientX - drag.startX;
     const dy = event.clientY - drag.startY;
     if (Math.hypot(dx, dy) > 4) drag.moved = true;
-    okeyGhost.style.left = event.clientX + "px";
-    okeyGhost.style.top = event.clientY + "px";
+    okeyGhost.style.left = event.clientX / uiZoom() + "px";
+    okeyGhost.style.top = event.clientY / uiZoom() + "px";
   }
 
   function slotFromPoint(x, y) {

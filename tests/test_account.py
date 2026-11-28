@@ -193,7 +193,10 @@ def test_privacy_connections_export_and_danger_zone(monkeypatch):
     try:
         assert ada.patch("/api/account/privacy", json={"visibility": "herkes"}).status_code == 422
         saved = ada.patch("/api/account/privacy", json={"visibility": "friends", "friend_requests": False, "calls": "nobody"}).json()
-        assert saved["privacy"] == {"visibility": "friends", "friend_requests": False, "direct_messages": True, "calls": "nobody"}
+        assert saved["privacy"] == {
+            "visibility": "friends", "friend_requests": False, "direct_messages": True,
+            "calls": "nobody", "show_activity": True,
+        }
         assert deniz.post("/api/social/requests", json={"username": "ada"}).status_code == 403
         ada.patch("/api/account/privacy", json={"friend_requests": True, "direct_messages": False})
         assert deniz.post("/api/social/requests", json={"username": "ada"}).status_code == 200
@@ -414,6 +417,6 @@ def test_profile_card_shows_in_app_game_activity(monkeypatch):
             a.send_json({"type": "game", "action": "join", "table_id": "okey101", "seat": 0})
             a.receive_json()
             activity = deniz.get("/api/account/card/ada").json()["activity"]
-            assert activity == {"type": "game", "game": "okey101", "name": "Okey 101", "state": "Masada bekliyor", "players": 1, "seats": 4}
+            assert activity == {"source": "table", "game_name": "Okey 101", "game": "okey101", "state": "Masada bekliyor", "players": 1, "seats": 4}
     finally:
         _close(ada, deniz)

@@ -22,7 +22,7 @@ def test_mentions_map_the_department_tags():
 
 def test_channel_page_and_script_are_served():
     with _client() as client:
-        page = client.get("/")
+        page = client.get("/app")
         script = client.get("/collab.js")
         channels = client.get("/api/channels")
     assert page.status_code == 200
@@ -31,15 +31,15 @@ def test_channel_page_and_script_are_served():
     assert 'id="nav-projeler"' in page.text
     assert "Genel Toplantı Odası" in page.text
     assert ">3D Oda</button>" in page.text
-    assert 'src="/collab.js?v=20261128-14"' in page.text
+    assert 'src="/collab.js?v=20261128-17"' in page.text
     assert 'src="/bots.js?v=20261128-1"' in page.text
     assert 'id="view-bots"' in page.text
     assert 'id="nav-bots"' in page.text
     assert "Kayıtlı Ekip Üyeleri" in page.text
     assert "← Odaya Dön (ESC)" in page.text
     assert "3D Odadan Çık" in page.text
-    assert "✕ Videoyu / Yayını Kapat" in page.text
-    assert "TOPLANTI EKRANI" in page.text
+    assert 'id="screen-panel"' not in page.text
+    assert 'src="/sharepop.js?v=20261128-2"' in page.text
     assert "function uniquePeople" in script.text
     assert script.status_code == 200
     assert "/ws/office" in script.text
@@ -96,10 +96,18 @@ def test_two_employees_share_pose_chat_and_screen():
                 assert signal["type"] == "signal"
                 assert signal["from"] == second_welcome["self"]["id"]
 
-            left = first.receive_json()
-            board = first.receive_json()
+            left = None
+            board = None
+            for _ in range(10):
+                event = first.receive_json()
+                if event.get("type") == "peer-left":
+                    left = event
+                elif event.get("type") == "media":
+                    board = event
+                if left and board:
+                    break
             assert left == {"type": "peer-left", "id": second_welcome["self"]["id"]}
-            assert board["type"] == "media"
+            assert board is not None and board["type"] == "media"
             assert board["mode"] == "board"
             listing = client.get("/api/channels")
     body = listing.json()

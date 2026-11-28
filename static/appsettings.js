@@ -35,11 +35,42 @@
   }
 
   // ---- Uygula ----
-  function applyZoom() {
-    // 3D ofiste yakınlaştırma kapalı: Three.js fare/ışın koordinatları CSS zoom ile kayar.
-    const inOffice = document.body && document.body.dataset.view === "office";
-    document.documentElement.style.zoom = inOffice || prefs.zoom === 100 ? "" : String(prefs.zoom / 100);
+  // Yakınlaştırma: masaüstü uygulamasında Chromium'un yerel sayfa yakınlaştırması (webFrame) kullanılır;
+  // her şey (100vh, fare koordinatları, 3D sahne) doğru ölçeklenir. Tarayıcıda CSS zoom yedeği vardır:
+  // görünüm birimleri (vh/vw) --app-zoom ile telafi edilir, JS ile konumlanan pencereler bcdUiZoom()'a
+  // böler. 3D ofiste yedek kapalıdır (Three.js ışın koordinatları CSS zoom ile kayar).
+  const ZOOM_MIN = 50;
+  const ZOOM_MAX = 200;
+  const nativeZoom = Boolean(window.bcdDesktop && typeof window.bcdDesktop.setZoomFactor === "function");
+  let cssZoom = 1;
+  function clampZoom(value) {
+    const number = Math.round(Number(value) || 100);
+    return Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, number));
   }
+  function applyZoom() {
+    const factor = clampZoom(prefs.zoom) / 100;
+    const root = document.documentElement;
+    if (nativeZoom) {
+      window.bcdDesktop.setZoomFactor(factor);
+      cssZoom = 1;
+    } else {
+      const inOffice = document.body && document.body.dataset.view === "office";
+      cssZoom = inOffice ? 1 : factor;
+    }
+    root.style.zoom = cssZoom === 1 ? "" : String(cssZoom);
+    root.style.setProperty("--app-zoom", String(cssZoom));
+  }
+  window.bcdUiZoom = () => cssZoom;
+  function setZoom(value) {
+    prefs.zoom = clampZoom(value);
+    save();
+    const input = $("look-zoom");
+    if (input) input.value = prefs.zoom;
+    const read = $("look-zoom-read");
+    if (read) read.textContent = prefs.zoom + "%";
+    applyZoom();
+  }
+  window.bcdSetZoom = setZoom;
 
   let wallpaper = "";
   function applyAll() {
@@ -197,15 +228,32 @@
     }));
   }
 
-  wireRange("look-zoom", "zoom", (value) => value + "%");
+  // Kaydırıcı sürüklenirken yalnız değer gösterilir; bırakınca uygulanır (sürüklerken arayüzün
+  // ölçeklenip kaydırıcının imlecin altından kaçması engellenir).
+  const zoomInput = $("look-zoom");
+  if (zoomInput) {
+    zoomInput.value = prefs.zoom;
+    $("look-zoom-read").textContent = prefs.zoom + "%";
+    zoomInput.addEventListener("input", () => { $("look-zoom-read").textContent = zoomInput.value + "%"; });
+    zoomInput.addEventListener("change", () => setZoom(zoomInput.value));
+  }
   const zoomReset = $("look-zoom-reset");
-  if (zoomReset) zoomReset.addEventListener("click", () => {
-    prefs.zoom = 100;
-    $("look-zoom").value = 100;
-    $("look-zoom-read").textContent = "100%";
-    save();
-    applyAll();
-  });
+  if (zoomReset) zoomReset.addEventListener("click", () => setZoom(100));
+  // Ctrl + / Ctrl - / Ctrl 0 (masaüstü uygulamasında menü yok; tarayıcıda kendi yakınlaştırması çalışır).
+  const ZOOM_STEPS = [50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200];
+  if (nativeZoom) {
+    window.addEventListener("keydown", (event) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+      const current = clampZoom(prefs.zoom);
+      let next = null;
+      if (event.key === "+" || event.key === "=" || event.code === "NumpadAdd") next = ZOOM_STEPS.find((step) => step > current) || ZOOM_MAX;
+      else if (event.key === "-" || event.code === "NumpadSubtract") next = [...ZOOM_STEPS].reverse().find((step) => step < current) || ZOOM_MIN;
+      else if (event.key === "0" || event.code === "Numpad0") next = 100;
+      if (next === null) return;
+      event.preventDefault();
+      setZoom(next);
+    });
+  }
   wireRange("look-chat-font", "chatFont", (value) => (value ? value + "px" : "Varsayılan"));
   wireSwitch("look-wallpaper", "wallpaper");
 

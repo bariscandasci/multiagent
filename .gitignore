@@ -18,7 +18,10 @@ data/bilgi_bankasi/
 data/oturumlar/
 projeler/*.pdf
 desktop-app/node_modules/
-static/downloads/
+static/downloads/*
+!static/downloads/BCD-Ofis-Setup.exe
+!static/downloads/BCD-Ofis-Setup.exe.blockmap
+!static/downloads/latest.yml
 logs/
 
 # Kullanıcı yüklemeleri (sohbet ekleri, profil fotoğrafları) depoya girmez.

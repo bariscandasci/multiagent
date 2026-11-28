@@ -1,12 +1,15 @@
 const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, session, desktopCapturer, shell } = require("electron");
+const { execFile } = require("child_process");
 const fs = require("fs");
 const path = require("path");
+const { promisify } = require("util");
+const execFileAsync = promisify(execFile);
 
 // Sunucu adresi: BCD_SERVER_URL / NEXT_PUBLIC_SERVER_URL (ör. bulut adresi) veya eski BCD_OFFICE_URL.
 const SERVER_URL = (process.env.BCD_SERVER_URL || process.env.NEXT_PUBLIC_SERVER_URL || "").trim().replace(/\/+$/, "");
 // Varsayılan: 7/24 açık bulut sunucusu (Railway).
 const DEFAULT_SERVER_URL = "https://web-production-a8fb4588.up.railway.app";
-const START_URL = process.env.BCD_OFFICE_URL || (SERVER_URL || DEFAULT_SERVER_URL) + "/giris";
+const START_URL = process.env.BCD_OFFICE_URL || (SERVER_URL || DEFAULT_SERVER_URL) + "/app";
 // Masaüstü kabuğunun güncellemeleri (latest.yml + kurulum dosyası) bu adresten okunur.
 // Varsayılan: ofis sunucusunun /updates/ yolu. Başka bir sunucu için BCD_UPDATE_URL tanımlanabilir.
 const UPDATE_URL = process.env.BCD_UPDATE_URL || new URL("/updates/", START_URL).toString();
@@ -24,6 +27,7 @@ let mainWindow = null;
 let launched = false;
 let tray = null;
 let quitting = false;
+const startHidden = process.argv.includes("--hidden") || process.argv.includes("/hidden");
 
 // ---- Sistem tepsisi: X ile pencere gizlenir, uygulama tepside çalışmaya devam eder ----
 const SETTINGS_FILE = () => path.join(app.getPath("userData"), "desktop-settings.json");
@@ -47,12 +51,45 @@ function writeSettings(change) {
 }
 
 function closeToTray() {
+  // Discord gibi: kapatma her zaman tepsiye indirir (açıkça kapatılmadıkça).
   return readSettings().closeToTray !== false;
+}
+
+function activityEnabled() {
+  return readSettings().activityEnabled !== false;
+}
+
+function openAtLoginEnabled() {
+  return readSettings().openAtLogin === true;
+}
+
+function applyLoginItemSettings(enabled) {
+  const on = Boolean(enabled);
+  writeSettings({ openAtLogin: on });
+  try {
+    app.setLoginItemSettings({
+      openAtLogin: on,
+      openAsHidden: on,
+      path: process.execPath,
+      args: on ? ["--hidden"] : [],
+    });
+  } catch (_) { /* paket dışı / desteklenmeyen ortam */ }
+  return on;
+}
+
+function syncLoginItemFromOs() {
+  try {
+    const settings = app.getLoginItemSettings({ path: process.execPath, args: ["--hidden"] });
+    if (typeof settings.openAtLogin === "boolean") {
+      writeSettings({ openAtLogin: settings.openAtLogin });
+    }
+  } catch (_) { /* yok */ }
 }
 
 function showMain() {
   if (!mainWindow || mainWindow.isDestroyed()) {
-    if (launched) createWindow();
+    createWindow({ reveal: true });
+    launched = true;
     return;
   }
   if (mainWindow.isMinimized()) mainWindow.restore();
@@ -60,16 +97,55 @@ function showMain() {
   mainWindow.focus();
 }
 
+function hideToTray() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  mainWindow.hide();
+}
+
+function trayTooltip() {
+  if (activeGame && activeGame.name) return "BCD Ofis · " + activeGame.name + " oynuyor";
+  return "BCD Ofis";
+}
+
+function refreshTrayMenu() {
+  if (!tray) return;
+  const scanning = activityEnabled();
+  tray.setToolTip(trayTooltip());
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: "BCD Ofis'i Aç", click: showMain },
+    {
+      label: scanning ? "Oyun Taraması: Aktif" : "Oyun Taraması: Kapalı",
+      type: "checkbox",
+      checked: scanning,
+      click: (item) => {
+        writeSettings({ activityEnabled: item.checked });
+        if (!item.checked) {
+          activeGame = null;
+          lastActivityKey = "";
+          broadcastActivity(null);
+        } else {
+          lastActivityKey = "";
+          scanGames(true);
+        }
+        refreshTrayMenu();
+      },
+    },
+    { type: "separator" },
+    {
+      label: "Tamamen Çıkış Yap",
+      click: () => {
+        quitting = true;
+        app.quit();
+      },
+    },
+  ]));
+}
+
 function createTray() {
   if (tray) return;
   const image = nativeImage.createFromPath(path.join(__dirname, "icon.ico"));
   tray = new Tray(image.isEmpty() ? nativeImage.createEmpty() : image);
-  tray.setToolTip("BCD TECHNOLOGIES");
-  tray.setContextMenu(Menu.buildFromTemplate([
-    { label: "Uygulamayı Aç", click: showMain },
-    { type: "separator" },
-    { label: "Tamamen Çıkış Yap", click: () => { quitting = true; app.quit(); } },
-  ]));
+  refreshTrayMenu();
   tray.on("click", showMain);
   tray.on("double-click", showMain);
 }
@@ -77,7 +153,327 @@ function createTray() {
 ipcMain.on("desktop:show", showMain);
 ipcMain.on("desktop:close-to-tray", (_event, enabled) => writeSettings({ closeToTray: Boolean(enabled) }));
 ipcMain.handle("desktop:get-close-to-tray", () => closeToTray());
-app.on("before-quit", () => { quitting = true; });
+ipcMain.handle("desktop:get-activity-enabled", () => activityEnabled());
+ipcMain.on("desktop:set-activity-enabled", (_event, enabled) => {
+  writeSettings({ activityEnabled: Boolean(enabled) });
+  if (!enabled) {
+    activeGame = null;
+    lastActivityKey = "";
+    broadcastActivity(null);
+  } else {
+    lastActivityKey = "";
+    scanGames();
+  }
+  refreshTrayMenu();
+});
+ipcMain.on("desktop:set-custom-games", (_event, games) => {
+  writeSettings({ customGames: Array.isArray(games) ? games.slice(0, 40) : [] });
+  refreshCatalog();
+  lastActivityKey = "";
+  scanGames();
+});
+ipcMain.handle("desktop:get-open-at-login", () => {
+  syncLoginItemFromOs();
+  return openAtLoginEnabled();
+});
+ipcMain.on("desktop:set-open-at-login", (_event, enabled) => {
+  applyLoginItemSettings(enabled);
+});
+ipcMain.handle("desktop:get-activity", () => (activeGame ? activityPayload(activeGame) : { clear: true }));
+ipcMain.handle("desktop:scan-now", async () => {
+  await scanGames(true);
+  return {
+    activity: activeGame ? activityPayload(activeGame) : null,
+    matched_exe: activeGame ? activeGame.exe : null,
+    matched_via: activeGame && activeGame._via ? activeGame._via : null,
+    process_count: lastProcessCount,
+    source: "electron",
+  };
+});
+ipcMain.on("desktop:request-activity", (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (!win || win.isDestroyed()) return;
+  // Anında mevcut durumu gönder; yoksa zorla tara.
+  if (activeGame) {
+    win.webContents.send("desktop:activity", activityPayload(activeGame));
+  } else {
+    scanGames(true).then(() => {
+      if (!win.isDestroyed()) {
+        win.webContents.send("desktop:activity", activeGame ? activityPayload(activeGame) : { clear: true });
+      }
+    });
+  }
+});
+app.on("before-quit", () => {
+  quitting = true;
+  stopGameWatcher();
+});
+
+// ---- Oyun algılama (Rich Presence): 4 sn'de bir Windows tasklist taraması ----
+let gameWatcherTimer = null;
+let lastActivityKey = "";
+let gameCatalog = [];
+let activeGame = null;
+let lastProcessCount = 0;
+
+function refreshCatalog() {
+  const paths = [
+    path.join(__dirname, "game_catalog.json"),
+    path.join(process.resourcesPath || "", "game_catalog.json"),
+  ];
+  let loaded = [];
+  for (const file of paths) {
+    try {
+      const raw = JSON.parse(fs.readFileSync(file, "utf8"));
+      if (Array.isArray(raw.games)) {
+        loaded = raw.games.filter((g) => g && g.exe && !g.ignore);
+        break;
+      }
+    } catch (_) { /* sonraki yol */ }
+  }
+  gameCatalog = loaded.slice();
+  const custom = readSettings().customGames || [];
+  custom.forEach((item) => {
+    if (item && item.exe && item.name) {
+      const row = { exe: String(item.exe), name: String(item.name) };
+      if (item.steam_appid) row.steam_appid = Number(item.steam_appid) || 0;
+      gameCatalog.push(row);
+    }
+  });
+}
+
+function steamCapsuleUrl(appid) {
+  const id = Number(appid) || 0;
+  if (id <= 0) return "";
+  return "https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/" + id + "/capsule_184x69.jpg";
+}
+
+async function findProcessPath(exeName) {
+  const target = String(exeName || "").toLowerCase();
+  if (!target || process.platform !== "win32") return "";
+  const stem = target.endsWith(".exe") ? target.slice(0, -4) : target;
+  // PowerShell: çalışan sürecin tam yolu
+  const script = [
+    "$ErrorActionPreference='SilentlyContinue'",
+    "$n='" + stem.replace(/'/g, "") + "'",
+    "Get-CimInstance Win32_Process | Where-Object { $_.Name -and $_.Name.ToLower() -eq ($n + '.exe') } | Select-Object -First 1 -ExpandProperty ExecutablePath",
+  ].join("; ");
+  try {
+    const { stdout } = await execFileAsync(
+      "powershell.exe",
+      ["-NoProfile", "-NonInteractive", "-Command", script],
+      { windowsHide: true, timeout: 6000, maxBuffer: 2 * 1024 * 1024 }
+    );
+    const line = String(stdout || "").trim().split(/\r?\n/).map((s) => s.trim()).find(Boolean);
+    if (line && /\.exe$/i.test(line) && fs.existsSync(line)) return line;
+  } catch (_) { /* wmic yedeği */ }
+  try {
+    const { stdout } = await execFileAsync(
+      "wmic",
+      ["process", "where", "name='" + (stem + ".exe").replace(/'/g, "") + "'", "get", "ExecutablePath", "/value"],
+      { windowsHide: true, timeout: 5000, maxBuffer: 2 * 1024 * 1024 }
+    );
+    const match = /ExecutablePath=(.+)/i.exec(String(stdout || ""));
+    const line = match ? match[1].trim() : "";
+    if (line && fs.existsSync(line)) return line;
+  } catch (_) { /* yok */ }
+  return "";
+}
+
+async function resolveGameImage(game) {
+  const appid = Number(game && game.steam_appid) || 0;
+  if (appid > 0) return steamCapsuleUrl(appid);
+  const exe = String((game && game.exe) || "");
+  if (!exe) return "";
+  try {
+    const exePath = await findProcessPath(exe);
+    if (!exePath) return "";
+    const image = await app.getFileIcon(exePath, { size: "normal" });
+    if (!image || image.isEmpty()) return "";
+    return image.toDataURL();
+  } catch (_) {
+    return "";
+  }
+}
+
+const GAME_ALIASES = {
+  cs2: "cs2.exe",
+  csgo: "csgo.exe",
+  valorant: "VALORANT-Win64-Shipping.exe",
+  "league of legends": "League of Legends.exe",
+  league: "League of Legends.exe",
+  gta5: "GTA5.exe",
+  gtav: "GTA5.exe",
+  minecraft: "Minecraft.exe",
+  javaw: "javaw.exe",
+  rocketleague: "RocketLeague.exe",
+  eldenring: "eldenring.exe",
+  fc24: "fc24.exe",
+  fc25: "fc25.exe",
+};
+
+function catalogMaps() {
+  const byExe = new Map();
+  const byStem = new Map();
+  gameCatalog.forEach((game) => {
+    const exe = String(game.exe || "").toLowerCase();
+    if (!exe) return;
+    byExe.set(exe, game);
+    const stem = exe.endsWith(".exe") ? exe.slice(0, -4) : exe;
+    byStem.set(stem, game);
+  });
+  return { byExe, byStem };
+}
+
+async function listProcessNames() {
+  if (process.platform !== "win32") {
+    try {
+      const { stdout } = await execFileAsync("ps", ["-A", "-o", "comm="], { windowsHide: true, timeout: 4000 });
+      return String(stdout || "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+    } catch (_) {
+      return [];
+    }
+  }
+  try {
+    const { stdout } = await execFileAsync("tasklist", ["/FO", "CSV", "/NH"], {
+      windowsHide: true,
+      timeout: 5000,
+      maxBuffer: 8 * 1024 * 1024,
+      encoding: "utf8",
+    });
+    return String(stdout || "").split(/\r?\n/).map((line) => {
+      const match = /^"([^"]+)"/.exec(line.trim());
+      return match ? match[1] : "";
+    }).filter(Boolean);
+  } catch (_) {
+    // encoding/locale sorununda ham buffer dene
+    try {
+      const { stdout } = await execFileAsync("tasklist", ["/FO", "CSV", "/NH"], {
+        windowsHide: true,
+        timeout: 5000,
+        maxBuffer: 8 * 1024 * 1024,
+      });
+      return String(stdout || "").split(/\r?\n/).map((line) => {
+        const match = /^"([^"]+)"/.exec(line.trim());
+        return match ? match[1] : "";
+      }).filter(Boolean);
+    } catch (__) {
+      return [];
+    }
+  }
+}
+
+function matchGame(names) {
+  const { byExe, byStem } = catalogMaps();
+  const bases = names.map((name) => String(name).split(/[/\\]/).pop().toLowerCase()).filter(Boolean);
+  const stems = bases.map((base) => (base.endsWith(".exe") ? base.slice(0, -4) : base));
+
+  for (const base of bases) {
+    const hit = byExe.get(base);
+    if (hit) return Object.assign({ _via: "exact:" + base }, hit);
+  }
+  for (const stem of stems) {
+    const hit = byStem.get(stem);
+    if (hit) return Object.assign({ _via: "stem:" + stem }, hit);
+  }
+  for (const stem of stems) {
+    const alias = GAME_ALIASES[stem];
+    if (!alias) continue;
+    const hit = byExe.get(String(alias).toLowerCase());
+    if (hit) return Object.assign({ _via: "alias:" + stem }, hit);
+  }
+  for (const stem of stems) {
+    if (stem.length < 3) continue;
+    for (const [key, item] of byStem.entries()) {
+      if (key.length < 3) continue;
+      if (stem === key || stem.startsWith(key) || key.startsWith(stem) || stem.includes(key) || key.includes(stem)) {
+        return Object.assign({ _via: "partial:" + stem + "~" + key }, item);
+      }
+    }
+  }
+  return null;
+}
+
+function activityPayload(activity) {
+  if (!activity) return { clear: true };
+  const payload = {
+    game_name: activity.name || activity.game_name,
+    game_icon: "",
+    game_image: activity.game_image || "",
+    started_at: activity.started_at,
+    exe: activity.exe || "",
+  };
+  const appid = Number(activity.steam_appid) || 0;
+  if (appid > 0) payload.steam_appid = appid;
+  if (!payload.game_image && appid > 0) payload.game_image = steamCapsuleUrl(appid);
+  return payload;
+}
+
+function broadcastActivity(activity) {
+  const payload = activityPayload(activity);
+  BrowserWindow.getAllWindows().forEach((win) => {
+    if (!win.isDestroyed()) win.webContents.send("desktop:activity", payload);
+  });
+  if (tray) {
+    tray.setToolTip(trayTooltip());
+    refreshTrayMenu();
+  }
+}
+
+async function scanGames(force) {
+  if (readSettings().activityEnabled === false) {
+    if (activeGame || force) {
+      activeGame = null;
+      lastActivityKey = "";
+      broadcastActivity(null);
+    }
+    return;
+  }
+  const names = await listProcessNames();
+  lastProcessCount = names.length;
+  const hit = matchGame(names);
+  const key = hit ? String(hit.exe).toLowerCase() : "";
+  if (!force && key === lastActivityKey) return;
+  lastActivityKey = key;
+  if (!hit) {
+    activeGame = null;
+    broadcastActivity(null);
+    return;
+  }
+  if (!activeGame || String(activeGame.exe).toLowerCase() !== key) {
+    const steamId = Number(hit.steam_appid) || 0;
+    activeGame = {
+      name: hit.name,
+      exe: hit.exe,
+      steam_appid: steamId || undefined,
+      game_image: steamId ? steamCapsuleUrl(steamId) : "",
+      started_at: Date.now(),
+      _via: hit._via || "",
+    };
+    if (!activeGame.game_image) {
+      activeGame.game_image = await resolveGameImage(activeGame);
+    }
+  } else {
+    activeGame._via = hit._via || activeGame._via;
+    if (!activeGame.game_image) {
+      activeGame.game_image = await resolveGameImage(activeGame);
+    }
+  }
+  broadcastActivity(activeGame);
+}
+
+function startGameWatcher() {
+  refreshCatalog();
+  if (gameWatcherTimer) return;
+  scanGames(true);
+  gameWatcherTimer = setInterval(() => scanGames(false), 4000);
+  if (gameWatcherTimer.unref) gameWatcherTimer.unref();
+}
+
+function stopGameWatcher() {
+  if (gameWatcherTimer) clearInterval(gameWatcherTimer);
+  gameWatcherTimer = null;
+}
 
 // 3D odada birinci şahıs bakış için imleç kilidi (pointerLock) de izinlidir.
 // Bildirimler (yeni mesaj) ve 3D odada birinci şahıs bakış için imleç kilidi de açıkça izinli.
@@ -120,7 +516,13 @@ function closeSplash() {
   if (splash && !splash.isDestroyed()) splash.close();
 }
 
-function createWindow() {
+function createWindow(options) {
+  const opts = options || {};
+  const shouldReveal = opts.reveal !== false && !startHidden;
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (shouldReveal || opts.reveal) showMain();
+    return mainWindow;
+  }
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 840,
@@ -136,15 +538,17 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
-      // Tepsideyken de bildirimler ve ses bağlantısı çalışsın.
+      // Tepsideyken de bildirimler, WebSocket ve oyun etkinliği çalışsın.
       backgroundThrottling: false,
     },
   });
   mainWindow.setMenuBarVisibility(false);
   mainWindow.on("close", (event) => {
-    if (quitting || !closeToTray()) return;
+    if (quitting) return;
+    // Discord gibi: X = gizle, tepside oyun taraması devam eder.
     event.preventDefault();
-    mainWindow.hide();
+    hideToTray();
+    closeSplash();
   });
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     shell.openExternal(url);
@@ -152,29 +556,44 @@ function createWindow() {
   });
   const reveal = () => {
     if (!mainWindow || mainWindow.isDestroyed() || mainWindow.isVisible()) return;
+    if (!shouldReveal && !opts.reveal) {
+      closeSplash();
+      return;
+    }
     mainWindow.show();
     closeSplash();
   };
   mainWindow.once("ready-to-show", reveal);
   // Sunucu yavaşsa kullanıcı splash ekranında beklemez.
-  setTimeout(reveal, 2500);
+  setTimeout(reveal, shouldReveal ? 2500 : 0);
   mainWindow.on("closed", () => { mainWindow = null; });
+  mainWindow.webContents.on("did-finish-load", () => {
+    // Sayfa (yeniden) yüklendiğinde mevcut oyunu arayüze tekrar ilet.
+    if (activeGame) broadcastActivity(activeGame);
+    else scanGames(true);
+  });
   mainWindow.loadURL(START_URL);
+  return mainWindow;
 }
 
 function openMain() {
   if (launched) return;
   launched = true;
-  createWindow();
   createTray();
+  createWindow({ reveal: !startHidden });
 }
 
 function startUpdateFlow() {
   const started = Date.now();
   const proceed = () => {
-    const wait = Math.max(0, SPLASH_MIN_MS - (Date.now() - started));
+    const wait = startHidden ? 0 : Math.max(0, SPLASH_MIN_MS - (Date.now() - started));
     setTimeout(openMain, wait);
   };
+  if (startHidden) {
+    closeSplash();
+    proceed();
+    return;
+  }
   if (!app.isPackaged) {
     splashStatus({ state: "dev" });
     proceed();
@@ -269,20 +688,35 @@ app.whenReady().then(() => {
     const wantsAudio = Boolean(request && request.audioRequested) && process.platform === "win32";
     callback(wantsAudio ? { video: screen, audio: "loopback" } : { video: screen });
   }, { useSystemPicker: true });
-  createSplash();
-  startUpdateFlow();
+  syncLoginItemFromOs();
+  // Oyun taraması pencere görünür olmasa da çalışır.
+  startGameWatcher();
+  createTray();
+  if (startHidden) {
+    openMain();
+  } else {
+    createSplash();
+    startUpdateFlow();
+  }
   app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    if (BrowserWindow.getAllWindows().length === 0) createWindow({ reveal: true });
+    else showMain();
   });
 });
 
+// Tepsi modunda pencere gizlenince uygulama kapanmaz.
 app.on("window-all-closed", () => {
-  if (process.platform !== "darwin") app.quit();
+  if (quitting) return;
+  if (process.platform === "darwin") return;
+  // Windows/Linux: tepsi + oyun izleyici ayakta kalsın.
+  if (!tray) createTray();
 });
 
 // İkinci kez açılınca yeni pencere yerine tepsideki pencere öne gelir.
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on("second-instance", showMain);
+  app.on("second-instance", (_event, argv) => {
+    if (!(argv || []).includes("--hidden") && !(argv || []).includes("/hidden")) showMain();
+  });
 }

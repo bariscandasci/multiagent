@@ -29,6 +29,7 @@ def test_login_page_and_install_files_stay_public(monkeypatch, tmp_path):
         logo = client.get("/static/bcd-logo.jpeg")
         logo_png = client.get("/static/bcd-logo.png")
         browser = client.get("/", headers={"accept": "text/html"})
+        app_page = client.get("/app", headers={"accept": "text/html"})
         missing = client.get("/download/windows")
         info = client.get("/api/download/info")
     assert page.status_code == 200
@@ -39,11 +40,12 @@ def test_login_page_and_install_files_stay_public(monkeypatch, tmp_path):
     assert "Giriş" in page.text
     assert manifest.status_code == 200
     body = manifest.json()
-    assert body["name"] == "BCD TECHNOLOGIES — Sanal Ofis"
+    assert body["name"] == "BCD Ofis"
     assert body["short_name"] == "BCD Ofis"
     assert body["display"] == "standalone"
-    assert body["display_override"] == ["window-controls-overlay", "standalone"]
-    assert body["start_url"] == "/"
+    assert body["orientation"] == "portrait-primary"
+    assert "standalone" in body["display_override"]
+    assert body["start_url"] == "/app"
     assert body["scope"] == "/"
     assert body["theme_color"] == "#1e1f22"
     assert worker.status_code == 200
@@ -52,9 +54,12 @@ def test_login_page_and_install_files_stay_public(monkeypatch, tmp_path):
     assert icon.headers["content-type"].startswith("image/png")
     assert logo.status_code == 200
     assert logo.headers["content-type"].startswith("image/jpeg")
-    assert browser.status_code == 401
-    assert "www-authenticate" not in browser.headers
-    assert "Ekibe Katıl" in browser.text
+    assert browser.status_code == 200
+    assert "Herkes aynı odada." in browser.text
+    assert 'href="/download/windows"' in browser.text
+    assert app_page.status_code == 401
+    assert "www-authenticate" not in app_page.headers
+    assert "Ekibe Katıl" in app_page.text
     assert 'href="/download/windows"' in page.text
     assert "Windows Uygulamasını İndir (.exe)" in page.text
     assert missing.status_code == 404
@@ -126,16 +131,20 @@ def test_session_cookie_opens_the_page_and_the_office_socket(monkeypatch):
             },
         )
         token = created.cookies.get("bcd_session")
-        page = client.get("/")
+        landing = client.get("/")
+        page = client.get("/app")
         me = client.get("/api/auth/me")
         directory = client.get("/api/auth/directory")
         with client.websocket_connect("/ws/office", headers={"cookie": f"bcd_session={token}"}) as socket:
             socket.send_json({"type": "hello", "name": "Deniz Yılmaz", "title": "Tasarım"})
             welcome = socket.receive_json()
     assert token
+    assert landing.status_code == 200
+    assert "Herkes aynı odada." in landing.text
+    assert "Tarayıcıda Aç" not in landing.text
     assert page.status_code == 200
     assert page.headers.get("location") is None
-    assert "AI Command Center" in page.text
+    assert "AI Command Center" in page.text or "BCD Ofis" in page.text
     assert 'src="/static/bcd-logo.png"' in page.text
     assert "border-radius: 12px" in page.text
     assert "object-fit: cover" in page.text

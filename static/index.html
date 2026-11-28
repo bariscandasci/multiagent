@@ -2,10 +2,14 @@
 <html lang="tr">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>BCD TECHNOLOGIES — AI Command Center</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>BCD Ofis</title>
   <meta name="theme-color" content="#1e1f22">
-  <link rel="manifest" href="/manifest.json?v=20261125">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="BCD Ofis">
+  <meta name="mobile-web-app-capable" content="yes">
+  <link rel="manifest" href="/manifest.json">
   <link rel="icon" href="/favicon.ico" sizes="any">
   <link rel="icon" href="/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="/icon-192.png">
@@ -63,7 +67,7 @@
     html, body { height: 100%; background: #1e1f22; }
     body { margin: 0; color: #dbdee1; font-family: Inter, "Segoe UI", sans-serif; }
     .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); border: 0; }
-    .app { height: 100vh; min-height: 100vh; display: flex; flex-direction: column; }
+    .app { height: calc(100vh / var(--app-zoom, 1)); min-height: calc(100vh / var(--app-zoom, 1)); display: flex; flex-direction: column; }
     .shell { position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: 64px 240px minmax(0, 1fr); background: #1c1d24; }
     body[data-mode="team"] .shell { grid-template-columns: 64px 240px minmax(0, 1fr) 240px; }
     .rail { display: flex; flex-direction: column; align-items: center; gap: 0.45rem; padding: 0.7rem 0; background: #111216; }
@@ -92,7 +96,7 @@
     .voice-roster, .member-list { list-style: none; margin: 0.15rem 0 0.45rem; padding: 0 0.35rem; }
     .voice-roster li, .member-list li { display: flex; align-items: center; gap: 0.45rem; font-size: 0.84rem; color: #dbdee1; padding: 0.22rem 0.35rem; border-radius: 4px; }
     .member-list li.offline { opacity: 0.55; }
-    #team-admin { margin-top: 0.75rem; overflow: auto; max-height: 50vh; }
+    #team-admin { margin-top: 0.75rem; overflow: auto; max-height: calc(50vh / var(--app-zoom, 1)); }
     #team-admin table { width: 100%; border-collapse: collapse; font-size: 0.78rem; }
     #team-admin th, #team-admin td { text-align: left; padding: 0.4rem; border-bottom: 1px solid rgba(255,255,255,0.06); white-space: nowrap; }
     #team-admin button, #logout-button, #invite-copy { border: 0; border-radius: 8px; background: #da373c; color: white; padding: 0.35rem 0.55rem; font: inherit; font-size: 0.75rem; cursor: pointer; }
@@ -107,13 +111,13 @@
     body.room-live main { padding: 0; }
     body.room-live .iso-head, body.room-live .iso-dock { display: none; }
     body.room-live .iso-shell { border: 0; border-radius: 0; padding: 0; background: transparent; }
-    body.room-live .iso-canvas { height: 100vh; min-height: 100vh; margin: 0; border-radius: 0; }
+    body.room-live .iso-canvas { height: calc(100vh / var(--app-zoom, 1)); min-height: calc(100vh / var(--app-zoom, 1)); margin: 0; border-radius: 0; }
     body.room-live .meet-bar { display: flex; position: fixed; left: 50%; bottom: 1.1rem; transform: translateX(-50%); z-index: 40; gap: 0.45rem; align-items: center; padding: 0.55rem 0.75rem; border-radius: 999px; background: #111216; }
     body.room-live .meet-bar button { width: 42px; height: 42px; border: 0; border-radius: 999px; background: #17181e; color: #fafafa; }
     body.room-live .meet-bar .meet-leave { background: #da373c; }
     body.room-live .room-theme { display: flex; position: fixed; top: 0.75rem; right: 0.9rem; z-index: 40; align-items: center; gap: 0.4rem; color: #dbdee1; font-size: 0.75rem; }
     body.room-live .room-theme select { border: 0; border-radius: 6px; background: #111216; color: #dbdee1; padding: 0.35rem 0.5rem; }
-    body.room-live .room-chat { position: fixed; right: 1rem; bottom: 5.2rem; z-index: 40; width: min(340px, 88vw); background: rgba(17,18,22,0.72); border: 0; backdrop-filter: blur(10px); }
+    body.room-live .room-chat { position: fixed; right: 1rem; bottom: 5.2rem; z-index: 40; width: min(340px, calc(88vw / var(--app-zoom, 1))); background: rgba(17,18,22,0.72); border: 0; backdrop-filter: blur(10px); }
     .side { display: flex; flex-direction: column; gap: 0.15rem; }
     .side-kicker { margin: 1rem 0.55rem 0.25rem; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #949ba4; }
     .side-kicker:first-child { margin-top: 0.4rem; }
@@ -196,7 +200,7 @@
     .iso-capsule { display: inline-flex; align-items: center; gap: 0.32rem; flex: none; white-space: nowrap; border-radius: 999px; border: 1px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.07); padding: 0.28rem 0.58rem; color: #fafafa; font-size: 0.68rem; line-height: 1.1; backdrop-filter: blur(14px); }
     .iso-capsule.running { border-color: var(--room, #5865f2); box-shadow: 0 0 18px color-mix(in srgb, var(--room) 55%, transparent); }
     .iso-dot, .role-dot { width: 0.48rem; height: 0.48rem; flex: none; border-radius: 999px; background: var(--room, #5865f2); }
-    .iso-canvas { position: relative; width: 100%; height: min(72vh, 760px); min-height: 520px; margin-top: 0.75rem; overflow: hidden; border-radius: 1.1rem; background: radial-gradient(120% 90% at 50% 18%, #181224 0%, #0d0b14 70%); }
+    .iso-canvas { position: relative; width: 100%; height: min(calc(72vh / var(--app-zoom, 1)), 760px); min-height: 520px; margin-top: 0.75rem; overflow: hidden; border-radius: 1.1rem; background: radial-gradient(120% 90% at 50% 18%, #181224 0%, #0d0b14 70%); }
     #office-canvas { display: block; width: 100%; height: 100%; }
     .office-room { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 0.2rem; width: max-content; max-width: 230px; pointer-events: none; }
     .office-room button { font: inherit; cursor: pointer; pointer-events: auto; }
@@ -233,29 +237,16 @@
     .agent-card-form button, .agent-card-side { border: 0; border-radius: 0.7rem; background: #5865f2; color: #fff; font-size: 0.75rem; font-weight: 700; padding: 0.45rem 0.65rem; }
     .agent-card-side { background: transparent; color: #5865f2; border: 1px solid rgba(88,101,242,0.4); }
     .agent-card-close { border: 0; background: transparent; color: #e7e5e4; font-size: 1.1rem; line-height: 1; padding: 0.15rem 0.35rem; }
-    .screen-panel { position: absolute; left: 0.75rem; top: 0.75rem; z-index: 8; width: min(22rem, calc(100% - 1.5rem)); display: flex; flex-direction: column; gap: 0.45rem; padding: 0.85rem; border-radius: 1rem; border: 1px solid rgba(88,101,242,0.4); background: rgba(16,12,22,0.72); backdrop-filter: blur(16px); box-shadow: 0 18px 40px rgba(0,0,0,0.4); pointer-events: none; }
-    .screen-panel button, .screen-panel input, .screen-panel textarea, .screen-panel select { pointer-events: auto; }
-    .screen-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
     .screen-panel-kicker { margin: 0; font-size: 0.65rem; letter-spacing: 0.16em; text-transform: uppercase; color: #5865f2; }
-    .screen-panel h3 { margin: 0.1rem 0 0; font-size: 0.95rem; }
-    .screen-panel-note { min-height: 1.1rem; margin: 0; font-size: 0.75rem; color: #f3ddb0; }
-    .screen-action, .screen-quiet { width: 100%; border-radius: 0.75rem; border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.06); color: #fafafa; padding: 0.55rem 0.7rem; text-align: left; font-size: 0.8rem; }
-    .screen-action strong, .screen-quiet { color: #f3ddb0; }
-    .screen-action span { display: block; margin-top: 0.15rem; color: #d6d3d1; font-size: 0.72rem; font-weight: 400; }
-    .screen-youtube { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-    .screen-youtube input { flex: 1 1 100%; min-width: 0; border-radius: 0.7rem; border: 1px solid rgba(255,255,255,0.12); background: rgba(0,0,0,0.35); color: #fafafa; padding: 0.45rem 0.6rem; font-size: 0.8rem; }
-    .screen-youtube button, .screen-quiet { flex: 1 1 auto; border-radius: 0.7rem; border: 1px solid rgba(88,101,242,0.35); background: transparent; color: #f3ddb0; font-size: 0.75rem; font-weight: 700; padding: 0.45rem 0.55rem; }
-    .screen-youtube button[type="submit"] { background: #5865f2; color: #fff; border-color: transparent; }
-    .screen-stop { border: 0; border-radius: 0.7rem; background: #da373c; color: #fff; font-size: 0.8rem; font-weight: 750; padding: 0.55rem 0.7rem; cursor: pointer; }
     @media (max-width: 720px) {
-      .iso-canvas { height: 68vh; min-height: 420px; }
+      .iso-canvas { height: calc(68vh / var(--app-zoom, 1)); min-height: 420px; }
     }
     @media (max-width: 1100px) { .shell, body[data-mode="team"] .shell { grid-template-columns: 64px minmax(0, 1fr); } .channels { position: absolute; left: 64px; top: 0; z-index: 6; width: 240px; height: 100%; } .members { display: none; } body.room-live .channels { display: none; } }
     @media (prefers-reduced-motion: reduce) {
       .iso-bob, .iso-arm, .iso-screen, .role-dot { animation: none !important; }
     }
   </style>
-  <link rel="stylesheet" href="/style.css?v=20261128-27">
+  <link rel="stylesheet" href="/style.css?v=20261128-30">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Comic+Neue:wght@700&family=Orbitron:wght@700&family=Pacifico&family=Permanent+Marker&family=Press+Start+2P&family=Roboto+Mono:wght@700&family=UnifrakturCook:wght@700&display=swap">
 </head>
 <body data-mode="team" class="members-off">
@@ -268,6 +259,15 @@
     <p class="boot-status">BCD Command Center başlatılıyor...</p>
   </div>
   <div class="app">
+    <header id="mobile-topbar" class="mobile-topbar" hidden>
+      <button id="mobile-drawer-left" type="button" class="mobile-icon-btn" aria-label="Kanallar menüsü" title="Kanallar">☰</button>
+      <strong id="mobile-channel-title" class="mobile-channel-title"># genel</strong>
+      <div class="mobile-top-actions">
+        <button id="mobile-office-toggle" type="button" class="mobile-icon-btn" aria-label="3D Ofis" title="3D Ofis">3D</button>
+        <button id="mobile-drawer-right" type="button" class="mobile-icon-btn" aria-label="Üyeler" title="Üyeler">👥</button>
+      </div>
+    </header>
+    <div id="mobile-drawer-scrim" class="mobile-drawer-scrim" hidden></div>
     <div class="shell">
       <nav class="rail" aria-label="Çalışma modları">
         <button id="rail-home" class="rail-btn rail-home" type="button" title="Doğrudan Mesajlar ve Arkadaşlar" aria-label="Doğrudan Mesajlar ve Arkadaşlar"><i data-lucide="message-circle" class="h-5 w-5"></i><span id="dm-badge" class="rail-badge" hidden></span></button>
@@ -928,27 +928,15 @@
         <ul id="member-offline" class="member-list" hidden></ul>
       </aside>
     </div>
+    <nav id="mobile-bottom-nav" class="mobile-bottom-nav" hidden aria-label="Mobil gezinme">
+      <button type="button" data-mobile-nav="channels" aria-label="Kanallar"><span>💬</span><em>Kanallar</em></button>
+      <button type="button" data-mobile-nav="voice" aria-label="Ses"><span>🔊</span><em>Ses</em></button>
+      <button type="button" data-mobile-nav="mic" aria-label="Mikrofon"><span>🎤</span><em>Mikrofon</em></button>
+      <button type="button" data-mobile-nav="notify" aria-label="Bildirimler"><span>🔔</span><em>Bildirim</em></button>
+      <button type="button" data-mobile-nav="profile" aria-label="Profil"><span>👤</span><em>Profil</em></button>
+    </nav>
   </div>
 
-  <aside id="screen-panel" class="screen-panel hidden" aria-label="Toplantı Ekranı Kontrol Paneli">
-    <div class="screen-panel-head">
-      <div>
-        <p class="screen-panel-kicker">TOPLANTI EKRANI</p>
-        <h3>Kontrol Paneli</h3>
-      </div>
-      <button id="screen-panel-close" class="agent-card-close" type="button" aria-label="Sunum panelini kapat">×</button>
-    </div>
-    <p id="screen-panel-note" class="screen-panel-note" role="status"></p>
-    <button id="screen-share" class="screen-action" type="button"><strong>Ekran Paylaşımı Başlat</strong><span>Seçtiğiniz ekran, pencere veya sekme duvara yansır.</span></button>
-    <form id="screen-youtube" class="screen-youtube">
-      <input id="screen-youtube-url" type="text" placeholder="YouTube bağlantısı" aria-label="YouTube bağlantısı" autocomplete="off">
-      <button id="screen-youtube-go" type="submit">YouTube Videosu Yansıt</button>
-      <button id="screen-cinema" type="button">Sinema Odak Modu</button>
-    </form>
-    <button id="screen-media-stop" class="screen-stop" type="button">✕ Videoyu / Yayını Kapat</button>
-    <button id="screen-meeting" class="screen-quiet" type="button">Toplantı Açısı</button>
-    <button id="screen-board" class="screen-action" type="button"><strong>Varsayılan Durum Panosu</strong><span>Yayını kapatır; saat ve ajan durumu geri gelir.</span></button>
-  </aside>
   <div id="sound-panel" class="float-pop hidden" role="dialog" aria-label="Ses paneli">
     <p>Ses paneli</p>
     <label>Mikrofon<select id="audio-input" aria-label="Mikrofon"></select></label>
@@ -1013,7 +1001,8 @@
           <button type="button" role="tab" aria-selected="false" data-settings-tab="cosmetics" data-settings-group="account" data-settings-search="profil süsleri avatar çerçevesi isim plakası profil efekti gece tacı sakura neon altın takılı kozmetik 3d oda karakteri karakter yüz saç üst alt ayakkabı şapka gözlük kıyafet avatar görünüm">Profil Süsleri &amp; Oda Karakteri</button>
           <button type="button" role="tab" aria-selected="false" data-settings-tab="referral" data-settings-group="account" data-settings-search="referans davet bağlantısı link arkadaş davet et ödül kopyala beklemede geçerli reddedildi">Referans</button>
           <button type="button" role="tab" aria-selected="false" data-settings-tab="privacy" data-settings-group="account" data-settings-search="gizlilik veri profil görünürlüğü herkese açık ortak topluluklar arkadaşlar sadece ben arkadaşlık isteği direkt mesaj dm arama çağrı verilerimi dışa aktar indir depolama yerel temizle">Gizlilik</button>
-          <button type="button" role="tab" aria-selected="false" data-settings-tab="connections" data-settings-group="account" data-settings-search="bağlantılar bağlı hesaplar github steam twitch kick spotify entegrasyon profil kartında göster">Bağlantılar</button>
+          <button type="button" role="tab" aria-selected="false" data-settings-tab="activity" data-settings-group="account" data-settings-search="oyun algılama etkinlik gizlilik rich presence şu an oynuyor durum mesajı özel exe exe ekle masaüstü">Oyun İçi Arayüz</button>
+          <button type="button" role="tab" aria-selected="false" data-settings-tab="connections" data-settings-group="account" data-settings-search="bağlantılar bağlı hesaplar github steam epic riot twitch kick spotify entegrasyon profil kartında göster api anahtarı">Bağlantılar</button>
           <p class="settings-section-label" data-settings-group="system">UYGULAMA AYARLARI</p>
           <button type="button" role="tab" aria-selected="false" data-settings-tab="look" data-settings-group="system" data-settings-search="görünüm yakınlaştırma zoom ölçek yazı tipi boyutu font mesaj grupları boşluk rahat yoğun duvar kağıdı sunucu önizleme vurgu renk">Görünüm</button>
           <button type="button" role="tab" aria-selected="false" data-settings-tab="themes" data-settings-group="system" data-settings-search="tema temalar koyu gece saf siyah açık aydınlık mor lounge hızlı css özel css custom">Temalar</button>
@@ -1364,9 +1353,43 @@
           <p id="privacy-clear-note" class="settings-note"></p>
         </section>
 
+        <section class="settings-pane" data-settings-pane="activity" role="tabpanel" hidden>
+          <h2>Oyun İçi Arayüz / Etkinlik Gizliliği</h2>
+          <p class="settings-lead">Masaüstü uygulaması bilinen oyun süreçlerini algılar ve arkadaşlarına «Şu an oynuyor» olarak gösterir.</p>
+          <label class="settings-switch"><input id="acc-show-activity" type="checkbox"> <span>Mevcut etkinliği durum mesajı olarak göster</span></label>
+          <label class="settings-switch" id="acc-open-at-login-row" hidden>
+            <input id="acc-open-at-login" type="checkbox">
+            <span>Windows açıldığında arka planda otomatik başlat</span>
+          </label>
+          <div class="acc-detect-box" id="acc-detect-box">
+            <h3>Algılanan Oyun Durumu &amp; Yeniden Tara</h3>
+            <p id="acc-detect-status" class="acc-detect-status">Henüz tarama yapılmadı.</p>
+            <p id="acc-detect-meta" class="acc-detect-meta"></p>
+            <button id="acc-detect-rescan" class="settings-button" type="button">Yeniden Tara</button>
+          </div>
+          <div class="acc-custom-games">
+            <h3>Özel oyun (.exe) ekle</h3>
+            <div class="acc-inline">
+              <input id="acc-game-exe" maxlength="80" placeholder="ornek.exe" aria-label="Oyun exe adı">
+              <input id="acc-game-name" maxlength="64" placeholder="Oyun adı" aria-label="Oyun görünen adı">
+              <button id="acc-game-add" class="settings-button" type="button">Ekle</button>
+            </div>
+            <ul id="acc-custom-games" class="acc-custom-games-list"></ul>
+          </div>
+          <small id="acc-activity-note" class="settings-note"></small>
+        </section>
+
         <section class="settings-pane" data-settings-pane="connections" role="tabpanel" hidden>
           <h2>Bağlantılar</h2>
-          <p class="settings-note">Hesaplarını bağla; profil kartında görünsün. Sahiplik henüz otomatik doğrulanmadığı için bağlantılar "doğrulanmamış" olarak işaretlenir.</p>
+          <p id="acc-connections-guide" class="settings-lead">Steam OpenID veya profil URL’si ile bağlanın. Epic / Riot / Spotify için OAuth istemci kimlikleri tanımlıysa otomatik akış açılır.</p>
+          <div class="acc-steam-box">
+            <h3>Steam</h3>
+            <div class="acc-inline">
+              <a id="acc-steam-openid" class="settings-button" href="/api/connections/steam/login">Steam ile bağlan (OpenID)</a>
+              <input id="acc-steam-profile" maxlength="120" placeholder="Steam ID64 veya profil URL" aria-label="Steam profil">
+              <button id="acc-steam-manual" class="settings-button is-ghost" type="button">ID / URL ile bağla</button>
+            </div>
+          </div>
           <ul id="acc-connections" class="acc-connections"></ul>
           <label class="settings-switch"><input id="acc-show-connections" type="checkbox"> <span>Bağlı hesapları profil kartımda göster</span></label>
           <small id="acc-connections-note" class="settings-note"></small>
@@ -1431,7 +1454,7 @@
           </div>
           <label class="settings-field">Uygulama yakınlaştırma düzeyi <span id="look-zoom-read" class="settings-field-read">100%</span>
             <span class="acc-inline">
-              <input id="look-zoom" type="range" min="50" max="200" step="10" value="100">
+              <input id="look-zoom" type="range" min="50" max="200" step="5" value="100">
               <button id="look-zoom-reset" class="settings-button is-ghost" type="button">Sıfırla</button>
             </span>
             <small class="settings-note">3D ofis görünümünde yakınlaştırma geçici olarak %100'e döner.</small>
@@ -1565,7 +1588,7 @@
   </div>
 
   <div id="email-modal" class="hidden fixed inset-0 z-20 grid place-items-center bg-black/70 p-4">
-    <div class="glass max-h-[90vh] w-full max-w-2xl overflow-auto rounded-2xl p-5" role="dialog" aria-modal="true" aria-labelledby="email-title">
+    <div class="glass max-h-[calc(90vh/var(--app-zoom,1))] w-full max-w-2xl overflow-auto rounded-2xl p-5" role="dialog" aria-modal="true" aria-labelledby="email-title">
       <div class="flex items-start justify-between gap-3">
         <div>
           <h2 id="email-title" class="text-base font-semibold">Müşteri teklif e-postası</h2>
@@ -1601,7 +1624,7 @@
   </div>
 
   <div id="office-modal" class="hidden fixed inset-0 z-30 grid place-items-center bg-black/70 p-4">
-    <div class="glass max-h-[90vh] w-full max-w-lg overflow-auto rounded-2xl p-5" role="dialog" aria-modal="true" aria-labelledby="office-modal-title">
+    <div class="glass max-h-[calc(90vh/var(--app-zoom,1))] w-full max-w-lg overflow-auto rounded-2xl p-5" role="dialog" aria-modal="true" aria-labelledby="office-modal-title">
       <h2 id="office-modal-title" class="text-base font-semibold">Yönetim Odası</h2>
       <p id="office-modal-role" class="mt-1 text-sm text-zinc-400"></p>
       <h3 class="mt-4 text-[11px] uppercase tracking-[0.14em] text-zinc-500">Son çıktı</h3>
@@ -2589,12 +2612,7 @@
         row.classList.toggle("hidden", Boolean(query) && !row.innerText.toLocaleLowerCase("tr").includes(query));
       });
     });
-    document.getElementById("meet-share").addEventListener("click", () => document.getElementById("room-share").click());
     document.getElementById("meet-3d").addEventListener("click", () => document.getElementById("room-3d").click());
-    document.getElementById("meet-wall").addEventListener("click", () => {
-      const panel = document.getElementById("office-screen");
-      if (panel) panel.click();
-    });
     document.getElementById("meet-leave").addEventListener("click", () => {
       document.getElementById("room-leave").click();
       showView("voice");
@@ -2685,7 +2703,7 @@
     window.openAgentCard = openAgentCard;
 
     document.getElementById("view-office").addEventListener("click", (event) => {
-      if (event.target.closest("#agent-card") || event.target.closest("#screen-panel") || event.target.closest("#office-task") || event.target.closest("#room-chat")) return;
+      if (event.target.closest("#agent-card") || event.target.closest("#office-task") || event.target.closest("#room-chat")) return;
       const trigger = event.target.closest("[data-agent]");
       if (!trigger) return;
       if (trigger.classList.contains("iso-capsule")) {
@@ -2702,42 +2720,7 @@
       const next = button.getAttribute("aria-pressed") !== "true";
       if (window.setOfficeFollow) window.setOfficeFollow(next);
     });
-    function openScreenPanel() {
-      document.getElementById("screen-panel").classList.remove("hidden");
-      if (window.mountOffice) window.mountOffice();
-    }
-    window.openScreenPanel = openScreenPanel;
-    document.getElementById("office-screen").addEventListener("click", openScreenPanel);
-    document.getElementById("screen-panel-close").addEventListener("click", () => {
-      document.getElementById("screen-panel").classList.add("hidden");
-    });
-    document.getElementById("screen-share").addEventListener("click", () => {
-      if (window.officeStartShare) window.officeStartShare();
-    });
-    let wallLock = 0;
-    function projectWallYoutube(event) {
-      if (event) event.preventDefault();
-      const now = Date.now();
-      if (now - wallLock < 400) return;
-      wallLock = now;
-      const value = document.getElementById("screen-youtube-url").value;
-      if (window.showWallYoutube) window.showWallYoutube(value);
-      else if (window.officePlayYoutube) window.officePlayYoutube(value);
-    }
-    document.getElementById("screen-youtube").addEventListener("submit", projectWallYoutube);
-    document.getElementById("screen-youtube-go").addEventListener("click", projectWallYoutube);
-    document.getElementById("screen-cinema").addEventListener("click", () => {
-      if (window.officeCinema) window.officeCinema();
-    });
-    document.getElementById("screen-meeting").addEventListener("click", () => {
-      if (window.officeMeeting) window.officeMeeting();
-    });
-    document.getElementById("screen-board").addEventListener("click", () => {
-      if (window.officeScreenBoard) window.officeScreenBoard();
-    });
-    document.getElementById("screen-media-stop").addEventListener("click", () => {
-      if (window.officeScreenBoard) window.officeScreenBoard();
-    });
+    document.getElementById("office-screen").addEventListener("click", () => window.openScreenPanel && window.openScreenPanel());
     document.getElementById("agent-card-close").addEventListener("click", () => {
       document.getElementById("agent-card").classList.add("hidden");
       meetAgentId = null;
@@ -3170,6 +3153,13 @@
       <ol id="music-queue-list" class="music-queue-list"></ol>
     </div>
   </div>
+  <div id="member-profile-pop" class="member-profile-pop hidden" hidden role="dialog" aria-label="Üye profili">
+    <button id="member-profile-pop-close" type="button" class="member-pop-close" aria-label="Kapat">×</button>
+    <strong data-pop-name>Üye</strong>
+    <span data-pop-title class="member-pop-title"></span>
+    <div data-pop-activity class="member-pop-activity" hidden></div>
+    <div data-pop-connections class="member-pop-connections"></div>
+  </div>
   <!-- Bot Sistemi: detay / kurulum / oluştur / belgeler -->
   <div id="bot-detail-modal" class="bot-modal hidden" hidden role="dialog" aria-modal="true" aria-labelledby="bot-detail-name">
     <div class="bot-modal-card">
@@ -3236,23 +3226,26 @@
       </div>
     </div>
   </div>
+  <script src="/ui.js?v=20261128-1"></script>
   <script src="/sounds.js?v=20261128-1"></script>
   <script src="/chatflow.js?v=20261128-1"></script>
-  <script src="/collab.js?v=20261128-14"></script>
+  <script src="/collab.js?v=20261128-17"></script>
+  <script src="/mobile.js?v=20261128-1"></script>
   <script src="/mentions.js?v=20261127-1"></script>
-  <script src="/communities.js?v=20261128-5"></script>
-  <script src="/channels.js?v=20261127-1"></script>
+  <script src="/communities.js?v=20261128-7"></script>
+  <script src="/channels.js?v=20261128-1"></script>
   <script src="/chatshare.js?v=20261128-4"></script>
   <script src="/music.js?v=20261128-2"></script>
-  <script src="/games.js?v=20261128-11"></script>
-  <script src="/social.js?v=20261128-3"></script>
-  <script src="/peercard.js?v=20261128-2"></script>
+  <script src="/games.js?v=20261128-12"></script>
+  <script src="/social.js?v=20261128-4"></script>
+  <script src="/sharepop.js?v=20261128-2"></script>
+  <script src="/peercard.js?v=20261128-3"></script>
   <script src="/settings.js?v=20261128-3"></script>
   <script src="/appsettings.js?v=20261128-2"></script>
-  <script src="/profilecard.js?v=20261128-3"></script>
+  <script src="/profilecard.js?v=20261128-5"></script>
   <script src="/account.js?v=20261128-3"></script>
   <script src="/bots.js?v=20261128-1"></script>
-  <script type="module" src="/office.js?v=20261128-19"></script>
-  <script src="/app.js?v=20261128-3"></script>
+  <script type="module" src="/office.js?v=20261128-22"></script>
+  <script src="/app.js?v=20261128-6"></script>
 </body>
 </html>

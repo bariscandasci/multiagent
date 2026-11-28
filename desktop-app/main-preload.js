@@ -1,7 +1,15 @@
-const { contextBridge, ipcRenderer } = require("electron");
+const { contextBridge, ipcRenderer, webFrame } = require("electron");
 
-// Ana pencereye yalnız masaüstü kabuğu ayarları ve pencereyi öne getirme açılır.
-contextBridge.exposeInMainWorld("bcdDesktop", {
+function onGameActivity(callback) {
+  if (typeof callback !== "function") return () => {};
+  const handler = (_event, payload) => callback(payload);
+  ipcRenderer.on("desktop:activity", handler);
+  // Sayfa yüklenince mevcut oyunu hemen iste (WS bağlanmadan önce algılanmış olabilir).
+  try { ipcRenderer.send("desktop:request-activity"); } catch (_) { /* yok */ }
+  return () => ipcRenderer.removeListener("desktop:activity", handler);
+}
+
+const desktopApi = {
   isDesktop: true,
   show() {
     ipcRenderer.send("desktop:show");
@@ -12,4 +20,47 @@ contextBridge.exposeInMainWorld("bcdDesktop", {
   getCloseToTray() {
     return ipcRenderer.invoke("desktop:get-close-to-tray");
   },
+  getActivityEnabled() {
+    return ipcRenderer.invoke("desktop:get-activity-enabled");
+  },
+  setActivityEnabled(enabled) {
+    ipcRenderer.send("desktop:set-activity-enabled", Boolean(enabled));
+  },
+  getOpenAtLogin() {
+    return ipcRenderer.invoke("desktop:get-open-at-login");
+  },
+  setOpenAtLogin(enabled) {
+    ipcRenderer.send("desktop:set-open-at-login", Boolean(enabled));
+  },
+  setCustomGames(games) {
+    ipcRenderer.send("desktop:set-custom-games", Array.isArray(games) ? games : []);
+  },
+  getActivity() {
+    return ipcRenderer.invoke("desktop:get-activity");
+  },
+  scanNow() {
+    return ipcRenderer.invoke("desktop:scan-now");
+  },
+  requestActivity() {
+    ipcRenderer.send("desktop:request-activity");
+  },
+  onActivity: onGameActivity,
+  onGameActivity,
+  // Uygulama yakınlaştırması: Chromium'un yerel sayfa yakınlaştırması (CSS zoom değil). 100vh/100vw,
+  // fare koordinatları ve 3D sahne doğru kalır.
+  setZoomFactor(factor) {
+    const value = Number(factor);
+    if (Number.isFinite(value) && value >= 0.5 && value <= 2) webFrame.setZoomFactor(value);
+  },
+  getZoomFactor() {
+    return webFrame.getZoomFactor();
+  },
+};
+
+// Ana pencere: masaüstü kabuğu + Rich Presence oyun etkinliği.
+contextBridge.exposeInMainWorld("bcdDesktop", desktopApi);
+contextBridge.exposeInMainWorld("electronAPI", {
+  onGameActivity,
+  getGameActivity: () => ipcRenderer.invoke("desktop:get-activity"),
+  requestGameActivity: () => ipcRenderer.send("desktop:request-activity"),
 });

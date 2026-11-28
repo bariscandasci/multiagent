@@ -8,40 +8,40 @@ const HOME = {
   target: new THREE.Vector3(-1.4, 1.35, 0.2),
 };
 
+// ---- Ofis yerleşim planı ----
+// Oda 22 x 18 m (x: -11..11, z: -9..9). Varsayılan bakışta sol = -x, sağ = +x, ön = +z.
+// Orta koridor boştur. Dört ajan istasyonu yan duvarların önünde simetriktir; ajan duvara sırtını
+// verir, masası odanın ortasına bakar (yaw: ajanın baktığı yön, hafif içe açılı).
+// Sunum ekranı sol duvarda (z -4..3.6) olduğu için sol istasyonlar ekranın ön ve arkasında kalır.
+const STATION_X = 9.1;
+const STATION_Z = 5.8;
+const STATION_TILT = 0.3;
+function stationAt(x, z, yaw, rug, cloth) {
+  const face = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+  return {
+    at: new THREE.Vector3(x, 0, z),
+    yaw,
+    rug,
+    cloth,
+    look: new THREE.Vector3(x, 1.05, z),
+    camera: new THREE.Vector3(x + face.x * 3.4, 2.6, z + face.z * 3.4),
+  };
+}
 const STATIONS = {
-  supervisor: {
-    at: new THREE.Vector3(0.2, 0, 1.2),
-    yaw: 0.4,
-    rug: 0x6a4630,
-    cloth: 0xe8c99a,
-    look: new THREE.Vector3(0.2, 1.05, 1.2),
-    camera: new THREE.Vector3(3.4, 2.8, 4.8),
-  },
-  rnd: {
-    at: new THREE.Vector3(-6.6, 0, -2.6),
-    yaw: Math.PI,
-    rug: 0x3a3158,
-    cloth: 0xc4b5fd,
-    look: new THREE.Vector3(-6.6, 1.05, -2.6),
-    camera: new THREE.Vector3(-3.6, 2.6, 0.4),
-  },
-  market: {
-    at: new THREE.Vector3(6.5, 0, -2.2),
-    yaw: -0.6,
-    rug: 0x1c4d56,
-    cloth: 0x7dd3fc,
-    look: new THREE.Vector3(6.5, 1.05, -2.2),
-    camera: new THREE.Vector3(3.8, 2.6, 0.8),
-  },
-  finance: {
-    at: new THREE.Vector3(6.1, 0, 4.2),
-    yaw: 0.8,
-    rug: 0x3e4a30,
-    cloth: 0x86efac,
-    look: new THREE.Vector3(6.1, 1.05, 4.2),
-    camera: new THREE.Vector3(3.2, 2.5, 6.6),
-  },
+  // İstasyon 1 — Sol Ön: Yazılım Mimarı
+  rnd: stationAt(-STATION_X, STATION_Z, Math.PI / 2 + STATION_TILT, 0x3a3158, 0xc4b5fd),
+  // İstasyon 2 — Sol Arka: Sistem Yönetici
+  supervisor: stationAt(-STATION_X, -STATION_Z, Math.PI / 2 - STATION_TILT, 0x2f3566, 0xa5b4fc),
+  // İstasyon 3 — Sağ Ön: Muhasebeci
+  finance: stationAt(STATION_X, STATION_Z, -Math.PI / 2 - STATION_TILT, 0x3e4a30, 0x86efac),
+  // İstasyon 4 — Sağ Arka: Satış & CRM
+  market: stationAt(STATION_X, -STATION_Z, -Math.PI / 2 + STATION_TILT, 0x1c4d56, 0x7dd3fc),
 };
+// Toplantı köşesi: arka duvardaki BCD TECHNOLOGIES panosunun önünde U-şekilli koltuk grubu.
+// Açık ucu panoya bakar; koltuk sırtları alçak olduğu için panoyu kapatmaz.
+const MEETING = { x: 0.2, z: -6.3 };
+// Ayaklı lambaderler yalnız dört köşede; yanlarında saksı bitkisi.
+const CORNERS = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
 
 let booting = null;
 let renderer;
@@ -131,11 +131,12 @@ const SCREEN_X = -10.86;
 const SCREEN_Z = -0.2;
 const ROOM = { minX: -11, maxX: 11, minZ: -9, maxZ: 9 };
 const SPAWN_POINTS = [
-  [-4.4, 5.6], [-1.2, 5.8], [2.2, 5.5], [5.2, 6.2],
-  [-8.4, 2.6], [-3.6, 3.2], [1.4, 3.4], [8.4, 2.2],
-  [-8.2, -5.6], [-2.4, -6.2], [2.8, -5.8], [8.2, -5.2],
+  [-3.2, 3.4], [0.2, 3.8], [3.6, 3.4], [-4.8, 0.6],
+  [-1.6, 0.8], [2.0, 0.8], [5.2, 0.6], [-3.4, -2.4],
+  [0.2, -2.8], [3.8, -2.4], [-5.2, 5.6], [5.6, 5.6],
 ];
 const HEAD_LIFT = new THREE.Vector3(0, 2.35, 0);
+const LABEL_ABOVE_HEAD = 0.3; // baş merkezinden etiketin alt kenarına (saç / kulaklık üstü)
 let placedOnce = false;
 
 function canvasTexture(width, height, draw) {
@@ -1096,7 +1097,7 @@ function applyGameLighting(on) {
     officeSun.position.set(on ? 3.2 : 2.4, on ? 5.4 : 4.6, on ? 2.8 : 4.2);
   }
   if (officeRim) officeRim.intensity = on ? 0.18 : 0.38;
-  if (renderer) renderer.toneMappingExposure = 1.15;
+  setExposure(1.15);
   if (scene && scene.fog) {
     scene.fog.near = on ? 18 : 22;
     scene.fog.far = on ? 36 : 40;
@@ -1526,10 +1527,12 @@ function applyOfficeTheme(name) {
   const wasGame = roomThemeName === "game" || /oyun/i.test(String(roomThemeName || ""));
   roomThemeName = name;
   if (game) {
+    setMeetingCornerVisible(false);
     buildGameRoom();
     setGameRoomAgentsHidden(true);
   } else {
     clearGameRoom();
+    setMeetingCornerVisible(true);
     if (wasGame) setGameRoomAgentsHidden(false);
     if (scene && scene.fog) scene.fog.color.set(0xd9d2c6);
   }
@@ -2416,10 +2419,21 @@ function buildShell() {
   signLight.position.set(0.2, 4.1, -7.2);
   scene.add(signLight);
 
-  makePlant(scene, -9.4, -7.5);
-  makePlant(scene, 9.4, -7.5);
-  makePlant(scene, -9.4, 7.4);
-  makePlant(scene, 9.4, 7.4);
+  buildCornerDecor();
+}
+
+// Dört dış köşe: duvar dibinde ayaklı lambader + yanında saksı bitkisi. Yürüme alanına taşmaz.
+function buildCornerDecor() {
+  CORNERS.forEach(([sx, sz]) => {
+    const lampX = sx * 10.35;
+    const lampZ = sz * 8.35;
+    makeFloorLamp(scene, lampX, lampZ);
+    obstacles.push({ x: lampX, z: lampZ, r: 0.3 });
+    const plantX = sx * 9.45;
+    const plantZ = sz * 8.4;
+    makePlant(scene, plantX, plantZ);
+    obstacles.push({ x: plantX, z: plantZ, r: 0.28 });
+  });
 }
 
 // Şirket logosu: tabelanın altında, doğrudan krem duvarın üstünde.
@@ -2485,116 +2499,215 @@ function makeRug(parent, radius, color) {
   parent.add(rug);
 }
 
-function makeLamp(parent, x, z, color) {
-  const pole = standard(0x2a241c, { metalness: 0.4, roughness: 0.4 });
-  addMesh(parent, new THREE.CylinderGeometry(0.03, 0.04, 1.55, 10), pole, x, 0.78, z);
+// Masa lambası: masa üstünde (y = masa yüzeyi), ışığı masaya düşer. Ajan çalışırken parlar.
+function makeDeskLamp(parent, x, y, z, color) {
+  const metal = standard(0x2a241c, { metalness: 0.45, roughness: 0.38 });
+  addMesh(parent, new THREE.CylinderGeometry(0.07, 0.08, 0.02, 20), metal, x, y + 0.01, z);
+  const arm = addMesh(parent, new THREE.CylinderGeometry(0.012, 0.012, 0.34, 8), metal, x, y + 0.18, z);
+  arm.rotation.z = 0.25;
   const shade = addMesh(
     parent,
-    new THREE.ConeGeometry(0.18, 0.22, 16, 1, true),
-    standard(color, { emissive: color, emissiveIntensity: 0.7, roughness: 0.35, side: THREE.DoubleSide }),
-    x,
-    1.62,
+    new THREE.ConeGeometry(0.08, 0.1, 18, 1, true),
+    standard(color, { emissive: color, emissiveIntensity: 0.55, roughness: 0.35, side: THREE.DoubleSide }),
+    x - 0.06,
+    y + 0.36,
     z,
     false,
   );
-  const light = new THREE.SpotLight(0xffc27a, 2.4, 6.5, 0.62, 0.7, 1);
-  light.position.set(x, 1.7, z);
-  light.target.position.set(x, 0.4, z + 0.2);
-  light.castShadow = true;
-  light.shadow.mapSize.set(512, 512);
-  light.shadow.bias = -0.002;
+  const light = new THREE.SpotLight(0xffc27a, 2.3, 3.2, 0.75, 0.6, 1);
+  light.position.set(x - 0.06, y + 0.34, z);
+  light.target.position.set(x - 0.25, y, z - 0.1);
+  light.castShadow = false;
   parent.add(light, light.target);
   return { light, shade };
 }
 
+// Döner ofis koltuğu: beş kollu ayak, amortisör, oturak (y = 0.46), sırt ve kolçaklar. +z'ye bakar.
+function makeSwivelChair(parent, x, z, yaw, color) {
+  const group = new THREE.Group();
+  group.position.set(x, 0, z);
+  group.rotation.y = yaw;
+  const dark = standard(0x1b1d22, { metalness: 0.5, roughness: 0.35 });
+  const fabric = standard(color, { roughness: 0.75 });
+  for (let leg = 0; leg < 5; leg += 1) {
+    const angle = (leg / 5) * Math.PI * 2;
+    const spoke = addMesh(group, new THREE.BoxGeometry(0.04, 0.035, 0.3), dark, Math.sin(angle) * 0.14, 0.05, Math.cos(angle) * 0.14);
+    spoke.rotation.y = angle;
+    addMesh(group, new THREE.SphereGeometry(0.03, 10, 8), dark, Math.sin(angle) * 0.28, 0.03, Math.cos(angle) * 0.28);
+  }
+  addMesh(group, new THREE.CylinderGeometry(0.03, 0.035, 0.34, 12), dark, 0, 0.24, 0);
+  addMesh(group, createRoundedBox(0.5, 0.08, 0.48, 0.04, 2), fabric, 0, 0.44, 0);
+  addMesh(group, createRoundedBox(0.48, 0.5, 0.07, 0.04, 2), fabric, 0, 0.78, -0.23);
+  [-1, 1].forEach((side) => {
+    addMesh(group, new THREE.BoxGeometry(0.04, 0.2, 0.04), dark, side * 0.25, 0.56, -0.02);
+    addMesh(group, createRoundedBox(0.06, 0.03, 0.3, 0.012, 1), dark, side * 0.25, 0.67, 0.0);
+  });
+  parent.add(group);
+  return group;
+}
+
+// Çalışma masası: ajanın önünde (yerel +z), üstünde monitör, klavye ve masa lambası.
+function makeWorkDesk(parent, cloth) {
+  const top = standard(0x2c2a38, { roughness: 0.45, metalness: 0.18 });
+  const frame = standard(0x1b1e28, { roughness: 0.5, metalness: 0.3 });
+  const surface = 0.77;
+  addMesh(parent, createRoundedBox(1.4, 0.05, 0.7, 0.02, 2), top, 0, surface - 0.025, 0.62);
+  [-0.66, 0.66].forEach((lx) => addMesh(parent, new THREE.BoxGeometry(0.05, surface - 0.05, 0.62), frame, lx, (surface - 0.05) / 2, 0.62));
+  addMesh(parent, new THREE.BoxGeometry(1.26, 0.28, 0.03), frame, 0, 0.5, 0.94);
+  // Monitör ajana dönük (ekran yüzü -z).
+  addMesh(parent, new THREE.BoxGeometry(0.2, 0.012, 0.14), frame, 0, surface + 0.006, 0.84);
+  addMesh(parent, new THREE.CylinderGeometry(0.018, 0.018, 0.2, 10), frame, 0, surface + 0.1, 0.86);
+  addMesh(parent, new THREE.BoxGeometry(0.66, 0.4, 0.035), frame, 0, surface + 0.36, 0.86);
+  const screen = addMesh(
+    parent,
+    new THREE.PlaneGeometry(0.62, 0.36),
+    standard(0x101828, { emissive: cloth, emissiveIntensity: 0.45, roughness: 0.3 }),
+    0,
+    surface + 0.36,
+    0.84,
+    false,
+  );
+  screen.rotation.y = Math.PI;
+  addMesh(parent, createRoundedBox(0.44, 0.02, 0.14, 0.008, 1), standard(0x2b2f3a, { roughness: 0.6 }), -0.04, surface + 0.01, 0.44);
+  addMesh(parent, createRoundedBox(0.07, 0.02, 0.1, 0.01, 1), standard(0x2b2f3a, { roughness: 0.6 }), 0.32, surface + 0.01, 0.46);
+  return { lamp: makeDeskLamp(parent, -0.52, surface, 0.78, cloth), screens: [screen] };
+}
+
+// Ajan istasyonu (yerel koordinat): ajan ve döner koltuk orijinde +z'ye bakar, masa önünde,
+// yuvarlak halı altında. Grup istasyonun dünya konumu ve yönüyle döndürülür; çarpışma çemberleri
+// aynı yerel noktalardan dünyaya çevrilir.
+const STATION_PARTS = [
+  { x: 0, z: 0.0, r: 0.45 }, // ajan + koltuk
+  { x: -0.4, z: 0.62, r: 0.42 }, // masa sol
+  { x: 0.4, z: 0.62, r: 0.42 }, // masa sağ
+];
+const AGENT_SEAT_Z = 0.05;
+const SEAT_REACH = 0.72;
+
+function stationWorld(station, lx, lz) {
+  const cos = Math.cos(station.yaw);
+  const sin = Math.sin(station.yaw);
+  return { x: station.at.x + lx * cos + lz * sin, z: station.at.z - lx * sin + lz * cos };
+}
+
 function buildStations() {
   Object.entries(STATIONS).forEach(([id, station]) => {
-    const firstObstacle = obstacles.length;
     const group = new THREE.Group();
     group.position.copy(station.at);
-    makeRug(group, id === "supervisor" ? 1.55 : 1.25, station.rug);
-    if (id === "supervisor") {
-      addMesh(group, new THREE.CylinderGeometry(0.42, 0.42, 0.28, 24), standard(0x4a3022, { roughness: 0.55 }), 0.15, 0.28, 0.35);
-      makeChair(group, -0.15, -0.15, station.yaw);
-      markSeat(makeChair(group, 0.85, 0.55, station.yaw + Math.PI));
-      markSeat(makeChair(group, -1.05, 0.35, station.yaw + 0.9));
-    } else if (id === "rnd") {
-      const desk = standard(0x2c2a38, { roughness: 0.45, metalness: 0.2 });
-      addMesh(group, new THREE.BoxGeometry(1.7, 0.08, 0.72), desk, 0, 0.74, -0.55);
-      const screenMat = standard(0x101828, { emissive: 0x9aa7ff, emissiveIntensity: 0.45, roughness: 0.3 });
-      const left = addMesh(group, new THREE.BoxGeometry(0.52, 0.34, 0.04), screenMat, -0.34, 1.05, -0.82);
-      const right = addMesh(group, new THREE.BoxGeometry(0.52, 0.34, 0.04), screenMat, 0.34, 1.05, -0.82);
-      group.userData.screens = [left, right];
-      addMesh(group, new THREE.BoxGeometry(0.38, 1.15, 0.28), standard(0x1b1e28, { metalness: 0.35, roughness: 0.4 }), 1.25, 0.58, -0.5);
-      addMesh(group, new THREE.BoxGeometry(0.22, 0.06, 0.02), standard(0x86efac, { emissive: 0x86efac, emissiveIntensity: 0.8 }), 1.25, 0.95, -0.35, false);
-      makeChair(group, 0, 0.05, station.yaw);
-    } else if (id === "market") {
-      addMesh(group, new THREE.BoxGeometry(1.45, 0.08, 0.7), standard(0x14606c, { roughness: 0.42, metalness: 0.15 }), 0.15, 0.74, -0.15);
-      addMesh(group, new THREE.BoxGeometry(1.5, 0.04, 0.76), standard(0xe8c99a, { metalness: 0.45, roughness: 0.32, emissive: 0x6a5430, emissiveIntensity: 0.15 }), 0.15, 0.8, -0.15);
-      makeChair(group, -0.15, 0.35, station.yaw);
-    } else {
-      addMesh(group, new THREE.BoxGeometry(1.35, 0.08, 0.68), standard(0x8a5a32, { roughness: 0.5 }), 0.1, 0.74, -0.35);
-      const monitor = addMesh(group, new THREE.BoxGeometry(0.62, 0.38, 0.04), standard(0x1a140e, { emissive: 0xffb15a, emissiveIntensity: 0.4 }), 0.1, 1.08, -0.62);
-      group.userData.screens = [monitor];
-      makeChair(group, 0, 0.15, station.yaw);
-    }
+    group.rotation.y = station.yaw;
+    const rug = new THREE.Group();
+    rug.position.z = 0.35;
+    makeRug(rug, 1.25, station.rug);
+    group.add(rug);
+    makeSwivelChair(group, 0, 0, 0, new THREE.Color(station.cloth).multiplyScalar(0.45).getHex());
+    const desk = makeWorkDesk(group, station.cloth);
+    group.userData.screens = desk.screens;
     const person = makePerson(station.cloth);
-    person.position.set(id === "supervisor" ? -0.15 : 0, 0, id === "supervisor" ? -0.15 : 0.05);
-    person.rotation.y = station.yaw;
-    person.userData.baseYaw = station.yaw;
+    person.position.set(0, 0, AGENT_SEAT_Z);
+    person.userData.baseYaw = 0;
+    person.userData.baseZ = AGENT_SEAT_Z;
     person.userData.kind = "agent";
     person.userData.agent = id;
     person.visible = agentsOn;
     group.add(person);
-    const lamp = makeLamp(group, id === "market" ? 1.15 : -1.05, 0.85, station.cloth);
     scene.add(group);
     people[id] = person;
-    lamps[id] = lamp;
-    obstacles.push({
-      x: station.at.x + person.position.x,
-      z: station.at.z + person.position.z,
-      r: 0.42,
+    lamps[id] = desk.lamp;
+    STATION_PARTS.forEach((part) => {
+      obstacles.push(Object.assign(stationWorld(station, part.x, part.z), { r: part.r, station: id }));
     });
-    if (id === "supervisor") {
-      obstacles.push({ x: station.at.x + 0.15, z: station.at.z + 0.35, r: 0.55 });
-      obstacles.push({ x: station.at.x + 0.85, z: station.at.z + 0.55, r: 0.34 });
-      obstacles.push({ x: station.at.x - 1.05, z: station.at.z + 0.35, r: 0.34 });
-    } else if (id === "rnd") {
-      obstacles.push({ x: station.at.x, z: station.at.z - 0.55, r: 0.9 });
-      obstacles.push({ x: station.at.x + 1.25, z: station.at.z - 0.5, r: 0.4 });
-    } else if (id === "market") {
-      obstacles.push({ x: station.at.x + 0.15, z: station.at.z - 0.15, r: 0.8 });
-    } else {
-      obstacles.push({ x: station.at.x + 0.1, z: station.at.z - 0.35, r: 0.75 });
-    }
-    obstacles.push({ x: station.at.x + (id === "market" ? 1.15 : -1.05), z: station.at.z + 0.85, r: 0.2 });
     const room = document.querySelector('#office-floor .office-room[data-agent="' + id + '"]');
     if (room) {
+      // Etiket ajanın başının hemen üstünde durur (pinLabels baş kemiğini izler).
       const label = new CSS2DObject(room);
-      label.position.set(0, 1.85, 0);
+      label.position.set(0, AVATAR_LABEL_Y, 0);
       person.add(label);
       trackedLabels.push({ element: room, object3d: person });
     }
-    for (let index = firstObstacle; index < obstacles.length; index += 1) obstacles[index].station = id;
     stationGroups[id] = { group, label: room };
   });
   applyStations();
+}
+
+// U-şekilli toplantı köşesi: koltuk modülleri ayrı oturma yerleridir (E ile oturulur).
+// Taban koltuğu panoya (−z) bakar; yan koltuklar içe bakar; ortada alçak sehpa.
+let meetingGroup = null;
+const meetingSeats = [];
+
+function makeSofaModule(parent, x, z, yaw, fabric, frame, arms) {
+  const group = new THREE.Group();
+  group.position.set(x, 0, z);
+  group.rotation.y = yaw;
+  addMesh(group, createRoundedBox(0.8, 0.26, 0.74, 0.05, 2), frame, 0, 0.16, -0.04);
+  addMesh(group, createRoundedBox(0.76, 0.14, 0.62, 0.06, 2), fabric, 0, 0.38, 0.0);
+  addMesh(group, createRoundedBox(0.8, 0.46, 0.16, 0.06, 2), fabric, 0, 0.58, -0.33);
+  arms.forEach((side) => addMesh(group, createRoundedBox(0.14, 0.34, 0.74, 0.05, 2), fabric, side * 0.42, 0.42, -0.04));
+  parent.add(group);
+  return markSeat(group);
+}
+
+function buildMeetingCorner() {
+  meetingGroup = new THREE.Group();
+  meetingGroup.name = "meeting-corner";
+  const fabric = standard(0x3b4a6b, { roughness: 0.82 });
+  const frame = standard(0x1f1a17, { roughness: 0.6 });
+  const { x, z } = MEETING;
+  makeRug(meetingGroup, 2.4, 0x2a2f3d);
+  meetingGroup.children[meetingGroup.children.length - 1].position.set(x, 0.012, z - 0.1);
+  const modules = [
+    // taban: panoya bakar (yaw = π)
+    [x - 0.8, z + 1.45, Math.PI, [1]], [x, z + 1.45, Math.PI, []], [x + 0.8, z + 1.45, Math.PI, [-1]],
+    // sol kol: +x'e bakar
+    [x - 1.95, z + 0.45, Math.PI / 2, []], [x - 1.95, z - 0.35, Math.PI / 2, [1]],
+    // sağ kol: −x'e bakar
+    [x + 1.95, z + 0.45, -Math.PI / 2, []], [x + 1.95, z - 0.35, -Math.PI / 2, [-1]],
+  ];
+  modules.forEach(([mx, mz, yaw, arms]) => {
+    meetingSeats.push(makeSofaModule(meetingGroup, mx, mz, yaw, fabric, frame, arms));
+    obstacles.push({ x: mx, z: mz, r: 0.38, meeting: true });
+  });
+  // Köşe birleşim blokları (taban ile kollar arası).
+  [-1, 1].forEach((side) => addMesh(meetingGroup, createRoundedBox(0.74, 0.6, 0.74, 0.06, 2), fabric, x + side * 1.6, 0.3, z + 1.45));
+  obstacles.push({ x: x - 1.6, z: z + 1.45, r: 0.38, meeting: true }, { x: x + 1.6, z: z + 1.45, r: 0.38, meeting: true });
+  // Alçak sehpa
+  const wood = standard(0x5a3a24, { roughness: 0.5 });
+  addMesh(meetingGroup, createRoundedBox(1.3, 0.06, 0.62, 0.03, 2), wood, x, 0.4, z + 0.05);
+  [[-0.56, -0.24], [0.56, -0.24], [-0.56, 0.34], [0.56, 0.34]].forEach(([lx, lz]) => {
+    addMesh(meetingGroup, new THREE.CylinderGeometry(0.025, 0.025, 0.37, 8), wood, x + lx, 0.185, z + lz);
+  });
+  obstacles.push({ x: x - 0.4, z: z + 0.05, r: 0.36, meeting: true }, { x: x + 0.4, z: z + 0.05, r: 0.36, meeting: true });
+  scene.add(meetingGroup);
+}
+
+// Oyun salonu temasında toplantı köşesi kalkar (oturma yerleri ve engelleri dahil).
+function setMeetingCornerVisible(on) {
+  if (!meetingGroup || !scene) return;
+  if (on && !meetingGroup.parent) scene.add(meetingGroup);
+  if (!on && meetingGroup.parent) scene.remove(meetingGroup);
+  meetingSeats.forEach((seat) => {
+    const index = seats.indexOf(seat);
+    if (on && index < 0) seats.push(seat);
+    if (!on && index >= 0) seats.splice(index, 1);
+  });
+  obstacles.forEach((item) => { if (item.meeting) item.off = !on; });
+  indexSeats();
 }
 
 // ---- Ajan masaları ve topluluk botları ----
 // BCD'nin dört ajanı yalnız ajanların açık olduğu toplulukta görünür; kapalıysa masaları da
 // kalkar. Topluluğa eklenen botlar (en fazla 8) aşağıdaki yerlerde kendi masalarıyla çizilir.
 const stationGroups = {};
+// Bot masaları duvar diplerinde; istasyonlara, toplantı köşesine ve köşe dekoruna taşmaz.
 const BOT_SLOTS = [
-  { x: -5.8, z: -7.4, yaw: 0 },
-  { x: 0.0, z: -7.4, yaw: 0 },
-  { x: 5.6, z: -7.4, yaw: 0 },
-  { x: 9.3, z: -0.6, yaw: -Math.PI / 2 },
-  { x: -6.8, z: 7.4, yaw: Math.PI },
-  { x: 0.6, z: 7.4, yaw: Math.PI },
-  { x: 7.4, z: 7.4, yaw: Math.PI },
-  { x: -9.3, z: 4.8, yaw: Math.PI / 2 },
-];
+  { x: -5.0, z: -7.6, yaw: 0 },
+  { x: 5.4, z: -7.6, yaw: 0 },
+  { x: 9.4, z: -2.2, yaw: -Math.PI / 2 },
+  { x: 9.4, z: 2.2, yaw: -Math.PI / 2 },
+  { x: -5.0, z: 7.6, yaw: Math.PI },
+  { x: -1.6, z: 7.6, yaw: Math.PI },
+  { x: 2.0, z: 7.6, yaw: Math.PI },
+  { x: 5.4, z: 7.6, yaw: Math.PI },
+]
 let botList = Array.isArray(window.officeBotList) ? window.officeBotList : [];
 const botEntries = [];
 
@@ -3111,31 +3224,30 @@ function updateFounder(time, reduced, dt) {
     pose = "walk";
     founder.position.y = 0;
     const stepDt = reduced ? 0.35 : dt;
-    // A/D: yerinde yumuşak dönüş (~1.6 rad/sn); W/S: bakış/yüz yönünde ilerle
-    const turn = ((held.l ? 1 : 0) + (held.r ? -1 : 0)) * TURN_SPEED * stepDt;
-    if (turn !== 0) {
-      if (camMode === "first") {
-        camYaw += turn;
-        founder.rotation.y = camYaw;
-      } else {
-        founder.rotation.y += turn;
-      }
-      moving = true;
-    }
-    const yaw = camMode === "first" ? camYaw : founder.rotation.y;
+    // Kameraya göre hareket: W ileri (kameranın baktığı yön), S geri, A sola, D sağa.
+    // 3. şahısta kamera karakterin camYaw yönünde durur; bakış yönü bunun tersidir.
+    const yaw = camMode === "first" ? camYaw : camYaw + Math.PI;
     const forward = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+    const right = new THREE.Vector3(-Math.cos(yaw), 0, Math.sin(yaw));
     const wish = new THREE.Vector3();
     if (held.f) wish.add(forward);
     if (held.b) wish.sub(forward);
+    if (held.r) wish.add(right);
+    if (held.l) wish.sub(right);
     if (wish.lengthSq() > 0) {
-      moving = moveFounder(wish.x, wish.z, stepDt) > 0.0001 || moving;
-      if (camMode === "first") camYaw = founder.rotation.y;
+      // Çaprazda hız artmasın: yön vektörü birim uzunlukta.
+      wish.normalize();
+      moving = moveFounder(wish.x, wish.z, stepDt) > 0.0001;
+      // 1. şahısta gövde bakış yönünde kalır (yana kayarken dönmez).
+      if (camMode === "first") founder.rotation.y = camYaw;
     }
   } else if (travel) {
     const dx = travel.x - founder.position.x;
     const dz = travel.z - founder.position.z;
     const dist = Math.hypot(dx, dz);
-    if (reduced || dist < 0.12) {
+    // Oturma yerine giderken koltuğun çarpışma çemberine varınca yerleşilir (koltuğun önünde
+    // kayarak takılı kalmaz); koltuk engeli + karakter payı ≈ 0.6 m.
+    if (reduced || dist < 0.12 || (travel.seat && dist < SEAT_REACH)) {
       finishTravel();
     } else {
       const moved = moveFounder(dx, dz, dt);
@@ -3180,6 +3292,12 @@ let followLookDragging = false;
 let lookGestureActive = false;
 const FOLLOW_LERP = 0.14;
 const ORBIT_DIST = 3.85;
+// 3. şahıs yakınlaştırma (fare tekerleği) sınırları.
+const ORBIT_MIN = 1.8;
+const ORBIT_MAX = 7.5;
+let orbitDist = ORBIT_DIST;
+// Dikey bakış sınırları: kamera zemine girmesin, baş aşağı dönmesin.
+const PITCH_LIMITS = { third: [-0.35, 1.15], first: [-1.2, 1.2], free: [-1.45, 1.45] };
 const followFocus = new THREE.Vector3();
 const followDesired = new THREE.Vector3();
 const rigPos = new THREE.Vector3();
@@ -3214,13 +3332,13 @@ function followCameraPose(outPos, outTarget) {
     founder.position.y + hipY + 1.5,
     founder.position.z,
   );
-  const pitch = THREE.MathUtils.clamp(camPitch, -1.05, 1.15);
+  const pitch = THREE.MathUtils.clamp(camPitch, PITCH_LIMITS.third[0], PITCH_LIMITS.third[1]);
   const cp = Math.cos(pitch);
   const sp = Math.sin(pitch);
   outPos.set(
-    outTarget.x + Math.sin(camYaw) * cp * ORBIT_DIST,
-    outTarget.y + sp * ORBIT_DIST,
-    outTarget.z + Math.cos(camYaw) * cp * ORBIT_DIST,
+    outTarget.x + Math.sin(camYaw) * cp * orbitDist,
+    outTarget.y + sp * orbitDist,
+    outTarget.z + Math.cos(camYaw) * cp * orbitDist,
   );
   return { position: outPos, target: outTarget };
 }
@@ -3469,15 +3587,19 @@ function paintCameraHud() {
     event.preventDefault();
     cycleCameraMode();
   });
+  // Yalnız gerçekten çalışan kısayollar listelenir.
   const rows = [
     hint("V", "Takip / 1. Şahıs / Serbest"),
-    hint("Sol/Sağ Tık", "Etrafa bak"),
+    hint("Sol/Sağ Tık", "Sürükle: etrafa bak"),
   ];
-  if (lookModeActive()) {
-    rows.push(pointerLocked() ? hint("Fare", "Serbest bakış") : hint("L", "Fareyi kilitle"));
-    if (pointerLocked()) rows.push(hint("ESC", "İmleci serbest bırak"));
+  if (camMode === "free") rows.push(hint("WASD", "Baktığın yöne uç"), hint("Q / E", "Alçal / Yüksel"), hint("Tekerlek", "İleri / geri"));
+  else {
+    rows.push(hint("WASD", "Kameraya göre yürü"), hint("E", "Otur / Kalk"));
+    if (camMode === "third") rows.push(hint("Tekerlek", "Yakınlaş / uzaklaş"));
   }
-  if (camMode === "free") rows.push(hint("WASD", "Baktığın yöne uç"), hint("Q / E", "Alçal / Yüksel"));
+  if (lookModeActive()) {
+    rows.push(pointerLocked() ? hint("L / ESC", "Fareyi bırak") : hint("L", "Fareyi kilitle"));
+  }
   if (camMode === "table") {
     hud.replaceChildren();
     paintLookVeil();
@@ -3517,8 +3639,7 @@ function applyLook(dx, dy, scale) {
   const vertical = (controlSettings.invertY ? -dy : dy) * 0.86;
   // Ortak serbest bakış: Takip / 1. Şahıs / Serbest
   camYaw -= dx * sens;
-  const pitchMax = camMode === "free" ? 1.45 : (camMode === "third" ? 1.15 : 1.2);
-  const pitchMin = camMode === "third" ? -1.05 : -1.2;
+  const [pitchMin, pitchMax] = PITCH_LIMITS[camMode] || PITCH_LIMITS.third;
   camPitch = THREE.MathUtils.clamp(camPitch - vertical * sens, pitchMin, pitchMax);
 }
 
@@ -3668,7 +3789,9 @@ function bindCameraInput(canvas) {
     }
     if ((event.code === "KeyL" || event.code === "KeyF") && !event.repeat && lookModeActive()) {
       event.preventDefault();
-      requestLook();
+      // L: fareyi kilitle / kilitliyse bırak.
+      if (pointerLocked()) releaseLook();
+      else requestLook();
       return;
     }
     if (event.code === "Escape" && settingsOpen()) {
@@ -4008,10 +4131,23 @@ function bindOfficeInput(canvas) {
     handleHits(raycaster.intersectObjects(scene.children, true));
   });
   canvas.addEventListener("wheel", (event) => {
-    if (!tableCamActive || !tableCam) return;
-    event.preventDefault();
-    const next = (tableCam.zoom || 1) + (event.deltaY > 0 ? 0.06 : -0.06);
-    tableCam.zoom = Math.min(1.35, Math.max(0.72, next));
+    if (tableCamActive && tableCam) {
+      event.preventDefault();
+      const next = (tableCam.zoom || 1) + (event.deltaY > 0 ? 0.06 : -0.06);
+      tableCam.zoom = Math.min(1.35, Math.max(0.72, next));
+      return;
+    }
+    if (camMode === "third") {
+      // Takip kamerası: tekerlekle yaklaş / uzaklaş (sınırlı).
+      event.preventDefault();
+      orbitDist = THREE.MathUtils.clamp(orbitDist + (event.deltaY > 0 ? 0.45 : -0.45), ORBIT_MIN, ORBIT_MAX);
+      thirdGoal = null;
+    } else if (camMode === "free") {
+      // Serbest kamera: tekerlekle baktığı yöne ilerle / geri çekil.
+      event.preventDefault();
+      const dir = camera.getWorldDirection(new THREE.Vector3());
+      freePos.addScaledVector(dir, event.deltaY > 0 ? -0.6 : 0.6);
+    }
   }, { passive: false });
 }
 
@@ -4033,8 +4169,7 @@ window.addEventListener("keydown", (event) => {
     return;
   }
   if (event.code === "KeyE" && !event.repeat && officeVisible() && camMode !== "free") {
-    const typing = event.target && event.target.tagName;
-    if (typing !== "INPUT" && typing !== "TEXTAREA" && typing !== "SELECT" && !event.metaKey && !event.ctrlKey && !event.altKey) {
+    if (!isTypingTarget(event.target) && !isTypingTarget(document.activeElement) && !event.metaKey && !event.ctrlKey && !event.altKey) {
       event.preventDefault();
       toggleSit();
       return;
@@ -4042,11 +4177,28 @@ window.addEventListener("keydown", (event) => {
   }
   const flag = keyFlag(event.code);
   if (!flag || !officeVisible()) return;
-  const tag = event.target && event.target.tagName;
-  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+  // Sohbet kutusu / herhangi bir giriş alanı odaktayken tuşlar karakteri yürütmez.
+  if (isTypingTarget(event.target) || isTypingTarget(document.activeElement) || event.metaKey || event.ctrlKey || event.altKey) return;
   held[flag] = true;
   event.preventDefault();
 });
+
+// Takılı tuş olmasın: pencere odağı gidince, sekme gizlenince ya da 3D odadan çıkılınca
+// basılı tuşlar sıfırlanır; odadan çıkarken fare kilidi de bırakılır.
+function resetHeldKeys() {
+  held.f = held.b = held.l = held.r = false;
+  freeHeld.up = false;
+  freeHeld.down = false;
+}
+window.addEventListener("blur", resetHeldKeys);
+document.addEventListener("visibilitychange", () => { if (document.hidden) resetHeldKeys(); });
+document.addEventListener("focusin", (event) => { if (isTypingTarget(event.target)) resetHeldKeys(); });
+new MutationObserver(() => {
+  if (officeVisible()) return;
+  resetHeldKeys();
+  releaseLook();
+  if (lookVeil) lookVeil.hidden = true;
+}).observe(document.body, { attributes: true, attributeFilter: ["data-view"] });
 window.addEventListener("keyup", (event) => {
   const flag = keyFlag(event.code);
   if (flag) held[flag] = false;
@@ -4093,14 +4245,11 @@ function buildFounder() {
   ripple.rotation.x = -Math.PI / 2;
   ripple.visible = false;
   scene.add(ripple);
-  const guest = markSeat(makeChair(scene, -2.15, 2.35, 0.35));
-  obstacles.push({ x: guest.position.x, z: guest.position.z, r: 0.34 });
-  obstacles.push({ x: -4.6, z: -4.45, r: 0.28 }, { x: 4.5, z: -4.45, r: 0.28 }, { x: -5.5, z: 3.6, r: 0.28 });
 }
 
+// Paylaşım pencerelerindeki (static/sharepop.js) durum satırı.
 function screenNote(text) {
-  const note = document.getElementById("screen-panel-note");
-  if (note) note.textContent = text || "";
+  document.querySelectorAll("[data-share-note]").forEach((note) => { note.textContent = text || ""; });
 }
 
 function youtubeId(input) {
@@ -4167,6 +4316,28 @@ function showRoomReturn(on) {
 function leaveCinema() {
   showRoomReturn(false);
   focusOffice("home");
+}
+
+// Sunum ekranı odak açısı: kamerayı duvara alır; tekrar çağrılınca karaktere döner.
+function toggleScreenFocus() {
+  if (cinemaFocus) leaveCinema();
+  else focusCinema();
+  return cinemaFocus;
+}
+
+// Sinema ışığı: ortam ışığı (pozlama) kısılır. Sunum ekranı ton eşlemesiz çizildiği için
+// (toneMapped: false) ve YouTube oynatıcısı CSS katmanında olduğu için ekran parlak kalır.
+const CINEMA_DIM = 0.42;
+let cinemaLights = false;
+let exposureBase = 1.15;
+function setExposure(base) {
+  exposureBase = base;
+  if (renderer) renderer.toneMappingExposure = base * (cinemaLights ? CINEMA_DIM : 1);
+}
+function setCinemaLights(on) {
+  cinemaLights = Boolean(on);
+  setExposure(exposureBase);
+  return cinemaLights;
 }
 
 function focusCinema() {
@@ -5190,7 +5361,7 @@ function frame(now) {
   }
   Object.entries(people).forEach(([id, person], index) => {
     const running = window.officeSnapshot && window.officeSnapshot().statuses[id] === "running";
-    const base = id === "supervisor" ? -0.15 : 0.05;
+    const base = person.userData.baseZ || 0;
     person.position.y = 0;
     const greet = person.userData.greet;
     if (greet && time >= greet.start && time <= greet.end) {
@@ -5250,8 +5421,15 @@ function pinLabels() {
     const group = item.object3d;
     const el = item.element;
     if (!group || !el) return;
-    labelPoint.copy(group.position).add(HEAD_LIFT);
-    if (group.parent) group.parent.localToWorld(labelPoint);
+    // Etiket başın hemen üstünde: oturan ajanlarda da boşlukta yüzmez (baş kemiği izlenir).
+    const avatar = group.userData && group.userData.avatar;
+    if (avatar && avatar.head && avatar.head.parent) {
+      avatar.head.getWorldPosition(labelPoint);
+      labelPoint.y += LABEL_ABOVE_HEAD;
+    } else {
+      labelPoint.copy(group.position).add(HEAD_LIFT);
+      if (group.parent) group.parent.localToWorld(labelPoint);
+    }
     labelPoint.project(camera);
     const bubble = el.querySelector(".avatar-bubble");
     // Sahneden kaldırılmış (ör. ajanları kapalı topluluk) masanın etiketi gösterilmez.
@@ -5288,7 +5466,7 @@ async function bootOffice() {
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.15;
+  renderer.toneMappingExposure = 1.15 * (cinemaLights ? CINEMA_DIM : 1);
   renderer.setClearColor(0x000000, 0);
   scene = new THREE.Scene();
   scene.fog = new THREE.Fog(0xd9d2c6, 22, 40);
@@ -5317,6 +5495,7 @@ async function bootOffice() {
   buildShell();
   buildWallScreen();
   buildStations();
+  buildMeetingCorner();
   buildBots();
   bindMediaBar();
   buildFounder();
@@ -5416,6 +5595,14 @@ window.officeStopMyShare = () => {
 };
 window.officeCinema = focusCinema;
 window.officeMeeting = focusMeeting;
+// 3D oda paylaşım penceresi (static/sharepop.js) sahne kontrolleri.
+window.officeStage = {
+  toggleFocus: toggleScreenFocus,
+  focused: () => cinemaFocus,
+  toggleLights: () => setCinemaLights(!cinemaLights),
+  lights: () => cinemaLights,
+  releaseLook,
+};
 window.officeYoutubeId = youtubeId;
 window.officeYoutubeState = () => (currentVideoId ? { videoId: currentVideoId, mode: screenMode } : null);
 window.officeShareStream = () => (screenMode === "share" ? (shareVideo && shareVideo.srcObject) || shareStream || null : null);
@@ -5722,7 +5909,9 @@ function greetAdmin(key, target) {
   Object.entries(people).forEach(([id, person], index) => {
     const from = person.getWorldPosition(new THREE.Vector3());
     const start = now + index * 0.18;
-    person.userData.greet = { start, end: start + GREET_SECONDS, yaw: Math.atan2(at.x - from.x, at.z - from.z) };
+    // İstasyon grubu döndürülmüştür; bakış açısı grubun yerel eksenine çevrilir.
+    const parentYaw = person.parent ? person.parent.rotation.y : 0;
+    person.userData.greet = { start, end: start + GREET_SECONDS, yaw: Math.atan2(at.x - from.x, at.z - from.z) - parentYaw };
     const room = document.querySelector('#office-floor .office-room[data-agent="' + id + '"]');
     const tag = room && room.querySelector(".role-tag");
     setTimeout(() => greetBubble(tag, "Hoş geldiniz!", (GREET_SECONDS - 0.3) * 1000), index * 180);

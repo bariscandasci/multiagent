@@ -69,18 +69,48 @@ def test_office_scene_script_is_served():
     assert "Ekran paylaşımı için localhost veya Tailscale HTTPS/Serve adresi gerekir" in response.text
 
 
-def test_home_is_the_command_center():
+def test_landing_page_for_guests():
     with _client() as client:
         response = client.get("/")
     assert response.status_code == 200
+    assert "Herkes aynı odada." in response.text
+    assert 'href="/download/windows"' in response.text
+    assert "Windows için İndir" in response.text
+    assert "Mobil Uygulama" in response.text
+    assert "Tarayıcıda Aç" not in response.text
+    assert "Renkli özellikler" not in response.text
+    assert "Plus+Jakarta+Sans" in response.text
+    assert "family=Inter" in response.text
+    assert "mock-desktop" in response.text
+    assert "Counter-Strike 2 oynuyor" in response.text
+    assert 'href="/manifest.json"' in response.text
+    assert 'navigator.serviceWorker.register("/sw.js")' in response.text
+    assert 'href="/landing.css"' in response.text
+    assert 'src="/ui.js"' in response.text
+
+
+def test_ui_helpers_are_public():
+    with _client() as client:
+        script = client.get("/ui.js")
+    assert script.status_code == 200
+    assert "bcdConfirm" in script.text
+    assert "bcdToast" in script.text
+    assert "da373c" in script.text
+
+
+def test_home_is_the_command_center():
+    with _client() as client:
+        response = client.get("/app")
+    assert response.status_code == 200
     assert "Çoklu Ajan Komuta Merkezi" in response.text
-    assert 'href="/manifest.json?v=20261125"' in response.text
+    assert 'href="/manifest.json"' in response.text
     assert 'src="/static/bcd-logo.png"' in response.text
     assert 'href="/download/windows"' in response.text
-    assert "Windows Uygulamasını İndir (.exe)" in response.text
     assert "object-fit: cover" in response.text
     assert 'navigator.serviceWorker.register("/sw.js")' in response.text
-    assert "AI Command Center" in response.text
+    assert 'src="/ui.js' in response.text
+    assert "window.confirm(" not in response.text
+    assert "BCD Ofis" in response.text
     assert ">Gönder</button>" in response.text
     assert "Enter: Gönder • Shift+Enter: Yeni satır" in response.text
     assert "project.aciklama || project.is_ozeti || project.description" in response.text
@@ -89,11 +119,12 @@ def test_home_is_the_command_center():
     assert "/api/knowledge/upload" in response.text
     assert "PDF Teklif İndir" in response.text
     assert "Müşteri E-postası Oluştur" in response.text
+    assert 'id="mobile-bottom-nav"' in response.text
 
 
 def test_virtual_office_tab_is_on_the_home_page():
     with _client() as client:
-        response = client.get("/")
+        response = client.get("/app")
     assert response.status_code == 200
     page = response.text
     assert 'id="nav-office"' in page
@@ -109,8 +140,8 @@ def test_virtual_office_tab_is_on_the_home_page():
     assert 'id="office-canvas"' in page
     assert "Kamerayı Sıfırla" in page
     assert "Sunum Ekranı" in page
-    assert 'id="screen-panel"' in page
-    assert 'src="/office.js?v=20261128-19"' in page
+    assert 'src="/sharepop.js?v=20261128-2"' in page
+    assert 'src="/office.js?v=20261128-22"' in page
     assert 'src="/bots.js?v=20261128-1"' in page
     assert "YÖNETİM" in page
     assert "FİNANS &amp; MUHASEBE" in page

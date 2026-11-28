@@ -17,7 +17,7 @@
   let closeTimer = 0;
 
   const STATUS = { online: "Çevrimiçi", idle: "Boşta", busy: "Rahatsız Etmeyin", offline: "Çevrimdışı", playing: "Oyunda" };
-  const PROVIDER_ICON = { github: "GH", steam: "ST", twitch: "TW", kick: "K", spotify: "SP" };
+  const PROVIDER_ICON = { github: "GH", steam: "ST", epic: "EG", riot: "RI", twitch: "TW", kick: "K", spotify: "SP" };
   // Uygulama içi oyunların logoları (statik SVG; kullanıcı verisi içermez).
   const GAME_LOGO = {
     okey: '<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="9" y="6" width="30" height="36" rx="5" fill="#f5efe0"/><rect x="9" y="36" width="30" height="6" rx="3" fill="#d9cfb8"/><text x="24" y="29" text-anchor="middle" font-size="18" font-weight="800" fill="#da373c" font-family="system-ui">7</text><circle cx="24" cy="12" r="2" fill="#da373c"/></svg>',
@@ -80,10 +80,14 @@
     if (open && open.full) {
       box.classList.add("is-centered");
       box.style.left = box.style.top = "";
-      box.style.width = Math.min(600, window.innerWidth - 24) + "px";
+      box.style.width = Math.min(600, window.innerWidth / (window.bcdUiZoom ? window.bcdUiZoom() : 1) - 24) + "px";
       return;
     }
-    const width = Math.min(340, window.innerWidth - 24);
+    // CSS zoom yedeği (ui.js): görüntü px -> CSS px.
+    const z = window.bcdUiZoom ? window.bcdUiZoom() : 1;
+    const vw = window.innerWidth / z;
+    const vh = window.innerHeight / z;
+    const width = Math.min(340, vw - 24);
     box.style.width = width + "px";
     if (window.innerWidth < 640 || !anchor || !anchor.getBoundingClientRect) {
       box.classList.add("is-centered");
@@ -91,12 +95,13 @@
       return;
     }
     box.classList.remove("is-centered");
-    const rect = anchor.getBoundingClientRect();
-    const height = Math.min(box.offsetHeight || 420, window.innerHeight - 24);
+    const raw = anchor.getBoundingClientRect();
+    const rect = { left: raw.left / z, right: raw.right / z, top: raw.top / z };
+    const height = Math.min(box.offsetHeight || 420, vh - 24);
     let left = rect.right + 12;
-    if (left + width > window.innerWidth - 12) left = rect.left - width - 12;
-    if (left < 12) left = Math.max(12, Math.min(rect.left, window.innerWidth - width - 12));
-    const top = Math.max(12, Math.min(rect.top - 16, window.innerHeight - height - 12));
+    if (left + width > vw - 12) left = rect.left - width - 12;
+    if (left < 12) left = Math.max(12, Math.min(rect.left, vw - width - 12));
+    const top = Math.max(12, Math.min(rect.top - 16, vh - height - 12));
     box.style.left = left + "px";
     box.style.top = top + "px";
   }
@@ -145,7 +150,7 @@
       wrap.style.background = (data.style && data.style.accent) || "#5865f2";
     }
     wrap.append(el("i", "acc-card-frame"));
-    const state = data.activity ? "playing" : data.status;
+    const state = currentActivity(data) ? "playing" : data.status;
     const dot = el("i", "status-dot profile-pop-status");
     dot.dataset.status = state === "offline" ? "invisible" : state;
     dot.title = STATUS[state] || "";
@@ -153,18 +158,51 @@
     return wrap;
   }
 
+  // Etkinlik: masaüstü Rich Presence (game_name + Steam/katalog görseli) ya da uygulama içi 3D oyun masası.
+  function currentActivity(data) {
+    const live = window.bcdActivities && window.bcdActivities[key(data.username)];
+    if (live && live.game_name) return live;
+    return data.activity && data.activity.game_name ? data.activity : null;
+  }
+
   function activityNode(activity) {
     const box = el("section", "profile-pop-activity");
-    box.append(el("h4", "", "Oyunda"));
+    box.append(el("h4", "", "Şu an oynuyor"));
     const row = el("div", "profile-pop-activity-row");
-    const logo = el("span", "profile-pop-game-logo");
-    logo.innerHTML = GAME_LOGO[activity.game] || GAME_LOGO.okey;
+    let logo;
+    if (activity.source === "table") {
+      logo = el("span", "profile-pop-game-logo");
+      logo.innerHTML = GAME_LOGO[activity.game] || GAME_LOGO.okey;
+    } else if (window.bcdActivityArt) {
+      logo = window.bcdActivityArt(activity, "profile-pop-game-logo is-art");
+    } else {
+      logo = el("span", "profile-pop-game-logo");
+      logo.innerHTML = GAME_LOGO.okey;
+    }
     const text = el("div", "profile-pop-activity-text");
-    text.append(el("strong", "", activity.name), el("span", "", activity.state));
+    text.append(el("strong", "", activity.game_name));
+    if (activity.state) text.append(el("span", "", activity.state));
     if (activity.seats) text.append(el("span", "", activity.players + "/" + activity.seats + " oyuncu · BCD 3D Oyun Odası"));
+    if (activity.started_at && window.bcdActivityElapsed) {
+      const elapsed = el("span", "profile-pop-elapsed", window.bcdActivityElapsed(activity.started_at) + " süredir oynuyor");
+      elapsed.dataset.startedAt = String(activity.started_at);
+      text.append(elapsed);
+    }
     row.append(logo, text);
     box.append(row);
     return box;
+  }
+  // Açık kartta geçen süre her saniye ilerler.
+  window.setInterval(() => {
+    if (!card || card.classList.contains("hidden") || !window.bcdActivityElapsed) return;
+    card.querySelectorAll(".profile-pop-elapsed[data-started-at]").forEach((node) => {
+      node.textContent = window.bcdActivityElapsed(node.dataset.startedAt) + " süredir oynuyor";
+    });
+  }, 1000);
+
+  function ask(title, message, confirmText) {
+    if (window.bcdConfirm) return window.bcdConfirm({ title, message, confirmText, cancelText: "İptal", danger: true });
+    return Promise.resolve(window.confirm(message));
   }
 
   function act(data, path, method, success, body) {
@@ -203,12 +241,12 @@
     if (data.relation === "none") row.append(button("Arkadaş Ekle", "", act(data, "/api/social/requests", "POST", "Arkadaşlık isteği gönderildi.", { username: data.username })));
     else if (data.relation === "incoming") row.append(button("İsteği Kabul Et", "", act(data, "/api/social/requests/" + user + "/accept", "POST", "Artık arkadaşsınız.")));
     else if (data.relation === "outgoing") row.append(button("İsteği Geri Çek", "is-ghost", act(data, "/api/social/requests/" + user, "DELETE", "İstek geri çekildi.")));
-    else if (friend) row.append(button("Arkadaşlıktan Çıkar", "is-ghost", () => {
-      if (window.confirm(data.name + " arkadaşlıktan çıkarılsın mı?")) act(data, "/api/social/friends/" + user, "DELETE", "Arkadaşlıktan çıkarıldı.")();
+    else if (friend) row.append(button("Arkadaşlıktan Çıkar", "is-ghost", async () => {
+      if (await ask("Arkadaşlıktan Çıkar", data.name + " arkadaşlıktan çıkarılsın mı?", "Çıkar")) act(data, "/api/social/friends/" + user, "DELETE", "Arkadaşlıktan çıkarıldı.")();
     }));
     if (data.relation === "blocked") row.append(button("Engeli Kaldır", "is-ghost", act(data, "/api/social/blocks/" + user, "DELETE", "Engel kaldırıldı.")));
-    else row.append(button("Engelle", "is-danger-ghost", () => {
-      if (window.confirm(data.name + " engellensin mi? Arkadaşlığınız silinir; istek ve mesaj gönderemezsiniz.")) {
+    else row.append(button("Engelle", "is-danger-ghost", async () => {
+      if (await ask("Engelle", data.name + " engellensin mi? Arkadaşlığınız silinir; istek ve mesaj gönderemezsiniz.", "Engelle")) {
         act(data, "/api/social/blocks", "POST", "Kullanıcı engellendi.", { username: data.username })();
       }
     }));
@@ -370,7 +408,8 @@
     else name.textContent = data.name;
     plate.append(name);
     const handle = el("p", "profile-pop-handle", "@" + data.username);
-    const state = data.activity ? "playing" : data.status;
+    const activity = currentActivity(data);
+    const state = activity ? "playing" : data.status;
     const status = el("p", "profile-pop-meta", STATUS[state] || "Çevrimdışı");
     status.dataset.status = state;
     body.append(avatarNode(data), plate, handle);
@@ -380,7 +419,7 @@
       body.append(el("p", "profile-pop-private", "🔒 Bu kullanıcı profil ayrıntılarını gizli tutuyor."));
     } else {
       const about = el("section", "profile-pop-section");
-      if (data.activity) about.append(activityNode(data.activity));
+      if (activity) about.append(activityNode(activity));
       if (style.bio) about.append(el("h4", "", "Hakkımda"), el("p", "profile-pop-bio", style.bio));
       if (data.created_at) {
         const date = new Date(data.created_at);
@@ -543,10 +582,14 @@
       if (!hit) return;
       const peer = detail.peer;
       const status = peer.status === "invisible" ? "offline" : (peer.status || "online");
+      // Rich Presence (peer.activity) gelirse göster; yoksa sunucunun verdiği (ör. 3D masa) etkinlik kalır.
+      const activity = peer.activity && peer.activity.game_name ? peer.activity
+        : (hit.data.activity && hit.data.activity.source === "table" ? hit.data.activity : null);
       const changed = hit.data.status !== status || hit.data.name !== peer.name
+        || JSON.stringify(hit.data.activity || null) !== JSON.stringify(activity)
         || JSON.stringify(hit.data.style || {}) !== JSON.stringify(Object.assign({}, hit.data.style, peer.style || {}));
       if (!changed) return;
-      hit.data = Object.assign({}, hit.data, { status, name: peer.name || hit.data.name }, peer.style && !hit.data.limited ? { style: Object.assign({}, hit.data.style, peer.style) } : {});
+      hit.data = Object.assign({}, hit.data, { status, name: peer.name || hit.data.name, activity }, peer.style && !hit.data.limited ? { style: Object.assign({}, hit.data.style, peer.style) } : {});
       if (open && key(open.username) === key(username) && !(card && card.contains(document.activeElement))) render(hit.data);
       return;
     }

@@ -48,8 +48,10 @@
   let accountUser = "";
   let meRole = "";
   let selfPose = null;
+  let selfActivity = null;
   let localMediaAt = 0;
   let roomMedia = null;
+  let activityTick = 0;
 
   function applyRoomMedia(payload) {
     if (!payload) return;
@@ -149,6 +151,83 @@
   const ROOM_AGENTS = ["Sistem Yönetici", "Yazılım Mimarı", "Satış & CRM", "Muhasebeci"];
   let deaf = false;
 
+  function selfStatusText(next) {
+    return (next && next.statusText || "").trim() || STATUS_WORD[(next && next.status) || "online"] || "Çevrimiçi";
+  }
+
+  const GAMEPAD_SVG = '<svg class="gamepad-fallback" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8.5 7h7c2.5 0 4.5 2 4.5 4.5S18 16 15.5 16H14l-1.2 1.8a1.2 1.2 0 0 1-2 0L9.6 16H8.5C6 16 4 14 4 11.5S6 7 8.5 7zm1.2 2.2a.9.9 0 0 0-.9.9v.7H8a.9.9 0 0 0 0 1.8h.8v.7a.9.9 0 0 0 1.8 0v-.7h.8a.9.9 0 0 0 0-1.8h-.8v-.7a.9.9 0 0 0-.9-.9zM15 10.2a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm2.2 2.2a1 1 0 1 0 0 2 1 1 0 0 0 0-2z"/></svg>';
+
+  function steamCapsuleFromActivity(activity) {
+    const id = Number(activity && activity.steam_appid) || 0;
+    if (id <= 0) return "";
+    return "https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/" + id + "/capsule_184x69.jpg";
+  }
+
+  function activityImageSrc(activity) {
+    if (!activity) return "";
+    return activity.game_image || steamCapsuleFromActivity(activity) || "";
+  }
+
+  function activityArtNode(activity, className) {
+    const wrap = document.createElement("span");
+    wrap.className = className || "member-activity-art";
+    const src = activityImageSrc(activity);
+    if (src) {
+      const img = document.createElement("img");
+      img.className = "member-activity-img";
+      img.src = src;
+      img.alt = "";
+      img.decoding = "async";
+      img.referrerPolicy = "no-referrer";
+      img.addEventListener("error", () => {
+        wrap.innerHTML = GAMEPAD_SVG;
+      });
+      wrap.append(img);
+    } else {
+      wrap.innerHTML = GAMEPAD_SVG;
+    }
+    return wrap;
+  }
+
+  function paintSelfActivity() {
+    const label = document.getElementById("employee-label");
+    if (!label) return;
+    let status = label.querySelector(".user-status");
+    if (!status) {
+      status = document.createElement("span");
+      status.className = "user-status";
+      label.append(status);
+    }
+    if (selfActivity && selfActivity.game_name) {
+      status.hidden = true;
+      let act = label.querySelector(".user-activity");
+      if (!act) {
+        act = document.createElement("span");
+        act.className = "user-activity member-activity";
+        label.append(act);
+      }
+      act.hidden = false;
+      act.replaceChildren();
+      act.append(activityArtNode(selfActivity));
+      const text = document.createElement("span");
+      text.className = "member-activity-text";
+      const game = document.createElement("strong");
+      game.className = "member-activity-game";
+      game.textContent = selfActivity.game_name;
+      const verb = document.createElement("span");
+      verb.className = "member-activity-verb";
+      verb.textContent = " oynuyor";
+      text.append(game, verb);
+      act.append(text);
+    } else {
+      status.className = "user-status";
+      status.hidden = false;
+      status.textContent = selfStatusText(profile());
+      const act = label.querySelector(".user-activity");
+      if (act) act.remove();
+    }
+  }
+
   function paintProfile(next) {
     const name = document.getElementById("employee-name");
     const title = document.getElementById("employee-title");
@@ -159,13 +238,14 @@
     const label = document.getElementById("employee-label");
     if (label) {
       label.replaceChildren();
-      const name = document.createElement("strong");
-      name.className = "user-name";
-      name.textContent = next.name;
+      const who = document.createElement("strong");
+      who.className = "user-name";
+      who.textContent = next.name;
       const state = document.createElement("span");
-      state.className = "user-status";
-      state.textContent = (next.statusText || "").trim() || STATUS_WORD[next.status] || "Çevrimiçi";
-      label.append(name, state);
+      state.className = "user-status" + (selfActivity && selfActivity.game_name ? " is-playing" : "");
+      state.textContent = selfStatusText(next);
+      label.append(who, state);
+      paintSelfActivity();
     }
     const stageName = document.getElementById("stage-name");
     if (stageName) stageName.textContent = next.name;
@@ -209,9 +289,10 @@
       closeStatusPopover();
       return;
     }
+    const z = window.bcdUiZoom ? window.bcdUiZoom() : 1; // CSS zoom yedeği: görüntü px -> CSS px
     const rect = anchor.getBoundingClientRect();
-    popover.style.left = Math.max(12, Math.min(rect.left, window.innerWidth - STATUS_POPOVER_WIDTH - 12)) + "px";
-    popover.style.bottom = Math.max(12, window.innerHeight - rect.top + 8) + "px";
+    popover.style.left = Math.max(12, Math.min(rect.left / z, window.innerWidth / z - STATUS_POPOVER_WIDTH - 12)) + "px";
+    popover.style.bottom = Math.max(12, (window.innerHeight - rect.top) / z + 8) + "px";
     popover.style.top = "auto";
     popover.classList.remove("hidden");
     popover.dataset.anchor = anchor.id;
@@ -657,6 +738,10 @@
       if (voiceOn) (payload.peers || []).forEach((peer) => maybeOffer(peer));
       refreshDirectory();
       refreshTeam();
+      // Bağlantı (yeniden) kurulunca masaüstü / yerel oyun etkinliğini tekrar gönder.
+      if (selfActivity && selfActivity.game_name) send({ type: "activity_update", ...selfActivity });
+      else if (window.bcdDesktop && window.bcdDesktop.requestActivity) window.bcdDesktop.requestActivity();
+      else if (window.electronAPI && window.electronAPI.requestGameActivity) window.electronAPI.requestGameActivity();
       return;
     }
     if (payload.type === "profile_update") {
@@ -678,19 +763,33 @@
         window.bcdNotify.show({ key: "voice:" + payload.peer.id, from: payload.peer.name || "Biri", where: "Sesli kanal • " + voiceLabel, text: "kanala katıldı", open: () => window.showView && window.showView("voice") });
       }
       if (payload.peer.id === selfId) {
+        // Sunucu yankısı yerel algılamayı asla silmesin; yalnız dolu activity ile hizala.
+        if (payload.peer.activity && payload.peer.activity.game_name) {
+          const incoming = payload.peer.activity;
+          if (!selfActivity || selfActivity.game_name !== incoming.game_name) {
+            selfActivity = incoming;
+          } else {
+            selfActivity = Object.assign({}, selfActivity, {
+              game_image: incoming.game_image || selfActivity.game_image,
+              steam_appid: incoming.steam_appid || selfActivity.steam_appid,
+              exe: incoming.exe || selfActivity.exe,
+            });
+          }
+          paintSelfActivity();
+        }
         // Sunucu bizi başka ofise taşıdıysa (ör. topluluktan çıkarıldık) onu izle.
         if (payload.peer.office && payload.peer.office !== office) {
           office = payload.peer.office;
-          publishPeers();
         }
+        publishPeers();
         return;
       }
       peers.set(payload.peer.id, Object.assign(peers.get(payload.peer.id) || {}, payload.peer));
       if (!payload.peer.voice || (payload.peer.voiceChannel || "room") !== voiceChannel) closePeer(payload.peer.id);
       if (payload.peer.userId) repaintAvatars(payload.peer.userId);
-      publishPeers();
       if (voiceOn) maybeOffer(payload.peer);
       if (shareStream) attachShare(shareStream);
+      publishPeers();
       return;
     }
     if (payload.type === "channel" && payload.channel) {
@@ -860,16 +959,55 @@
 
   window.bcdPaintStyledName = paintStyledName;
 
-  function personRow(name, mark, offline, devices, avatarUrl, style, username) {
+  function activityElapsed(startedAt) {
+    const start = Number(startedAt) || Date.now();
+    const ms = Math.max(0, Date.now() - (start < 1e12 ? start * 1000 : start));
+    const total = Math.floor(ms / 1000);
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const s = total % 60;
+    const pad = (n) => String(n).padStart(2, "0");
+    return h > 0 ? pad(h) + ":" + pad(m) + ":" + pad(s) : pad(m) + ":" + pad(s);
+  }
+
+  function activityLine(activity) {
+    if (!activity || !activity.game_name) return null;
+    const line = document.createElement("span");
+    line.className = "member-activity";
+    line.title = activity.game_name + " oynuyor";
+    line.append(activityArtNode(activity));
+    const text = document.createElement("span");
+    text.className = "member-activity-text";
+    const game = document.createElement("strong");
+    game.className = "member-activity-game";
+    game.textContent = activity.game_name;
+    const verb = document.createElement("span");
+    verb.className = "member-activity-verb";
+    verb.textContent = " oynuyor";
+    text.append(game, verb);
+    line.append(text);
+    return line;
+  }
+
+  window.bcdActivityArt = activityArtNode;
+  window.bcdActivityElapsed = activityElapsed;
+  window.bcdActivityImageSrc = activityImageSrc;
+
+  function personRow(name, mark, offline, devices, avatarUrl, style, username, activity) {
     const item = document.createElement("li");
     if (offline) item.className = "offline";
     if (username) item.dataset.profileUser = username;
     const avatar = document.createElement("span");
     avatar.className = "avatar sm";
     paintAvatarNode(avatar, { name, avatarUrl });
+    const body = document.createElement("div");
+    body.className = "member-body";
     const label = document.createElement("span");
     paintStyledName(label, name + (mark === "👑" ? " 👑" : ""), style);
-    item.append(avatar, label);
+    body.append(label);
+    const act = activityLine(activity);
+    if (act) body.append(act);
+    item.append(avatar, body);
     if (devices) {
       const mic = document.createElement("span");
       mic.className = "roster-badge" + (devices.muted ? " is-muted" : "");
@@ -1068,7 +1206,9 @@
         speaking: speaking,
         self: true,
         video: cameraStream,
-        avatar: current.avatar || ""
+        avatar: current.avatar || "",
+        style: current.style,
+        userId: accountUser || current.username || ""
       });
     }
     const seen = new Set();
@@ -1088,7 +1228,10 @@
         speaking: Boolean(peer.speaking) && !peer.muted,
         self: false,
         video: peer.camera ? remoteCams.get(peer.id) || null : null,
-        avatar: peer.avatar || ""
+        // Profil fotoğrafı: presence'taki, yoksa kayıtlı üye dizinindeki; o da yoksa baş harf.
+        avatar: peer.avatar || avatarFor(peer.userId) || "",
+        style: peer.style,
+        userId: peer.userId || ""
       });
     });
     return rows;
@@ -1203,9 +1346,10 @@
     document.body.append(menu);
     const width = menu.offsetWidth;
     const height = menu.offsetHeight;
-    const left = alignRight ? x - width : x;
-    menu.style.left = Math.max(8, Math.min(left, window.innerWidth - width - 8)) + "px";
-    menu.style.top = Math.max(8, Math.min(y, window.innerHeight - height - 8)) + "px";
+    const z = window.bcdUiZoom ? window.bcdUiZoom() : 1; // CSS zoom yedeği: görüntü px -> CSS px
+    const left = alignRight ? x / z - width : x / z;
+    menu.style.left = Math.max(8, Math.min(left, window.innerWidth / z - width - 8)) + "px";
+    menu.style.top = Math.max(8, Math.min(y / z, window.innerHeight / z - height - 8)) + "px";
     volumeMenu = menu;
     slider.focus({ preventScroll: true });
   }
@@ -1359,56 +1503,69 @@
   }
   window.bcdRepaintStage = () => paintStage(voiceParticipants());
 
+  // Her sesli kanalın altında yalnız o kanaldakiler: avatar, ad, mikrofon / kulaklık durumu.
+  // Varsayılan sunucunun ve tüm toplulukların sesli kanalları aynı satırı kullanır.
+  function fillVoiceList(list, heard, where) {
+    if (!list) return;
+    list.replaceChildren();
+    heard.forEach((person) => {
+      const row = personRow(
+        person.name, "", false, { muted: person.muted, deaf: person.deaf },
+        person.avatar, person.style, person.userId || person.username, person.activity
+      );
+      row.classList.toggle("is-speaking", person.speaking);
+      row.dataset.participant = person.key;
+      if (person.userId) row.dataset.username = person.userId;
+      if (!person.self && person.id) {
+        row.dataset.peer = person.id;
+        const pref = volumePref(person.key);
+        if (pref.muted) row.append(localMuteIcon());
+      }
+      list.appendChild(row);
+    });
+    // Müzik çalan kanalda Müzik Botu da katılımcı olarak görünür.
+    if (window.bcdMusic && window.bcdMusic.activeIn(where)) {
+      const bot = personRow("Müzik Botu", "BOT", false, null, "");
+      bot.classList.add("is-music-bot");
+      const face = bot.querySelector(".avatar");
+      if (face) {
+        face.classList.add("music-bot-avatar");
+        face.textContent = "♪";
+      }
+      bot.classList.toggle("is-speaking", window.bcdMusic.playingIn(where));
+      list.appendChild(bot);
+    }
+  }
+
+  function fillVoiceRosters() {
+    document.querySelectorAll("[data-voice-roster]").forEach((list) => {
+      const name = list.dataset.voiceRoster;
+      const rows = voiceParticipants(name);
+      fillVoiceList(list, rows, name);
+      const badge = document.querySelector('[data-voice-count="' + CSS.escape(name) + '"]');
+      if (badge) badge.textContent = rows.length ? String(rows.length) : "";
+    });
+  }
+  window.bcdFillVoiceRosters = fillVoiceRosters;
+
   function paintRoster() {
     const voice = document.getElementById("voice-roster");
     const members = document.getElementById("member-list");
     const current = profile();
     if (accountUser) current.username = accountUser;
+    if (accountUser) current.userId = accountUser;
+    if (selfActivity) current.activity = selfActivity;
     const people = [];
     if (selfId || current.name) people.push(current);
     peers.forEach((peer) => {
       if (peer && peer.name && !sameAccount(peer)) people.push(peer);
     });
     const online = uniquePeople(people);
-    // Her sesli kanalın altında yalnız o kanaldakiler; sayaç da o kanalın sayısı.
-    const fill = (list, heard, where) => {
-      if (!list) return;
-      list.replaceChildren();
-      heard.forEach((person) => {
-        const row = personRow(person.name, "", false, { muted: person.muted, deaf: person.deaf }, person.avatar, person.style, person.userId || person.username);
-        row.classList.toggle("is-speaking", person.speaking);
-        row.dataset.participant = person.key;
-        if (!person.self && person.id) {
-          row.dataset.peer = person.id;
-          const pref = volumePref(person.key);
-          if (pref.muted) row.append(localMuteIcon());
-        }
-        list.appendChild(row);
-      });
-      // Müzik çalan kanalda Müzik Botu da katılımcı olarak görünür.
-      if (window.bcdMusic && window.bcdMusic.activeIn(where)) {
-        const bot = personRow("Müzik Botu", "BOT", false, null, "");
-        bot.classList.add("is-music-bot");
-        const face = bot.querySelector(".avatar");
-        if (face) {
-          face.classList.add("music-bot-avatar");
-          face.textContent = "♪";
-        }
-        bot.classList.toggle("is-speaking", window.bcdMusic.playingIn(where));
-        list.appendChild(bot);
-      }
-    };
     const heard = voiceParticipants("room");
-    fill(voice, heard, "room");
+    fillVoiceList(voice, heard, "room");
     const count = document.getElementById("room-count");
     if (count) count.textContent = String(heard.length);
-    document.querySelectorAll("[data-voice-roster]").forEach((list) => {
-      const name = list.dataset.voiceRoster;
-      const rows = voiceParticipants(name);
-      fill(list, rows, name);
-      const badge = document.querySelector('[data-voice-count="' + CSS.escape(name) + '"]');
-      if (badge) badge.textContent = rows.length ? String(rows.length) : "";
-    });
+    fillVoiceRosters();
     document.querySelectorAll("[data-voice-nav]").forEach((button) => {
       button.classList.toggle("is-live", voiceOn && button.dataset.voiceNav === voiceChannel);
     });
@@ -1424,7 +1581,13 @@
       members.replaceChildren();
       online.forEach((person) => {
         const title = String(person.title || "").toLocaleLowerCase("tr");
-        members.appendChild(personRow(person.name, title.includes("kurucu") ? "👑" : "", false, null, person.avatar, person.style, person.userId || person.username));
+        const activity = person.activity
+          || (person.userId && window.bcdActivities && window.bcdActivities[String(person.userId).toLocaleLowerCase("tr")])
+          || null;
+        members.appendChild(personRow(
+          person.name, title.includes("kurucu") ? "👑" : "", false, null,
+          person.avatar, person.style, person.userId || person.username, activity
+        ));
       });
       ROOM_AGENTS.forEach((agent) => members.appendChild(personRow(agent, "BOT")));
     }
@@ -1576,9 +1739,17 @@
       .catch(() => teamNote("Hesap güncellenemedi."));
   }
 
-  function removeUser(user) {
+  async function removeUser(user) {
     const label = user.name || user.username;
-    if (!window.confirm(label + " hesabı silinsin mi?")) return;
+    const ok = await window.bcdConfirm({
+      title: "Hesabı Sil",
+      message: label + " hesabı kalıcı olarak silinsin mi? Bu işlem geri alınamaz.",
+      confirmText: "Sil",
+      cancelText: "İptal",
+      danger: true,
+      preview: "@" + (user.username || label),
+    });
+    if (!ok) return;
     fetch("/api/auth/users/" + encodeURIComponent(user.username), {
       method: "DELETE",
       credentials: "same-origin"
@@ -1586,13 +1757,18 @@
       .then((response) => {
         if (!response.ok) {
           teamNote("Hesap silinemedi.");
+          if (window.bcdToast) window.bcdToast({ type: "error", message: "Hesap silinemedi." });
           return;
         }
         teamNote("Hesap silindi.");
+        if (window.bcdToast) window.bcdToast({ type: "success", message: "Hesap silindi." });
         refreshTeam();
         refreshDirectory();
       })
-      .catch(() => teamNote("Hesap silinemedi."));
+      .catch(() => {
+        teamNote("Hesap silinemedi.");
+        if (window.bcdToast) window.bcdToast({ type: "error", message: "Hesap silinemedi." });
+      });
   }
 
   function paintVoiceStrip() {
@@ -1631,11 +1807,25 @@
       });
     }
     const online = [accountUser].concat(visible.map((peer) => peer.userId || "")).filter(Boolean);
-    const key = online.slice().sort().join("|");
+    const activities = {};
+    const pushAct = (person) => {
+      const user = String(person.userId || person.username || "").toLocaleLowerCase("tr");
+      if (user && person.activity && person.activity.game_name) activities[user] = person.activity;
+    };
+    if (selfId || accountUser) {
+      const me = profile();
+      if (accountUser) me.userId = accountUser;
+      if (selfActivity && selfActivity.game_name) me.activity = selfActivity;
+      pushAct(me);
+    }
+    visible.forEach(pushAct);
+    const actKey = Object.keys(activities).sort().map((k) => k + ":" + (activities[k].game_name || "") + ":" + (activities[k].started_at || "")).join("|");
+    const key = online.slice().sort().join("|") + "#" + actKey;
     if (key === onlineKey) return;
     onlineKey = key;
     window.bcdOnline = online;
-    window.dispatchEvent(new CustomEvent("bcd:presence", { detail: { online } }));
+    window.bcdActivities = activities;
+    window.dispatchEvent(new CustomEvent("bcd:presence", { detail: { online, activities } }));
   }
 
   // ---- Kanal geçmişi önbelleği ----
@@ -2510,8 +2700,16 @@
           send({ type: "edit_message", channel: target, mid: item.mid, text: value });
         }) : null,
         onCopy: item.text ? () => window.bcdChat.copy(item.text) : null,
-        onDelete: canDeleteMessage(item) ? () => {
-          if (!window.confirm("Bu mesaj silinsin mi?")) return;
+        onDelete: canDeleteMessage(item) ? async () => {
+          const ok = window.bcdConfirm ? await window.bcdConfirm({
+            title: "Mesajı Sil",
+            message: "Bu mesajı kalıcı olarak silmek istediğine emin misin? Bu işlem geri alınamaz.",
+            confirmText: "Sil",
+            cancelText: "İptal",
+            danger: true,
+            preview: item.text || "",
+          }) : window.confirm("Bu mesaj silinsin mi?");
+          if (!ok) return;
           send({ type: "delete_message", channel: target, mid: item.mid });
         } : null,
       }));
@@ -3139,31 +3337,22 @@
     });
   }
 
-  // Ekran paylaşımı butonu: paylaşım sürüyorsa etkin görünür ("Paylaşımı Durdur").
+  // Ekran paylaşımı butonu: paylaşım sürüyorsa etkin görünür.
   function paintShareButtons() {
     const on = Boolean(shareStream && shareStream.getVideoTracks().some((track) => track.readyState === "live"));
     ["stage-share", "meet-share"].forEach((id) => {
       const button = document.getElementById(id);
       if (!button || button.classList.contains("is-on") === on) return;
       button.classList.toggle("is-on", on);
-      const label = on ? "Paylaşımı Durdur" : "Ekran Paylaş";
+      const label = on ? "Ekran paylaşımı açık" : "Ekran Paylaş";
       button.setAttribute("aria-label", label);
       button.setAttribute("aria-pressed", on ? "true" : "false");
       if (button.dataset.tip) button.dataset.tip = label;
     });
   }
   window.setInterval(paintShareButtons, 1000);
-  // Paylaşım sürerken butona basmak paylaşımı durdurur (yeni bir seçim penceresi açmaz).
-  ["stage-share", "meet-share"].forEach((id) => {
-    const button = document.getElementById(id);
-    if (!button) return;
-    button.addEventListener("click", (event) => {
-      if (!button.classList.contains("is-on")) return;
-      event.stopImmediatePropagation();
-      stopOwnMedia("Ekran paylaşımı durduruldu.");
-      paintShareButtons();
-    });
-  });
+  // Bu butonlar paylaşım açılır penceresini açar (static/sharepop.js); başlat / durdur oradadır.
+  window.bcdPaintShareButtons = paintShareButtons;
 
   function paintLegacyPreview() {
     // Sesli kanalda değilken kamera önizlemesi sahnenin tamamında gösterilir.
@@ -3461,6 +3650,7 @@
     unrouteVoice(id);
   }
 
+  // Kenar paneldeki paylaşım butonu: görünüme uygun paylaşım penceresi (static/sharepop.js).
   async function shareScreen() {
     if (window.openScreenPanel) window.openScreenPanel();
     else if (window.officeStartShare) await window.officeStartShare();
@@ -4182,4 +4372,227 @@
     discover.query = discoverSearch.value;
     paintDiscoverGrid();
   });
+
+  // ---- Üye profil popover (etkinlik + bağlı platformlar) ----
+  const PROVIDER_LABEL = { github: "GitHub", steam: "Steam", epic: "Epic", riot: "Riot", twitch: "Twitch", kick: "Kick", spotify: "Spotify" };
+
+  async function openMemberProfile(person, anchor) {
+    const pop = document.getElementById("member-profile-pop");
+    if (!pop || !person) return;
+    const name = person.name || "Üye";
+    const user = person.userId || person.username || "";
+    pop.querySelector("[data-pop-name]").textContent = name;
+    pop.querySelector("[data-pop-title]").textContent = person.title || user || "";
+    const actBox = pop.querySelector("[data-pop-activity]");
+    const activity = person.activity || (user && window.bcdActivities && window.bcdActivities[String(user).toLocaleLowerCase("tr")]) || null;
+    if (activity && activity.game_name) {
+      actBox.hidden = false;
+      actBox.replaceChildren();
+      const card = document.createElement("div");
+      card.className = "profile-now-playing";
+      card.dataset.startedAt = String(activity.started_at || "");
+      const label = document.createElement("p");
+      label.className = "profile-now-playing-label";
+      label.textContent = "ŞU AN OYNUYOR";
+      const row = document.createElement("div");
+      row.className = "profile-now-playing-row";
+      row.append(activityArtNode(activity, "profile-now-playing-art"));
+      const meta = document.createElement("div");
+      meta.className = "profile-now-playing-meta";
+      const game = document.createElement("strong");
+      game.className = "profile-now-playing-game";
+      game.textContent = activity.game_name;
+      const elapsed = document.createElement("span");
+      elapsed.className = "profile-now-playing-elapsed";
+      elapsed.textContent = activityElapsed(activity.started_at) + " süredir oynuyor";
+      meta.append(game, elapsed);
+      row.append(meta);
+      card.append(label, row);
+      actBox.append(card);
+    } else {
+      actBox.hidden = true;
+      actBox.replaceChildren();
+    }
+    const connBox = pop.querySelector("[data-pop-connections]");
+    const loading = document.createElement("p");
+    loading.className = "member-pop-empty";
+    loading.textContent = "Bağlantılar yükleniyor…";
+    connBox.replaceChildren(loading);
+    pop.hidden = false;
+    pop.classList.remove("hidden");
+    const z = window.bcdUiZoom ? window.bcdUiZoom() : 1; // CSS zoom yedeği: görüntü px -> CSS px
+    const rect = (anchor || document.body).getBoundingClientRect();
+    pop.style.top = Math.min(window.innerHeight / z - 240, Math.max(8, rect.top / z)) + "px";
+    pop.style.left = Math.min(window.innerWidth / z - 300, Math.max(8, rect.left / z - 280)) + "px";
+    if (user) {
+      try {
+        const res = await fetch("/api/connections/user/" + encodeURIComponent(user), { credentials: "same-origin" });
+        const data = res.ok ? await res.json() : { connections: [] };
+        const rows = data.connections || [];
+        connBox.replaceChildren();
+        if (!rows.length) {
+          connBox.append(Object.assign(document.createElement("p"), { className: "member-pop-empty", textContent: "Bağlı hesap yok." }));
+        } else {
+          rows.forEach((row) => {
+            const link = document.createElement("a");
+            link.className = "member-pop-conn";
+            link.href = row.url || "#";
+            link.target = "_blank";
+            link.rel = "noopener noreferrer";
+            link.innerHTML = "<strong>" + (PROVIDER_LABEL[row.provider] || row.name || row.provider) + "</strong> <span>" + (row.display_name || row.handle || "") + "</span> <em>Profili Görüntüle</em>";
+            connBox.append(link);
+          });
+        }
+      } catch (_) {
+        connBox.replaceChildren(Object.assign(document.createElement("p"), { className: "member-pop-empty", textContent: "Bağlantılar alınamadı." }));
+      }
+    } else {
+      connBox.replaceChildren();
+    }
+  }
+
+  function closeMemberProfile() {
+    const pop = document.getElementById("member-profile-pop");
+    if (!pop) return;
+    pop.hidden = true;
+    pop.classList.add("hidden");
+  }
+
+  document.getElementById("member-profile-pop-close")?.addEventListener("click", closeMemberProfile);
+  document.addEventListener("click", (event) => {
+    const pop = document.getElementById("member-profile-pop");
+    if (!pop || pop.hidden) return;
+    if (pop.contains(event.target) || event.target.closest(".member-row, #voice-roster li, #member-list li")) return;
+    closeMemberProfile();
+  });
+
+  if (!activityTick) {
+    activityTick = window.setInterval(() => {
+      document.querySelectorAll(".profile-now-playing-elapsed").forEach((node) => {
+        const root = node.closest("[data-started-at]");
+        const started = root && root.dataset.startedAt;
+        if (started) node.textContent = activityElapsed(started) + " süredir oynuyor";
+      });
+    }, 1000);
+  }
+
+  // Masaüstü / yerel oyun algılama → WebSocket activity_update
+  let lastPushedExe = "";
+  let lastDetectReport = null;
+  function pushActivity(payload) {
+    if (!payload || payload.clear) {
+      if (!selfActivity && lastPushedExe === "") return;
+      selfActivity = null;
+      lastPushedExe = "";
+      send({ type: "activity_update", clear: true });
+      paintSelfActivity();
+      publishPeers();
+      window.dispatchEvent(new CustomEvent("bcd:activity-detect", { detail: lastDetectReport || { activity: null } }));
+      return;
+    }
+    const next = {
+      game_name: payload.game_name || payload.name,
+      game_icon: "",
+      game_image: payload.game_image || "",
+      steam_appid: Number(payload.steam_appid) || 0,
+      started_at: payload.started_at || Date.now(),
+      exe: payload.exe || "",
+    };
+    if (!next.steam_appid) delete next.steam_appid;
+    if (!next.game_image && next.steam_appid) {
+      next.game_image = steamCapsuleFromActivity(next);
+    }
+    if (!next.game_name) return;
+    const exeKey = String(next.exe || next.game_name).toLowerCase();
+    // Aynı oyun sürerken started_at'i sıfırlama (yerel poll her seferinde yeni timestamp gönderebilir).
+    if (selfActivity && lastPushedExe === exeKey) {
+      next.started_at = selfActivity.started_at || next.started_at;
+      if (!next.game_image && selfActivity.game_image) next.game_image = selfActivity.game_image;
+      if (!next.steam_appid && selfActivity.steam_appid) next.steam_appid = selfActivity.steam_appid;
+      selfActivity = next;
+      paintSelfActivity();
+      window.dispatchEvent(new CustomEvent("bcd:activity-detect", { detail: lastDetectReport || { activity: selfActivity } }));
+      return;
+    }
+    lastPushedExe = exeKey;
+    selfActivity = next;
+    send({ type: "activity_update", ...selfActivity });
+    paintSelfActivity();
+    publishPeers();
+    window.dispatchEvent(new CustomEvent("bcd:activity-detect", { detail: lastDetectReport || { activity: selfActivity } }));
+  }
+  window.bcdPushActivity = pushActivity;
+  window.bcdOpenMemberProfile = openMemberProfile;
+  window.bcdSelfActivity = () => selfActivity;
+
+  function bindDesktopActivity() {
+    if (window.bcdDesktop && typeof window.bcdDesktop.onActivity === "function") {
+      window.bcdDesktop.onActivity(pushActivity);
+      return true;
+    }
+    if (window.electronAPI && typeof window.electronAPI.onGameActivity === "function") {
+      window.electronAPI.onGameActivity(pushActivity);
+      return true;
+    }
+    return false;
+  }
+  bindDesktopActivity();
+
+  async function pollDesktopActivity() {
+    if (!window.bcdDesktop || !window.bcdDesktop.isDesktop) return;
+    try {
+      let payload = null;
+      if (typeof window.bcdDesktop.getActivity === "function") {
+        payload = await window.bcdDesktop.getActivity();
+      }
+      if (payload && !payload.clear && (payload.game_name || payload.name)) pushActivity(payload);
+      else if (payload && payload.clear && selfActivity) {
+        // IPC henüz boş olabilir; API yedeğine bak.
+      }
+    } catch (_) { /* IPC yok */ }
+  }
+
+  async function scanLocalGame() {
+    try {
+      const res = await fetch("/api/connections/detected-game", { credentials: "same-origin" });
+      if (!res.ok) return null;
+      const data = await res.json();
+      lastDetectReport = Object.assign({ source: data.source || "local_process" }, data);
+      window.dispatchEvent(new CustomEvent("bcd:activity-detect", { detail: lastDetectReport }));
+      if (data.activity && data.activity.game_name) pushActivity(data.activity);
+      else if (!(window.bcdDesktop && window.bcdDesktop.isDesktop)) pushActivity({ clear: true });
+      return data;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  async function rescanActivity() {
+    let report = null;
+    if (window.bcdDesktop && typeof window.bcdDesktop.scanNow === "function") {
+      try {
+        report = await window.bcdDesktop.scanNow();
+        lastDetectReport = Object.assign({ source: "electron" }, report || {});
+        if (report && report.activity && report.activity.game_name) pushActivity(report.activity);
+        else if (report && !report.activity) {
+          const api = await scanLocalGame();
+          report = api || report;
+        }
+        window.dispatchEvent(new CustomEvent("bcd:activity-detect", { detail: lastDetectReport }));
+        return lastDetectReport;
+      } catch (_) { /* API yedeği */ }
+    }
+    report = await scanLocalGame();
+    return report || lastDetectReport;
+  }
+  window.bcdRescanActivity = rescanActivity;
+
+  // Electron: IPC olay + periyodik getActivity (kaçırılan olayları telafi).
+  // Tarayıcı / yerel sunucu: detected-game tasklist taraması.
+  pollDesktopActivity();
+  scanLocalGame();
+  window.setInterval(() => {
+    pollDesktopActivity();
+    scanLocalGame();
+  }, 4000);
 })();
