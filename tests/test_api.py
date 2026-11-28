@@ -78,6 +78,11 @@ def test_landing_page_for_guests():
     assert "Windows için İndir" in response.text
     assert "Mobil Uygulama" in response.text
     assert "Tarayıcıda Aç" not in response.text
+    assert "Renkli özellikler" not in response.text
+    assert "Plus+Jakarta+Sans" in response.text
+    assert "family=Inter" in response.text
+    assert "mock-desktop" in response.text
+    assert "Counter-Strike 2 oynuyor" in response.text
     assert 'href="/manifest.json"' in response.text
     assert 'navigator.serviceWorker.register("/sw.js")' in response.text
     assert 'href="/landing.css"' in response.text
