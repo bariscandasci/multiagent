@@ -1713,6 +1713,7 @@
         offline.appendChild(personRow(person.name, "", true, null, person.avatar, person.style, person.username));
       });
     }
+    paintDmCallPanel();
   }
 
   window.bcdPaintRoster = () => {
@@ -1892,6 +1893,140 @@
   }
   window.bcdVoiceOwner = voiceOwner;
 
+  function isDmVoice(key) {
+    return String(key || "").startsWith("dm:");
+  }
+
+  function dmCallPeer(key) {
+    const text = String(key || voiceChannel || "");
+    if (!text.startsWith("dm:")) return "";
+    const parts = text.slice(3).split("|").map((part) => part.trim()).filter(Boolean);
+    const me = String(accountUser || "").toLocaleLowerCase("tr");
+    return parts.find((part) => part.toLocaleLowerCase("tr") !== me) || parts[0] || "";
+  }
+  window.bcdDmCallPeer = () => (voiceOn && isDmVoice(voiceChannel) ? dmCallPeer(voiceChannel) : "");
+
+  function dmCallVisible() {
+    if (!voiceOn || !isDmVoice(voiceChannel)) return false;
+    if (document.body.dataset.view !== "dm") return false;
+    const peer = dmCallPeer(voiceChannel).toLocaleLowerCase("tr");
+    const active = window.bcdSocial && window.bcdSocial.active ? String(window.bcdSocial.active() || "").toLocaleLowerCase("tr") : "";
+    return Boolean(peer && active && peer === active);
+  }
+
+  let dmCallMode = "normal"; // normal | compact | expanded | fullscreen
+
+  function setDmCallMode(mode) {
+    dmCallMode = mode === "compact" || mode === "expanded" || mode === "fullscreen" ? mode : "normal";
+    const panel = document.getElementById("dm-call-panel");
+    if (!panel) return;
+    panel.classList.toggle("is-compact", dmCallMode === "compact");
+    panel.classList.toggle("is-expanded", dmCallMode === "expanded");
+    panel.classList.toggle("is-fullscreen", dmCallMode === "fullscreen");
+    const compact = document.getElementById("dm-call-compact");
+    const expand = document.getElementById("dm-call-expand");
+    if (compact) {
+      compact.setAttribute("aria-pressed", dmCallMode === "compact" ? "true" : "false");
+      compact.title = dmCallMode === "compact" ? "Paneli aç" : "Paneli daralt";
+    }
+    if (expand) {
+      expand.setAttribute("aria-pressed", dmCallMode === "fullscreen" || dmCallMode === "expanded" ? "true" : "false");
+      expand.title = dmCallMode === "fullscreen" ? "Tam ekrandan çık" : "Tam ekran";
+    }
+  }
+
+  function paintDmCallMedia(list) {
+    const box = document.getElementById("dm-call-media");
+    if (!box) return;
+    const share = document.getElementById("stage-share-video");
+    const liveShare = Boolean(share && share.srcObject && share.srcObject.getVideoTracks().some((track) => track.readyState === "live"));
+    const cam = (list || []).find((person) => liveVideo(person));
+    box.replaceChildren();
+    if (liveShare) {
+      const video = document.createElement("video");
+      video.autoplay = true;
+      video.playsInline = true;
+      video.muted = true;
+      video.srcObject = share.srcObject;
+      box.append(video);
+      box.hidden = false;
+      video.play().catch(() => {});
+      return;
+    }
+    if (cam && cam.video) {
+      const video = tileVideo("dm-call-" + cam.key, cam.video, cam.self);
+      box.append(video);
+      box.hidden = false;
+      video.play().catch(() => {});
+      return;
+    }
+    box.hidden = true;
+  }
+
+  function paintDmCallPanel() {
+    const panel = document.getElementById("dm-call-panel");
+    const main = document.querySelector("#view-dm .dm-main");
+    if (!panel) return;
+    const show = dmCallVisible();
+    panel.hidden = !show;
+    if (main) main.classList.toggle("has-dm-call", show);
+    if (!show) {
+      const grid = document.getElementById("dm-call-grid");
+      if (grid) grid.replaceChildren();
+      const media = document.getElementById("dm-call-media");
+      if (media) { media.hidden = true; media.replaceChildren(); }
+      return;
+    }
+    setDmCallMode(dmCallMode);
+    const list = voiceParticipants(voiceChannel);
+    const grid = document.getElementById("dm-call-grid");
+    if (grid) {
+      grid.replaceChildren(...list.map((person) => participantTile(person)));
+      grid.dataset.count = String(Math.min(list.length, 4));
+    }
+    const title = document.getElementById("dm-call-title");
+    const sub = document.getElementById("dm-call-sub");
+    const videoCall = /görüntülü/i.test(voiceLabel);
+    if (title) title.textContent = videoCall ? "Görüntülü Arama" : "Sesli Arama";
+    if (sub) {
+      const others = list.filter((person) => !person.self);
+      sub.textContent = others.length ? (others.length + " katılımcı · bağlı") : "Aranıyor…";
+    }
+    paintDmCallMedia(list);
+    paintDmCallControls();
+  }
+  window.bcdPaintDmCall = paintDmCallPanel;
+
+  function paintDmCallControls() {
+    const mic = document.getElementById("dm-call-mic");
+    const cam = document.getElementById("dm-call-camera");
+    const share = document.getElementById("dm-call-share");
+    if (mic) {
+      mic.classList.toggle("is-muted", Boolean(localMuted()));
+      mic.classList.toggle("is-on", !localMuted());
+      mic.setAttribute("aria-label", localMuted() ? "Mikrofonu aç" : "Mikrofonu kapat");
+    }
+    const camOn = Boolean(cameraStream && cameraStream.getVideoTracks().some((track) => track.readyState === "live"));
+    if (cam) {
+      cam.classList.toggle("is-on", camOn);
+      cam.setAttribute("aria-label", camOn ? "Kamerayı kapat" : "Kamerayı aç");
+    }
+    const sharing = Boolean(shareStream);
+    if (share) {
+      share.classList.toggle("is-on", sharing);
+      share.setAttribute("aria-label", sharing ? "Ekran paylaşımını durdur" : "Ekran paylaş");
+    }
+  }
+
+  // DM aramasında sesli sahneye atlama; kanal aramasında klasik voice view.
+  function showVoiceSurface() {
+    if (isDmVoice(voiceChannel)) {
+      paintDmCallPanel();
+      return;
+    }
+    if (window.showView) window.showView("voice");
+  }
+
   function paintVoiceStrip() {
     const strip = document.getElementById("voice-strip");
     if (strip) strip.classList.toggle("hidden", !voiceOn);
@@ -1899,9 +2034,18 @@
     if (where) {
       // Kanalın ait olduğu topluluk (o an açık olan topluluk değil).
       const owner = voiceOwner(voiceChannel);
-      const list = window.bcdCommunities && window.bcdCommunities.list ? window.bcdCommunities.list() : [];
-      const community = list.find((item) => item.id === owner);
-      where.textContent = owner ? voiceLabel + " / " + ((community && community.name) || "BCD TECHNOLOGIES") : voiceLabel + " / Doğrudan Mesaj";
+      if (owner) {
+        const list = window.bcdCommunities && window.bcdCommunities.list ? window.bcdCommunities.list() : [];
+        const community = list.find((item) => item.id === owner);
+        where.textContent = voiceLabel + " / " + ((community && community.name) || "BCD TECHNOLOGIES");
+      } else if (isDmVoice(voiceChannel)) {
+        const peer = dmCallPeer(voiceChannel);
+        const kind = /görüntülü/i.test(voiceLabel) ? "Görüntülü Arama" : "Sesli Arama";
+        const name = (voiceLabel.split("·")[1] || "").trim() || peer || "DM";
+        where.textContent = "@" + name + " — " + kind;
+      } else {
+        where.textContent = voiceLabel + " / Doğrudan Mesaj";
+      }
     }
     if (voiceOn) {
       paintLatency();
@@ -1911,6 +2055,7 @@
       const signal = document.getElementById("voice-signal");
       if (signal) signal.classList.remove("is-live");
     }
+    paintDmCallPanel();
   }
 
   function visiblePeers() {
@@ -3375,7 +3520,7 @@
       voiceCue("join");
     }
     if (voiceOn) {
-      if (window.showView) window.showView("voice");
+      showVoiceSurface();
       return;
     }
     voiceChannel = wanted;
@@ -3383,7 +3528,7 @@
     paintStageTitle();
     if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       note("Sesli görüşme için localhost veya Tailscale HTTPS/Serve adresi gerekir.");
-      if (window.showView) window.showView("voice");
+      showVoiceSurface();
       return;
     }
     try {
@@ -3396,7 +3541,7 @@
     } catch (error) {
       note("Mikrofon izni verilmedi.");
       toast(error && error.name === "NotFoundError" ? "Mikrofon bulunamadı; bir mikrofon bağlayıp tekrar deneyin." : "Mikrofon izni verilmedi; tarayıcı / sistem ayarlarından izin verin.", "error");
-      if (window.showView) window.showView("voice");
+      showVoiceSurface();
       return;
     }
     voiceOn = true;
@@ -3410,14 +3555,15 @@
     watchSpeaking();
     paintVoiceStrip();
     paintRoster();
-    note("Sesli odadasınız.");
+    note(isDmVoice(voiceChannel) ? "Doğrudan mesaj aramasındasınız." : "Sesli odadasınız.");
     syncOffice();
     paintLegacyPreview();
     document.body.classList.add("voice-on");
-    if (window.showView) window.showView("voice");
+    showVoiceSurface();
   }
 
   function leaveVoice() {
+    const wasDm = isDmVoice(voiceChannel);
     if (voiceOn) voiceCue("leave");
     stopOwnMedia();
     voiceOn = false;
@@ -3433,12 +3579,15 @@
     paintDevices();
     paintVoiceStrip();
     paintRoster();
-    note("Sesli odadan ayrıldınız.");
+    note(wasDm ? "Arama sonlandırıldı." : "Sesli odadan ayrıldınız.");
     document.body.classList.remove("voice-on");
     syncOffice();
     paintLegacyPreview();
     if (window.releaseOfficeMedia) window.releaseOfficeMedia();
-    if (window.showView) window.showView("voice");
+    dmCallMode = "normal";
+    paintDmCallPanel();
+    // DM aramasından çıkınca sohbet ekranında kal; kanal aramasında sesli sahneye dön.
+    if (!wasDm && window.showView) window.showView("voice");
   }
 
   let toggleToneCtx = null;
@@ -3518,6 +3667,7 @@
     if (window.syncOfficeDevices) window.syncOfficeDevices({ muted: localMuted() });
     sendVoiceState();
     paintRoster();
+    paintDmCallControls();
   }
 
   function toggleDeafen(event) {
@@ -4303,10 +4453,70 @@
     leaveVoice();
   });
 
+  // DM sohbet içi arama paneli: mevcut ses/kamera/ekran butonlarını tetikler.
+  function clickId(id) {
+    const node = document.getElementById(id);
+    if (node) node.click();
+  }
+  const dmCallMic = document.getElementById("dm-call-mic");
+  if (dmCallMic) dmCallMic.addEventListener("click", () => clickId("room-mic"));
+  const dmCallCam = document.getElementById("dm-call-camera");
+  if (dmCallCam) dmCallCam.addEventListener("click", () => clickId("voice-camera"));
+  const dmCallShare = document.getElementById("dm-call-share");
+  if (dmCallShare) dmCallShare.addEventListener("click", () => {
+    const share = document.getElementById("stage-share") || document.getElementById("room-share");
+    if (share) share.click();
+  });
+  const dmCallHang = document.getElementById("dm-call-hangup");
+  if (dmCallHang) dmCallHang.addEventListener("click", () => leaveVoice());
+  const dmCallCompact = document.getElementById("dm-call-compact");
+  if (dmCallCompact) {
+    dmCallCompact.addEventListener("click", () => setDmCallMode(dmCallMode === "compact" ? "normal" : "compact"));
+  }
+  const dmCallExpand = document.getElementById("dm-call-expand");
+  if (dmCallExpand) {
+    dmCallExpand.addEventListener("click", async () => {
+      const panel = document.getElementById("dm-call-panel");
+      if (!panel) return;
+      if (dmCallMode === "fullscreen" || document.fullscreenElement === panel) {
+        if (document.fullscreenElement) {
+          try { await document.exitFullscreen(); } catch (error) { /* yok */ }
+        }
+        setDmCallMode("normal");
+        return;
+      }
+      setDmCallMode("expanded");
+      if (panel.requestFullscreen) {
+        try {
+          await panel.requestFullscreen();
+          setDmCallMode("fullscreen");
+        } catch (error) {
+          setDmCallMode("expanded");
+        }
+      }
+    });
+  }
+  document.addEventListener("fullscreenchange", () => {
+    const panel = document.getElementById("dm-call-panel");
+    if (!panel) return;
+    if (document.fullscreenElement === panel) setDmCallMode("fullscreen");
+    else if (dmCallMode === "fullscreen") setDmCallMode("expanded");
+  });
+  // Başka ekrana geçilince panel gizlenir; DM sohbetine dönünce yeniden boyanır.
+  new MutationObserver(() => paintDmCallPanel()).observe(document.body, { attributes: true, attributeFilter: ["data-view"] });
+
   // Sol alttaki "Sesli sohbette" alanı: başka kanal / sunucudayken sesli kanalın sunucusuna ve
   // doğrudan sesli oda sahnesine döndürür. Sağdaki butonlar kendi işini yapar (stopPropagation).
   function goToVoice() {
     if (!voiceOn) return;
+    // DM araması: ilgili sohbeti aç (üst panel orada görünür); kanal araması: sesli sahne.
+    if (isDmVoice(voiceChannel)) {
+      const peer = dmCallPeer(voiceChannel);
+      if (peer && window.bcdSocial && window.bcdSocial.openChat) window.bcdSocial.openChat(peer);
+      else if (window.showView) window.showView("dm");
+      paintDmCallPanel();
+      return;
+    }
     const owner = voiceOwner(voiceChannel);
     const active = window.bcdCommunities ? window.bcdCommunities.active() : "bcd";
     const show = () => {

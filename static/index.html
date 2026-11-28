@@ -255,7 +255,7 @@
       .iso-bob, .iso-arm, .iso-screen, .role-dot { animation: none !important; }
     }
   </style>
-  <link rel="stylesheet" href="/style.css?v=20261128-33">
+  <link rel="stylesheet" href="/style.css?v=20261128-34">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Comic+Neue:wght@700&family=Orbitron:wght@700&family=Pacifico&family=Permanent+Marker&family=Press+Start+2P&family=Roboto+Mono:wght@700&family=UnifrakturCook:wght@700&display=swap">
 </head>
 <body data-mode="team" class="members-off">
@@ -883,6 +883,30 @@
               <input id="dm-find" type="search" placeholder="Bu sohbette ara" aria-label="Bu sohbette ara" autocomplete="off">
               <span id="dm-find-count" class="dm-find-count"></span>
             </div>
+            <section id="dm-call-panel" class="dm-call-panel" hidden aria-label="Doğrudan mesaj görüşmesi">
+              <header class="dm-call-head">
+                <div class="dm-call-head-text">
+                  <strong id="dm-call-title">Sesli Arama</strong>
+                  <span id="dm-call-sub" class="dm-call-sub">Bağlanıyor…</span>
+                </div>
+                <div class="dm-call-head-actions">
+                  <button id="dm-call-compact" class="dm-icon-btn" type="button" title="Paneli daralt" aria-label="Paneli daralt" aria-pressed="false">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg>
+                  </button>
+                  <button id="dm-call-expand" class="dm-icon-btn" type="button" title="Tam ekran" aria-label="Tam ekran" aria-pressed="false">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
+                  </button>
+                </div>
+              </header>
+              <div id="dm-call-grid" class="dm-call-grid" data-count="0"></div>
+              <div id="dm-call-media" class="dm-call-media" hidden></div>
+              <div class="dm-call-dock" role="toolbar" aria-label="Arama kontrolleri">
+                <button id="dm-call-mic" class="dm-call-btn" type="button" title="Mikrofon" aria-label="Mikrofonu aç/kapat"><i data-lucide="mic" class="h-4 w-4"></i></button>
+                <button id="dm-call-camera" class="dm-call-btn" type="button" title="Kamera" aria-label="Kamerayı aç/kapat"><i data-lucide="video" class="h-4 w-4"></i></button>
+                <button id="dm-call-share" class="dm-call-btn" type="button" title="Ekran Paylaş" aria-label="Ekran paylaş"><i data-lucide="monitor-up" class="h-4 w-4"></i></button>
+                <button id="dm-call-hangup" class="dm-call-btn is-hangup" type="button" title="Aramayı Sonlandır" aria-label="Aramayı sonlandır"><i data-lucide="phone-off" class="h-4 w-4"></i></button>
+              </div>
+            </section>
             <div id="dm-empty" class="dm-empty">
               <p class="text-lg font-semibold text-white">Arkadaşlarınla özel konuş</p>
               <p class="text-sm text-zinc-400">Soldan kullanıcı adıyla arkadaş ekle, istek kabul edilince listeden seçip yazışmaya başla.</p>
@@ -3327,7 +3351,7 @@
   <script src="/ui.js?v=20261128-1"></script>
   <script src="/sounds.js?v=20261128-1"></script>
   <script src="/chatflow.js?v=20261128-1"></script>
-  <script src="/collab.js?v=20261128-21"></script>
+  <script src="/collab.js?v=20261128-22"></script>
   <script src="/mobile.js?v=20261128-1"></script>
   <script src="/mentions.js?v=20261127-1"></script>
   <script src="/communities.js?v=20261128-9"></script>
@@ -3335,7 +3359,7 @@
   <script src="/chatshare.js?v=20261128-4"></script>
   <script src="/music.js?v=20261128-2"></script>
   <script src="/games.js?v=20261128-12"></script>
-  <script src="/social.js?v=20261128-7"></script>
+  <script src="/social.js?v=20261128-8"></script>
   <script src="/sharepop.js?v=20261128-2"></script>
   <script src="/peercard.js?v=20261128-3"></script>
   <script src="/settings.js?v=20261128-4"></script>

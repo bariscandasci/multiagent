@@ -661,6 +661,7 @@
     document.getElementById("dm-form").hidden = true;
     document.getElementById("dm-typing").hidden = true;
     paintHeader();
+    if (window.bcdPaintDmCall) window.bcdPaintDmCall();
   }
 
   // ---- Üst bar ve sağ profil paneli ----
@@ -763,6 +764,8 @@
     document.getElementById("dm-text").focus();
     if (chats.has(key)) paintChat();
     else log.replaceChildren(el("p", "dm-loading", "Yükleniyor..."));
+    // Aktif DM araması varsa üst panel bu sohbette yeniden görünür.
+    if (window.bcdPaintDmCall) window.bcdPaintDmCall();
     try {
       const before = JSON.stringify((chats.get(key) || []).map((row) => row.mid + (row.edited_at || "") + JSON.stringify(row.reactions || {})));
       await fetchChat(person.username);
@@ -836,6 +839,8 @@
   async function startCall(video) {
     const person = friendOfActive();
     if (!person || !window.joinVoice) return;
+    // Sohbet ekranında kal; arama üst panel olarak açılır (collab.js showVoiceSurface).
+    if (window.showView) window.showView("dm");
     try {
       await api("/api/social/dm/" + encodeURIComponent(person.username) + "/call", { method: "POST", body: { video: Boolean(video) } });
     } catch (error) {
@@ -843,6 +848,7 @@
       return;
     }
     await window.joinVoice(callChannel(person.username), (video ? "Görüntülü arama · " : "Sesli arama · ") + person.name);
+    if (window.bcdPaintDmCall) window.bcdPaintDmCall();
     if (video) window.setTimeout(() => { const cam = document.getElementById("voice-camera"); if (cam) cam.click(); }, 600);
   }
   function onCall(payload) {
@@ -850,7 +856,12 @@
     const person = state.friends.find((row) => chatKey(row.username) === from);
     if (!person) return;
     const label = (payload.video ? "Görüntülü arama · " : "Sesli arama · ") + person.name;
-    const join = () => window.joinVoice && window.joinVoice(callChannel(person.username), label);
+    const join = async () => {
+      await openChat(person.username);
+      if (window.joinVoice) await window.joinVoice(callChannel(person.username), label);
+      if (window.bcdPaintDmCall) window.bcdPaintDmCall();
+      if (payload.video) window.setTimeout(() => { const cam = document.getElementById("voice-camera"); if (cam) cam.click(); }, 600);
+    };
     if (window.bcdNotify) window.bcdNotify.show({ key: "call:" + from, from: person.name, where: payload.video ? "Görüntülü arama" : "Sesli arama", text: "Seni arıyor — katılmak için tıkla.", open: join });
     else if (window.bcdToast) window.bcdToast(person.name + " seni arıyor.", "ok");
   }
@@ -1116,6 +1127,7 @@
   window.bcdSocial = {
     refresh,
     openChat,
+    active: () => state.active || "",
     ensureLoaded,
     relation,
     request: (username) => change("/api/social/requests", "POST", { username }),
