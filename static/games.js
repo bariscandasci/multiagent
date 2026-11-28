@@ -28,26 +28,29 @@
     "</div>",
     '<div id="okey-board" class="okey-board hidden" hidden>',
     '  <div class="okey-felt">',
-    '    <div class="okey-seat okey-seat-top" data-rel="0">',
-    '      <div class="okey-avatar"></div><div class="okey-seat-meta"><strong></strong><span></span></div>',
-    '      <div class="okey-discard-slot"></div>',
+    '    <div class="okey-corner okey-corner-nw" data-corner="nw">',
+    '      <div class="okey-discard-pile" id="okey-disc-nw" data-role="top"></div>',
+    '      <div class="okey-seat okey-seat-chip" data-rel="top"><div class="okey-avatar"></div><div class="okey-seat-meta"><strong></strong><span></span></div></div>',
     "    </div>",
-    '    <div class="okey-seat okey-seat-left" data-rel="1">',
-    '      <div class="okey-avatar"></div><div class="okey-seat-meta"><strong></strong><span></span></div>',
-    '      <div class="okey-discard-slot okey-left-take" title="Yandan al"></div>',
+    '    <div class="okey-corner okey-corner-ne" data-corner="ne">',
+    '      <div class="okey-discard-pile" id="okey-disc-ne" data-role="right"></div>',
+    '      <div class="okey-seat okey-seat-chip" data-rel="right"><div class="okey-avatar"></div><div class="okey-seat-meta"><strong></strong><span></span></div></div>',
     "    </div>",
-    '    <div class="okey-seat okey-seat-right" data-rel="2">',
-    '      <div class="okey-avatar"></div><div class="okey-seat-meta"><strong></strong><span></span></div>',
-    '      <div class="okey-discard-slot"></div>',
+    '    <div class="okey-corner okey-corner-sw" data-corner="sw">',
+    '      <button type="button" class="okey-discard-pile okey-left-take" id="okey-disc-sw" data-role="left" title="Yandan al"></button>',
+    '      <div class="okey-seat okey-seat-chip" data-rel="left"><div class="okey-avatar"></div><div class="okey-seat-meta"><strong></strong><span></span></div></div>',
+    "    </div>",
+    '    <div class="okey-corner okey-corner-se" data-corner="se">',
+    '      <div class="okey-discard-pile okey-my-discard" id="okey-disc-se" data-role="you" title="Atış yuvası"></div>',
+    '      <div class="okey-seat okey-seat-chip is-you" data-rel="you"><div class="okey-avatar" id="okey-self-avatar"></div><div class="okey-seat-meta"><strong id="okey-self-name">Sen</strong><span id="okey-self-score"></span></div></div>',
     "    </div>",
     '    <div class="okey-center">',
-    '      <button type="button" id="okey-stock" class="okey-stock" title="Ortadan çek"><em>Deste</em><strong>0</strong></button>',
+    '      <button type="button" id="okey-stock" class="okey-stock" title="Ortadan çek"><span class="okey-stock-stack"></span><em>Deste</em><strong>0</strong></button>',
     '      <div id="okey-indicator" class="okey-indicator" title="Gösterge"></div>',
-    '      <div id="okey-finish-zone" class="okey-finish-zone" title="Bitirme alanı">Bitir</div>',
+    '      <button type="button" id="okey-finish-zone" class="okey-finish-zone" title="Bitirme">Bitir</button>',
     "    </div>",
     '    <div class="okey-self">',
-    '      <div class="okey-self-meta"><strong id="okey-self-name">Sen</strong><span id="okey-self-score"></span><span id="okey-turn-hint"></span></div>',
-    '      <div id="okey-discard-zone" class="okey-discard-zone" title="Atış kutusu">At</div>',
+    '      <div class="okey-self-meta"><span id="okey-turn-hint"></span></div>',
     '      <div id="okey-rack" class="okey-rack" aria-label="Istaka"></div>',
     '      <div class="okey-toolbar">',
     '        <button type="button" id="okey-btn-series">Seri Diz</button>',
@@ -110,11 +113,15 @@
   const okeyStock = document.getElementById("okey-stock");
   const okeyIndicator = document.getElementById("okey-indicator");
   const okeyFinishZone = document.getElementById("okey-finish-zone");
-  const okeyDiscardZone = document.getElementById("okey-discard-zone");
+  const okeyDiscSE = document.getElementById("okey-disc-se");
+  const okeyDiscSW = document.getElementById("okey-disc-sw");
+  const okeyDiscNW = document.getElementById("okey-disc-nw");
+  const okeyDiscNE = document.getElementById("okey-disc-ne");
   const okeyGhost = document.getElementById("okey-drag-ghost");
   const okeyTurnHint = document.getElementById("okey-turn-hint");
   const okeySelfName = document.getElementById("okey-self-name");
   const okeySelfScore = document.getElementById("okey-self-score");
+  const okeySelfAvatar = document.getElementById("okey-self-avatar");
 
   let activeTable = "";
   let activeSlot = "";
@@ -126,6 +133,7 @@
   let setupTimer = 30;
   let turnDeadline = 0;
   let timerTick = null;
+  let timeoutSent = false;
 
   /** @type {(object|null)[]} istemci yuva hafızası — sunucu dizilimi bozmaz */
   let rackSlots = Array(28).fill(null);
@@ -134,7 +142,7 @@
   let indicatorShown = false;
 
   const COLOR_CLASS = { K: "is-red", M: "is-blue", S: "is-black", L: "is-orange", J: "is-joker" };
-  const COLOR_MARK = { K: "●", M: "●", S: "●", L: "●", J: "✦" };
+  const COLOR_MARK = { K: "☾", M: "☾", S: "☾", L: "☾", J: "✦" };
 
   const GAME_OPTS = [
     { id: "okey", label: "Okey", players: 4, icon: "🀄" },
@@ -288,30 +296,36 @@
     return { top, left, right, you };
   }
 
-  function paintSeatEl(el, state, seatIndex) {
+  function paintDiscardPile(el, state, seatIndex, opts) {
+    if (!el) return;
+    const pile = seatIndex != null
+      ? ((state.public && state.public.discards && state.public.discards[String(seatIndex)]) || [])
+      : [];
+    const top = pile[pile.length - 1];
+    el.innerHTML = top ? tileHtml(top) : '<span class="okey-discard-empty">·</span>';
+    el.classList.toggle("is-takeable", Boolean(opts && opts.takeable));
+    el.classList.toggle("has-tile", Boolean(top));
+  }
+
+  function paintSeatChip(el, state, seatIndex) {
     if (!el) return;
     const player = seatIndex != null ? (state.players || [])[seatIndex] : null;
     const avatar = el.querySelector(".okey-avatar");
     const strong = el.querySelector(".okey-seat-meta strong");
     const span = el.querySelector(".okey-seat-meta span");
-    const disc = el.querySelector(".okey-discard-slot");
     el.classList.toggle("is-turn", state.phase === "play" && state.turn === seatIndex);
     el.classList.toggle("is-empty", !player);
     if (!player) {
       if (avatar) avatar.textContent = "?";
       if (strong) strong.textContent = "Boş";
       if (span) span.textContent = "";
-      if (disc) disc.innerHTML = "";
       return;
     }
     if (avatar) avatar.textContent = (player.name || "?").slice(0, 1).toUpperCase();
     if (strong) strong.textContent = player.name || "Oyuncu";
     const count = (state.public && state.public.hand_counts && state.public.hand_counts[player.id]) || 0;
     const score = (state.scores && state.scores[player.id]) != null ? state.scores[player.id] : "—";
-    if (span) span.textContent = count + " taş · " + score + " puan";
-    const pile = (state.public && state.public.discards && state.public.discards[String(seatIndex)]) || [];
-    const top = pile[pile.length - 1];
-    if (disc) disc.innerHTML = top ? tileHtml(top) : "";
+    if (span) span.textContent = count + " taş · " + score + "p";
   }
 
   function paintOkeyBoard() {
@@ -330,27 +344,36 @@
 
     syncRackFromHand(state, false);
     const ring = seatRing(state);
-    paintSeatEl(okeyBoard.querySelector(".okey-seat-top"), state, ring.top);
-    paintSeatEl(okeyBoard.querySelector(".okey-seat-left"), state, ring.left);
-    paintSeatEl(okeyBoard.querySelector(".okey-seat-right"), state, ring.right);
-
     const pub = state.public || {};
-    const stockBtn = okeyStock;
-    stockBtn.querySelector("strong").textContent = String(pub.stock_left || 0);
+    const myTurn = state.turn === state.you;
+    const canTakeLeft = myTurn && pub.turn_phase === "draw";
+
+    paintSeatChip(okeyBoard.querySelector('[data-rel="top"]'), state, ring.top);
+    paintSeatChip(okeyBoard.querySelector('[data-rel="left"]'), state, ring.left);
+    paintSeatChip(okeyBoard.querySelector('[data-rel="right"]'), state, ring.right);
+    paintDiscardPile(okeyDiscNW, state, ring.top, {});
+    paintDiscardPile(okeyDiscNE, state, ring.right, {});
+    paintDiscardPile(okeyDiscSW, state, ring.left, { takeable: canTakeLeft });
+    paintDiscardPile(okeyDiscSE, state, state.you, {});
+
+    okeyStock.querySelector("strong").textContent = String(pub.stock_left || 0);
     okeyIndicator.innerHTML = pub.indicator ? tileHtml(pub.indicator) : "";
     const me = (state.players || [])[state.you];
     okeySelfName.textContent = me ? me.name : "Sen";
+    if (okeySelfAvatar) okeySelfAvatar.textContent = me ? (me.name || "?").slice(0, 1).toUpperCase() : "S";
     okeySelfScore.textContent = me && state.scores ? (state.scores[me.id] + " puan") : "";
-    const myTurn = state.turn === state.you;
     const phase = pub.turn_phase === "draw" ? "Taş çek" : (pub.turn_phase === "discard" ? "Taş at" : "");
     let timerText = "";
     if (turnDeadline) {
       const left = Math.max(0, Math.ceil((turnDeadline - Date.now()) / 1000));
       timerText = " · " + left + " sn";
     }
-    okeyTurnHint.textContent = myTurn ? (phase + timerText) : ("Sıra: " + ((state.players || [])[state.turn] || {}).name + timerText);
+    okeyTurnHint.textContent = myTurn
+      ? (phase + timerText)
+      : ("Sıra: " + (((state.players || [])[state.turn] || {}).name || "—") + timerText);
     okeyBoard.classList.toggle("is-my-turn", myTurn);
     okeyBoard.dataset.phase = pub.turn_phase || "";
+    okeyBoard.querySelector(".okey-corner-sw").classList.toggle("is-hot", canTakeLeft);
 
     okeyRack.replaceChildren();
     for (let i = 0; i < 28; i += 1) {
@@ -410,9 +433,9 @@
     if (!el) return null;
     const well = el.closest(".okey-well");
     if (well && well.dataset.slot != null) return Number(well.dataset.slot);
-    if (el.closest("#okey-discard-zone") || el.closest(".okey-discard-zone")) return "discard";
+    if (el.closest("#okey-disc-se") || el.closest(".okey-my-discard")) return "discard";
     if (el.closest("#okey-finish-zone")) return "finish";
-    if (el.closest(".okey-left-take")) return "left";
+    if (el.closest(".okey-left-take") || el.closest("#okey-disc-sw")) return "left";
     if (el.closest("#okey-stock")) return "stock";
     return null;
   }
@@ -451,14 +474,13 @@
     send({ type: "game", action: "move", table_id: activeTable, step: "discard", tile_id: tileId });
   }
 
-  function localArrange(mode) {
-    const tiles = rackSlots.filter(Boolean);
-    const okey = (states[activeTable] && states[activeTable].public && states[activeTable].public.okey) || { c: "K", v: 1 };
-    const groups = mode === "pairs" ? groupPairsLocal(tiles, okey) : groupSeriesLocal(tiles, okey);
+  function placeGroupsOnRack(groups) {
     const next = Array(28).fill(null);
     let cursor = 0;
-    groups.forEach((group) => {
-      if (cursor > 0) cursor += 1;
+    groups.forEach((group, gi) => {
+      if (!group.length) return;
+      if (gi > 0) cursor += 1; // perler arası 1 boş yuva
+      if (cursor < 14 && cursor + group.length > 14) cursor = 14;
       group.forEach((tile) => {
         if (cursor < 28) {
           next[cursor] = tile;
@@ -466,7 +488,14 @@
         }
       });
     });
-    rackSlots = next;
+    return next;
+  }
+
+  function localArrange(mode) {
+    const tiles = rackSlots.filter(Boolean);
+    const okey = (states[activeTable] && states[activeTable].public && states[activeTable].public.okey) || { c: "K", v: 1 };
+    const groups = mode === "pairs" ? groupPairsLocal(tiles, okey) : groupSeriesLocal(tiles, okey);
+    rackSlots = placeGroupsOnRack(groups);
     paintOkeyBoard();
   }
 
@@ -500,54 +529,73 @@
   }
 
   function groupSeriesLocal(tiles, okey) {
-    const remaining = tiles.slice();
+    const pool = tiles.slice();
     const groups = [];
     const used = new Set();
+    const take = (arr) => arr.forEach((t) => used.add(t.id));
+    const free = () => pool.filter((t) => !used.has(t.id));
+
+    // 1) Aynı sayılı gruplar (farklı renk, 3-4)
     const byVal = {};
-    remaining.forEach((t) => {
+    free().forEach((t) => {
       if (isWild(t, okey)) return;
       (byVal[t.v] || (byVal[t.v] = [])).push(t);
     });
-    Object.keys(byVal).forEach((v) => {
+    Object.keys(byVal).map(Number).sort((a, b) => a - b).forEach((v) => {
       const uniq = [];
       const seenC = new Set();
       byVal[v].forEach((t) => {
-        if (!seenC.has(t.c) && !used.has(t.id)) {
-          seenC.add(t.c);
-          uniq.push(t);
-        }
+        if (!seenC.has(t.c) && !used.has(t.id)) { seenC.add(t.c); uniq.push(t); }
       });
-      if (uniq.length >= 3) {
-        const g = uniq.slice(0, 4);
-        g.forEach((t) => used.add(t.id));
+      while (true) {
+        const wilds = free().filter((t) => isWild(t, okey));
+        if (uniq.length + wilds.length < 3 || uniq.length < 2) break;
+        const takeN = Math.min(4, uniq.length);
+        const need = Math.max(0, 3 - takeN);
+        if (need > wilds.length) break;
+        const pick = uniq.splice(0, takeN);
+        const w = wilds.slice(0, need);
+        const g = pick.concat(w);
         groups.push(g);
+        take(g);
       }
     });
-    const byColor = {};
-    remaining.forEach((t) => {
-      if (used.has(t.id) || isWild(t, okey)) return;
-      (byColor[t.c] || (byColor[t.c] = [])).push(t);
-    });
-    Object.keys(byColor).forEach((c) => {
-      const sorted = byColor[c].slice().sort((a, b) => a.v - b.v);
-      let run = [];
-      sorted.forEach((t) => {
-        if (!run.length || t.v === run[run.length - 1].v + 1) run.push(t);
-        else if (t.v === run[run.length - 1].v) { /* skip dup */ }
-        else {
-          if (run.length >= 3) {
-            run.forEach((x) => used.add(x.id));
-            groups.push(run.slice());
+
+    // 2) Renk serileri (ardışık ≥3; 12-13-1)
+    ["K", "M", "S", "L"].forEach((c) => {
+      let again = true;
+      while (again) {
+        again = false;
+        const sorted = free().filter((t) => !isWild(t, okey) && t.c === c).sort((a, b) => a.v - b.v);
+        // En uzun ardışık zincir
+        let best = [];
+        let run = [];
+        sorted.forEach((t) => {
+          if (!run.length || t.v === run[run.length - 1].v + 1) run.push(t);
+          else if (t.v === run[run.length - 1].v) { /* dup */ }
+          else {
+            if (run.length > best.length) best = run.slice();
+            run = [t];
           }
-          run = [t];
+        });
+        if (run.length > best.length) best = run;
+        // 12-13-1 özel
+        const has = (v) => sorted.find((t) => t.v === v && !best.includes(t));
+        if (sorted.some((t) => t.v === 12) && sorted.some((t) => t.v === 13) && sorted.some((t) => t.v === 1)) {
+          const wrap = [sorted.find((t) => t.v === 12), sorted.find((t) => t.v === 13), sorted.find((t) => t.v === 1)].filter(Boolean);
+          if (wrap.length === 3 && wrap.every((t) => !used.has(t.id)) && best.length < 3) best = wrap;
         }
-      });
-      if (run.length >= 3) {
-        run.forEach((x) => used.add(x.id));
-        groups.push(run);
+        if (best.length >= 3) {
+          groups.push(best);
+          take(best);
+          again = true;
+        }
       }
     });
-    remaining.filter((t) => !used.has(t.id)).sort((a, b) => String(a.c).localeCompare(b.c) || a.v - b.v)
+
+    // 3) Kalanlar: jokerleri tek bırak, diğerleri değer/renk sırası
+    free()
+      .sort((a, b) => (isWild(a, okey) ? 0 : 1) - (isWild(b, okey) ? 0 : 1) || String(a.c).localeCompare(b.c) || a.v - b.v)
       .forEach((t) => groups.push([t]));
     return groups;
   }
@@ -610,10 +658,22 @@
 
   function armTimer() {
     clearInterval(timerTick);
+    timeoutSent = false;
     turnDeadline = Date.now() + (Number(window.__bcdGameTimer) || setupTimer || 30) * 1000;
     timerTick = setInterval(() => {
-      if (!states[activeTable] || states[activeTable].phase !== "play") return;
+      const state = states[activeTable];
+      if (!state || state.phase !== "play") return;
       paintHud();
+      if (
+        state.kind === "okey"
+        && state.turn === state.you
+        && !timeoutSent
+        && turnDeadline
+        && Date.now() >= turnDeadline
+      ) {
+        timeoutSent = true;
+        send({ type: "game", action: "timeout", table_id: activeTable });
+      }
     }, 400);
   }
 
@@ -703,8 +763,11 @@
   okeyStock.addEventListener("click", () => {
     send({ type: "game", action: "move", table_id: activeTable, step: "draw_stock" });
   });
-  okeyBoard.querySelector(".okey-left-take").addEventListener("click", () => {
+  okeyDiscSW.addEventListener("click", () => {
     send({ type: "game", action: "move", table_id: activeTable, step: "draw_discard" });
+  });
+  okeyFinishZone.addEventListener("click", () => {
+    send({ type: "game", action: "move", table_id: activeTable, step: "finish" });
   });
 
   window.addEventListener("pointermove", onPointerMove);

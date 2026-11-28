@@ -175,12 +175,41 @@ def test_classic_okey_rack_and_auto_arrange():
     assert len(filled) == len(table["hands"][human])
 
 
+def test_okey_timeout_draws_then_discards():
+    games = reset_table_games(0.0)
+    kind = "okey"
+    games.handle("h1", _peer("A"), {"action": "join", "table_id": kind})
+    games.handle("h2", _peer("B"), {"action": "join", "table_id": kind})
+    games.handle("h1", _peer("A"), {"action": "start", "table_id": kind})
+    table = games.tables[kind]
+    # Starter discard fazında — timeout gereksiz taşı atsın
+    starter = table["players"][table["turn"]]["id"]
+    assert table["public"]["turn_phase"] == "discard"
+    before = len(table["hands"][starter])
+    event = games.handle(starter, _peer("X"), {"action": "timeout", "table_id": kind})
+    assert not event.get("error")
+    assert len(table["hands"][starter]) == before - 1
+    assert table["public"]["turn_phase"] == "draw"
+    # Sıradaki oyuncu draw fazında timeout: çek + at
+    current = table["players"][table["turn"]]["id"]
+    before2 = len(table["hands"][current])
+    event2 = games.handle(current, _peer("Y"), {"action": "timeout", "table_id": kind})
+    assert not event2.get("error")
+    # çek(+1) sonra at(-1) → aynı uzunluk; sıra ilerlemiş olmalı
+    assert len(table["hands"][current]) == before2
+    assert table["players"][table["turn"]]["id"] != current
+
+
 def test_classic_okey_starts_at_20_and_penalty():
     games, table, human = _start_okey("okey", bots=3)
     assert all(table["scores"][p["id"]] == 20 for p in table["players"] if p)
     winner = human
+    # Okey sabit: atılan taş okey olmasın (flaky -4 cezayı önler)
+    okey = {"c": "K", "v": 13}
+    table["secret"]["okey"] = okey
+    table["public"]["okey"] = okey
     # Normal per bitişi (çift değil): 3+3+4+4 = 14
-    melds = [
+    raw = [
         {"id": "a1", "c": "K", "v": 1, "joker": False},
         {"id": "a2", "c": "K", "v": 2, "joker": False},
         {"id": "a3", "c": "K", "v": 3, "joker": False},
@@ -196,10 +225,14 @@ def test_classic_okey_starts_at_20_and_penalty():
         {"id": "d3", "c": "S", "v": 12, "joker": False},
         {"id": "d4", "c": "S", "v": 13, "joker": False},
     ]
-    discard = {"id": "dx", "c": "M", "v": 11, "joker": False}
+    melds = [_normalize_tile(t, okey) for t in raw]
+    discard = _normalize_tile({"id": "dx", "c": "M", "v": 11, "joker": False}, okey)
     assert len(melds) == 14
-    assert _hand_can_finish_okey(melds, table["secret"]["okey"])
+    assert _hand_can_finish_okey(melds, okey)
+    assert not _hand_is_pairs_finish(melds, okey)
     table["hands"][winner] = melds + [discard]
+    table["secret"]["finish_pairs"] = False
+    table["secret"]["finish_okey_discard"] = False
     table["public"]["turn_phase"] = "discard"
     table["turn"] = next(i for i, p in enumerate(table["players"]) if p and p["id"] == winner)
     event = games.handle(winner, _peer("Ali"), {"action": "move", "table_id": "okey", "step": "finish", "tile_id": "dx"})

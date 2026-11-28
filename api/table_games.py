@@ -375,6 +375,12 @@ class TableGames:
                 self._bots_play(table)
                 event["state"] = self.public_state(table_id, peer_id)
             return event
+        if action == "timeout":
+            event = self._timeout(table, peer_id)
+            if event and not event.get("error") and table["phase"] == "play":
+                self._bots_play(table)
+                event["state"] = self.public_state(table_id, peer_id)
+            return event
         return {"type": "game", "error": "Bilinmeyen oyun komutu.", "_direct": True}
 
     def detach_peer(self, peer_id: str) -> list[dict[str, Any]]:
@@ -1346,6 +1352,58 @@ class TableGames:
             if other.get("v") == tile.get("v") and other.get("c") != tile.get("c"):
                 return True
         return False
+
+    def _timeout(self, table: dict[str, Any], peer_id: str) -> dict[str, Any]:
+        """Tur süresi bitince otomatik çek/at — oyun donmasın."""
+        if table["phase"] != "play":
+            return {"type": "game", "error": "El devam etmiyor.", "_direct": True}
+        current = self._current_player(table)
+        if not current or current["id"] != peer_id:
+            return {"type": "game", "error": "Sıra sizde değil.", "_direct": True}
+        if table["kind"] in {"okey", "okey101"}:
+            return self._timeout_okey(table, peer_id)
+        return {"type": "game", "error": "Zaman aşımı bu oyunda yok.", "_direct": True}
+
+    def _worst_discard_tile(self, hand: list[dict[str, Any]], okey: dict[str, Any]) -> dict[str, Any]:
+        groups = self._group_series(hand, okey)
+        singles = [
+            g[0]
+            for g in groups
+            if len(g) == 1 and not (g[0].get("joker") or _is_real_okey(g[0], okey))
+        ]
+        if singles:
+            return max(singles, key=lambda t: int(t.get("v") or 0))
+        normals = [t for t in hand if not (t.get("joker") or _is_real_okey(t, okey))]
+        if normals:
+            return max(normals, key=lambda t: int(t.get("v") or 0))
+        return hand[-1]
+
+    def _timeout_okey(self, table: dict[str, Any], peer_id: str) -> dict[str, Any]:
+        pub = table["public"]
+        hand = table["hands"].setdefault(peer_id, [])
+        okey = table["secret"]["okey"]
+        phase = pub.get("turn_phase") or "draw"
+        if phase == "draw":
+            drawn = self._move_okey(table, peer_id, {"step": "draw_stock"})
+            if drawn.get("error"):
+                # Deste bittiyse yandan dene
+                drawn = self._move_okey(table, peer_id, {"step": "draw_discard"})
+                if drawn.get("error"):
+                    return drawn
+            hand = table["hands"].get(peer_id) or []
+            if not hand:
+                return drawn
+            tile = self._worst_discard_tile(hand, okey)
+            return self._move_okey(table, peer_id, {"step": "discard", "tile_id": tile["id"]})
+        if phase == "discard" and hand:
+            # Bitirme mümkünse bitir
+            for tile in list(hand):
+                remain = [t for t in hand if t["id"] != tile["id"]]
+                if table["kind"] == "okey" and _hand_can_finish_okey(remain, okey):
+                    return self._move_okey(table, peer_id, {"step": "finish", "tile_id": tile["id"]})
+            tile = self._worst_discard_tile(hand, okey)
+            return self._move_okey(table, peer_id, {"step": "discard", "tile_id": tile["id"]})
+        return {"type": "game", "error": "Zaman aşımı uygulanamadı.", "_direct": True}
 
     def _bot_okey(self, table: dict[str, Any], peer_id: str) -> None:
         pub = table["public"]
