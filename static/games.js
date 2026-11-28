@@ -42,7 +42,8 @@
     "</div>",
     '<div id="game-flash" class="game-flash" hidden></div>',
   ].join("");
-  document.body.appendChild(root);
+  const officeHost = document.getElementById("office-floor") || document.getElementById("view-office");
+  (officeHost || document.body).appendChild(root);
 
   const joinBar = document.getElementById("game-join-bar");
   const joinLabel = document.getElementById("game-join-label");
@@ -171,8 +172,10 @@
   function showHud(on) {
     hud.hidden = !on;
     hud.classList.toggle("hidden", !on);
-    if (on) hideJoinBar();
-    if (typeof window.bcdSetLeaveTableVisible === "function") window.bcdSetLeaveTableVisible(false);
+    if (on) {
+      hideJoinBar();
+      if (typeof window.bcdSetLeaveTableVisible === "function") window.bcdSetLeaveTableVisible(true);
+    }
   }
 
   function paintHud() {

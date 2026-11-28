@@ -648,9 +648,10 @@ function ensureLeaveTableButton() {
   leaveTableBtn.type = "button";
   leaveTableBtn.className = "game-leave-table hidden";
   leaveTableBtn.hidden = true;
-  leaveTableBtn.textContent = "Masadan Kalk (ESC)";
+  leaveTableBtn.textContent = "Odaya Dön / Masadan Kalk (ESC)";
   leaveTableBtn.addEventListener("click", () => leaveGameTable());
-  document.body.appendChild(leaveTableBtn);
+  const host = document.getElementById("office-floor") || document.getElementById("view-office") || document.body;
+  host.appendChild(leaveTableBtn);
   return leaveTableBtn;
 }
 
@@ -658,6 +659,7 @@ function setLeaveTableVisible(on) {
   const btn = ensureLeaveTableButton();
   btn.hidden = !on;
   btn.classList.toggle("hidden", !on);
+  document.body.classList.toggle("is-table-play", Boolean(on));
   const hud = document.getElementById("camera-hud");
   if (hud) hud.classList.toggle("is-table-hidden", Boolean(on));
 }
@@ -1120,22 +1122,43 @@ function enterTableCamera(slotId) {
   const meta = gameTableMeta[slotId];
   if (!meta || !founder || !camera) return;
   const def = meta.def;
-  const yaw = founder.rotation.y;
-  const eye = new THREE.Vector3(
-    founder.position.x + Math.sin(yaw) * 0.12,
-    1.28,
-    founder.position.z + Math.cos(yaw) * 0.12,
+  const masaY = 0.84;
+  const seatOff = new THREE.Vector3(
+    founder.position.x - def.x,
+    0,
+    founder.position.z - def.z,
   );
-  const look = new THREE.Vector3(def.x, 0.92, def.z);
-  tableCam = { position: eye, target: look, slotId };
+  const seatDist = Math.max(0.9, seatOff.length());
+  const seatDir = seatOff.lengthSq() > 0.0001 ? seatOff.normalize() : new THREE.Vector3(0, 0, 1);
+  // Tepeden eğik: koltuğun 0.72 oranında geriden, ~52° aşağı bakar.
+  const eye = new THREE.Vector3(
+    def.x + seatDir.x * seatDist * 0.72,
+    masaY + 2.35,
+    def.z + seatDir.z * seatDist * 0.72,
+  );
+  const look = new THREE.Vector3(
+    def.x + seatDir.x * 0.18,
+    masaY + 0.05,
+    def.z + seatDir.z * 0.18,
+  );
+  tableCam = {
+    position: eye.clone(),
+    basePos: eye.clone(),
+    target: look.clone(),
+    slotId,
+    zoom: 1,
+    seatDir: seatDir.clone(),
+  };
   tableCamActive = true;
+  held.f = held.b = held.l = held.r = false;
+  travel = null;
   followFounder = false;
   glide = null;
   if (controls) controls.enabled = false;
   setFounderFirstPerson(true);
   camMode = "table";
   camBlend = { fromPos: camera.position.clone(), fromQuat: camera.quaternion.clone(), t: 0 };
-  setLeaveTableVisible(false);
+  setLeaveTableVisible(true);
   if (typeof paintCameraHud === "function") paintCameraHud();
 }
 
@@ -1202,6 +1225,7 @@ window.bcdSetLeaveTableVisible = setLeaveTableVisible;
 // ---- 3D masa üstü oynanış ----
 let playSurface = null; // { slotId, kind, group, state }
 let playDrag = null;
+let playHoverMesh = null;
 const playRay = new THREE.Raycaster();
 const playPointer = new THREE.Vector2();
 const playPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.92);
@@ -1272,6 +1296,7 @@ function cardFaceTexture(card) {
 }
 
 function clearGamePlay() {
+  clearPlayHover();
   if (playSurface && playSurface.group && playSurface.group.parent) {
     playSurface.group.parent.remove(playSurface.group);
   }
@@ -1309,18 +1334,19 @@ function buildOkeyPlay(group, state) {
   const pub = state.public || {};
   const hand = state.hand || [];
   const okeyMat = standard(0xd2b48c, { roughness: 0.45 });
-  const rack = makeBeveledBox(1.55, 0.08, 0.42, okeyMat);
-  rack.position.set(0, 0.9, 0.95);
-  rack.rotation.x = -0.12;
+  // Eğik kamera: ıstaka oyuncu kenarında (+Z), hafif eğik, taşlar üstten okunur
+  const rack = makeBeveledBox(1.7, 0.09, 0.48, okeyMat);
+  rack.position.set(0, 0.88, 0.88);
+  rack.rotation.x = -0.22;
   group.add(rack);
   const slots = [];
   for (let row = 0; row < 2; row += 1) {
     for (let col = 0; col < 13; col += 1) {
-      const x = -0.72 + col * 0.115;
-      const z = 0.82 + row * 0.16;
-      const y = 0.98 + row * 0.02;
+      const x = -0.78 + col * 0.125;
+      const z = 0.72 + row * 0.18;
+      const y = 0.96 + row * 0.04;
       slots.push({ x, y, z, index: row * 13 + col });
-      const well = addMesh(group, new THREE.BoxGeometry(0.1, 0.01, 0.14), standard(0x3a2418, { roughness: 0.7 }), x, y - 0.02, z, false);
+      const well = addMesh(group, new THREE.BoxGeometry(0.11, 0.01, 0.15), standard(0x3a2418, { roughness: 0.7 }), x, y - 0.02, z, false);
       well.userData.kind = "okey-slot";
       well.userData.slotIndex = row * 13 + col;
       registerPlayMesh(well);
@@ -1330,12 +1356,13 @@ function buildOkeyPlay(group, state) {
     const slot = slots[index] || slots[slots.length - 1];
     const map = tileFaceTexture(tile);
     const mat = new THREE.MeshStandardMaterial({ map, roughness: 0.35, metalness: 0.05 });
-    const mesh = makeBeveledBox(0.095, 0.045, 0.135, mat);
-    mesh.position.set(slot.x, slot.y + 0.02, slot.z);
+    const mesh = makeBeveledBox(0.11, 0.05, 0.15, mat);
+    mesh.position.set(slot.x, slot.y + 0.025, slot.z);
+    mesh.rotation.x = -0.18;
     mesh.userData.kind = "okey-tile";
     mesh.userData.tileId = tile.id;
     mesh.userData.handIndex = index;
-    mesh.userData.home = { x: slot.x, y: slot.y + 0.02, z: slot.z };
+    mesh.userData.home = { x: slot.x, y: slot.y + 0.025, z: slot.z };
     group.add(mesh);
     registerPlayMesh(mesh);
     if (playSurface && playSurface.selectedTileId === tile.id) liftOkeyTile(mesh, true);
@@ -1396,27 +1423,33 @@ function buildPistiPlay(group, state) {
   const pub = state.public || {};
   (pub.floor || []).forEach((card, index) => {
     const mesh = new THREE.Mesh(
-      new THREE.BoxGeometry(0.28, 0.01, 0.4),
+      new THREE.BoxGeometry(0.32, 0.012, 0.46),
       new THREE.MeshStandardMaterial({ map: cardFaceTexture(card), roughness: 0.45 }),
     );
-    mesh.position.set((index - 1.5) * 0.08, 0.92 + index * 0.008, (index % 2) * 0.05);
-    mesh.rotation.y = (index - 1.5) * 0.12;
+    mesh.position.set((index - 1.5) * 0.06, 0.9 + index * 0.01, (index % 2) * 0.04);
+    mesh.rotation.y = (index - 1.5) * 0.1;
     mesh.castShadow = true;
     group.add(mesh);
   });
-  addMesh(group, new THREE.BoxGeometry(0.3, 0.08, 0.42), standard(0x1e3a8a), 0.55, 0.95, -0.15);
+  addMesh(group, new THREE.BoxGeometry(0.34, 0.1, 0.48), standard(0x1e3a8a), 0.62, 0.95, -0.05);
+  // Oyuncu kenarı (+Z): kameraya dönük yelpaze; alt kadrajda net
   (state.hand || []).forEach((card, index) => {
-    const n = (state.hand || []).length;
+    const n = Math.max(1, (state.hand || []).length);
     const offset = index - (n - 1) / 2;
     const mesh = new THREE.Mesh(
-      new THREE.BoxGeometry(0.36, 0.014, 0.52),
-      new THREE.MeshStandardMaterial({ map: cardFaceTexture(card), roughness: 0.4 }),
+      new THREE.BoxGeometry(0.42, 0.016, 0.6),
+      new THREE.MeshStandardMaterial({ map: cardFaceTexture(card), roughness: 0.38, emissive: 0x000000, emissiveIntensity: 0 }),
     );
-    mesh.position.set(offset * 0.22, 0.72, 1.12);
-    mesh.rotation.x = -0.95;
-    mesh.rotation.y = offset * 0.05;
+    const home = { x: offset * 0.28, y: 0.92, z: 0.95, rx: -0.42, ry: offset * 0.12 };
+    mesh.position.set(home.x, home.y, home.z);
+    mesh.rotation.x = home.rx;
+    mesh.rotation.y = home.ry;
     mesh.userData.kind = "pisti-card";
     mesh.userData.cardId = card.id;
+    mesh.userData.interactive = true;
+    mesh.userData.action = "play_card";
+    mesh.userData.index = index;
+    mesh.userData.home = home;
     mesh.castShadow = true;
     group.add(mesh);
     registerPlayMesh(mesh);
@@ -1613,9 +1646,18 @@ function handlePlayPointerDown(event) {
     playSurface.selectedTileId = null;
     return true;
   }
-  if (kind === "pisti-card") {
-    owner.position.lerp(new THREE.Vector3(0, 0.95, 0), 0.85);
-    owner.rotation.x = 0;
+  if (kind === "pisti-card" || owner.userData.action === "play_card") {
+    const start = owner.position.clone();
+    const end = new THREE.Vector3(0, 0.98, 0.05);
+    const t0 = performance.now();
+    const fly = () => {
+      const t = Math.min(1, (performance.now() - t0) / 280);
+      owner.position.lerpVectors(start, end, t);
+      owner.rotation.x = (owner.userData.home && owner.userData.home.rx || -0.42) * (1 - t);
+      owner.rotation.y *= (1 - t);
+      if (t < 1) requestAnimationFrame(fly);
+    };
+    fly();
     gameSend({ type: "game", action: "move", table_id: tableId, card_id: owner.userData.cardId });
     return true;
   }
@@ -1682,7 +1724,42 @@ function highlightTavlaTargets() {
   });
 }
 
+function clearPlayHover() {
+  if (!playHoverMesh || !playHoverMesh.userData) return;
+  const home = playHoverMesh.userData.home;
+  if (home) {
+    playHoverMesh.position.y = home.y;
+    if (home.rx != null) playHoverMesh.rotation.x = home.rx;
+  }
+  if (playHoverMesh.material && playHoverMesh.material.emissive) {
+    playHoverMesh.material.emissive.setHex(0x000000);
+    playHoverMesh.material.emissiveIntensity = 0;
+  }
+  playHoverMesh = null;
+}
+
+function handlePlayHover(event) {
+  if (!tableCamActive || !playSurface || !camera || playDrag) return;
+  if (!setPointerFromEvent(event)) return;
+  playRay.setFromCamera(playPointer, camera);
+  const targets = interactiveGameMeshes.length ? interactiveGameMeshes : playSurface.group.children;
+  const hits = playRay.intersectObjects(targets, true);
+  const owner = hits.length ? playOwner(hits[0].object) : null;
+  const card = owner && (owner.userData.kind === "pisti-card" || owner.userData.action === "play_card") ? owner : null;
+  if (playHoverMesh && playHoverMesh !== card) clearPlayHover();
+  if (!card || playHoverMesh === card) return;
+  playHoverMesh = card;
+  const home = card.userData.home;
+  if (home) card.position.y = home.y + 0.08;
+  if (card.material) {
+    card.material.emissive = card.material.emissive || new THREE.Color(0x000000);
+    card.material.emissive.setHex(0xfbbf24);
+    card.material.emissiveIntensity = 0.45;
+  }
+}
+
 function handlePlayPointerMove(event) {
+  handlePlayHover(event);
   if (!playDrag || !camera || !playSurface) return;
   if (!setPointerFromEvent(event)) return;
   playRay.setFromCamera(playPointer, camera);
@@ -2499,6 +2576,13 @@ function officeVisible() {
 
 function updateFounder(time, reduced, dt) {
   if (!founder || !officeVisible()) return;
+  if (tableCamActive) {
+    held.f = held.b = held.l = held.r = false;
+    travel = null;
+    poseFounder(time, false);
+    publishPose();
+    return;
+  }
   const typing = document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
   const keyMove = !typing && camMode !== "free" && (held.f || held.b || held.l || held.r);
   let moving = false;
@@ -2675,16 +2759,10 @@ function toggleFreeCam() {
 
 function cameraGoal(outPos, outQuat) {
   if (camMode === "table" && tableCam) {
-    outPos.copy(tableCam.position);
-    if (founder) {
-      const yaw = founder.rotation.y;
-      outPos.set(
-        founder.position.x + Math.sin(yaw) * 0.1,
-        1.3,
-        founder.position.z + Math.cos(yaw) * 0.1,
-      );
-      tableCam.position.copy(outPos);
-    }
+    const zoom = Math.min(1.35, Math.max(0.72, tableCam.zoom || 1));
+    const base = tableCam.basePos || tableCam.position;
+    outPos.lerpVectors(tableCam.target, base, zoom);
+    tableCam.position.copy(outPos);
     rigMatrix.lookAt(outPos, tableCam.target, camera.up);
     outQuat.setFromRotationMatrix(rigMatrix);
     return;
@@ -3149,10 +3227,15 @@ function bindOfficeInput(canvas) {
       try { canvas.setPointerCapture(event.pointerId); } catch (_) { /* ignore */ }
       return;
     }
+    if (tableCamActive) {
+      down = { x: event.clientX, y: event.clientY, play: true };
+      return;
+    }
     down = { x: event.clientX, y: event.clientY, lockClick: camMode === "first" && document.pointerLockElement !== canvas };
   });
   canvas.addEventListener("pointermove", (event) => {
-    if (playDrag) handlePlayPointerMove(event);
+    if (tableCamActive) handlePlayPointerMove(event);
+    else if (playDrag) handlePlayPointerMove(event);
   });
   canvas.addEventListener("pointerup", (event) => {
     if (playDrag || (down && down.play)) {
@@ -3179,6 +3262,12 @@ function bindOfficeInput(canvas) {
     raycaster.setFromCamera(pointer, camera);
     handleHits(raycaster.intersectObjects(scene.children, true));
   });
+  canvas.addEventListener("wheel", (event) => {
+    if (!tableCamActive || !tableCam) return;
+    event.preventDefault();
+    const next = (tableCam.zoom || 1) + (event.deltaY > 0 ? 0.06 : -0.06);
+    tableCam.zoom = Math.min(1.35, Math.max(0.72, next));
+  }, { passive: false });
 }
 
 function keyFlag(code) {
@@ -3190,6 +3279,14 @@ function keyFlag(code) {
 }
 
 window.addEventListener("keydown", (event) => {
+  if (tableCamActive) {
+    const flagLock = keyFlag(event.code);
+    if (flagLock) {
+      held[flagLock] = false;
+      event.preventDefault();
+    }
+    return;
+  }
   if (event.code === "KeyE" && !event.repeat && officeVisible() && camMode !== "free") {
     const typing = event.target && event.target.tagName;
     if (typing !== "INPUT" && typing !== "TEXTAREA" && typing !== "SELECT" && !event.metaKey && !event.ctrlKey && !event.altKey) {
