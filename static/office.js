@@ -3184,6 +3184,8 @@ window.syncOfficeScene = syncOfficeScene;
 window.meetOfficeAgent = meetOfficeAgent;
 window.setOfficeFollow = setOfficeFollow;
 window.officeStartShare = startScreenShare;
+// Müzik Botu (static/music.js) da aynı YouTube API yükleyicisini kullanır; script iki kez eklenmez.
+window.bcdLoadYoutubeApi = loadYoutubeApi;
 window.showWallYoutube = showWallYoutube;
 window.setWallMedia = setWallMedia;
 window.officePlayYoutube = showWallYoutube;

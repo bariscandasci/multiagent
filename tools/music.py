@@ -1,35 +1,29 @@
-"""YouTube / YouTube Music arama ve ses akışı çözümleyici (yt-dlp).
+"""YouTube / YouTube Music şarkı çözümleyici (yt-dlp, yalnız arama).
 
-`resolve()` metin araması ("ytsearch1:...") ya da doğrudan YouTube / YouTube Music
-bağlantısından şarkı bilgisini çıkarır. Doğrudan ses URL'leri birkaç saat sonra geçersiz
-olur ve CORS'a takılır; bu yüzden istemciye verilmez, `/api/music/stream/<id>` vekili
-`stream_source()` ile taze URL'yi alıp baytları aktarır.
+Ses sunucuda indirilmez ve aktarılmaz: YouTube veri merkezi IP'lerinden gelen oynatıcı
+isteklerini "bot değilim" doğrulamasına takar. Sunucu yalnız arama sonuçlarından şarkının
+kimliğini, adını, sanatçısını ve süresini alır (`extract_flat`, oynatıcı isteği yok);
+ses her dinleyicinin tarayıcısında YouTube oynatıcısıyla çalar (static/music.js).
 """
 
 from __future__ import annotations
 
 import re
-import threading
-import time
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 VIDEO_ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
 ALLOWED_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"}
 MAX_QUERY = 300
-# Ses URL'si ~6 saatte düşer; erken yenilemek proxy'nin yarıda kesilmesini önler.
-STREAM_TTL = 30 * 60
 YDL_OPTIONS: dict[str, Any] = {
     "quiet": True,
     "no_warnings": True,
     "noplaylist": True,
     "skip_download": True,
-    "format": "bestaudio[ext=m4a]/bestaudio/best",
+    # Yalnız arama sayfası okunur; video oynatıcısı (bot doğrulamasının geldiği yer) çağrılmaz.
+    "extract_flat": "in_playlist",
     "socket_timeout": 15,
 }
-
-_streams: dict[str, tuple[str, dict[str, str], float]] = {}
-_lock = threading.Lock()
 
 
 class MusicError(RuntimeError):
@@ -37,7 +31,7 @@ class MusicError(RuntimeError):
 
 
 def _extract_info(target: str) -> dict[str, Any]:
-    """yt-dlp çağrısı. Testler bu fonksiyonu sahte bir çözümleyiciyle değiştirir."""
+    """yt-dlp araması. Testler bu fonksiyonu sahte bir çözümleyiciyle değiştirir."""
     try:
         import yt_dlp
     except ImportError as exc:
@@ -46,7 +40,7 @@ def _extract_info(target: str) -> dict[str, Any]:
         with yt_dlp.YoutubeDL(YDL_OPTIONS) as ydl:
             info = ydl.extract_info(target, download=False)
     except Exception as exc:
-        raise MusicError("Şarkı YouTube'dan alınamadı.") from exc
+        raise MusicError("YouTube araması yapılamadı; birazdan tekrar deneyin.") from exc
     if not isinstance(info, dict):
         raise MusicError("Şarkı bulunamadı.")
     return info
@@ -56,10 +50,24 @@ def _is_url(text: str) -> bool:
     return bool(re.match(r"^https?://", text, flags=re.IGNORECASE))
 
 
-def _check_url(text: str) -> None:
-    host = (urlparse(text).hostname or "").lower()
+def video_id_from_url(text: str) -> str:
+    """youtube.com/watch?v=, youtu.be/<id>, /shorts/<id>, /embed/<id>, music.youtube.com bağlantıları."""
+    parsed = urlparse(text)
+    host = (parsed.hostname or "").lower()
     if host not in ALLOWED_HOSTS:
         raise MusicError("Yalnız YouTube ve YouTube Music bağlantıları desteklenir.")
+    candidate = ""
+    if host == "youtu.be":
+        candidate = parsed.path.strip("/").split("/")[0]
+    else:
+        candidate = (parse_qs(parsed.query).get("v") or [""])[0]
+        if not candidate:
+            parts = [part for part in parsed.path.split("/") if part]
+            if len(parts) >= 2 and parts[0] in {"shorts", "embed", "live", "v"}:
+                candidate = parts[1]
+    if not VIDEO_ID.fullmatch(candidate or ""):
+        raise MusicError("Bağlantıda bir YouTube videosu bulunamadı (oynatma listeleri desteklenmez).")
+    return candidate
 
 
 def _artist(info: dict[str, Any]) -> str:
@@ -68,14 +76,26 @@ def _artist(info: dict[str, Any]) -> str:
     return re.sub(r"\s+-\s+Topic$", "", text)
 
 
-def _remember_stream(info: dict[str, Any]) -> None:
+def _entries(info: dict[str, Any]) -> list[dict[str, Any]]:
+    if info.get("_type") == "playlist" or "entries" in info:
+        return [item for item in (info.get("entries") or []) if isinstance(item, dict)]
+    return [info]
+
+
+def _track(info: dict[str, Any]) -> dict[str, Any]:
     video_id = str(info.get("id") or "")
-    url = str(info.get("url") or "")
-    if not VIDEO_ID.fullmatch(video_id) or not url.startswith("http"):
-        return
-    headers = {key: str(value) for key, value in (info.get("http_headers") or {}).items() if isinstance(value, str)}
-    with _lock:
-        _streams[video_id] = (url, headers, time.time() + STREAM_TTL)
+    if not VIDEO_ID.fullmatch(video_id):
+        raise MusicError("Şarkı bulunamadı.")
+    if info.get("is_live") or info.get("live_status") == "is_live":
+        raise MusicError("Canlı yayınlar çalınamaz.")
+    return {
+        "id": video_id,
+        "title": str(info.get("track") or info.get("title") or "Bilinmeyen şarkı")[:160],
+        "artist": _artist(info)[:120],
+        "duration": int(info.get("duration") or 0),
+        "thumbnail": f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg",
+        "url": f"https://www.youtube.com/watch?v={video_id}",
+    }
 
 
 def resolve(query: str) -> dict[str, Any]:
@@ -84,49 +104,17 @@ def resolve(query: str) -> dict[str, Any]:
     if not text:
         raise MusicError("Şarkı adı veya YouTube bağlantısı yazın: /play <şarkı>")
     if _is_url(text):
-        _check_url(text)
-        target = text
-    else:
-        target = "ytsearch1:" + text
-    info = _extract_info(target)
-    if info.get("_type") == "playlist" or "entries" in info:
-        entries = [item for item in (info.get("entries") or []) if isinstance(item, dict)]
-        if not entries:
-            raise MusicError("Aramada sonuç bulunamadı.")
-        info = entries[0]
-    video_id = str(info.get("id") or "")
-    if not VIDEO_ID.fullmatch(video_id):
-        raise MusicError("Şarkı bulunamadı.")
-    if info.get("is_live"):
-        raise MusicError("Canlı yayınlar çalınamaz.")
-    _remember_stream(info)
-    return {
-        "id": video_id,
-        "title": str(info.get("track") or info.get("title") or "Bilinmeyen şarkı")[:160],
-        "artist": _artist(info)[:120],
-        "duration": int(info.get("duration") or 0),
-        "thumbnail": str(info.get("thumbnail") or f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg"),
-        "url": str(info.get("webpage_url") or f"https://www.youtube.com/watch?v={video_id}"),
-    }
-
-
-def stream_source(video_id: str, fresh: bool = False) -> tuple[str, dict[str, str]]:
-    """Proxy için doğrudan ses URL'si ve YouTube'un beklediği istek başlıkları."""
-    if not VIDEO_ID.fullmatch(video_id or ""):
-        raise MusicError("Geçersiz şarkı kimliği.")
-    with _lock:
-        cached = _streams.get(video_id)
-    if cached and not fresh and cached[2] > time.time():
-        return cached[0], dict(cached[1])
-    info = _extract_info(f"https://www.youtube.com/watch?v={video_id}")
-    _remember_stream(info)
-    with _lock:
-        cached = _streams.get(video_id)
-    if not cached:
-        raise MusicError("Ses akışı bulunamadı.")
-    return cached[0], dict(cached[1])
-
-
-def forget_stream(video_id: str) -> None:
-    with _lock:
-        _streams.pop(video_id, None)
+        wanted = video_id_from_url(text)
+        # Bağlantıdaki videonun adı ve süresi de aramadan okunur (oynatıcı isteği yapılmaz).
+        found = next((item for item in _entries(_extract_info("ytsearch5:" + wanted)) if item.get("id") == wanted), None)
+        if found is None:
+            # Aramada çıkmayan video yine çalınır; süresi bilinmezse bitişini dinleyiciler bildirir.
+            return {"id": wanted, "title": "YouTube videosu", "artist": "", "duration": 0,
+                    "thumbnail": f"https://i.ytimg.com/vi/{wanted}/hqdefault.jpg", "url": f"https://www.youtube.com/watch?v={wanted}"}
+        return _track(found)
+    for item in _entries(_extract_info("ytsearch5:" + text)):
+        if item.get("live_status") == "is_live" or item.get("is_live"):
+            continue
+        if VIDEO_ID.fullmatch(str(item.get("id") or "")):
+            return _track(item)
+    raise MusicError("Aramada sonuç bulunamadı.")

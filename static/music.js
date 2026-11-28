@@ -28,8 +28,6 @@
   let personal = 80;
   try { personal = Math.min(100, Math.max(0, Number(localStorage.getItem(VOLUME_KEY) ?? 80))); } catch (error) { personal = 80; }
 
-  const audio = new Audio();
-  audio.preload = "auto";
   const $ = (id) => document.getElementById(id);
 
   function voice() {
@@ -73,72 +71,174 @@
     node.hideTimer = window.setTimeout(() => node.classList.remove("is-on"), 3600);
   }
 
-  // ---- Oynatma: sunucu saatine göre milisaniye düzeyinde hizalama ----
+  // ---- Oynatma: her dinleyicinin tarayıcısında görünmez YouTube oynatıcısı ----
+  // Sunucu sesi indirmez (YouTube veri merkezi IP'lerini engeller); şarkı burada, sunucu saatindeki
+  // başlangıç anına göre aynı saniyeden çalınır.
+  const YT_PLAYING = 1;
+  const YT_ENDED = 0;
+  let player = null;
+  let playerReady = false;
+  let creating = false;
+  let reported = "";
+  let host = null;
+
+  function loadApi() {
+    if (window.YT && window.YT.Player) return Promise.resolve();
+    if (window.bcdLoadYoutubeApi) return window.bcdLoadYoutubeApi();
+    if (!loadApi.promise) {
+      loadApi.promise = new Promise((resolve) => {
+        const previous = window.onYouTubeIframeAPIReady;
+        window.onYouTubeIframeAPIReady = () => {
+          if (typeof previous === "function") previous();
+          resolve();
+        };
+        const script = document.createElement("script");
+        script.src = "https://www.youtube.com/iframe_api";
+        document.head.appendChild(script);
+      });
+    }
+    return loadApi.promise;
+  }
+
+  function playerTime() {
+    try { return Number(player.getCurrentTime()) || 0; } catch (error) { return 0; }
+  }
+
+  function playerState() {
+    try { return player.getPlayerState(); } catch (error) { return -1; }
+  }
+
   function applyVolume(state) {
-    audio.volume = Math.min(1, Math.max(0, (personal / 100) * ((state ? state.volume : 70) / 100)));
-    audio.muted = Boolean(voice().deaf);
+    if (!player || !playerReady) return;
+    try {
+      player.setVolume(Math.round(Math.min(100, Math.max(0, personal * ((state ? state.volume : 70) / 100)))));
+      if (voice().deaf) player.mute();
+      else player.unMute();
+    } catch (error) { /* oynatıcı hazırlanıyor */ }
   }
 
   function seekTo(target) {
-    if (audio.readyState < 1) return;
-    const limit = Number.isFinite(audio.duration) ? Math.max(0, audio.duration - 0.25) : target;
-    const wanted = Math.min(target, limit);
-    if (Math.abs(audio.currentTime - wanted) > DRIFT) audio.currentTime = wanted;
+    if (!player || !playerReady) return;
+    if (Math.abs(playerTime() - target) > DRIFT) {
+      try { player.seekTo(target, true); } catch (error) { /* oynatıcı hazırlanıyor */ }
+    }
   }
 
   function play() {
-    audio.play().then(() => {
-      if (blocked) {
-        blocked = false;
+    if (!player || !playerReady) return;
+    try { player.playVideo(); } catch (error) { return; }
+    // Tarayıcı sesli otomatik oynatmayı engellerse oynatıcı başlamaz; "Dinlemeye başla" gösterilir.
+    window.clearTimeout(play.check);
+    play.check = window.setTimeout(() => {
+      const state = mine();
+      const stuck = Boolean(state && !state.paused && playerState() !== YT_PLAYING);
+      if (stuck !== blocked) {
+        blocked = stuck;
         paintDock();
       }
-    }).catch((error) => {
-      // AbortError: oynatma başlamadan pause()/yeni src geldi; engellenme değildir.
-      if (error && error.name === "AbortError") return;
-      blocked = true;
+    }, 2500);
+  }
+
+  function onPlayerState(event) {
+    const state = mine();
+    if (event.data === YT_PLAYING && blocked) {
+      blocked = false;
       paintDock();
+    }
+    if (event.data === YT_ENDED && state && state.current.id === loadedId && reported !== "ended:" + loadedId) {
+      reported = "ended:" + loadedId;
+      send("ended", loadedId);
+    }
+  }
+
+  function onPlayerError(event) {
+    const state = mine();
+    if (!state || state.current.id !== loadedId || reported === "error:" + loadedId) return;
+    reported = "error:" + loadedId;
+    // 101 / 150: sahibi yerleştirmeye izin vermiyor; 100: video yok; 2 / 5: geçersiz / oynatılamıyor.
+    toast("Bu şarkı burada oynatılamıyor (YouTube kısıtlaması); geçiliyor.");
+    send("unplayable", loadedId);
+    void event;
+  }
+
+  function createPlayer(id, start) {
+    if (creating) return;
+    creating = true;
+    loadApi().then(() => {
+      if (!host) {
+        host = document.createElement("div");
+        host.className = "music-player-host";
+        host.setAttribute("aria-hidden", "true");
+        const slot = document.createElement("div");
+        slot.id = "music-yt";
+        host.append(slot);
+        document.body.append(host);
+      }
+      player = new window.YT.Player("music-yt", {
+        width: "200",
+        height: "200",
+        videoId: id,
+        playerVars: { autoplay: 1, controls: 0, disablekb: 1, playsinline: 1, rel: 0, start: Math.floor(start) },
+        events: {
+          onReady: () => {
+            playerReady = true;
+            creating = false;
+            loadedId = "";
+            sync();
+          },
+          onStateChange: onPlayerState,
+          onError: onPlayerError,
+        },
+      });
+    }).catch(() => {
+      creating = false;
+      toast("YouTube oynatıcısı yüklenemedi.");
     });
   }
 
   function sync() {
     const state = mine();
     if (!state) {
-      if (loadedId) {
-        audio.pause();
-        audio.removeAttribute("src");
-        audio.load();
-        loadedId = "";
+      if (loadedId && player && playerReady) {
+        try { player.stopVideo(); } catch (error) { /* kapanmış */ }
       }
+      loadedId = "";
+      blocked = false;
       paintDock();
       return;
     }
+    if (!player) {
+      createPlayer(state.current.id, expected(state));
+      paintDock();
+      return;
+    }
+    if (!playerReady) return;
     applyVolume(state);
     if (loadedId !== state.current.id) {
       loadedId = state.current.id;
-      const base = String(window.BCD_SERVER_URL || "");
-      if (base) audio.crossOrigin = "use-credentials";
-      audio.src = base + "/api/music/stream/" + encodeURIComponent(loadedId);
+      reported = "";
+      try {
+        player.loadVideoById({ videoId: loadedId, startSeconds: expected(state) });
+      } catch (error) { /* oynatıcı hazırlanıyor */ }
+    } else {
+      seekTo(expected(state));
     }
-    seekTo(expected(state));
-    if (state.paused) audio.pause();
-    else play();
+    if (state.paused) {
+      try { player.pauseVideo(); } catch (error) { /* hazırlanıyor */ }
+    } else {
+      play();
+    }
     paintDock();
   }
 
-  audio.addEventListener("loadedmetadata", () => {
-    const state = mine();
-    if (state) seekTo(expected(state));
-  });
-  audio.addEventListener("error", () => {
-    if (loadedId) toast("Şarkı yüklenemedi; ses akışına ulaşılamadı.");
-  });
   // Ağ gecikmesi veya sekme uykusu sonrası kayma düzeltilir.
   window.setInterval(() => {
     const state = mine();
-    if (state && !state.paused && !audio.paused) seekTo(expected(state));
+    if (state && !state.paused && playerReady && playerState() === YT_PLAYING) seekTo(expected(state));
   }, 4000);
   window.addEventListener("pointerdown", () => {
-    if (blocked && mine() && !mine().paused) play();
+    const state = mine();
+    if (blocked && state && !state.paused) play();
   });
 
   function changed() {
