@@ -271,7 +271,7 @@ def _find_opening(hand: list[dict[str, Any]], okey: dict[str, Any], min_score: i
 
 
 class TableGames:
-    def __init__(self, bot_delay: float = 0.8) -> None:
+    def __init__(self, bot_delay: float = 0.7) -> None:
         self.tables = {key: _blank_table(key) for key in TABLE_DEFS}
         self.bot_delay = float(bot_delay)
 
@@ -1152,7 +1152,7 @@ _games: TableGames | None = None
 def get_table_games() -> TableGames:
     global _games
     if _games is None:
-        _games = TableGames(bot_delay=0.8)
+        _games = TableGames(bot_delay=0.7)
     return _games
 
 

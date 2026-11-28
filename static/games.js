@@ -97,12 +97,16 @@
     }
   }
 
+  function hideJoinBar() {
+    joinBar.hidden = true;
+    joinBar.classList.add("hidden");
+  }
+
   function showJoin(tableId, label) {
     offered = tableId || "";
     offeredLabel = label || "";
-    if (!offered) {
-      joinBar.hidden = true;
-      joinBar.classList.add("hidden");
+    if (!offered || activeTable) {
+      hideJoinBar();
       return;
     }
     joinLabel.textContent = (label || "Oyun") + " · kurulum";
@@ -167,6 +171,7 @@
   function showHud(on) {
     hud.hidden = !on;
     hud.classList.toggle("hidden", !on);
+    if (on) hideJoinBar();
     if (typeof window.bcdSetLeaveTableVisible === "function") window.bcdSetLeaveTableVisible(false);
   }
 
@@ -176,6 +181,7 @@
       showHud(false);
       return;
     }
+    if (state.phase === "play") hideJoinBar();
     showHud(true);
     const turnSeat = (state.players || [])[state.turn];
     const phase = state.phase === "play"
@@ -221,6 +227,7 @@
 
   function beginPlay(tableId) {
     activeTable = tableId;
+    hideJoinBar();
     send({ type: "game", action: "join", table_id: tableId });
     send({ type: "game", action: "state", table_id: tableId });
     armTimer();
@@ -230,6 +237,7 @@
     const opt = GAME_OPTS.find((item) => item.id === setupKind) || GAME_OPTS[0];
     const tableId = opt.id;
     activeTable = tableId;
+    hideJoinBar();
     closeSetup();
     window.__bcdGameTimer = setupTimer;
     if (typeof window.bcdSitAtGameTable === "function") {
