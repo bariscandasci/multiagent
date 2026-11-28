@@ -37,6 +37,10 @@ def _until(ws, kind, tries=30):
 def test_game_catalog_match_and_clean():
     hit = game_activity.match_processes(["chrome.exe", "cs2.exe", "explorer.exe"])
     assert hit and hit["name"] == "Counter-Strike 2"
+    # Esnek eşleşme: stem / alias / büyük-küçük harf
+    assert game_activity.match_processes(["CS2"])["name"] == "Counter-Strike 2"
+    assert game_activity.match_processes(["VALORANT-Win64-Shipping.EXE"])["name"] == "VALORANT"
+    assert game_activity.match_processes(["javaw.exe"])["name"] == "Minecraft"
     activity = game_activity.clean_activity({"game_name": "VALORANT", "game_icon": "🎯", "started_at": 1_700_000_000})
     assert activity["game_name"] == "VALORANT"
     assert activity["started_at"] >= 1_700_000_000_000
@@ -165,6 +169,8 @@ def test_detected_game_from_local_processes(monkeypatch, tmp_path):
         body = res.json()
         assert body["activity"]["game_name"] == "Counter-Strike 2"
         assert body["activity"]["exe"].lower() == "cs2.exe"
+        assert body["matched_exe"].lower() == "cs2.exe"
+        assert body["process_count"] == 3
         assert body["source"] == "local_process"
         assert ada.patch("/api/connections/activity", json={"show_activity": False}).status_code == 200
         hidden = ada.get("/api/connections/detected-game").json()

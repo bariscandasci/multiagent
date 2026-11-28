@@ -563,6 +563,32 @@
     } catch (_) { /* oturum yoksa sessiz */ }
   }
 
+  function paintDetectBox(report) {
+    const status = $("acc-detect-status");
+    const meta = $("acc-detect-meta");
+    if (!status) return;
+    const activity = (report && report.activity) || (window.bcdSelfActivity && window.bcdSelfActivity()) || null;
+    if (activity && activity.game_name) {
+      status.className = "acc-detect-status is-on";
+      status.textContent = "🎮 " + activity.game_name + " oynuyor"
+        + (activity.exe ? "  ·  " + activity.exe : "");
+    } else {
+      status.className = "acc-detect-status is-off";
+      status.textContent = "Aktif oyun algılanmadı.";
+    }
+    if (meta) {
+      const bits = [];
+      if (report && report.source) bits.push("kaynak: " + report.source);
+      if (report && report.matched_via) bits.push("eşleşme: " + report.matched_via);
+      if (report && report.matched_exe) bits.push("exe: " + report.matched_exe);
+      if (report && report.process_count != null) bits.push("süreç: " + report.process_count);
+      if (report && Array.isArray(report.sample) && report.sample.length) {
+        bits.push("örnek: " + report.sample.slice(0, 8).join(", "));
+      }
+      meta.textContent = bits.join(" · ");
+    }
+  }
+
   function renderActivity() {
     if ($("acc-show-activity")) $("acc-show-activity").checked = activityPrefs.show_activity !== false;
     const list = $("acc-custom-games");
@@ -578,6 +604,7 @@
     if (window.bcdDesktop && window.bcdDesktop.setActivityEnabled) {
       window.bcdDesktop.setActivityEnabled(activityPrefs.show_activity !== false);
     }
+    paintDetectBox(null);
   }
 
   async function saveActivity(change) {
@@ -741,6 +768,24 @@
     }
   });
   on("acc-show-activity", "change", (event) => saveActivity({ show_activity: event.target.checked }));
+  on("acc-detect-rescan", "click", async () => {
+    const btn = $("acc-detect-rescan");
+    if (btn) { btn.disabled = true; btn.textContent = "Taranıyor…"; }
+    try {
+      const report = window.bcdRescanActivity
+        ? await window.bcdRescanActivity()
+        : await connApi("/detected-game");
+      paintDetectBox(report);
+      note("acc-activity-note", report && report.activity
+        ? ("Algılandı: " + report.activity.game_name)
+        : "Aktif oyun bulunamadı.");
+    } catch (error) {
+      note("acc-activity-note", error.message || "Tarama başarısız.", true);
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = "Yeniden Tara"; }
+    }
+  });
+  window.addEventListener("bcd:activity-detect", (event) => paintDetectBox(event.detail || null));
   on("acc-game-add", "click", addCustomGame);
   on("acc-steam-manual", "click", steamManual);
 

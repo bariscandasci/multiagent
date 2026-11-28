@@ -99,10 +99,29 @@ ipcMain.on("desktop:set-custom-games", (_event, games) => {
   scanGames();
 });
 ipcMain.handle("desktop:get-activity", () => (activeGame ? activityPayload(activeGame) : { clear: true }));
+ipcMain.handle("desktop:scan-now", async () => {
+  await scanGames(true);
+  return {
+    activity: activeGame ? activityPayload(activeGame) : null,
+    matched_exe: activeGame ? activeGame.exe : null,
+    matched_via: activeGame && activeGame._via ? activeGame._via : null,
+    process_count: lastProcessCount,
+    source: "electron",
+  };
+});
 ipcMain.on("desktop:request-activity", (event) => {
   const win = BrowserWindow.fromWebContents(event.sender);
   if (!win || win.isDestroyed()) return;
-  win.webContents.send("desktop:activity", activeGame ? activityPayload(activeGame) : { clear: true });
+  // Anında mevcut durumu gönder; yoksa zorla tara.
+  if (activeGame) {
+    win.webContents.send("desktop:activity", activityPayload(activeGame));
+  } else {
+    scanGames(true).then(() => {
+      if (!win.isDestroyed()) {
+        win.webContents.send("desktop:activity", activeGame ? activityPayload(activeGame) : { clear: true });
+      }
+    });
+  }
 });
 app.on("before-quit", () => {
   quitting = true;
@@ -114,6 +133,7 @@ let gameWatcherTimer = null;
 let lastActivityKey = "";
 let gameCatalog = [];
 let activeGame = null;
+let lastProcessCount = 0;
 
 function refreshCatalog() {
   const paths = [
@@ -139,12 +159,33 @@ function refreshCatalog() {
   });
 }
 
-function catalogMap() {
-  const map = new Map();
+const GAME_ALIASES = {
+  cs2: "cs2.exe",
+  csgo: "csgo.exe",
+  valorant: "VALORANT-Win64-Shipping.exe",
+  "league of legends": "League of Legends.exe",
+  league: "League of Legends.exe",
+  gta5: "GTA5.exe",
+  gtav: "GTA5.exe",
+  minecraft: "Minecraft.exe",
+  javaw: "javaw.exe",
+  rocketleague: "RocketLeague.exe",
+  eldenring: "eldenring.exe",
+  fc24: "fc24.exe",
+  fc25: "fc25.exe",
+};
+
+function catalogMaps() {
+  const byExe = new Map();
+  const byStem = new Map();
   gameCatalog.forEach((game) => {
-    map.set(String(game.exe).toLowerCase(), game);
+    const exe = String(game.exe || "").toLowerCase();
+    if (!exe) return;
+    byExe.set(exe, game);
+    const stem = exe.endsWith(".exe") ? exe.slice(0, -4) : exe;
+    byStem.set(stem, game);
   });
-  return map;
+  return { byExe, byStem };
 }
 
 async function listProcessNames() {
@@ -168,17 +209,50 @@ async function listProcessNames() {
       return match ? match[1] : "";
     }).filter(Boolean);
   } catch (_) {
-    return [];
+    // encoding/locale sorununda ham buffer dene
+    try {
+      const { stdout } = await execFileAsync("tasklist", ["/FO", "CSV", "/NH"], {
+        windowsHide: true,
+        timeout: 5000,
+        maxBuffer: 8 * 1024 * 1024,
+      });
+      return String(stdout || "").split(/\r?\n/).map((line) => {
+        const match = /^"([^"]+)"/.exec(line.trim());
+        return match ? match[1] : "";
+      }).filter(Boolean);
+    } catch (__) {
+      return [];
+    }
   }
 }
 
 function matchGame(names) {
-  const known = catalogMap();
-  // Önce bilinen oyunlar (katalog sırası); launcher'lar ignore ile zaten elendi.
-  for (const name of names) {
-    const base = String(name).split(/[/\\]/).pop().toLowerCase();
-    const hit = known.get(base);
-    if (hit) return hit;
+  const { byExe, byStem } = catalogMaps();
+  const bases = names.map((name) => String(name).split(/[/\\]/).pop().toLowerCase()).filter(Boolean);
+  const stems = bases.map((base) => (base.endsWith(".exe") ? base.slice(0, -4) : base));
+
+  for (const base of bases) {
+    const hit = byExe.get(base);
+    if (hit) return Object.assign({ _via: "exact:" + base }, hit);
+  }
+  for (const stem of stems) {
+    const hit = byStem.get(stem);
+    if (hit) return Object.assign({ _via: "stem:" + stem }, hit);
+  }
+  for (const stem of stems) {
+    const alias = GAME_ALIASES[stem];
+    if (!alias) continue;
+    const hit = byExe.get(String(alias).toLowerCase());
+    if (hit) return Object.assign({ _via: "alias:" + stem }, hit);
+  }
+  for (const stem of stems) {
+    if (stem.length < 3) continue;
+    for (const [key, item] of byStem.entries()) {
+      if (key.length < 3) continue;
+      if (stem === key || stem.startsWith(key) || key.startsWith(stem) || stem.includes(key) || key.includes(stem)) {
+        return Object.assign({ _via: "partial:" + stem + "~" + key }, item);
+      }
+    }
   }
   return null;
 }
@@ -210,6 +284,7 @@ async function scanGames(force) {
     return;
   }
   const names = await listProcessNames();
+  lastProcessCount = names.length;
   const hit = matchGame(names);
   const key = hit ? String(hit.exe).toLowerCase() : "";
   if (!force && key === lastActivityKey) return;
@@ -225,7 +300,10 @@ async function scanGames(force) {
       icon: hit.icon || "🎮",
       exe: hit.exe,
       started_at: Date.now(),
+      _via: hit._via || "",
     };
+  } else {
+    activeGame._via = hit._via || activeGame._via;
   }
   broadcastActivity(activeGame);
 }

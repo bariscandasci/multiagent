@@ -151,11 +151,28 @@
   const ROOM_AGENTS = ["Sistem Yönetici", "Yazılım Mimarı", "Satış & CRM", "Muhasebeci"];
   let deaf = false;
 
+  function selfStatusText(next) {
+    if (selfActivity && selfActivity.game_name) {
+      return "🎮 " + selfActivity.game_name + " oynuyor";
+    }
+    return (next && next.statusText || "").trim() || STATUS_WORD[(next && next.status) || "online"] || "Çevrimiçi";
+  }
+
   function paintSelfActivity() {
     const label = document.getElementById("employee-label");
     if (!label) return;
-    let act = label.querySelector(".user-activity");
+    let status = label.querySelector(".user-status");
+    if (!status) {
+      status = document.createElement("span");
+      status.className = "user-status";
+      label.append(status);
+    }
     if (selfActivity && selfActivity.game_name) {
+      status.className = "user-status is-playing";
+      status.hidden = false;
+      status.dataset.startedAt = String(selfActivity.started_at || "");
+      status.textContent = "🎮 " + selfActivity.game_name + " oynuyor";
+      let act = label.querySelector(".user-activity");
       if (!act) {
         act = document.createElement("span");
         act.className = "user-activity member-activity";
@@ -174,12 +191,13 @@
       time.className = "member-activity-time";
       time.textContent = activityElapsed(selfActivity.started_at);
       act.append(icon, text, time);
-      const status = label.querySelector(".user-status");
-      if (status) status.hidden = true;
-    } else if (act) {
-      act.remove();
-      const status = label.querySelector(".user-status");
-      if (status) status.hidden = false;
+    } else {
+      status.className = "user-status";
+      status.hidden = false;
+      delete status.dataset.startedAt;
+      status.textContent = selfStatusText(profile());
+      const act = label.querySelector(".user-activity");
+      if (act) act.remove();
     }
   }
 
@@ -193,13 +211,13 @@
     const label = document.getElementById("employee-label");
     if (label) {
       label.replaceChildren();
-      const name = document.createElement("strong");
-      name.className = "user-name";
-      name.textContent = next.name;
+      const who = document.createElement("strong");
+      who.className = "user-name";
+      who.textContent = next.name;
       const state = document.createElement("span");
-      state.className = "user-status";
-      state.textContent = (next.statusText || "").trim() || STATUS_WORD[next.status] || "Çevrimiçi";
-      label.append(name, state);
+      state.className = "user-status" + (selfActivity && selfActivity.game_name ? " is-playing" : "");
+      state.textContent = selfStatusText(next);
+      label.append(who, state);
       paintSelfActivity();
     }
     const stageName = document.getElementById("stage-name");
@@ -716,8 +734,17 @@
         window.bcdNotify.show({ key: "voice:" + payload.peer.id, from: payload.peer.name || "Biri", where: "Sesli kanal • " + voiceLabel, text: "kanala katıldı", open: () => window.showView && window.showView("voice") });
       }
       if (payload.peer.id === selfId) {
-        if (Object.prototype.hasOwnProperty.call(payload.peer, "activity")) {
-          selfActivity = payload.peer.activity || null;
+        // Sunucu yankısı yerel algılamayı asla silmesin; yalnız dolu activity ile hizala.
+        if (payload.peer.activity && payload.peer.activity.game_name) {
+          const incoming = payload.peer.activity;
+          if (!selfActivity || selfActivity.game_name !== incoming.game_name) {
+            selfActivity = incoming;
+          } else {
+            selfActivity = Object.assign({}, selfActivity, {
+              game_icon: incoming.game_icon || selfActivity.game_icon,
+              exe: incoming.exe || selfActivity.exe,
+            });
+          }
           paintSelfActivity();
         }
         // Sunucu bizi başka ofise taşıdıysa (ör. topluluktan çıkarıldık) onu izle.
@@ -4246,6 +4273,7 @@
 
   // Masaüstü / yerel oyun algılama → WebSocket activity_update
   let lastPushedExe = "";
+  let lastDetectReport = null;
   function pushActivity(payload) {
     if (!payload || payload.clear) {
       if (!selfActivity && lastPushedExe === "") return;
@@ -4254,6 +4282,7 @@
       send({ type: "activity_update", clear: true });
       paintSelfActivity();
       publishPeers();
+      window.dispatchEvent(new CustomEvent("bcd:activity-detect", { detail: lastDetectReport || { activity: null } }));
       return;
     }
     const next = {
@@ -4269,6 +4298,7 @@
       next.started_at = selfActivity.started_at || next.started_at;
       selfActivity = next;
       paintSelfActivity();
+      window.dispatchEvent(new CustomEvent("bcd:activity-detect", { detail: lastDetectReport || { activity: selfActivity } }));
       return;
     }
     lastPushedExe = exeKey;
@@ -4276,9 +4306,11 @@
     send({ type: "activity_update", ...selfActivity });
     paintSelfActivity();
     publishPeers();
+    window.dispatchEvent(new CustomEvent("bcd:activity-detect", { detail: lastDetectReport || { activity: selfActivity } }));
   }
   window.bcdPushActivity = pushActivity;
   window.bcdOpenMemberProfile = openMemberProfile;
+  window.bcdSelfActivity = () => selfActivity;
 
   function bindDesktopActivity() {
     if (window.bcdDesktop && typeof window.bcdDesktop.onActivity === "function") {
@@ -4293,21 +4325,61 @@
   }
   bindDesktopActivity();
 
-  // Tarayıcı + yerel private_server: sunucu tasklist'ini poll ederek etkinliği bağla.
-  let localScanTimer = 0;
-  function scanLocalGame() {
-    if (window.bcdDesktop && window.bcdDesktop.isDesktop) return;
-    fetch("/api/connections/detected-game", { credentials: "same-origin" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!data) return;
-        if (data.activity && data.activity.game_name) pushActivity(data.activity);
-        else pushActivity({ clear: true });
-      })
-      .catch(() => {});
+  async function pollDesktopActivity() {
+    if (!window.bcdDesktop || !window.bcdDesktop.isDesktop) return;
+    try {
+      let payload = null;
+      if (typeof window.bcdDesktop.getActivity === "function") {
+        payload = await window.bcdDesktop.getActivity();
+      }
+      if (payload && !payload.clear && (payload.game_name || payload.name)) pushActivity(payload);
+      else if (payload && payload.clear && selfActivity) {
+        // IPC henüz boş olabilir; API yedeğine bak.
+      }
+    } catch (_) { /* IPC yok */ }
   }
-  if (!window.bcdDesktop || !window.bcdDesktop.isDesktop) {
+
+  async function scanLocalGame() {
+    try {
+      const res = await fetch("/api/connections/detected-game", { credentials: "same-origin" });
+      if (!res.ok) return null;
+      const data = await res.json();
+      lastDetectReport = Object.assign({ source: data.source || "local_process" }, data);
+      window.dispatchEvent(new CustomEvent("bcd:activity-detect", { detail: lastDetectReport }));
+      if (data.activity && data.activity.game_name) pushActivity(data.activity);
+      else if (!(window.bcdDesktop && window.bcdDesktop.isDesktop)) pushActivity({ clear: true });
+      return data;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  async function rescanActivity() {
+    let report = null;
+    if (window.bcdDesktop && typeof window.bcdDesktop.scanNow === "function") {
+      try {
+        report = await window.bcdDesktop.scanNow();
+        lastDetectReport = Object.assign({ source: "electron" }, report || {});
+        if (report && report.activity && report.activity.game_name) pushActivity(report.activity);
+        else if (report && !report.activity) {
+          const api = await scanLocalGame();
+          report = api || report;
+        }
+        window.dispatchEvent(new CustomEvent("bcd:activity-detect", { detail: lastDetectReport }));
+        return lastDetectReport;
+      } catch (_) { /* API yedeği */ }
+    }
+    report = await scanLocalGame();
+    return report || lastDetectReport;
+  }
+  window.bcdRescanActivity = rescanActivity;
+
+  // Electron: IPC olay + periyodik getActivity (kaçırılan olayları telafi).
+  // Tarayıcı / yerel sunucu: detected-game tasklist taraması.
+  pollDesktopActivity();
+  scanLocalGame();
+  window.setInterval(() => {
+    pollDesktopActivity();
     scanLocalGame();
-    localScanTimer = window.setInterval(scanLocalGame, 4000);
-  }
+  }, 4000);
 })();

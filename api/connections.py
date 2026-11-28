@@ -25,7 +25,7 @@ from api.auth import (
     effective_account,
     load_store,
 )
-from tools.game_activity import clean_activity, detect_running_game, load_catalog
+from tools.game_activity import clean_activity, detect_running_game_report, load_catalog
 from tools.json_store import json_lock
 
 router = APIRouter(prefix="/api/connections", tags=["baglantilar"])
@@ -351,14 +351,27 @@ def games_catalog(request: Request) -> dict:
 
 @router.get("/detected-game")
 def detected_game(request: Request) -> dict:
-    """Yerel Python sunucusunun PC'sinde çalışan oyunu döner (tarayıcı + private_server yedeği)."""
+    """Yerel tasklist taraması: tarayıcı / Electron / private_server ortak teşhis + etkinlik."""
     account = _require(request)
     prefs = activity_prefs(_record(account))
     if not prefs.get("show_activity", True):
-        return {"activity": None, "source": "privacy"}
-    activity = detect_running_game(prefs.get("custom_games") or [])
-    # started_at her istekte yenilenmesin: aynı exe ise istemci kendi started_at'ini korur.
-    return {"activity": activity, "source": "local_process"}
+        return {
+            "activity": None,
+            "source": "privacy",
+            "matched_exe": None,
+            "matched_via": None,
+            "process_count": 0,
+            "sample": [],
+        }
+    report = detect_running_game_report(prefs.get("custom_games") or [])
+    return {
+        "activity": report.get("activity"),
+        "matched_exe": report.get("matched_exe"),
+        "matched_via": report.get("matched_via"),
+        "process_count": report.get("process_count") or 0,
+        "sample": report.get("sample") or [],
+        "source": "local_process",
+    }
 
 
 class ActivityPrefsBody(BaseModel):

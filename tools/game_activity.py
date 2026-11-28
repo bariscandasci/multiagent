@@ -61,7 +61,8 @@ def list_processes() -> list[str]:
 
 def detect_running_game(extra: list[dict] | None = None) -> dict[str, Any] | None:
     """Yerel süreç listesinde bilinen ilk oyunu activity nesnesi olarak döner."""
-    hit = match_processes(list_processes(), extra)
+    procs = list_processes()
+    hit = match_processes(procs, extra)
     if not hit:
         return None
     return clean_activity(
@@ -72,6 +73,30 @@ def detect_running_game(extra: list[dict] | None = None) -> dict[str, Any] | Non
             "exe": hit.get("exe") or "",
         }
     )
+
+
+def detect_running_game_report(extra: list[dict] | None = None) -> dict[str, Any]:
+    """Ayarlar teşhis kutusu için: activity + eşleşen exe + tarama özeti."""
+    procs = list_processes()
+    hit = match_processes(procs, extra)
+    activity = None
+    if hit:
+        activity = clean_activity(
+            {
+                "game_name": hit.get("name"),
+                "game_icon": hit.get("icon") or "🎮",
+                "started_at": _now_ms(),
+                "exe": hit.get("exe") or "",
+            }
+        )
+    sample = sorted({_proc_base(p) for p in procs if _proc_base(p).endswith(".exe")})[:40]
+    return {
+        "activity": activity,
+        "matched_exe": (hit or {}).get("exe") if hit else None,
+        "matched_via": (hit or {}).get("_via") if hit else None,
+        "process_count": len(procs),
+        "sample": sample,
+    }
 
 
 def load_catalog() -> dict[str, Any]:
@@ -106,17 +131,75 @@ def catalog_by_exe(extra: list[dict] | None = None) -> dict[str, dict[str, Any]]
     return mapping
 
 
+def _proc_base(raw: str) -> str:
+    name = str(raw or "").strip()
+    return name.rsplit("\\", 1)[-1].rsplit("/", 1)[-1].casefold()
+
+
+def _proc_stem(base: str) -> str:
+    return base[:-4] if base.endswith(".exe") else base
+
+
+# Katalog exe stem'leri için yaygın kısa adlar (kısmi eşleşme).
+_ALIASES = {
+    "cs2": "cs2.exe",
+    "csgo": "csgo.exe",
+    "valorant": "VALORANT-Win64-Shipping.exe",
+    "league of legends": "League of Legends.exe",
+    "league": "League of Legends.exe",
+    "gta5": "GTA5.exe",
+    "gtav": "GTA5.exe",
+    "minecraft": "Minecraft.exe",
+    "javaw": "javaw.exe",
+    "rocketleague": "RocketLeague.exe",
+    "eldenring": "eldenring.exe",
+    "fc24": "fc24.exe",
+    "fc25": "fc25.exe",
+}
+
+
 def match_processes(process_names: list[str], extra: list[dict] | None = None) -> dict[str, Any] | None:
-    """Çalışan süreç adlarından ilk bilinen oyunu döner."""
+    """Çalışan süreç adlarından ilk bilinen oyunu döner (tam / stem / alias / kısmi)."""
     known = catalog_by_exe(extra)
-    for raw in process_names:
-        name = str(raw or "").strip()
-        if not name:
-            continue
-        base = name.rsplit("\\", 1)[-1].rsplit("/", 1)[-1]
-        hit = known.get(base.casefold())
+    if not known:
+        return None
+    by_stem: dict[str, dict[str, Any]] = {}
+    for exe, item in known.items():
+        by_stem[_proc_stem(exe)] = item
+
+    bases = [_proc_base(raw) for raw in process_names if str(raw or "").strip()]
+    stems = [_proc_stem(base) for base in bases]
+
+    # 1) Tam exe (cs2.exe)
+    for base in bases:
+        hit = known.get(base)
         if hit:
-            return dict(hit)
+            return {**hit, "_via": "exact:" + base}
+
+    # 2) Stem (cs2 == cs2.exe)
+    for stem in stems:
+        hit = by_stem.get(stem)
+        if hit:
+            return {**hit, "_via": "stem:" + stem}
+
+    # 3) Alias sözlüğü
+    for stem in stems:
+        alias_exe = _ALIASES.get(stem)
+        if not alias_exe:
+            continue
+        hit = known.get(alias_exe.casefold())
+        if hit:
+            return {**hit, "_via": "alias:" + stem}
+
+    # 4) Kısmi: katalog stem süreç adında / süreç stem katalogda (min 3 karakter)
+    for stem in stems:
+        if len(stem) < 3:
+            continue
+        for key, item in by_stem.items():
+            if len(key) < 3:
+                continue
+            if stem == key or stem.startswith(key) or key.startswith(stem) or key in stem or stem in key:
+                return {**item, "_via": "partial:" + stem + "~" + key}
     return None
 
 

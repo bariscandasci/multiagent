@@ -2652,7 +2652,17 @@ body.hide-reactions .msg-reactions { display: none !important; }
 .member-activity-time { flex: none; color: #3ba55d; font-variant-numeric: tabular-nums; opacity: 0.9; }
 .user-activity { display: flex; margin-top: 0.1rem; max-width: 11rem; }
 .user-activity .member-activity-text { max-width: 7.5rem; }
+.user-status.is-playing { color: #23a55a; font-weight: 600; }
 #employee-label { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
+.acc-detect-box {
+  margin: 0.85rem 0 1rem; padding: 0.85rem 1rem; border-radius: 10px;
+  background: #1e1f22; border: 1px solid rgba(255,255,255,0.06);
+}
+.acc-detect-box h3 { margin: 0 0 0.45rem; font-size: 0.92rem; color: #f2f3f5; }
+.acc-detect-status { margin: 0 0 0.25rem; color: #dbdee1; font-size: 0.88rem; }
+.acc-detect-status.is-on { color: #3ba55d; font-weight: 600; }
+.acc-detect-status.is-off { color: #949ba4; }
+.acc-detect-meta { margin: 0 0 0.65rem; color: #949ba4; font-size: 0.75rem; word-break: break-word; }
 .profile-now-playing {
   margin: 0.55rem 0 0.2rem; padding: 0.65rem 0.75rem; border-radius: 10px;
   background: #111214; border: 1px solid rgba(255,255,255,0.06);

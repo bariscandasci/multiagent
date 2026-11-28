@@ -32,6 +32,9 @@ const desktopApi = {
   getActivity() {
     return ipcRenderer.invoke("desktop:get-activity");
   },
+  scanNow() {
+    return ipcRenderer.invoke("desktop:scan-now");
+  },
   requestActivity() {
     ipcRenderer.send("desktop:request-activity");
   },
