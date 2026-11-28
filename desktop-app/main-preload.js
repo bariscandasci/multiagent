@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require("electron");
+const { contextBridge, ipcRenderer, webFrame } = require("electron");
 
 function onGameActivity(callback) {
   if (typeof callback !== "function") return () => {};
@@ -46,6 +46,15 @@ const desktopApi = {
   },
   onActivity: onGameActivity,
   onGameActivity,
+  // Uygulama yakınlaştırması: Chromium'un yerel sayfa yakınlaştırması (CSS zoom değil). 100vh/100vw,
+  // fare koordinatları ve 3D sahne doğru kalır.
+  setZoomFactor(factor) {
+    const value = Number(factor);
+    if (Number.isFinite(value) && value >= 0.5 && value <= 2) webFrame.setZoomFactor(value);
+  },
+  getZoomFactor() {
+    return webFrame.getZoomFactor();
+  },
 };
 
 // Ana pencere: masaüstü kabuğu + Rich Presence oyun etkinliği.

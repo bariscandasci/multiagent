@@ -63,7 +63,7 @@
     html, body { height: 100%; background: #1e1f22; }
     body { margin: 0; color: #dbdee1; font-family: Inter, "Segoe UI", sans-serif; }
     .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); border: 0; }
-    .app { height: 100vh; min-height: 100vh; display: flex; flex-direction: column; }
+    .app { height: calc(100vh / var(--app-zoom, 1)); min-height: calc(100vh / var(--app-zoom, 1)); display: flex; flex-direction: column; }
     .shell { position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: 64px 240px minmax(0, 1fr); background: #1c1d24; }
     body[data-mode="team"] .shell { grid-template-columns: 64px 240px minmax(0, 1fr) 240px; }
     .rail { display: flex; flex-direction: column; align-items: center; gap: 0.45rem; padding: 0.7rem 0; background: #111216; }
@@ -92,7 +92,7 @@
     .voice-roster, .member-list { list-style: none; margin: 0.15rem 0 0.45rem; padding: 0 0.35rem; }
     .voice-roster li, .member-list li { display: flex; align-items: center; gap: 0.45rem; font-size: 0.84rem; color: #dbdee1; padding: 0.22rem 0.35rem; border-radius: 4px; }
     .member-list li.offline { opacity: 0.55; }
-    #team-admin { margin-top: 0.75rem; overflow: auto; max-height: 50vh; }
+    #team-admin { margin-top: 0.75rem; overflow: auto; max-height: calc(50vh / var(--app-zoom, 1)); }
     #team-admin table { width: 100%; border-collapse: collapse; font-size: 0.78rem; }
     #team-admin th, #team-admin td { text-align: left; padding: 0.4rem; border-bottom: 1px solid rgba(255,255,255,0.06); white-space: nowrap; }
     #team-admin button, #logout-button, #invite-copy { border: 0; border-radius: 8px; background: #da373c; color: white; padding: 0.35rem 0.55rem; font: inherit; font-size: 0.75rem; cursor: pointer; }
@@ -107,13 +107,13 @@
     body.room-live main { padding: 0; }
     body.room-live .iso-head, body.room-live .iso-dock { display: none; }
     body.room-live .iso-shell { border: 0; border-radius: 0; padding: 0; background: transparent; }
-    body.room-live .iso-canvas { height: 100vh; min-height: 100vh; margin: 0; border-radius: 0; }
+    body.room-live .iso-canvas { height: calc(100vh / var(--app-zoom, 1)); min-height: calc(100vh / var(--app-zoom, 1)); margin: 0; border-radius: 0; }
     body.room-live .meet-bar { display: flex; position: fixed; left: 50%; bottom: 1.1rem; transform: translateX(-50%); z-index: 40; gap: 0.45rem; align-items: center; padding: 0.55rem 0.75rem; border-radius: 999px; background: #111216; }
     body.room-live .meet-bar button { width: 42px; height: 42px; border: 0; border-radius: 999px; background: #17181e; color: #fafafa; }
     body.room-live .meet-bar .meet-leave { background: #da373c; }
     body.room-live .room-theme { display: flex; position: fixed; top: 0.75rem; right: 0.9rem; z-index: 40; align-items: center; gap: 0.4rem; color: #dbdee1; font-size: 0.75rem; }
     body.room-live .room-theme select { border: 0; border-radius: 6px; background: #111216; color: #dbdee1; padding: 0.35rem 0.5rem; }
-    body.room-live .room-chat { position: fixed; right: 1rem; bottom: 5.2rem; z-index: 40; width: min(340px, 88vw); background: rgba(17,18,22,0.72); border: 0; backdrop-filter: blur(10px); }
+    body.room-live .room-chat { position: fixed; right: 1rem; bottom: 5.2rem; z-index: 40; width: min(340px, calc(88vw / var(--app-zoom, 1))); background: rgba(17,18,22,0.72); border: 0; backdrop-filter: blur(10px); }
     .side { display: flex; flex-direction: column; gap: 0.15rem; }
     .side-kicker { margin: 1rem 0.55rem 0.25rem; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #949ba4; }
     .side-kicker:first-child { margin-top: 0.4rem; }
@@ -196,7 +196,7 @@
     .iso-capsule { display: inline-flex; align-items: center; gap: 0.32rem; flex: none; white-space: nowrap; border-radius: 999px; border: 1px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.07); padding: 0.28rem 0.58rem; color: #fafafa; font-size: 0.68rem; line-height: 1.1; backdrop-filter: blur(14px); }
     .iso-capsule.running { border-color: var(--room, #5865f2); box-shadow: 0 0 18px color-mix(in srgb, var(--room) 55%, transparent); }
     .iso-dot, .role-dot { width: 0.48rem; height: 0.48rem; flex: none; border-radius: 999px; background: var(--room, #5865f2); }
-    .iso-canvas { position: relative; width: 100%; height: min(72vh, 760px); min-height: 520px; margin-top: 0.75rem; overflow: hidden; border-radius: 1.1rem; background: radial-gradient(120% 90% at 50% 18%, #181224 0%, #0d0b14 70%); }
+    .iso-canvas { position: relative; width: 100%; height: min(calc(72vh / var(--app-zoom, 1)), 760px); min-height: 520px; margin-top: 0.75rem; overflow: hidden; border-radius: 1.1rem; background: radial-gradient(120% 90% at 50% 18%, #181224 0%, #0d0b14 70%); }
     #office-canvas { display: block; width: 100%; height: 100%; }
     .office-room { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 0.2rem; width: max-content; max-width: 230px; pointer-events: none; }
     .office-room button { font: inherit; cursor: pointer; pointer-events: auto; }
@@ -235,14 +235,14 @@
     .agent-card-close { border: 0; background: transparent; color: #e7e5e4; font-size: 1.1rem; line-height: 1; padding: 0.15rem 0.35rem; }
     .screen-panel-kicker { margin: 0; font-size: 0.65rem; letter-spacing: 0.16em; text-transform: uppercase; color: #5865f2; }
     @media (max-width: 720px) {
-      .iso-canvas { height: 68vh; min-height: 420px; }
+      .iso-canvas { height: calc(68vh / var(--app-zoom, 1)); min-height: 420px; }
     }
     @media (max-width: 1100px) { .shell, body[data-mode="team"] .shell { grid-template-columns: 64px minmax(0, 1fr); } .channels { position: absolute; left: 64px; top: 0; z-index: 6; width: 240px; height: 100%; } .members { display: none; } body.room-live .channels { display: none; } }
     @media (prefers-reduced-motion: reduce) {
       .iso-bob, .iso-arm, .iso-screen, .role-dot { animation: none !important; }
     }
   </style>
-  <link rel="stylesheet" href="/style.css?v=20261128-28">
+  <link rel="stylesheet" href="/style.css?v=20261128-29">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Comic+Neue:wght@700&family=Orbitron:wght@700&family=Pacifico&family=Permanent+Marker&family=Press+Start+2P&family=Roboto+Mono:wght@700&family=UnifrakturCook:wght@700&display=swap">
 </head>
 <body data-mode="team" class="members-off">
@@ -1434,7 +1434,7 @@
           </div>
           <label class="settings-field">Uygulama yakınlaştırma düzeyi <span id="look-zoom-read" class="settings-field-read">100%</span>
             <span class="acc-inline">
-              <input id="look-zoom" type="range" min="50" max="200" step="10" value="100">
+              <input id="look-zoom" type="range" min="50" max="200" step="5" value="100">
               <button id="look-zoom-reset" class="settings-button is-ghost" type="button">Sıfırla</button>
             </span>
             <small class="settings-note">3D ofis görünümünde yakınlaştırma geçici olarak %100'e döner.</small>
@@ -1568,7 +1568,7 @@
   </div>
 
   <div id="email-modal" class="hidden fixed inset-0 z-20 grid place-items-center bg-black/70 p-4">
-    <div class="glass max-h-[90vh] w-full max-w-2xl overflow-auto rounded-2xl p-5" role="dialog" aria-modal="true" aria-labelledby="email-title">
+    <div class="glass max-h-[calc(90vh/var(--app-zoom,1))] w-full max-w-2xl overflow-auto rounded-2xl p-5" role="dialog" aria-modal="true" aria-labelledby="email-title">
       <div class="flex items-start justify-between gap-3">
         <div>
           <h2 id="email-title" class="text-base font-semibold">Müşteri teklif e-postası</h2>
@@ -1604,7 +1604,7 @@
   </div>
 
   <div id="office-modal" class="hidden fixed inset-0 z-30 grid place-items-center bg-black/70 p-4">
-    <div class="glass max-h-[90vh] w-full max-w-lg overflow-auto rounded-2xl p-5" role="dialog" aria-modal="true" aria-labelledby="office-modal-title">
+    <div class="glass max-h-[calc(90vh/var(--app-zoom,1))] w-full max-w-lg overflow-auto rounded-2xl p-5" role="dialog" aria-modal="true" aria-labelledby="office-modal-title">
       <h2 id="office-modal-title" class="text-base font-semibold">Yönetim Odası</h2>
       <p id="office-modal-role" class="mt-1 text-sm text-zinc-400"></p>
       <h3 class="mt-4 text-[11px] uppercase tracking-[0.14em] text-zinc-500">Son çıktı</h3>
@@ -3207,22 +3207,22 @@
     </div>
   </div>
   <script src="/sounds.js?v=20261128-1"></script>
-  <script src="/collab.js?v=20261128-14"></script>
+  <script src="/collab.js?v=20261128-15"></script>
   <script src="/mentions.js?v=20261127-1"></script>
-  <script src="/communities.js?v=20261128-5"></script>
-  <script src="/channels.js?v=20261127-1"></script>
+  <script src="/communities.js?v=20261128-6"></script>
+  <script src="/channels.js?v=20261128-1"></script>
   <script src="/chatshare.js?v=20261128-4"></script>
   <script src="/music.js?v=20261128-2"></script>
-  <script src="/games.js?v=20261128-11"></script>
+  <script src="/games.js?v=20261128-12"></script>
   <script src="/social.js?v=20261128-2"></script>
-  <script src="/sharepop.js?v=20261128-1"></script>
-  <script src="/peercard.js?v=20261128-2"></script>
+  <script src="/sharepop.js?v=20261128-2"></script>
+  <script src="/peercard.js?v=20261128-3"></script>
   <script src="/settings.js?v=20261128-3"></script>
-  <script src="/appsettings.js?v=20261128-1"></script>
-  <script src="/profilecard.js?v=20261128-2"></script>
+  <script src="/appsettings.js?v=20261128-2"></script>
+  <script src="/profilecard.js?v=20261128-3"></script>
   <script src="/account.js?v=20261128-3"></script>
   <script src="/bots.js?v=20261128-1"></script>
   <script type="module" src="/office.js?v=20261128-21"></script>
-  <script src="/app.js?v=20261128-5"></script>
+  <script src="/app.js?v=20261128-6"></script>
 </body>
 </html>

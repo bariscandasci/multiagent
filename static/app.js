@@ -6,10 +6,11 @@
     document.querySelectorAll(".float-pop").forEach((node) => node.classList.add("hidden"));
     if (!open) return;
     panel.classList.remove("hidden");
+    const z = window.bcdUiZoom ? window.bcdUiZoom() : 1; // CSS zoom yedeği: görüntü px -> CSS px
     const rect = anchor.getBoundingClientRect();
-    const left = Math.min(rect.left, window.innerWidth - 300);
+    const left = Math.min(rect.left / z, window.innerWidth / z - 300);
     panel.style.left = Math.max(8, left) + "px";
-    panel.style.top = Math.min(rect.bottom + 8, window.innerHeight - 220) + "px";
+    panel.style.top = Math.min(rect.bottom / z + 8, window.innerHeight / z - 220) + "px";
   }
 
   function toggleChat() {

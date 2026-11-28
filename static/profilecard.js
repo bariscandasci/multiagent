@@ -54,7 +54,7 @@
 
   function position(anchor) {
     const box = ensureCard();
-    const width = Math.min(340, window.innerWidth - 24);
+    const width = Math.min(340, window.innerWidth / (window.bcdUiZoom ? window.bcdUiZoom() : 1) - 24);
     box.style.width = width + "px";
     if (window.innerWidth < 640 || !anchor || !anchor.getBoundingClientRect) {
       box.classList.add("is-centered");
@@ -62,12 +62,16 @@
       return;
     }
     box.classList.remove("is-centered");
-    const rect = anchor.getBoundingClientRect();
+    const z = window.bcdUiZoom ? window.bcdUiZoom() : 1; // CSS zoom yedeği: görüntü px -> CSS px
+    const raw = anchor.getBoundingClientRect();
+    const rect = { left: raw.left / z, right: raw.right / z, top: raw.top / z };
+    const vw = window.innerWidth / z;
+    const vh = window.innerHeight / z;
     const height = box.offsetHeight || 420;
     let left = rect.right + 12;
-    if (left + width > window.innerWidth - 12) left = rect.left - width - 12;
-    if (left < 12) left = Math.max(12, Math.min(rect.left, window.innerWidth - width - 12));
-    const top = Math.max(12, Math.min(rect.top - 20, window.innerHeight - height - 12));
+    if (left + width > vw - 12) left = rect.left - width - 12;
+    if (left < 12) left = Math.max(12, Math.min(rect.left, vw - width - 12));
+    const top = Math.max(12, Math.min(rect.top - 20, vh - height - 12));
     box.style.left = left + "px";
     box.style.top = top + "px";
   }
