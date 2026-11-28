@@ -22,7 +22,7 @@ def test_mentions_map_the_department_tags():
 
 def test_channel_page_and_script_are_served():
     with _client() as client:
-        page = client.get("/")
+        page = client.get("/app")
         script = client.get("/collab.js")
         channels = client.get("/api/channels")
     assert page.status_code == 200

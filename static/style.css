@@ -2781,3 +2781,81 @@ body.stage-focus .stage-cams .voice-tile.is-mini { height: 100%; width: auto; }
 body.stage-focus .stage-cams .voice-tile.is-mini .tile-avatar { width: 30px; height: 30px; font-size: 0.8rem; }
 body.stage-focus .stage-card.has-cams #stage-youtube, body.stage-focus .stage-card.has-cams #stage-share-video { left: 0; right: 0; top: 0; bottom: auto; width: 100%; height: calc(100% - 90px); }
 body.stage-focus .stage-card.has-cams .stage-watch-corner { right: 12px; bottom: 100px; }
+
+/* ========== Mobil uygulama kabuðu (PWA / ?768px) ========== */
+.mobile-topbar, .mobile-bottom-nav, .mobile-drawer-scrim { display: none; }
+
+@media (max-width: 768px) {
+  body.is-mobile .mobile-topbar {
+    display: flex; align-items: center; gap: 0.55rem;
+    position: sticky; top: 0; z-index: 30;
+    min-height: calc(52px + env(safe-area-inset-top, 0px));
+    padding: env(safe-area-inset-top, 0px) 0.65rem 0.35rem;
+    background: #111216; border-bottom: 1px solid rgba(255,255,255,0.06);
+  }
+  body.is-mobile .mobile-topbar[hidden] { display: none; }
+  .mobile-channel-title {
+    flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-size: 0.95rem; color: #fff;
+  }
+  .mobile-top-actions { display: flex; gap: 0.25rem; }
+  .mobile-icon-btn {
+    width: 40px; height: 40px; border: 0; border-radius: 12px;
+    background: #1e1f22; color: #dbdee1; font: inherit; font-weight: 700; cursor: pointer;
+  }
+  .mobile-bottom-nav {
+    display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.15rem;
+    position: sticky; bottom: 0; z-index: 30;
+    padding: 0.35rem 0.35rem calc(0.35rem + env(safe-area-inset-bottom, 0px));
+    background: #111216; border-top: 1px solid rgba(255,255,255,0.06);
+  }
+  body.is-mobile .mobile-bottom-nav[hidden] { display: none; }
+  .mobile-bottom-nav button {
+    border: 0; background: transparent; color: #b5bac1; padding: 0.35rem 0.15rem;
+    display: flex; flex-direction: column; align-items: center; gap: 0.15rem; cursor: pointer; font: inherit;
+  }
+  .mobile-bottom-nav span { font-size: 1.05rem; line-height: 1; }
+  .mobile-bottom-nav em { font-style: normal; font-size: 0.62rem; }
+  .mobile-drawer-scrim {
+    display: block; position: fixed; inset: 0; z-index: 24;
+    background: rgba(0,0,0,0.55);
+  }
+  body.is-mobile .mobile-drawer-scrim[hidden] { display: none; }
+
+  body.is-mobile .app { height: 100dvh; min-height: 100dvh; }
+  body.is-mobile .shell {
+    grid-template-columns: minmax(0, 1fr) !important;
+    position: relative; flex: 1; min-height: 0;
+  }
+  body.is-mobile .rail {
+    position: fixed; left: 0; top: 0; bottom: 0; z-index: 26; width: 64px;
+    transform: translateX(-110%); transition: transform 0.2s ease;
+  }
+  body.is-mobile .channels {
+    position: fixed; left: 0; top: 0; bottom: 0; z-index: 27; width: min(86vw, 300px);
+    transform: translateX(-105%); transition: transform 0.2s ease;
+    box-shadow: 12px 0 40px rgba(0,0,0,0.35);
+  }
+  body.is-mobile.drawer-left-open .rail,
+  body.is-mobile.drawer-left-open .channels { transform: translateX(0); }
+  body.is-mobile.drawer-left-open .channels { left: 64px; width: min(78vw, 280px); }
+
+  body.is-mobile .members {
+    display: flex !important; position: fixed; right: 0; top: 0; bottom: 0; z-index: 27;
+    width: min(86vw, 300px); transform: translateX(105%); transition: transform 0.2s ease;
+    box-shadow: -12px 0 40px rgba(0,0,0,0.35); background: #17181e;
+  }
+  body.is-mobile.drawer-right-open .members { transform: translateX(0); }
+
+  body.is-mobile .stage { min-width: 0; padding-bottom: 0.5rem; }
+  body.is-mobile .user-dock { padding-bottom: 0.25rem; }
+  body.is-mobile #composer, body.is-mobile .composer, body.is-mobile #channel-compose {
+    font-size: 16px; /* iOS zoom engeli */
+  }
+  body.is-mobile .settings-shell, body.is-mobile #settings-modal, body.is-mobile .settings-layout {
+    max-width: 100vw;
+  }
+  body.is-mobile .okey-table, body.is-mobile .game-table, body.is-mobile #game-root {
+    max-width: 100%; overflow: auto;
+  }
+}

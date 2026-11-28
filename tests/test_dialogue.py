@@ -203,7 +203,7 @@ def test_sessions_stay_isolated_and_the_page_has_the_chat_controls():
             json={"message": "Belediye için veri analizi fikrini konuşalım", "session_id": "oturum-b"},
         )
         listing = client.get("/api/sessions")
-        page = client.get("/")
+        page = client.get("/app")
     ids = {row["id"] for row in listing.json()}
     assert {"oturum-a", "oturum-b"} <= ids
     assert load_session("oturum-a")["pending_plan"] is None

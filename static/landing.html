@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>BCD Ofis — Herkes aynı odada</title>
+  <meta name="description" content="Sesli odalar, 3D ofis, masa oyunları ve Rich Presence. Tarayıcıda, telefonda ve Windows masaüstünde BCD Ofis.">
+  <meta name="theme-color" content="#1e1f22">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="BCD Ofis">
+  <meta name="mobile-web-app-capable" content="yes">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" href="/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&family=Syne:wght@700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/landing.css">
+  <script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(function () {});</script>
+</head>
+<body class="landing-body">
+  <div class="landing-confetti" aria-hidden="true"></div>
+  <div class="landing-wrap">
+    <header class="landing-nav">
+      <a class="landing-brand" href="/">
+        <img src="/static/bcd-logo.png" alt="">
+        <span><strong>BCD TECHNOLOGIES</strong><span>BCD Ofis</span></span>
+      </a>
+      <nav class="landing-links" aria-label="Sayfa bölümleri">
+        <a href="#odalar">3D Odalar</a>
+        <a href="#mobil">Mobil &amp; Masaüstü</a>
+        <a href="#oyunlar">Masa Oyunları</a>
+        <a href="#indir">İndir</a>
+        <a href="#sss">SSS</a>
+      </nav>
+      <a class="landing-nav-cta" href="/giris">Tarayıcıda Aç</a>
+    </header>
+
+    <section class="landing-hero">
+      <div>
+        <h1>Herkes aynı odada.</h1>
+        <p class="lead">Sesli odalar, sunucular, masa oyunları ve avatarınla girdiğin 3D ofis alanları. Tarayıcıda, telefonda ve bilgisayarda anında açılır; masaüstü uygulamasıyla arka planda oyunlarını otomatik algılar.</p>
+        <div class="hero-actions">
+          <a class="btn btn-dark" href="/download/windows" id="hero-windows">Windows için İndir (.exe)</a>
+          <button class="btn btn-soft" type="button" id="hero-mobile-install">Android &amp; iOS Mobil Uygulama</button>
+          <a class="btn btn-soft" href="/giris">Tarayıcıda Aç</a>
+        </div>
+      </div>
+      <div class="hero-visual" aria-hidden="true">
+        <div class="hero-stage">
+          <div class="hero-desktop">
+            <div class="hero-desktop-bar"><i></i><i></i><i></i></div>
+            <div class="hero-desktop-body"><span></span><span></span><span></span></div>
+          </div>
+          <div class="hero-mobile">
+            <div class="hero-mobile-notch"></div>
+            <div class="hero-mobile-screen"></div>
+          </div>
+          <span class="hero-badge is-a">3D Ofis</span>
+          <span class="hero-badge is-b">Rich Presence</span>
+          <span class="hero-badge is-c">101 Okey</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="landing-section" id="odalar">
+      <h2>Renkli özellikler</h2>
+      <div class="feature-grid">
+        <article class="feature-card is-purple">
+          <h3>Sesli odaya gir, konuşmaya başla.</h3>
+          <p>3D sanal ofis odaları, ekran paylaşımı ve YouTube duvarı ile ekibin aynı mekânda buluşur.</p>
+          <div class="feature-preview" aria-hidden="true"></div>
+        </article>
+        <article class="feature-card is-indigo" id="mobil">
+          <h3>Telefonda da her an yanında.</h3>
+          <p>iOS ve Android’de kurulum beklemeden çalışan mobil uygulama deneyimi: çekmeceler, alt navigasyon, Ana Ekrana Ekle.</p>
+          <div class="feature-preview" aria-hidden="true"></div>
+        </article>
+        <article class="feature-card is-coral" id="oyunlar">
+          <h3>Oynadığın oyunu anında göster.</h3>
+          <p>Windows tepsi uygulaması Steam ve PC oyunlarını gerçek logosuyla algılar. 101 Okey, Pişti ve Tavla da aynı ofiste.</p>
+          <div class="feature-preview" aria-hidden="true"></div>
+        </article>
+      </div>
+    </section>
+
+    <section class="download-bubble" id="indir">
+      <h2>BCD Ofis'i İndir</h2>
+      <p class="sub">Windows kurulumu, mobil PWA ve tarayıcı — üçünü de buradan aç.</p>
+      <div class="download-grid">
+        <a class="download-card is-primary" href="/download/windows" id="dl-windows">
+          <strong>Windows için İndir</strong>
+          <span id="dl-windows-meta">Setup.exe — gerçek kurulum dosyası</span>
+        </a>
+        <button class="download-card" type="button" id="dl-android">
+          <strong>Android için Yükle (PWA)</strong>
+          <span>Tek dokunuşla Ana Ekrana Ekle</span>
+        </button>
+        <button class="download-card" type="button" id="dl-ios">
+          <strong>iOS / iPhone için Yükle</strong>
+          <span>Safari → Paylaş → Ana Ekrana Ekle</span>
+        </button>
+        <a class="download-card" href="/giris">
+          <strong>Tarayıcıda Aç</strong>
+          <span>Kurulum yok, hemen giriş</span>
+        </a>
+      </div>
+    </section>
+
+    <section class="landing-section" id="sss">
+      <h2>Sık sorulanlar</h2>
+      <div class="faq">
+        <details>
+          <summary>Uygulamayı indirmem şart mı?</summary>
+          <p>Hayır. Tarayıcıda Aç ile hemen kullanabilirsin. Windows uygulaması arka planda oyun algılama ve tepsi için; mobil PWA ise Ana Ekrana Ekle kolaylığı içindir.</p>
+        </details>
+        <details>
+          <summary>Telefona (Android / iPhone) nasıl yüklenir?</summary>
+          <p>Android’de tarayıcı “Uygulamayı yükle” istemini gösterir veya menüden Ana ekrana ekle. iPhone’da Safari → Paylaş → Ana Ekrana Ekle. İkisi de mağaza beklemeden çalışır.</p>
+        </details>
+        <details>
+          <summary>Oyun algılama (Rich Presence) nasıl çalışır?</summary>
+          <p>Windows masaüstü uygulaması sistem tepsisinde kalır, bilinen oyun süreçlerini tarar ve Steam kapsül görselleriyle “şu an oynuyor” durumunu arkadaşlarına gösterir.</p>
+        </details>
+        <details>
+          <summary>Ücretsiz mi?</summary>
+          <p>Evet — BCD Ofis ekip ve topluluk kullanımı için ücretsizdir. Davet koduyla kayıt olup odanı açabilirsin.</p>
+        </details>
+      </div>
+    </section>
+
+    <section class="cta-band">
+      <h2>Odayı aç, arkadaşlarını çağır.</h2>
+      <div class="cta-actions">
+        <a class="btn btn-accent" href="/giris">Uygulamayı Aç</a>
+        <a class="btn btn-dark" href="/download/windows">Windows için İndir</a>
+      </div>
+    </section>
+
+    <footer class="landing-footer">
+      <div class="footer-grid">
+        <div>
+          <h3>Ürün</h3>
+          <a href="#odalar">3D Odalar</a>
+          <a href="#oyunlar">Masa Oyunları</a>
+          <a href="#indir">İndir</a>
+        </div>
+        <div>
+          <h3>Platform</h3>
+          <a href="/download/windows">Windows</a>
+          <a href="#mobil">Android / iOS PWA</a>
+          <a href="/giris">Tarayıcı</a>
+        </div>
+        <div>
+          <h3>Destek</h3>
+          <a href="#sss">SSS</a>
+          <a href="/giris">Giriş</a>
+        </div>
+        <div>
+          <h3>BCD</h3>
+          <a href="/">BCD Ofis</a>
+          <a href="/giris">Tarayıcıda Aç</a>
+        </div>
+      </div>
+      <p class="footer-copy">© BCD TECHNOLOGIES · BCD Ofis</p>
+    </footer>
+  </div>
+
+  <div id="ios-modal" class="modal-backdrop" hidden>
+    <div class="modal-card" role="dialog" aria-labelledby="ios-title">
+      <h3 id="ios-title">iPhone’a yükle</h3>
+      <ol>
+        <li>Safari ile bu siteyi aç.</li>
+        <li>Alttaki <strong>Paylaş</strong> düğmesine dokun.</li>
+        <li><strong>Ana Ekrana Ekle</strong> → Ekle.</li>
+      </ol>
+      <div class="row">
+        <button class="btn btn-soft" type="button" id="ios-close">Kapat</button>
+        <a class="btn btn-dark" href="/giris">Uygulamayı Aç</a>
+      </div>
+    </div>
+  </div>
+
+  <div id="android-modal" class="modal-backdrop" hidden>
+    <div class="modal-card" role="dialog" aria-labelledby="android-title">
+      <h3 id="android-title">Android’e yükle</h3>
+      <ol>
+        <li>Chrome menüsünden <strong>Uygulamayı yükle</strong> / <strong>Ana ekrana ekle</strong>.</li>
+        <li>İstem gelmezse aşağıdaki düğmeyle yüklemeyi dene.</li>
+        <li>Kısayol oluşunca BCD Ofis tam ekran açılır.</li>
+      </ol>
+      <div class="row">
+        <button class="btn btn-soft" type="button" id="android-close">Kapat</button>
+        <button class="btn btn-accent" type="button" id="android-install-now">Şimdi Yükle</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/landing.js"></script>
+</body>
+</html>

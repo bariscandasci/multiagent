@@ -2,10 +2,14 @@
 <html lang="tr">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>BCD TECHNOLOGIES — AI Command Center</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>BCD Ofis</title>
   <meta name="theme-color" content="#1e1f22">
-  <link rel="manifest" href="/manifest.json?v=20261125">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="BCD Ofis">
+  <meta name="mobile-web-app-capable" content="yes">
+  <link rel="manifest" href="/manifest.json">
   <link rel="icon" href="/favicon.ico" sizes="any">
   <link rel="icon" href="/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="/icon-192.png">
@@ -255,6 +259,15 @@
     <p class="boot-status">BCD Command Center başlatılıyor...</p>
   </div>
   <div class="app">
+    <header id="mobile-topbar" class="mobile-topbar" hidden>
+      <button id="mobile-drawer-left" type="button" class="mobile-icon-btn" aria-label="Kanallar menüsü" title="Kanallar">☰</button>
+      <strong id="mobile-channel-title" class="mobile-channel-title"># genel</strong>
+      <div class="mobile-top-actions">
+        <button id="mobile-office-toggle" type="button" class="mobile-icon-btn" aria-label="3D Ofis" title="3D Ofis">3D</button>
+        <button id="mobile-drawer-right" type="button" class="mobile-icon-btn" aria-label="Üyeler" title="Üyeler">👥</button>
+      </div>
+    </header>
+    <div id="mobile-drawer-scrim" class="mobile-drawer-scrim" hidden></div>
     <div class="shell">
       <nav class="rail" aria-label="Çalışma modları">
         <button id="rail-home" class="rail-btn rail-home" type="button" title="Doğrudan Mesajlar ve Arkadaşlar" aria-label="Doğrudan Mesajlar ve Arkadaşlar"><i data-lucide="message-circle" class="h-5 w-5"></i><span id="dm-badge" class="rail-badge" hidden></span></button>
@@ -915,6 +928,13 @@
         <ul id="member-offline" class="member-list" hidden></ul>
       </aside>
     </div>
+    <nav id="mobile-bottom-nav" class="mobile-bottom-nav" hidden aria-label="Mobil gezinme">
+      <button type="button" data-mobile-nav="channels" aria-label="Kanallar"><span>💬</span><em>Kanallar</em></button>
+      <button type="button" data-mobile-nav="voice" aria-label="Ses"><span>🔊</span><em>Ses</em></button>
+      <button type="button" data-mobile-nav="mic" aria-label="Mikrofon"><span>🎤</span><em>Mikrofon</em></button>
+      <button type="button" data-mobile-nav="notify" aria-label="Bildirimler"><span>🔔</span><em>Bildirim</em></button>
+      <button type="button" data-mobile-nav="profile" aria-label="Profil"><span>👤</span><em>Profil</em></button>
+    </nav>
   </div>
 
   <div id="sound-panel" class="float-pop hidden" role="dialog" aria-label="Ses paneli">
@@ -3208,6 +3228,7 @@
   </div>
   <script src="/sounds.js?v=20261128-1"></script>
   <script src="/collab.js?v=20261128-15"></script>
+  <script src="/mobile.js?v=20261128-1"></script>
   <script src="/mentions.js?v=20261127-1"></script>
   <script src="/communities.js?v=20261128-6"></script>
   <script src="/channels.js?v=20261128-1"></script>

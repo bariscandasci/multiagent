@@ -103,13 +103,16 @@ def test_health_is_public_while_admin_auth_is_on(monkeypatch):
     with TestClient(create_app(Orchestrator())) as client:
         open_probe = client.get("/api/health")
         wrong = client.get("/api/health", auth=("yonetici", "yanlis"))
-        protected = client.get("/")
+        landing = client.get("/")
+        protected = client.get("/app")
     assert open_probe.status_code == 200
     assert open_probe.json()["status"] == "ok"
     assert open_probe.json()["version"] == "1.0.0"
     assert wrong.status_code == 200
     assert wrong.json()["status"] == "ok"
     assert wrong.json()["version"] == "1.0.0"
+    assert landing.status_code == 200
+    assert "Herkes aynı odada." in landing.text
     assert protected.status_code == 401
 
 
@@ -119,7 +122,7 @@ def test_robots_txt_and_header_stay_present_when_admin_auth_is_on(monkeypatch):
     with TestClient(create_app(Orchestrator())) as client:
         robots = client.get("/robots.txt")
         health = client.get("/api/health")
-        blocked = client.get("/")
+        blocked = client.get("/app")
     assert robots.status_code == 200
     assert robots.text == "User-agent: *\nDisallow: /\n"
     assert robots.headers["x-robots-tag"] == "noindex, nofollow"
@@ -144,9 +147,9 @@ def test_admin_auth_protects_the_ui_and_the_sync_chat(monkeypatch):
     monkeypatch.setenv("ADMIN_USERNAME", "yonetici")
     monkeypatch.setenv("ADMIN_PASSWORD", "gizli-sifre")
     with TestClient(create_app(Orchestrator())) as client:
-        blocked = client.get("/")
+        blocked = client.get("/app")
         wrong = client.get("/api/agents", auth=("yonetici", "yanlis"))
-        page = client.get("/", auth=("yonetici", "gizli-sifre"))
+        page = client.get("/app", auth=("yonetici", "gizli-sifre"))
         chat = client.post(
             "/api/chat",
             auth=("yonetici", "gizli-sifre"),
@@ -156,7 +159,7 @@ def test_admin_auth_protects_the_ui_and_the_sync_chat(monkeypatch):
     assert "Basic" in blocked.headers["www-authenticate"]
     assert wrong.status_code == 401
     assert page.status_code == 200
-    assert "AI Command Center" in page.text
+    assert "BCD Ofis" in page.text or "AI Command Center" in page.text
     assert chat.status_code == 200
     assert chat.json()["department"] == "finance"
 

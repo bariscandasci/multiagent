@@ -69,18 +69,29 @@ def test_office_scene_script_is_served():
     assert "Ekran paylaşımı için localhost veya Tailscale HTTPS/Serve adresi gerekir" in response.text
 
 
-def test_home_is_the_command_center():
+def test_landing_page_for_guests():
     with _client() as client:
         response = client.get("/")
     assert response.status_code == 200
+    assert "Herkes aynı odada." in response.text
+    assert 'href="/download/windows"' in response.text
+    assert "Windows için İndir" in response.text
+    assert 'href="/manifest.json"' in response.text
+    assert 'navigator.serviceWorker.register("/sw.js")' in response.text
+    assert 'href="/landing.css"' in response.text
+
+
+def test_home_is_the_command_center():
+    with _client() as client:
+        response = client.get("/app")
+    assert response.status_code == 200
     assert "Çoklu Ajan Komuta Merkezi" in response.text
-    assert 'href="/manifest.json?v=20261125"' in response.text
+    assert 'href="/manifest.json"' in response.text
     assert 'src="/static/bcd-logo.png"' in response.text
     assert 'href="/download/windows"' in response.text
-    assert "Windows Uygulamasını İndir (.exe)" in response.text
     assert "object-fit: cover" in response.text
     assert 'navigator.serviceWorker.register("/sw.js")' in response.text
-    assert "AI Command Center" in response.text
+    assert "BCD Ofis" in response.text
     assert ">Gönder</button>" in response.text
     assert "Enter: Gönder • Shift+Enter: Yeni satır" in response.text
     assert "project.aciklama || project.is_ozeti || project.description" in response.text
@@ -89,11 +100,12 @@ def test_home_is_the_command_center():
     assert "/api/knowledge/upload" in response.text
     assert "PDF Teklif İndir" in response.text
     assert "Müşteri E-postası Oluştur" in response.text
+    assert 'id="mobile-bottom-nav"' in response.text
 
 
 def test_virtual_office_tab_is_on_the_home_page():
     with _client() as client:
-        response = client.get("/")
+        response = client.get("/app")
     assert response.status_code == 200
     page = response.text
     assert 'id="nav-office"' in page

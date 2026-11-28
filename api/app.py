@@ -80,6 +80,10 @@ APP_VERSION = "1.0.0"
 PUBLIC_PATHS = {
     "/api/health",
     "/robots.txt",
+    "/",
+    "/landing",
+    "/landing.css",
+    "/landing.js",
     "/giris",
     "/manifest.json",
     "/sw.js",
@@ -88,6 +92,7 @@ PUBLIC_PATHS = {
     "/bcd-logo.jpeg",
     "/static/bcd-logo.jpeg",
     "/static/bcd-logo.png",
+    "/static/downloads/BCD-Ofis-Setup.exe",
     "/favicon.ico",
     "/api/auth/login",
     "/api/auth/register",
@@ -119,6 +124,7 @@ from tools.knowledge import KnowledgeError, add_document, delete_document, list_
 
 ROOT = Path(__file__).resolve().parents[1]
 INDEX = ROOT / "static" / "index.html"
+LANDING = ROOT / "static" / "landing.html"
 GIRIS = ROOT / "static" / "giris.html"
 OFFICE_JS = ROOT / "static" / "office.js"
 COLLAB_JS = ROOT / "static" / "collab.js"
@@ -320,21 +326,25 @@ class AdminAuthMiddleware:
         if _request_authorized(scope):
             await self.app(scope, receive, send)
             return
-        if scope.get("method") == "GET" and _accepts_html(scope) and GIRIS.exists():
-            body = GIRIS.read_bytes()
-            await send(
-                {
-                    "type": "http.response.start",
-                    "status": 401,
-                    "headers": [
-                        [b"content-type", b"text/html; charset=utf-8"],
-                        [b"cache-control", b"no-cache"],
-                        [b"content-length", str(len(body)).encode()],
-                    ],
-                }
-            )
-            await send({"type": "http.response.body", "body": body})
-            return
+        if scope.get("method") == "GET" and _accepts_html(scope):
+            path = scope.get("path") or ""
+            # Tanıtım sayfası herkese açık; diğer HTML isteklerinde giriş ekranı.
+            page = LANDING if path in {"/", "/landing"} and LANDING.exists() else GIRIS
+            if page.exists():
+                body = page.read_bytes()
+                await send(
+                    {
+                        "type": "http.response.start",
+                        "status": 401 if page == GIRIS else 200,
+                        "headers": [
+                            [b"content-type", b"text/html; charset=utf-8"],
+                            [b"cache-control", b"no-cache"],
+                            [b"content-length", str(len(body)).encode()],
+                        ],
+                    }
+                )
+                await send({"type": "http.response.body", "body": body})
+                return
         body = "Kimlik doğrulaması gerekli.".encode("utf-8")
         await send(
             {
@@ -572,8 +582,43 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
         return PlainTextResponse(ROBOTS_TXT, media_type="text/plain")
 
     @app.get("/", include_in_schema=False)
-    def home() -> FileResponse:
+    def home(request: Request) -> FileResponse:
+        # Oturum açıksa uygulama; değilse renkli tanıtım & indirme sayfası.
+        from api.auth import identity_from_scope
+
+        if identity_from_scope(request.scope) is not None:
+            return FileResponse(INDEX, headers={"Cache-Control": "no-cache"})
+        return FileResponse(LANDING, media_type="text/html", headers={"Cache-Control": "no-cache"})
+
+    @app.get("/app", include_in_schema=False)
+    def app_home() -> FileResponse:
         return FileResponse(INDEX, headers={"Cache-Control": "no-cache"})
+
+    @app.get("/landing", include_in_schema=False)
+    def landing_page() -> FileResponse:
+        return FileResponse(LANDING, media_type="text/html", headers={"Cache-Control": "no-cache"})
+
+    @app.get("/landing.css", include_in_schema=False)
+    def landing_css() -> FileResponse:
+        return FileResponse(ROOT / "static" / "landing.css", media_type="text/css", headers={"Cache-Control": "no-cache"})
+
+    @app.get("/landing.js", include_in_schema=False)
+    def landing_js() -> FileResponse:
+        return FileResponse(ROOT / "static" / "landing.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
+    @app.get("/mobile.js", include_in_schema=False)
+    def mobile_script() -> FileResponse:
+        return FileResponse(ROOT / "static" / "mobile.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
+    @app.get("/static/downloads/BCD-Ofis-Setup.exe", include_in_schema=False)
+    def static_windows_installer():
+        path = installer_file()
+        if path.is_file():
+            return FileResponse(path, media_type="application/octet-stream", filename=INSTALLER_NAME)
+        remote = _release_redirect(INSTALLER_NAME)
+        if remote is not None:
+            return remote
+        return JSONResponse(status_code=404, content={"detail": "Kurulum dosyası henüz yok."})
 
     @app.get("/office.js", include_in_schema=False)
     def office_scene() -> FileResponse:
