@@ -133,6 +133,9 @@ alter table office_messages add column if not exists mid text not null default '
 alter table office_messages add column if not exists author_user text not null default '';
 alter table office_messages add column if not exists user_mentions jsonb not null default '{}'::jsonb;
 create index if not exists office_messages_mid on office_messages (channel, mid);
+alter table office_messages add column if not exists reactions jsonb not null default '{}'::jsonb;
+alter table office_messages add column if not exists reply_to jsonb not null default '{}'::jsonb;
+alter table office_messages add column if not exists edited_at text not null default '';
 
 -- Sohbet ekleri: gizli bucket. Politika yok; yalnız sunucu (service role) okur/yazar.
 do $$
@@ -279,6 +282,8 @@ create table if not exists direct_messages (
     at timestamptz not null default now()
 );
 create index if not exists direct_messages_pair on direct_messages (pair, id);
+alter table direct_messages add column if not exists reactions jsonb not null default '{}'::jsonb;
+alter table direct_messages add column if not exists edited_at text not null default '';
 
 -- Performans: sık kullanılan sorgular için indeksler.
 -- documents: alanlar ve dizinler "key like 'ws/<id>/...%'" ile önekle aranır.

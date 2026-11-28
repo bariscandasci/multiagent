@@ -6,6 +6,7 @@ değilse ofis SQLite dosyası (api/db.py) kullanılır. Kullanıcılar kullanıc
 
 from __future__ import annotations
 
+import json
 import secrets
 from datetime import datetime, timezone
 
@@ -72,6 +73,11 @@ def _sqlite():
 
     conn = connect()
     conn.executescript(_SQLITE_SCHEMA)
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(direct_messages)").fetchall()}
+    if "reactions" not in columns:
+        conn.execute("ALTER TABLE direct_messages ADD COLUMN reactions TEXT NOT NULL DEFAULT '{}'")
+    if "edited_at" not in columns:
+        conn.execute("ALTER TABLE direct_messages ADD COLUMN edited_at TEXT NOT NULL DEFAULT ''")
     return conn
 
 
@@ -332,7 +338,7 @@ def messages(user: str, target: str, before: int = 0) -> list[dict]:
     if pool is not None:
         with pool.connection() as conn:
             rows = conn.execute(
-                "select id, sender, recipient, text, mid, at from direct_messages where pair = %s and (%s = 0 or id < %s) "
+                "select id, sender, recipient, text, mid, at, reactions, edited_at from direct_messages where pair = %s and (%s = 0 or id < %s) "
                 "order by id desc limit %s",
                 (pair, before, before, PAGE),
             ).fetchall()
@@ -342,13 +348,103 @@ def messages(user: str, target: str, before: int = 0) -> list[dict]:
     else:
         with _sqlite() as conn:
             rows = conn.execute(
-                "SELECT id, sender, recipient, text, mid, at FROM direct_messages WHERE pair = ? AND (? = 0 OR id < ?) "
+                "SELECT id, sender, recipient, text, mid, at, reactions, edited_at FROM direct_messages WHERE pair = ? AND (? = 0 OR id < ?) "
                 "ORDER BY id DESC LIMIT ?",
                 (pair, before, before, PAGE),
             ).fetchall()
         found = [dict(row) for row in rows]
     found.reverse()
+    for row in found:
+        _clean_extras(row)
     return found
+
+
+def _clean_extras(row: dict) -> None:
+    reactions = row.get("reactions")
+    if isinstance(reactions, str):
+        try:
+            reactions = json.loads(reactions or "{}")
+        except json.JSONDecodeError:
+            reactions = {}
+    row["reactions"] = reactions if isinstance(reactions, dict) else {}
+    if not row["reactions"]:
+        row.pop("reactions")
+    if not row.get("edited_at"):
+        row.pop("edited_at", None)
+
+
+def _dm_row(pair: str, mid: str) -> dict | None:
+    pool = _pg()
+    sql = "select id, sender, recipient, text, mid, at, reactions, edited_at from direct_messages where pair = {m} and mid = {m}"
+    if pool is not None:
+        with pool.connection() as conn:
+            row = conn.execute(sql.format(m="%s"), (pair, mid)).fetchone()
+    else:
+        with _sqlite() as conn:
+            row = conn.execute(sql.format(m="?"), (pair, mid)).fetchone()
+    if not row:
+        return None
+    found = dict(row)
+    if hasattr(found.get("at"), "isoformat"):
+        found["at"] = found["at"].isoformat(timespec="seconds")
+    _clean_extras(found)
+    return found
+
+
+def edit(user: str, target: str, mid: str, text: str) -> dict:
+    """Yalnız gönderen kendi özel mesajını düzenler."""
+    pair = _require_friend(user, target)
+    row = _dm_row(pair, mid)
+    if row is None:
+        raise SocialError(404, "Mesaj bulunamadı.")
+    if _key(row["sender"]) != _key(user):
+        raise SocialError(403, "Yalnız kendi mesajını düzenleyebilirsin.")
+    body = str(text or "").strip()
+    if not body:
+        raise SocialError(422, "Mesaj boş olamaz.")
+    if len(body) > MAX_TEXT:
+        raise SocialError(422, f"Mesaj en fazla {MAX_TEXT} karakter olabilir.")
+    stamp = _now()
+    _write(
+        "update direct_messages set text = %s, edited_at = %s where pair = %s and mid = %s",
+        "UPDATE direct_messages SET text = ?, edited_at = ? WHERE pair = ? AND mid = ?",
+        (body, stamp, pair, mid),
+    )
+    row.update(text=body, edited_at=stamp)
+    return row
+
+
+def react(user: str, target: str, mid: str, emoji: str) -> dict:
+    """Özel mesajda tepki aç/kapa."""
+    pair = _require_friend(user, target)
+    row = _dm_row(pair, mid)
+    if row is None:
+        raise SocialError(404, "Mesaj bulunamadı.")
+    mark = " ".join(str(emoji or "").split())[:16]
+    if not mark or any(char.isalnum() for char in mark):
+        raise SocialError(422, "Geçersiz tepki.")
+    me = _key(user)
+    reactions = {key: list(value) for key, value in (row.get("reactions") or {}).items()}
+    people = reactions.get(mark, [])
+    if me in people:
+        people.remove(me)
+    else:
+        people.append(me)
+    if people:
+        reactions[mark] = people
+    else:
+        reactions.pop(mark, None)
+    pool = _pg()
+    if pool is not None:
+        from psycopg.types.json import Jsonb
+
+        with pool.connection() as conn:
+            conn.execute("update direct_messages set reactions = %s where pair = %s and mid = %s", (Jsonb(reactions), pair, mid))
+    else:
+        with _sqlite() as conn:
+            conn.execute("UPDATE direct_messages SET reactions = ? WHERE pair = ? AND mid = ?", (json.dumps(reactions, ensure_ascii=False), pair, mid))
+    row["reactions"] = reactions
+    return row
 
 
 def send(user: str, target: str, text: str, nonce: str = "") -> dict:

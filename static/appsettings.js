@@ -161,12 +161,14 @@
       avatar.textContent = row.name.charAt(0).toLocaleUpperCase("tr");
       const body = document.createElement("div");
       const head = document.createElement("p");
+      head.className = "msg-head";
       const who = document.createElement("strong");
       who.textContent = row.name;
       const time = document.createElement("time");
       time.textContent = "Bugün 14:02";
       head.append(who, time);
       const text = document.createElement("p");
+      text.className = "msg-text";
       const transformed = window.bcdChatPrefs.transform(row.text);
       const spoiler = /\|\|(.+?)\|\|/.exec(transformed);
       if (spoiler) {

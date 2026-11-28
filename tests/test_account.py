@@ -318,3 +318,102 @@ def test_app_prefs_and_profile_update_broadcast(monkeypatch):
             assert event["username"] == "ada"
     finally:
         _close(ada, deniz)
+
+
+def _until(ws, kind):
+    for _ in range(12):
+        event = ws.receive_json()
+        if event.get("type") == kind:
+            return event
+    raise AssertionError(kind + " gelmedi")
+
+
+def test_channel_reply_edit_and_reactions(monkeypatch):
+    _lock(monkeypatch)
+    reset_hub()
+    app = create_app(Orchestrator())
+    ada, deniz = _register(app, "ada"), _register(app, "deniz")
+    try:
+        with ada.websocket_connect("/ws/office") as a, deniz.websocket_connect("/ws/office") as d:
+            a.send_json({"type": "hello", "name": "Ada"}); a.receive_json()
+            d.send_json({"type": "hello", "name": "Deniz"}); d.receive_json()
+            a.send_json({"type": "chat", "channel": "genel", "text": "toplantı saat kaçta?"})
+            first = _until(a, "chat"); _until(d, "chat")
+            d.send_json({"type": "chat", "channel": "genel", "text": "15:00", "reply_to": first["mid"]})
+            reply = _until(d, "chat"); _until(a, "chat")
+            assert reply["reply_to"] == {"mid": first["mid"], "name": "Ada", "user": "ada", "text": "toplantı saat kaçta?"}
+            # Düzenleme: yalnız sahibi
+            d.send_json({"type": "edit_message", "channel": "genel", "mid": first["mid"], "text": "hack"})
+            assert _until(d, "error")["detail"] == "Yalnız kendi mesajını düzenleyebilirsin."
+            a.send_json({"type": "edit_message", "channel": "genel", "mid": first["mid"], "text": "toplantı kaçta @deniz?"})
+            edited = _until(d, "message_updated"); _until(a, "message_updated")
+            assert edited["text"] == "toplantı kaçta @deniz?" and edited["edited_at"] and edited["user_mentions"]["users"] == ["deniz"]
+            # Tepki aç / kapa
+            d.send_json({"type": "react", "channel": "genel", "mid": first["mid"], "emoji": "abc"})
+            a.send_json({"type": "react", "channel": "genel", "mid": first["mid"], "emoji": "👍"})
+            assert _until(d, "message_updated")["reactions"] == {"👍": ["ada"]}
+            _until(a, "message_updated")
+            d.send_json({"type": "react", "channel": "genel", "mid": first["mid"], "emoji": "👍"})
+            assert _until(a, "message_updated")["reactions"] == {"👍": ["ada", "deniz"]}
+            _until(d, "message_updated")
+            a.send_json({"type": "react", "channel": "genel", "mid": first["mid"], "emoji": "👍"})
+            assert _until(a, "message_updated")["reactions"] == {"👍": ["deniz"]}
+        rows = ada.get("/api/channels").json()["channels"]["genel"]
+        saved = next(row for row in rows if row.get("mid") == first["mid"])
+        assert saved["text"] == "toplantı kaçta @deniz?" and saved["reactions"] == {"👍": ["deniz"]} and saved["edited_at"]
+    finally:
+        _close(ada, deniz)
+
+
+def test_db_keeps_reactions_reply_and_edit():
+    from api.db import load_messages, save_message, update_message
+
+    save_message({"channel": "genel", "id": "p1", "name": "Ada", "text": "selam", "mid": "m1", "user": "ada", "at": "t"})
+    save_message({"channel": "genel", "id": "p2", "name": "Deniz", "text": "merhaba", "mid": "m2", "user": "deniz", "at": "t",
+                  "reply_to": {"mid": "m1", "name": "Ada", "user": "ada", "text": "selam"}})
+    update_message("genel", "m1", {"text": "selam!", "edited_at": "2026-11-28T10:00:00+00:00", "reactions": {"🔥": ["deniz"]}})
+    rows = {row["mid"]: row for row in load_messages()["genel"] if row.get("mid")}
+    assert rows["m1"]["text"] == "selam!" and rows["m1"]["reactions"] == {"🔥": ["deniz"]} and rows["m1"]["edited_at"]
+    assert rows["m2"]["reply_to"]["mid"] == "m1" and "reactions" not in rows["m2"]
+
+
+def test_dm_edit_and_reactions(monkeypatch):
+    _lock(monkeypatch)
+    app = create_app(Orchestrator())
+    ada, deniz = _register(app, "ada"), _register(app, "deniz")
+    try:
+        deniz.post("/api/social/requests", json={"username": "ada"})
+        ada.post("/api/social/requests/deniz/accept")
+        sent = deniz.post("/api/social/dm/ada", json={"text": "selam"}).json()
+        assert ada.patch(f"/api/social/dm/deniz/{sent['mid']}", json={"text": "değiştir"}).status_code == 403
+        edited = deniz.patch(f"/api/social/dm/ada/{sent['mid']}", json={"text": "selam, naber?"}).json()
+        assert edited["text"] == "selam, naber?" and edited["edited_at"]
+        assert ada.post(f"/api/social/dm/deniz/{sent['mid']}/reactions", json={"emoji": "x"}).status_code == 422
+        assert ada.post(f"/api/social/dm/deniz/{sent['mid']}/reactions", json={"emoji": "❤️"}).json()["reactions"] == {"❤️": ["ada"]}
+        assert ada.post(f"/api/social/dm/deniz/{sent['mid']}/reactions", json={"emoji": "❤️"}).json().get("reactions", {}) == {}
+        deniz.post(f"/api/social/dm/ada/{sent['mid']}/reactions", json={"emoji": "😂"})
+        row = ada.get("/api/social/dm/deniz").json()["messages"][0]
+        assert row["text"] == "selam, naber?" and row["reactions"] == {"😂": ["deniz"]} and row["edited_at"]
+        assert deniz.patch("/api/social/dm/ada/yok", json={"text": "x"}).status_code == 404
+    finally:
+        _close(ada, deniz)
+
+
+def test_profile_card_shows_in_app_game_activity(monkeypatch):
+    _lock(monkeypatch)
+    reset_hub()
+    from api import table_games
+
+    monkeypatch.setattr(table_games, "_games", None)
+    app = create_app(Orchestrator())
+    ada, deniz = _register(app, "ada"), _register(app, "deniz")
+    try:
+        with ada.websocket_connect("/ws/office") as a:
+            a.send_json({"type": "hello", "name": "Ada"}); a.receive_json()
+            assert deniz.get("/api/account/card/ada").json()["activity"] is None
+            a.send_json({"type": "game", "action": "join", "table_id": "okey101", "seat": 0})
+            a.receive_json()
+            activity = deniz.get("/api/account/card/ada").json()["activity"]
+            assert activity == {"type": "game", "game": "okey101", "name": "Okey 101", "state": "Masada bekliyor", "players": 1, "seats": 4}
+    finally:
+        _close(ada, deniz)

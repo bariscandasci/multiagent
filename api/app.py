@@ -618,6 +618,10 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     def collab_script() -> FileResponse:
         return FileResponse(COLLAB_JS, media_type="text/javascript", headers={"Cache-Control": "no-cache"})
 
+    @app.get("/chatflow.js", include_in_schema=False)
+    def chatflow_script() -> FileResponse:
+        return FileResponse(ROOT / "static" / "chatflow.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
     @app.get("/sounds.js", include_in_schema=False)
     def sounds_script() -> FileResponse:
         return FileResponse(ROOT / "static" / "sounds.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})

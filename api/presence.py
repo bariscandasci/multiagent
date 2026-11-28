@@ -676,6 +676,10 @@ class PresenceHub:
             return self._chat(peer_id, payload)
         if kind == "delete_message":
             return self._delete_message(peer_id, payload)
+        if kind == "edit_message":
+            return self._edit_message(peer_id, payload)
+        if kind == "react":
+            return self._react(peer_id, payload)
         if kind == "typing":
             channel = str(payload.get("channel") or "")
             if not self.may_use(peer_id, channel):
@@ -752,6 +756,17 @@ class PresenceHub:
         if agent:
             item["name"] = _label(payload.get("name"), 48) or "Ajan"
         rows = self.channels[channel]
+        reply_mid = str(payload.get("reply_to") or "")[:32]
+        if reply_mid and not agent:
+            # Yanıt: alıntı, kaynak mesaj silinse de okunabilsin diye kısa bir kopya olarak saklanır.
+            source = next((row for row in rows if row.get("mid") == reply_mid), None)
+            if source is not None:
+                item["reply_to"] = {
+                    "mid": reply_mid,
+                    "name": str(source.get("name") or ""),
+                    "user": str(source.get("user") or ""),
+                    "text": str(source.get("text") or "")[:140] or ("📎 Ek" if source.get("attachments") else ""),
+                }
         rows.append(item)
         del rows[:-MAX_MESSAGES]
         from api.db import save_message
@@ -800,6 +815,67 @@ class PresenceHub:
 
         store_later(delete_message, channel, mid)
         return {"type": "message_deleted", "channel": channel, "mid": mid}
+
+    def _find_message(self, peer_id: str, payload: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
+        channel = str(payload.get("channel") or "")
+        mid = str(payload.get("mid") or "")
+        if not mid or not self.may_use(peer_id, channel):
+            return None
+        item = next((row for row in self.channels.get(channel) or [] if row.get("mid") == mid), None)
+        return (channel, item) if item is not None else None
+
+    def _edit_message(self, peer_id: str, payload: dict[str, Any]) -> dict[str, Any] | None:
+        """Yalnız kendi (insan) mesajını düzenleyebilirsin; "(düzenlendi)" etiketi edited_at ile gelir."""
+        found = self._find_message(peer_id, payload)
+        if found is None:
+            return None
+        channel, item = found
+        username = self._viewer(peer_id)[0]
+        if item.get("agent") or not username or str(item.get("user") or "").casefold() != username.casefold():
+            return {"type": "error", "detail": "Yalnız kendi mesajını düzenleyebilirsin.", "_direct": True}
+        text = _label(payload.get("text"), 500)
+        if not text and not item.get("attachments"):
+            return {"type": "error", "detail": "Mesaj boş olamaz.", "_direct": True}
+        if text == item.get("text"):
+            return None
+        item["text"] = text
+        item["mentions"] = mentions_in(text)
+        item["user_mentions"] = detect_user_mentions(text)
+        item["edited_at"] = _now()
+        from api.db import update_message
+
+        store_later(update_message, channel, item["mid"], {"text": text, "edited_at": item["edited_at"]})
+        return {"type": "message_updated", "channel": channel, "mid": item["mid"], "text": text,
+                "edited_at": item["edited_at"], "user_mentions": item["user_mentions"]}
+
+    def _react(self, peer_id: str, payload: dict[str, Any]) -> dict[str, Any] | None:
+        """Tepki aç/kapa: reactions = {emoji: [kişi anahtarları]}."""
+        found = self._find_message(peer_id, payload)
+        if found is None:
+            return None
+        channel, item = found
+        emoji = " ".join(str(payload.get("emoji") or "").split())[:16]
+        if not emoji or any(char.isalnum() for char in emoji):
+            return None
+        username = self._viewer(peer_id)[0]
+        who = username or "~" + str(self.peers[peer_id].get("name") or peer_id)
+        reactions = {key: list(value) for key, value in (item.get("reactions") or {}).items()}
+        people = reactions.get(emoji, [])
+        if who in people:
+            people.remove(who)
+        else:
+            if emoji not in reactions and len(reactions) >= 20:
+                return None
+            people.append(who)
+        if people:
+            reactions[emoji] = people
+        else:
+            reactions.pop(emoji, None)
+        item["reactions"] = reactions
+        from api.db import update_message
+
+        store_later(update_message, channel, item["mid"], {"reactions": reactions})
+        return {"type": "message_updated", "channel": channel, "mid": item["mid"], "reactions": reactions}
 
     def _media(self, peer_id: str, payload: dict[str, Any]) -> dict[str, Any] | None:
         kind = str(payload.get("type") or "")
@@ -1222,7 +1298,7 @@ async def serve_office(websocket: WebSocket) -> None:
                 continue
             # "yazıyor" sinyali yazan kişinin kendi sekmelerine geri gönderilmez.
             # Topluluk kanallarının mesajları yalnız o topluluğun üyelerine gider.
-            channel = str(outcome.get("channel") or "") if outcome.get("type") in {"chat", "typing", "message_deleted"} else ""
+            channel = str(outcome.get("channel") or "") if outcome.get("type") in {"chat", "typing", "message_deleted", "message_updated"} else ""
             audience = (lambda target: hub.may_use(target, channel)) if _community_key(channel) else None
             await hub.broadcast(outcome, skip=peer_id if outcome.get("type") == "typing" else "", audience=audience)
             if outcome.get("type") == "chat" and not outcome.get("agent"):

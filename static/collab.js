@@ -618,6 +618,7 @@
   function onEvent(payload) {
     if (payload.type === "game") {
       if (window.bcdOnGameEvent) window.bcdOnGameEvent(payload);
+      window.dispatchEvent(new CustomEvent("bcd:game"));
       return;
     }
     if (payload.type === "music_state" || payload.type === "music_notice") {
@@ -731,7 +732,12 @@
       if (box && payload.channel === channel && payload.mid) {
         const node = box.querySelector('[data-mid="' + String(payload.mid).replace(/[^a-f0-9]/g, "") + '"]');
         if (node) node.remove();
+        if (window.bcdChat) window.bcdChat.regroup(box);
       }
+      return;
+    }
+    if (payload.type === "message_updated") {
+      applyMessageUpdate(payload);
       return;
     }
     if (payload.type === "bot_notice") {
@@ -742,7 +748,7 @@
       }
       return;
     }
-    if (payload.type === "dm" || payload.type === "social") {
+    if (payload.type === "dm" || payload.type === "social" || payload.type === "dm_update") {
       window.dispatchEvent(new CustomEvent("bcd:social", { detail: payload }));
       return;
     }
@@ -2412,23 +2418,29 @@
     if ((item.pending || item.failed) && item.nonce) row.dataset.nonce = item.nonce;
     if (item.user) row.dataset.user = item.user;
     row.dataset.name = item.name || "";
+    if (item.reply_to && item.reply_to.mid) row.dataset.reply = item.reply_to.mid;
     const avatar = document.createElement("span");
     avatar.className = "avatar";
     paintAvatarNode(avatar, { name: item.name, avatarUrl: item.agent ? "" : avatarFor(item.user) });
     const body = document.createElement("div");
+    body.className = "msg-body";
+    if (item.reply_to && item.reply_to.mid) body.append(replyQuote(item.reply_to));
     const head = document.createElement("p");
+    head.className = "msg-head";
     const who = document.createElement("strong");
     const authorPeer = Array.from(peers.values()).find((peer) => peer.id === item.from || peer.userId === item.userId) || {};
     paintStyledName(who, item.name || "Ekip", item.style || authorPeer.style);
     const time = document.createElement("time");
-    time.textContent = clock(item.at);
-    head.append(who, time);
+    time.textContent = window.bcdChat ? window.bcdChat.stamp(item.at) : clock(item.at);
+    time.dateTime = item.at || "";
+    head.append(who);
     if (item.agent) {
       const tag = document.createElement("span");
       tag.className = "bot-tag";
       tag.textContent = "BOT";
       head.append(tag);
     }
+    head.append(time);
     body.append(head);
     if (item.text) {
       const sticker = /^sticker:([\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}])$/u.exec(item.text);
@@ -2447,14 +2459,22 @@
         body.append(img);
       } else {
         const text = document.createElement("p");
+        text.className = "msg-text";
         text.append(renderMessageBody(item.text));
+        if (item.edited_at) {
+          const edited = document.createElement("span");
+          edited.className = "msg-edited";
+          edited.textContent = "(düzenlendi)";
+          edited.title = "Düzenlendi: " + (window.bcdChat ? window.bcdChat.stamp(item.edited_at) : item.edited_at);
+          text.append(" ", edited);
+        }
         body.append(text);
       }
     }
     const card = embedCard(item.embed);
     if (card) {
       // Embed kartı varken metin yedeği tekrar gösterilmez.
-      const plain = body.querySelector("p:not(:first-child)");
+      const plain = body.querySelector(".msg-text");
       if (plain) plain.remove();
       if (item.embed && item.mid) {
         item.embed._mid = item.mid;
@@ -2473,22 +2493,119 @@
     const files = attachmentBlock(item.attachments);
     if (files) body.append(files);
     row.append(avatar, body);
-    if (item.mid && canDeleteMessage(item)) {
-      const remove = document.createElement("button");
-      remove.type = "button";
-      remove.className = "msg-delete";
-      remove.title = "Mesajı sil";
-      remove.setAttribute("aria-label", "Mesajı sil");
-      remove.textContent = "🗑";
-      remove.addEventListener("click", () => {
-        if (!window.confirm("Bu mesaj silinsin mi?")) return;
-        send({ type: "delete_message", channel: item.channel || channel, mid: item.mid });
-      });
-      row.append(remove);
+    const target = item.channel || channel;
+    if (window.bcdChat) {
+      const reactions = item.mid && window.bcdChat.reactionBar(item.reactions, reactionKey(), (emoji) => react(target, item.mid, emoji));
+      if (reactions) body.append(reactions);
+      // Grup: aynı yazar 5 dk içinde art arda yazdıysa avatar ve başlık gizlenir (bcdChat.regroup).
+      window.bcdChat.tagRow(row, item.agent ? "agent:" + (item.name || "") : (item.user ? "u:" + String(item.user).toLocaleLowerCase("tr") : "p:" + (item.id || "") + ":" + (item.name || "")), item.at);
+    }
+    if (item.mid && !item.pending && !item.failed && window.bcdChat) {
+      const own = item.user && accountUser && String(item.user).toLocaleLowerCase("tr") === String(accountUser).toLocaleLowerCase("tr") && !item.agent;
+      const textNode = body.querySelector(".msg-text");
+      row.append(window.bcdChat.actionBar({
+        onReact: (emoji) => react(target, item.mid, emoji),
+        onReply: () => startReply(item),
+        onEdit: own && item.text && !/^(gif|sticker):/.test(item.text) ? () => window.bcdChat.editInline(row, textNode, item.text, (value) => {
+          send({ type: "edit_message", channel: target, mid: item.mid, text: value });
+        }) : null,
+        onCopy: item.text ? () => window.bcdChat.copy(item.text) : null,
+        onDelete: canDeleteMessage(item) ? () => {
+          if (!window.confirm("Bu mesaj silinsin mi?")) return;
+          send({ type: "delete_message", channel: target, mid: item.mid });
+        } : null,
+      }));
     }
     if (item.failed) row.append(failedNote(item));
     if (replace) replace.replaceWith(row);
     else box.appendChild(row);
+    if (window.bcdChat) window.bcdChat.regroup(box);
+  }
+
+  // ---- Yanıt, tepki ve düzenleme ----
+  function reactionKey() {
+    return accountUser ? String(accountUser).toLocaleLowerCase("tr") : "~" + String(profile().name || "").toLocaleLowerCase("tr");
+  }
+
+  function react(target, mid, emoji) {
+    send({ type: "react", channel: target, mid, emoji });
+  }
+
+  function replyQuote(reply) {
+    const quote = document.createElement("button");
+    quote.type = "button";
+    quote.className = "msg-reply";
+    const name = document.createElement("strong");
+    name.textContent = "@" + (reply.name || reply.user || "kullanıcı");
+    const text = document.createElement("span");
+    text.textContent = reply.text || "Orijinal mesaj";
+    quote.append(name, text);
+    quote.title = "Orijinal mesaja git";
+    quote.addEventListener("click", () => {
+      const source = document.querySelector('#channel-log [data-mid="' + String(reply.mid).replace(/[^a-f0-9]/g, "") + '"]');
+      if (!source) {
+        toast("Orijinal mesaj artık yüklü değil veya silinmiş.");
+        return;
+      }
+      source.scrollIntoView({ behavior: "smooth", block: "center" });
+      source.classList.remove("is-flash");
+      void source.offsetWidth;
+      source.classList.add("is-flash");
+    });
+    return quote;
+  }
+
+  let replyTarget = null;
+  function paintReplyBar() {
+    const form = document.getElementById("channel-form");
+    if (!form) return;
+    let bar = document.getElementById("reply-bar");
+    if (!replyTarget) {
+      if (bar) bar.remove();
+      return;
+    }
+    if (!bar) {
+      bar = document.createElement("div");
+      bar.id = "reply-bar";
+      bar.className = "reply-bar";
+      form.parentNode.insertBefore(bar, form);
+    }
+    const label = document.createElement("span");
+    label.append("Yanıtlanıyor: ");
+    const who = document.createElement("strong");
+    who.textContent = "@" + (replyTarget.name || "kullanıcı");
+    label.append(who);
+    const close = document.createElement("button");
+    close.type = "button";
+    close.className = "reply-bar-close";
+    close.setAttribute("aria-label", "Yanıtı iptal et");
+    close.textContent = "✕";
+    close.addEventListener("click", () => { replyTarget = null; paintReplyBar(); });
+    bar.replaceChildren(label, close);
+  }
+
+  const replyInput = document.getElementById("channel-text");
+  if (replyInput) replyInput.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && replyTarget) { replyTarget = null; paintReplyBar(); }
+  });
+
+  function startReply(item) {
+    replyTarget = { mid: item.mid, name: item.name || "", user: item.user || "", text: String(item.text || "").slice(0, 140), channel: item.channel || channel };
+    paintReplyBar();
+    const input = document.getElementById("channel-text");
+    if (input) input.focus();
+  }
+
+  function applyMessageUpdate(payload) {
+    const rows = history.get(payload.channel) || [];
+    const item = rows.find((row) => row.mid === payload.mid);
+    if (!item) return;
+    ["text", "edited_at", "reactions", "user_mentions"].forEach((key) => {
+      if (key in payload) item[key] = payload[key];
+    });
+    if (payload.channel !== channel) return;
+    const node = document.querySelector('#channel-log [data-mid="' + String(payload.mid).replace(/[^a-f0-9]/g, "") + '"]');
+    if (node && !node.classList.contains("is-editing")) appendChannelLine(item, node);
   }
 
   function failedNote(item) {
@@ -2656,6 +2773,12 @@
       name: agentName || "",
       attachments: files
     };
+    const reply = !agent && replyTarget && replyTarget.channel === target ? replyTarget : null;
+    if (reply) {
+      message.reply_to = reply.mid;
+      replyTarget = null;
+      paintReplyBar();
+    }
     if (agent) {
       send(message);
       return true;
@@ -2667,6 +2790,7 @@
       channel: target, id: selfId, name: who.name || "Ben", text: clean || (files.length ? "📎 " + files.length + " dosya" : ""),
       at: new Date().toISOString(), user: accountUser, pending: true, nonce, files,
     };
+    if (reply) item.reply_to = { mid: reply.mid, name: reply.name, user: reply.user, text: reply.text };
     remember(item);
     appendChat(Object.assign({}, item));
     const open = socket && socket.readyState === WebSocket.OPEN;
@@ -2784,6 +2908,7 @@
     stopTyping();
     const asked = String(name || "genel");
     channel = /^((c-[a-f0-9]{10}):)?[a-z0-9][a-z0-9-]{0,31}$/.test(asked) ? asked : "genel";
+    if (replyTarget && replyTarget.channel !== channel) { replyTarget = null; paintReplyBar(); }
     paintChannelHeader();
     paintTyping();
     // Sesli sohbet arka planda sürerken metin kanalı ana ekranı tamamen kaplar; sesli sahnenin

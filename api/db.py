@@ -103,6 +103,11 @@ def init_db() -> int:
             conn.execute("ALTER TABLE messages ADD COLUMN author_user TEXT NOT NULL DEFAULT ''")
         if "user_mentions" not in columns:
             conn.execute("ALTER TABLE messages ADD COLUMN user_mentions TEXT NOT NULL DEFAULT '{}'")
+        for column in ("reactions", "reply_to"):
+            if column not in columns:
+                conn.execute(f"ALTER TABLE messages ADD COLUMN {column} TEXT NOT NULL DEFAULT '{{}}'")
+        if "edited_at" not in columns:
+            conn.execute("ALTER TABLE messages ADD COLUMN edited_at TEXT NOT NULL DEFAULT ''")
         # Varsayılan kanallar yalnız ilk kurulumda eklenir; silinen kanal geri gelmez.
         if conn.execute("SELECT 1 FROM channels LIMIT 1").fetchone() is None:
             conn.executemany(
@@ -328,8 +333,8 @@ def save_message(item: dict[str, Any]) -> None:
 
         with pool.connection() as conn:
             conn.execute(
-                "INSERT INTO office_messages (channel, author, name, text, mentions, agent, at, attachments, mid, author_user, user_mentions) "
-                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                "INSERT INTO office_messages (channel, author, name, text, mentions, agent, at, attachments, mid, author_user, user_mentions, reply_to) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
                 (
                     channel,
                     str(item.get("id") or ""),
@@ -342,6 +347,7 @@ def save_message(item: dict[str, Any]) -> None:
                     str(item.get("mid") or ""),
                     str(item.get("user") or ""),
                     Jsonb(dict(item.get("user_mentions") or {})),
+                    Jsonb(dict(item.get("reply_to") or {})),
                 ),
             )
             conn.execute(
@@ -353,8 +359,8 @@ def save_message(item: dict[str, Any]) -> None:
     init_db()
     with connect() as conn:
         conn.execute(
-            "INSERT INTO messages (channel, author, name, text, mentions, agent, at, attachments, mid, author_user, user_mentions) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO messages (channel, author, name, text, mentions, agent, at, attachments, mid, author_user, user_mentions, reply_to) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 channel,
                 str(item.get("id") or ""),
@@ -367,6 +373,7 @@ def save_message(item: dict[str, Any]) -> None:
                 str(item.get("mid") or ""),
                 str(item.get("user") or ""),
                 json.dumps(item.get("user_mentions") or {}, ensure_ascii=False),
+                json.dumps(item.get("reply_to") or {}, ensure_ascii=False),
             ),
         )
         conn.execute(
@@ -393,6 +400,40 @@ def rename_author(old: str, new: str) -> None:
         conn.execute("UPDATE messages SET author_user = ? WHERE lower(author_user) = lower(?)", (new, old))
 
 
+def update_message(channel: str, mid: str, changes: dict[str, Any]) -> None:
+    """Düzenleme (text, edited_at) veya tepki (reactions) değişikliğini kalıcı yazar."""
+    allowed = {key: value for key, value in changes.items() if key in {"text", "edited_at", "reactions"}}
+    if not channel or not mid or not allowed:
+        return
+    pool = _pg()
+    if pool is not None:
+        from psycopg.types.json import Jsonb
+
+        sets = ", ".join(f"{key} = %s" for key in allowed)
+        values = [Jsonb(value) if key == "reactions" else value for key, value in allowed.items()]
+        with pool.connection() as conn:
+            conn.execute(f"UPDATE office_messages SET {sets} WHERE channel = %s AND mid = %s", (*values, channel, mid))
+        return
+    init_db()
+    sets = ", ".join(f"{key} = ?" for key in allowed)
+    values = [json.dumps(value, ensure_ascii=False) if key == "reactions" else value for key, value in allowed.items()]
+    with connect() as conn:
+        conn.execute(f"UPDATE messages SET {sets} WHERE channel = ? AND mid = ?", (*values, channel, mid))
+
+
+def _extras(message: dict[str, Any], reactions: Any, reply_to: Any, edited_at: Any) -> None:
+    for key, value in (("reactions", reactions), ("reply_to", reply_to)):
+        if isinstance(value, str):
+            try:
+                value = json.loads(value or "{}")
+            except json.JSONDecodeError:
+                value = {}
+        if isinstance(value, dict) and value:
+            message[key] = value
+    if edited_at:
+        message["edited_at"] = str(edited_at)
+
+
 def delete_message(channel: str, mid: str) -> None:
     if not channel or not mid:
         return
@@ -412,8 +453,8 @@ def load_messages() -> dict[str, list[dict[str, Any]]]:
         grouped_pg: dict[str, list[dict[str, Any]]] = {}
         with pool.connection() as conn:
             rows = conn.execute(
-                "SELECT channel, author, name, text, mentions, agent, at, attachments, mid, author_user, user_mentions "
-                "FROM office_messages ORDER BY id ASC"
+                "SELECT channel, author, name, text, mentions, agent, at, attachments, mid, author_user, user_mentions, "
+                "reactions, reply_to, edited_at FROM office_messages ORDER BY id ASC"
             ).fetchall()
         for row in rows:
             mentions = row["mentions"]
@@ -433,14 +474,15 @@ def load_messages() -> dict[str, list[dict[str, Any]]]:
             if row.get("mid"):
                 message["mid"] = row["mid"]
                 message["user"] = row.get("author_user") or ""
+            _extras(message, row.get("reactions"), row.get("reply_to"), row.get("edited_at"))
             grouped_pg.setdefault(row["channel"], []).append(message)
         return grouped_pg
     init_db()
     grouped: dict[str, list[dict[str, Any]]] = {}
     with connect() as conn:
         rows = conn.execute(
-            "SELECT channel, author, name, text, mentions, agent, at, attachments, mid, author_user, user_mentions "
-            "FROM messages ORDER BY id ASC"
+            "SELECT channel, author, name, text, mentions, agent, at, attachments, mid, author_user, user_mentions, "
+            "reactions, reply_to, edited_at FROM messages ORDER BY id ASC"
         ).fetchall()
     for row in rows:
         try:
@@ -470,6 +512,7 @@ def load_messages() -> dict[str, list[dict[str, Any]]]:
         if row["mid"]:
             message["mid"] = row["mid"]
             message["user"] = row["author_user"] or ""
+        _extras(message, row["reactions"], row["reply_to"], row["edited_at"])
         grouped.setdefault(row["channel"], []).append(message)
     return grouped
 

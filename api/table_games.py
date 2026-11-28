@@ -325,6 +325,20 @@ class TableGames:
         self.tables = {key: _blank_table(key) for key in TABLE_DEFS}
         self.bot_delay = float(bot_delay)
 
+    def activity_of(self, peer_ids: set[str]) -> dict[str, Any] | None:
+        """Profil kartı "Oyunda" bilgisi: kişinin oturduğu masa (yoksa None)."""
+        for table in self.tables.values():
+            if any(seat and not seat.get("bot") and seat.get("id") in peer_ids for seat in table["players"]):
+                return {
+                    "type": "game",
+                    "game": table["kind"],
+                    "name": table["label"],
+                    "state": "Oynuyor" if table["phase"] not in {"lobby", "ended"} else "Masada bekliyor",
+                    "players": len(self._filled(table)),
+                    "seats": table["seats"],
+                }
+        return None
+
     def snapshot(self) -> dict[str, Any]:
         return {key: self.public_state(key) for key in self.tables}
 

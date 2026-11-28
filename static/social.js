@@ -144,15 +144,50 @@
     }
   }
 
+  // Discord tarzı satır: avatar + ad/saat başlığı; aynı kişinin 5 dk içindeki ardışık mesajları gruplanır (chatflow.js).
   function messageRow(item) {
-    const mine = String(item.sender || "").toLocaleLowerCase("tr") === me();
-    const row = el("div", "dm-msg" + (mine ? " is-mine" : "") + (item.pending ? " is-pending" : "") + (item.failed ? " is-failed" : ""));
+    const sender = String(item.sender || "").toLocaleLowerCase("tr");
+    const mine = sender === me();
+    const profile = window.bcdProfile ? window.bcdProfile() : {};
+    const person = mine ? null : state.friends.find((row) => chatKey(row.username) === sender);
+    const name = mine ? (profile.name || "Sen") : ((person && person.name) || item.sender || "?");
+    const row = el("article", "msg dm-row" + (mine ? " is-mine" : "") + (item.pending ? " is-pending" : "") + (item.failed ? " is-failed" : ""));
     row.dataset.mid = item.mid;
+    row.dataset.user = item.sender || "";
+    row.dataset.name = name;
     if (item.nonce) row.dataset.nonce = item.nonce;
-    const text = el("p", "dm-text", item.text);
-    const time = new Date(item.at);
-    const stamp = el("time", "dm-time", Number.isNaN(time.getTime()) ? "" : String(time.getHours()).padStart(2, "0") + ":" + String(time.getMinutes()).padStart(2, "0"));
-    row.append(text, stamp);
+    const face = el("span", "avatar");
+    const avatarUrl = mine ? (profile.avatar || "") : (window.bcdAvatarFor ? window.bcdAvatarFor(item.sender) : "");
+    if (window.bcdAvatar) window.bcdAvatar(face, { name, avatarUrl });
+    else face.textContent = name.charAt(0).toLocaleUpperCase("tr");
+    const body = el("div", "msg-body");
+    const head = el("p", "msg-head");
+    const who = el("strong", "", name);
+    const time = el("time", "", window.bcdChat ? window.bcdChat.stamp(item.at) : "");
+    time.dateTime = item.at || "";
+    head.append(who, time);
+    const text = el("p", "msg-text", item.text);
+    if (item.edited_at) {
+      const edited = el("span", "msg-edited", "(düzenlendi)");
+      text.append(" ", edited);
+    }
+    body.append(head, text);
+    const partner = mine ? item.recipient : item.sender;
+    if (window.bcdChat) {
+      const reactions = window.bcdChat.reactionBar(item.reactions, me(), (emoji) => reactDm(partner, item.mid, emoji));
+      if (reactions) body.append(reactions);
+    }
+    row.append(face, body);
+    if (window.bcdChat) {
+      window.bcdChat.tagRow(row, "u:" + sender, item.at);
+      if (!item.pending && !item.failed && item.mid && !String(item.mid).startsWith("tmp-")) {
+        row.append(window.bcdChat.actionBar({
+          onReact: (emoji) => reactDm(partner, item.mid, emoji),
+          onEdit: mine ? () => window.bcdChat.editInline(row, text, item.text, (value) => editDm(partner, item.mid, value)) : null,
+          onCopy: () => window.bcdChat.copy(item.text),
+        }));
+      }
+    }
     if (item.failed) {
       const retry = el("button", "dm-retry", "Gönderilemedi · tekrar dene");
       retry.type = "button";
@@ -163,6 +198,73 @@
       row.appendChild(retry);
     }
     return row;
+  }
+
+  function daySep(at) {
+    return el("div", "day-sep", window.bcdChat ? window.bcdChat.dayLabel(at) : "");
+  }
+
+  // Satırları tarih ayıraçlarıyla dizer.
+  function withDays(rows) {
+    const nodes = [];
+    let day = "";
+    rows.forEach((item) => {
+      const label = window.bcdChat ? window.bcdChat.dayLabel(item.at) : "";
+      if (label && label !== day) {
+        nodes.push(daySep(item.at));
+        day = label;
+      }
+      nodes.push(messageRow(item));
+    });
+    return { nodes, day };
+  }
+
+  function appendRow(log, item, fresh) {
+    const label = window.bcdChat ? window.bcdChat.dayLabel(item.at) : "";
+    if (label && log.dataset.day !== label) {
+      log.appendChild(daySep(item.at));
+      log.dataset.day = label;
+    }
+    const row = messageRow(item);
+    if (fresh) row.classList.add("is-new");
+    log.appendChild(row);
+    if (window.bcdChat) window.bcdChat.regroup(log);
+  }
+
+  async function reactDm(partner, mid, emoji) {
+    try {
+      applyDmUpdate(await api("/api/social/dm/" + encodeURIComponent(partner) + "/" + encodeURIComponent(mid) + "/reactions", { method: "POST", body: { emoji } }));
+    } catch (error) {
+      note(error.message);
+    }
+  }
+
+  async function editDm(partner, mid, text) {
+    try {
+      applyDmUpdate(await api("/api/social/dm/" + encodeURIComponent(partner) + "/" + encodeURIComponent(mid), { method: "PATCH", body: { text } }));
+    } catch (error) {
+      if (window.bcdToast) window.bcdToast(error.message, "error");
+    }
+  }
+
+  // Düzenleme / tepki: önbellekteki kayıt ve ekrandaki satır yerinde güncellenir.
+  function applyDmUpdate(item) {
+    if (!item || !item.mid) return;
+    const sender = chatKey(item.sender);
+    const other = sender === me() ? chatKey(item.recipient) : sender;
+    const rows = chats.get(other) || [];
+    const index = rows.findIndex((row) => row.mid === item.mid);
+    if (index >= 0) {
+      rows[index] = Object.assign({}, rows[index], item);
+      if (!item.reactions) delete rows[index].reactions;
+    }
+    if (state.active !== other) return;
+    const log = document.getElementById("dm-log");
+    const node = log && log.querySelector('[data-mid="' + String(item.mid).replace(/[^a-z0-9-]/g, "") + '"]');
+    if (node && !node.classList.contains("is-editing")) {
+      node.replaceWith(messageRow(index >= 0 ? rows[index] : item));
+      if (window.bcdChat) window.bcdChat.regroup(log);
+    }
   }
 
   function chatKey(username) {
@@ -187,7 +289,10 @@
       log.replaceChildren(el("p", "dm-loading", (person ? person.name : "") + " ile özel sohbetin başlangıcı."));
       return;
     }
-    log.replaceChildren(...rows.map(messageRow));
+    const built = withDays(rows);
+    log.replaceChildren(...built.nodes);
+    log.dataset.day = built.day;
+    if (window.bcdChat) window.bcdChat.regroup(log);
     if (keepScroll) log.scrollTop = log.scrollHeight - fromBottom;
     else scrollDown();
   }
@@ -288,12 +393,12 @@
     if (state.active === other) {
       const log = document.getElementById("dm-log");
       const node = item.nonce && log ? log.querySelector('[data-nonce="' + item.nonce + '"]') : null;
-      if (node) node.replaceWith(messageRow(item));
-      else if (log && !log.querySelector('[data-mid="' + String(item.mid).replace(/[^a-z0-9-]/g, "") + '"]')) {
+      if (node) {
+        node.replaceWith(messageRow(item));
+        if (window.bcdChat) window.bcdChat.regroup(log);
+      } else if (log && !log.querySelector('[data-mid="' + String(item.mid).replace(/[^a-z0-9-]/g, "") + '"]')) {
         log.querySelectorAll(".dm-loading").forEach((entry) => entry.remove());
-        const row = messageRow(item);
-        row.classList.add("is-new");
-        log.appendChild(row);
+        appendRow(log, item, true);
         scrollDown();
       }
     }
@@ -368,9 +473,7 @@
     const log = document.getElementById("dm-log");
     if (log && state.active === key) {
       log.querySelectorAll(".dm-loading").forEach((entry) => entry.remove());
-      const row = messageRow(local);
-      row.classList.add("is-new");
-      log.appendChild(row);
+      appendRow(log, local, true);
       scrollDown();
     }
     try {
@@ -388,6 +491,10 @@
     const payload = event.detail || {};
     if (payload.type === "dm") {
       onMessage(payload.message);
+      return;
+    }
+    if (payload.type === "dm_update") {
+      applyDmUpdate(payload.message);
       return;
     }
     // Gelen yeni arkadaşlık isteği / kabul bildirimi (sağ altta).
@@ -439,6 +546,13 @@
     accept: (username) => change("/api/social/requests/" + encodeURIComponent(username) + "/accept", "POST"),
     cancel: (username) => change("/api/social/requests/" + encodeURIComponent(username), "DELETE"),
     unfriend: (username) => change("/api/social/friends/" + encodeURIComponent(username), "DELETE"),
+    // Profil kartındaki "Mesaj @kullanıcı gönder" kutusu: DM'i açar ve mesajı gönderir.
+    sendTo: async (username, text) => {
+      await ensureLoaded();
+      if (relation(username) !== "friend") throw new Error("Özel mesaj için önce arkadaş olun.");
+      await openChat(username);
+      await sendText(text);
+    },
   };
   fetch("/api/auth/me", { credentials: "same-origin" })
     .then((response) => (response.ok ? response.json() : null))

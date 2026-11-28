@@ -788,6 +788,15 @@ def _mutual_communities(viewer: dict, target: dict) -> list[dict]:
     return rows
 
 
+def _activity_of(username: str) -> dict | None:
+    from api.presence import get_hub
+    from api.table_games import get_table_games
+
+    key = _fold_name(username)
+    ids = {peer_id for peer_id, peer in get_hub().peers.items() if _fold_name(str(peer.get("user_id") or "")) == key}
+    return get_table_games().activity_of(ids) if ids else None
+
+
 def _status_of(username: str) -> str:
     from api.presence import get_hub
 
@@ -828,6 +837,7 @@ def profile_card(username: str, request: Request) -> dict:
         "connections": _connections(record) if show else [],
         "mutual_communities": mutual,
         "created_at": str(record.get("created_at") or ""),
+        "activity": _activity_of(target["username"]),
     }
 
 

@@ -102,3 +102,27 @@ async def block(body: RequestBody, request: Request) -> dict:
 async def unblock(username: str, request: Request) -> dict:
     await _call(social.unblock, _user(request), username)
     return {"status": "none"}
+
+
+class EditBody(BaseModel):
+    text: str = Field(min_length=1, max_length=social.MAX_TEXT)
+
+
+class ReactBody(BaseModel):
+    emoji: str = Field(min_length=1, max_length=16)
+
+
+@router.patch("/dm/{username}/{mid}")
+async def edit_dm(username: str, mid: str, body: EditBody, request: Request) -> dict:
+    me = _user(request)
+    item = await _call(social.edit, me, username, mid, body.text)
+    await _hub().notify_users([username, me], {"type": "dm_update", "message": item})
+    return item
+
+
+@router.post("/dm/{username}/{mid}/reactions")
+async def react_dm(username: str, mid: str, body: ReactBody, request: Request) -> dict:
+    me = _user(request)
+    item = await _call(social.react, me, username, mid, body.emoji)
+    await _hub().notify_users([username, me], {"type": "dm_update", "message": item})
+    return item
