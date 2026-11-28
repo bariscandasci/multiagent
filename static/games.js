@@ -33,9 +33,11 @@
     '    <span id="game-hud-okey"></span>',
     "  </div>",
     '  <div class="game-hud-actions">',
+    '    <button id="game-hud-series" type="button">Seri Diz</button>',
+    '    <button id="game-hud-pairs" type="button">Çift Diz</button>',
     '    <button id="game-hud-auto" type="button">Perleri Diz</button>',
     '    <button id="game-hud-open" type="button">El Aç</button>',
-    '    <button id="game-hud-finish" type="button">El Aç / Bitir</button>',
+    '    <button id="game-hud-finish" type="button">Bitir</button>',
     '    <button id="game-hud-roll" type="button">Zar At</button>',
     '    <button id="game-hud-leave" type="button">Masadan Kalk</button>',
     "  </div>",
@@ -62,6 +64,8 @@
   const hudTitle = document.getElementById("game-hud-title");
   const hudMeta = document.getElementById("game-hud-meta");
   const hudOkey = document.getElementById("game-hud-okey");
+  const hudSeries = document.getElementById("game-hud-series");
+  const hudPairs = document.getElementById("game-hud-pairs");
   const hudAuto = document.getElementById("game-hud-auto");
   const hudOpen = document.getElementById("game-hud-open");
   const hudFinish = document.getElementById("game-hud-finish");
@@ -198,7 +202,10 @@
     }
     hudMeta.textContent = phase + " · Sıra: " + (turnSeat ? turnSeat.name : "—") + timerText;
     const pub = state.public || {};
-    if (pub.okey) {
+    if (state.kind === "okey" && pub.okey) {
+      const ind = pub.indicator ? (pub.indicator.c + pub.indicator.v) : "—";
+      hudOkey.textContent = "Gösterge " + ind + " · Okey " + pub.okey.c + pub.okey.v;
+    } else if (pub.okey) {
       hudOkey.textContent = "Gösterge " + (pub.indicator ? (pub.indicator.c + pub.indicator.v) : "—")
         + " · Okey " + pub.okey.c + pub.okey.v
         + " · Deste " + (pub.stock_left || 0);
@@ -209,10 +216,14 @@
     } else {
       hudOkey.textContent = "";
     }
-    const okeyish = state.kind === "okey" || state.kind === "okey101";
-    hudAuto.hidden = !okeyish;
+    const classic = state.kind === "okey";
+    const okeyish = classic || state.kind === "okey101";
+    hudSeries.hidden = !classic;
+    hudPairs.hidden = !classic;
+    hudAuto.hidden = state.kind !== "okey101";
     hudOpen.hidden = state.kind !== "okey101";
     hudFinish.hidden = !okeyish;
+    hudFinish.textContent = classic ? "Bitir" : "El Aç / Bitir";
     hudRoll.hidden = state.kind !== "tavla";
     if (typeof window.bcdSyncGamePlay === "function") {
       window.bcdSyncGamePlay(state, activeSlot || offered || "masa1");
@@ -273,7 +284,9 @@
   document.getElementById("game-setup-close").addEventListener("click", closeSetup);
   setup.addEventListener("click", (event) => { if (event.target === setup) closeSetup(); });
   setupGo.addEventListener("click", confirmSetup);
-  hudAuto.addEventListener("click", () => send({ type: "game", action: "move", table_id: activeTable, step: "auto_arrange" }));
+  hudSeries.addEventListener("click", () => send({ type: "game", action: "move", table_id: activeTable, step: "auto_arrange", mode: "series" }));
+  hudPairs.addEventListener("click", () => send({ type: "game", action: "move", table_id: activeTable, step: "auto_arrange", mode: "pairs" }));
+  hudAuto.addEventListener("click", () => send({ type: "game", action: "move", table_id: activeTable, step: "auto_arrange", mode: "series" }));
   hudOpen.addEventListener("click", () => send({ type: "game", action: "move", table_id: activeTable, step: "open" }));
   hudFinish.addEventListener("click", () => send({ type: "game", action: "move", table_id: activeTable, step: "finish" }));
   hudRoll.addEventListener("click", () => send({ type: "game", action: "move", table_id: activeTable, step: "roll" }));

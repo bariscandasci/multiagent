@@ -6,6 +6,7 @@ import api.table_games as tg
 from api.table_games import (
     TableGames,
     _hand_can_finish_okey,
+    _hand_is_pairs_finish,
     _is_meld,
     _is_run,
     _is_set,
@@ -126,6 +127,52 @@ def test_hand_seven_pairs_and_finish():
     for i, (c, v) in enumerate([("K", 1), ("K", 1), ("M", 2), ("M", 2), ("S", 4), ("S", 4), ("L", 5), ("L", 5), ("K", 6), ("K", 6), ("M", 8), ("M", 8), ("S", 9), ("S", 9)]):
         hand.append({"id": f"{c}{v}-{i}", "c": c, "v": v, "joker": False})
     assert _hand_can_finish_okey(hand, okey)
+    assert _hand_is_pairs_finish(hand, okey)
+
+
+def test_fake_okey_acts_as_joker_in_set():
+    okey = {"c": "K", "v": 8}
+    fake = _normalize_tile({"id": "J0", "c": "J", "v": 0, "joker": True}, okey)
+    assert fake.get("wild")
+    assert fake["c"] == "K" and fake["v"] == 8
+    real = _normalize_tile({"id": "K8-0", "c": "K", "v": 8, "joker": False}, okey)
+    assert real.get("wild")
+    group = [
+        _normalize_tile({"id": "1", "c": "M", "v": 5, "joker": False}, okey),
+        _normalize_tile({"id": "2", "c": "S", "v": 5, "joker": False}, okey),
+        fake,
+    ]
+    assert _is_set(group)
+
+
+def test_joker_run_and_pairs_with_wild():
+    okey = {"c": "L", "v": 2}
+    run = [
+        _normalize_tile({"id": "a", "c": "M", "v": 4, "joker": False}, okey),
+        _normalize_tile({"id": "J0", "c": "J", "v": 0, "joker": True}, okey),
+        _normalize_tile({"id": "c", "c": "M", "v": 6, "joker": False}, okey),
+    ]
+    assert _is_run(run)
+    hand = []
+    pairs = [("K", 1), ("K", 1), ("M", 3), ("M", 3), ("S", 4), ("S", 4), ("L", 7), ("L", 7), ("K", 9), ("K", 9), ("M", 10), ("M", 10)]
+    for i, (c, v) in enumerate(pairs):
+        hand.append({"id": f"{c}{v}-{i}", "c": c, "v": v, "joker": False})
+    hand.append({"id": "S11-0", "c": "S", "v": 11, "joker": False})
+    hand.append({"id": "J1", "c": "J", "v": 0, "joker": True})
+    assert _hand_is_pairs_finish(hand, okey)
+
+
+def test_classic_okey_rack_and_auto_arrange():
+    games, table, human = _start_okey("okey", bots=3)
+    state = games.public_state("okey", human)
+    assert "rack" in state
+    assert len(state["rack"]) == 28
+    event = games.handle(human, _peer("Ali"), {"action": "move", "table_id": "okey", "step": "auto_arrange", "mode": "series"})
+    assert not event.get("error")
+    rack = games.public_state("okey", human)["rack"]
+    assert len(rack) == 28
+    filled = [t for t in rack if t]
+    assert len(filled) == len(table["hands"][human])
 
 
 def test_okey101_deal_counts():

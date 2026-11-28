@@ -1233,31 +1233,32 @@ const playHit = new THREE.Vector3();
 
 function tileFaceTexture(tile) {
   const colorMap = { K: "#c62828", M: "#1565c0", S: "#111111", L: "#e65100", J: "#6a1b9a" };
+  const mark = { K: "●", M: "●", S: "●", L: "☽", J: "✦" };
   const ink = tile && tile.joker ? colorMap.J : colorMap[tile && tile.c] || "#111";
-  return canvasTexture(128, 176, (ctx, w, h) => {
+  return canvasTexture(160, 220, (ctx, w, h) => {
     const g = ctx.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, "#fffaf0");
+    g.addColorStop(0, "#fffdf6");
     g.addColorStop(1, "#e8dcc0");
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = "rgba(0,0,0,0.12)";
-    ctx.lineWidth = 4;
-    ctx.strokeRect(4, 4, w - 8, h - 8);
+    ctx.strokeStyle = "rgba(0,0,0,0.16)";
+    ctx.lineWidth = 5;
+    ctx.strokeRect(5, 5, w - 10, h - 10);
     ctx.fillStyle = ink;
-    ctx.font = "700 72px Georgia, serif";
+    ctx.font = "800 86px Georgia, serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(tile && tile.joker ? "★" : String((tile && tile.v) || ""), w / 2, h * 0.42);
-    ctx.font = "28px Georgia, serif";
-    ctx.fillText(tile && tile.joker ? "✦" : "●", w / 2, h * 0.72);
+    ctx.fillText(tile && tile.joker ? "★" : String((tile && tile.v) || ""), w / 2, h * 0.4);
+    ctx.font = "36px Georgia, serif";
+    ctx.fillText(tile && tile.joker ? "✦" : (mark[tile && tile.c] || "●"), w / 2, h * 0.72);
     if (tile && (tile.is_okey || tile.joker)) {
       ctx.fillStyle = "#d4af37";
       ctx.beginPath();
-      ctx.arc(w - 28, 28, 14, 0, Math.PI * 2);
+      ctx.arc(w - 30, 30, 16, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = "#1a1208";
-      ctx.font = "16px Georgia, serif";
-      ctx.fillText("★", w - 28, 29);
+      ctx.font = "18px Georgia, serif";
+      ctx.fillText("★", w - 30, 31);
     }
   });
 }
@@ -1333,40 +1334,64 @@ function makeBeveledBox(w, h, d, mat) {
 function buildOkeyPlay(group, state) {
   const pub = state.public || {};
   const hand = state.hand || [];
+  const rackTiles = Array.isArray(state.rack) ? state.rack.slice(0, 28) : null;
   const okeyMat = standard(0xd2b48c, { roughness: 0.45 });
-  // Eğik kamera: ıstaka oyuncu kenarında (+Z), hafif eğik, taşlar üstten okunur
-  const rack = makeBeveledBox(1.7, 0.09, 0.48, okeyMat);
-  rack.position.set(0, 0.88, 0.88);
-  rack.rotation.x = -0.22;
-  group.add(rack);
+  // 2 katlı ahşap ıstaka: üst 14 + alt 14 = 28 yuva
+  const rackBody = makeBeveledBox(1.92, 0.1, 0.56, okeyMat);
+  rackBody.position.set(0, 0.86, 0.92);
+  rackBody.rotation.x = -0.28;
+  group.add(rackBody);
+  addMesh(group, new THREE.BoxGeometry(1.92, 0.04, 0.04), okeyMat, 0, 0.94, 0.78, false).rotation.x = -0.28;
   const slots = [];
   for (let row = 0; row < 2; row += 1) {
-    for (let col = 0; col < 13; col += 1) {
-      const x = -0.78 + col * 0.125;
-      const z = 0.72 + row * 0.18;
-      const y = 0.96 + row * 0.04;
-      slots.push({ x, y, z, index: row * 13 + col });
-      const well = addMesh(group, new THREE.BoxGeometry(0.11, 0.01, 0.15), standard(0x3a2418, { roughness: 0.7 }), x, y - 0.02, z, false);
+    for (let col = 0; col < 14; col += 1) {
+      const index = row * 14 + col;
+      const x = -0.9 + col * 0.13;
+      const z = 0.72 + row * 0.2;
+      const y = 0.95 + row * 0.05;
+      slots.push({ x, y, z, index });
+      const well = addMesh(group, new THREE.BoxGeometry(0.115, 0.012, 0.16), standard(0x3a2418, { roughness: 0.7 }), x, y - 0.02, z, false);
+      well.rotation.x = -0.28;
       well.userData.kind = "okey-slot";
-      well.userData.slotIndex = row * 13 + col;
+      well.userData.slotIndex = index;
       registerPlayMesh(well);
     }
   }
-  hand.slice(0, 26).forEach((tile, index) => {
-    const slot = slots[index] || slots[slots.length - 1];
+  const placement = rackTiles || hand;
+  const used = new Set();
+  placement.forEach((tile, index) => {
+    if (!tile || !tile.id || used.has(tile.id)) return;
+    used.add(tile.id);
+    const slot = slots[Math.min(index, slots.length - 1)];
     const map = tileFaceTexture(tile);
-    const mat = new THREE.MeshStandardMaterial({ map, roughness: 0.35, metalness: 0.05 });
-    const mesh = makeBeveledBox(0.11, 0.05, 0.15, mat);
-    mesh.position.set(slot.x, slot.y + 0.025, slot.z);
-    mesh.rotation.x = -0.18;
+    const mat = new THREE.MeshStandardMaterial({ map, roughness: 0.32, metalness: 0.06 });
+    const mesh = makeBeveledBox(0.112, 0.048, 0.155, mat);
+    mesh.position.set(slot.x, slot.y + 0.02, slot.z);
+    mesh.rotation.x = -0.28;
     mesh.userData.kind = "okey-tile";
     mesh.userData.tileId = tile.id;
-    mesh.userData.handIndex = index;
-    mesh.userData.home = { x: slot.x, y: slot.y + 0.025, z: slot.z };
+    mesh.userData.slotIndex = slot.index;
+    mesh.userData.home = { x: slot.x, y: slot.y + 0.02, z: slot.z };
     group.add(mesh);
     registerPlayMesh(mesh);
-    if (playSurface && playSurface.selectedTileId === tile.id) liftOkeyTile(mesh, true);
   });
+  // Elde olup rafa sığmayanlar (nadir) sonda göster
+  hand.forEach((tile) => {
+    if (!tile || used.has(tile.id)) return;
+    const empty = slots.find((s) => !interactiveGameMeshes.some((m) => m.userData.kind === "okey-tile" && m.userData.slotIndex === s.index));
+    const slot = empty || slots[slots.length - 1];
+    const map = tileFaceTexture(tile);
+    const mesh = makeBeveledBox(0.112, 0.048, 0.155, new THREE.MeshStandardMaterial({ map, roughness: 0.32 }));
+    mesh.position.set(slot.x, slot.y + 0.02, slot.z);
+    mesh.rotation.x = -0.28;
+    mesh.userData.kind = "okey-tile";
+    mesh.userData.tileId = tile.id;
+    mesh.userData.slotIndex = slot.index;
+    mesh.userData.home = { x: slot.x, y: slot.y + 0.02, z: slot.z };
+    group.add(mesh);
+    registerPlayMesh(mesh);
+  });
+
   const angles = [Math.PI / 2, Math.PI, -Math.PI / 2];
   const filled = (state.players || []).map((p, i) => (p ? i : -1)).filter((i) => i >= 0 && i !== state.you);
   filled.forEach((seatIndex, rel) => {
@@ -1381,23 +1406,24 @@ function buildOkeyPlay(group, state) {
       back.rotation.y = yaw;
     }
     if (top) {
-      const map = tileFaceTexture(top);
-      const disc = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.04, 0.14), new THREE.MeshStandardMaterial({ map, roughness: 0.4 }));
+      const disc = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.04, 0.14), new THREE.MeshStandardMaterial({ map: tileFaceTexture(top), roughness: 0.4 }));
       disc.position.set(px, 0.96, pz + 0.05);
       disc.rotation.y = yaw;
       disc.castShadow = true;
       group.add(disc);
     }
   });
-  const stock = addMesh(group, new THREE.BoxGeometry(0.22, 0.16, 0.28), standard(0x1e3a8a, { roughness: 0.5 }), -0.25, 0.98, 0);
+  const stock = addMesh(group, new THREE.BoxGeometry(0.24, 0.18, 0.3), standard(0x1e3a8a, { roughness: 0.5 }), -0.35, 0.98, 0);
   stock.userData.kind = "okey-stock";
   registerPlayMesh(stock);
   if (pub.indicator) {
-    const ind = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.04, 0.14), new THREE.MeshStandardMaterial({ map: tileFaceTexture(pub.indicator), roughness: 0.4 }));
+    const ind = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.05, 0.16), new THREE.MeshStandardMaterial({ map: tileFaceTexture(pub.indicator), roughness: 0.4 }));
     ind.position.set(0.05, 0.96, 0);
+    ind.userData.kind = "okey-finish";
     group.add(ind);
+    registerPlayMesh(ind);
   }
-  const throwZone = addMesh(group, new THREE.BoxGeometry(0.45, 0.02, 0.35), standard(0x0b3d22, { roughness: 0.8 }), 0.55, 0.9, 0.15, false);
+  const throwZone = addMesh(group, new THREE.BoxGeometry(0.5, 0.025, 0.38), standard(0x0b3d22, { roughness: 0.8, emissive: 0x14532d, emissiveIntensity: 0.15 }), 0.62, 0.9, 0.12, false);
   throwZone.userData.kind = "okey-throw";
   registerPlayMesh(throwZone);
   const leftIdx = (() => {
@@ -1410,8 +1436,8 @@ function buildOkeyPlay(group, state) {
   const leftPile = (pub.discards || {})[String(leftIdx)] || [];
   const leftTop = leftPile[leftPile.length - 1];
   if (leftTop) {
-    const leftMesh = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.05, 0.16), new THREE.MeshStandardMaterial({ map: tileFaceTexture(leftTop), roughness: 0.4 }));
-    leftMesh.position.set(-0.55, 0.97, 0.2);
+    const leftMesh = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.05, 0.17), new THREE.MeshStandardMaterial({ map: tileFaceTexture(leftTop), roughness: 0.4 }));
+    leftMesh.position.set(-0.65, 0.97, 0.18);
     leftMesh.userData.kind = "okey-left-discard";
     leftMesh.castShadow = true;
     group.add(leftMesh);
@@ -1610,6 +1636,11 @@ function handlePlayPointerDown(event) {
     gameSend({ type: "game", action: "move", table_id: tableId, step: "draw_discard" });
     return true;
   }
+  if (kind === "okey-finish" && playSurface.selectedTileId) {
+    gameSend({ type: "game", action: "move", table_id: tableId, step: "finish", tile_id: playSurface.selectedTileId });
+    playSurface.selectedTileId = null;
+    return true;
+  }
   if (kind === "okey-throw" && playSurface.selectedTileId) {
     gameSend({ type: "game", action: "move", table_id: tableId, step: "discard", tile_id: playSurface.selectedTileId });
     playSurface.selectedTileId = null;
@@ -1619,31 +1650,17 @@ function handlePlayPointerDown(event) {
     if (event.detail === 2) {
       gameSend({ type: "game", action: "move", table_id: tableId, step: "discard", tile_id: owner.userData.tileId });
       playSurface.selectedTileId = null;
-      return true;
-    }
-    if (playSurface.selectedTileId && playSurface.selectedTileId !== owner.userData.tileId) {
-      swapOkeyTiles(playSurface.selectedTileId, owner.userData.tileId);
-      playSurface.selectedTileId = null;
+      playDrag = null;
       return true;
     }
     playSurface.selectedTileId = owner.userData.tileId;
-    interactiveGameMeshes.forEach((mesh) => {
-      if (mesh.userData && mesh.userData.kind === "okey-tile") {
-        liftOkeyTile(mesh, mesh.userData.tileId === playSurface.selectedTileId);
-      }
-    });
-    return true;
-  }
-  if (kind === "okey-slot" && playSurface.selectedTileId) {
-    const hand = (state.hand || []).map((t) => t.id);
-    const from = hand.indexOf(playSurface.selectedTileId);
-    const to = Math.min(owner.userData.slotIndex, hand.length - 1);
-    if (from >= 0 && to >= 0 && from !== to) {
-      hand.splice(from, 1);
-      hand.splice(to, 0, playSurface.selectedTileId);
-      gameSend({ type: "game", action: "move", table_id: tableId, step: "arrange", order: hand });
-    }
-    playSurface.selectedTileId = null;
+    playDrag = {
+      mesh: owner,
+      tileId: owner.userData.tileId,
+      fromSlot: owner.userData.slotIndex,
+      lifted: (owner.userData.home && owner.userData.home.y || owner.position.y) + 0.08,
+    };
+    owner.position.y = playDrag.lifted;
     return true;
   }
   if (kind === "pisti-card" || owner.userData.action === "play_card") {
@@ -1774,6 +1791,18 @@ function handlePlayPointerMove(event) {
   }
 }
 
+function okeyRackSlotsFromState(state) {
+  const slots = Array(28).fill(null);
+  if (Array.isArray(state.rack)) {
+    state.rack.slice(0, 28).forEach((tile, i) => { slots[i] = tile && tile.id ? tile.id : null; });
+    return slots;
+  }
+  (state.hand || []).forEach((tile, i) => {
+    if (i < 28) slots[i] = tile.id;
+  });
+  return slots;
+}
+
 function handlePlayPointerUp(event) {
   if (!playDrag || !playSurface) return;
   if (!setPointerFromEvent(event)) {
@@ -1781,26 +1810,39 @@ function handlePlayPointerUp(event) {
     return;
   }
   playRay.setFromCamera(playPointer, camera);
-  const hits = playRay.intersectObjects(playSurface.group.children, true);
+  const targets = interactiveGameMeshes.length ? interactiveGameMeshes : playSurface.group.children;
+  const hits = playRay.intersectObjects(targets, true);
   const state = playSurface.state;
   const tableId = state.id;
   let dropped = false;
   for (const hit of hits) {
     const owner = playOwner(hit.object) || hit.object;
+    if (!owner || !owner.userData) continue;
     if (owner.userData.kind === "okey-throw") {
       gameSend({ type: "game", action: "move", table_id: tableId, step: "discard", tile_id: playDrag.tileId });
       dropped = true;
       break;
     }
-    if (owner.userData.kind === "okey-slot") {
-      const hand = (state.hand || []).map((t) => t.id);
-      const from = hand.indexOf(playDrag.tileId);
-      const to = Math.min(owner.userData.slotIndex, hand.length - 1);
-      if (from >= 0 && to >= 0 && from !== to) {
-        hand.splice(from, 1);
-        hand.splice(to, 0, playDrag.tileId);
-        gameSend({ type: "game", action: "move", table_id: tableId, step: "arrange", order: hand });
+    if (owner.userData.kind === "okey-finish") {
+      gameSend({ type: "game", action: "move", table_id: tableId, step: "finish", tile_id: playDrag.tileId });
+      dropped = true;
+      break;
+    }
+    if (owner.userData.kind === "okey-slot" || owner.userData.kind === "okey-tile") {
+      const toSlot = owner.userData.slotIndex;
+      if (toSlot == null) continue;
+      const slots = okeyRackSlotsFromState(state);
+      const fromSlot = slots.indexOf(playDrag.tileId);
+      if (fromSlot < 0) break;
+      const occupied = slots[toSlot];
+      if (!occupied) {
+        slots[fromSlot] = null;
+        slots[toSlot] = playDrag.tileId;
+      } else if (occupied !== playDrag.tileId) {
+        slots[fromSlot] = occupied;
+        slots[toSlot] = playDrag.tileId;
       }
+      gameSend({ type: "game", action: "move", table_id: tableId, step: "arrange", slots });
       dropped = true;
       break;
     }

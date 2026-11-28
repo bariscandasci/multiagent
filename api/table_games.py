@@ -104,10 +104,57 @@ def _hand_can_finish_okey(hand: list[dict[str, Any]], okey: dict[str, Any]) -> b
     return False
 
 
+def _hand_is_pairs_finish(hand: list[dict[str, Any]], okey: dict[str, Any]) -> bool:
+    if len(hand) != 14:
+        return False
+    return _is_seven_pairs([_normalize_tile(t, okey) for t in hand])
+
+
+def _empty_rack(size: int = 28) -> list[str | None]:
+    return [None] * size
+
+
+def _pack_rack(hand: list[dict[str, Any]], size: int = 28) -> list[str | None]:
+    rack = _empty_rack(size)
+    for i, tile in enumerate(hand[:size]):
+        rack[i] = tile["id"]
+    return rack
+
+
+def _rack_ids_to_hand(hand: list[dict[str, Any]], rack: list[Any]) -> list[dict[str, Any]]:
+    by_id = {tile["id"]: tile for tile in hand}
+    out: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for item in rack:
+        tid = item if isinstance(item, str) else None
+        if tid and tid in by_id and tid not in seen:
+            out.append(by_id[tid])
+            seen.add(tid)
+    for tile in hand:
+        if tile["id"] not in seen:
+            out.append(tile)
+    return out
+
+
+def _place_tile_on_rack(rack: list[str | None], tile_id: str) -> None:
+    for i, slot in enumerate(rack):
+        if slot is None:
+            rack[i] = tile_id
+            return
+    rack.append(tile_id)
+
+
+def _remove_tile_from_rack(rack: list[str | None], tile_id: str) -> None:
+    for i, slot in enumerate(rack):
+        if slot == tile_id:
+            rack[i] = None
+            return
+
+
 def _is_seven_pairs(tiles: list[dict[str, Any]]) -> bool:
     if len(tiles) != 14:
         return False
-    # Jokerler (wild) serbest eşleşir
+    # Jokerler (wild) serbest eşleşir: tekleri tamamlar, kalanlar kendi aralarında çift olur
     normals = [t for t in tiles if not t.get("wild")]
     wilds = len(tiles) - len(normals)
     counts: dict[tuple[str, int], int] = {}
@@ -115,10 +162,10 @@ def _is_seven_pairs(tiles: list[dict[str, Any]]) -> bool:
         key = (str(t["c"]), int(t["v"]))
         counts[key] = counts.get(key, 0) + 1
     odd = sum(1 for n in counts.values() if n % 2 == 1)
-    need = odd  # her tek sayıyı joker tamamlar
-    leftover = sum(n // 2 for n in counts.values())
-    pairs = leftover + (wilds - need) // 2 if wilds >= need else -1
-    return pairs == 7 and wilds >= need
+    if wilds < odd:
+        return False
+    pairs = sum(n // 2 for n in counts.values()) + odd + (wilds - odd) // 2
+    return pairs == 7
 
 
 def _is_run(group: list[dict[str, Any]]) -> bool:
@@ -295,6 +342,12 @@ class TableGames:
         }
         if peer_id and peer_id in (table.get("hands") or {}):
             view["hand"] = list(table["hands"][peer_id])
+            if table["kind"] == "okey":
+                rack_ids = (table.get("secret") or {}).get("racks", {}).get(peer_id)
+                if not rack_ids:
+                    rack_ids = _pack_rack(view["hand"], 28)
+                by_id = {tile["id"]: tile for tile in view["hand"]}
+                view["rack"] = [by_id.get(tid) if tid else None for tid in rack_ids]
         seat = self._seat_of(table, peer_id)
         if seat >= 0:
             view["you"] = seat
@@ -467,9 +520,13 @@ class TableGames:
         starter = seats[0]
         base = 21 if table["kind"] == "okey101" else 14
         table["hands"] = {}
+        racks: dict[str, list[str | None]] = {}
         for index in seats:
             count = base + (1 if index == starter else 0)
-            table["hands"][table["players"][index]["id"]] = [deck.pop() for _ in range(count)]
+            pid = table["players"][index]["id"]
+            table["hands"][pid] = [deck.pop() for _ in range(count)]
+            if table["kind"] == "okey":
+                racks[pid] = _pack_rack(table["hands"][pid], 28)
         discards = {str(i): [] for i in range(table["seats"])}
         table["secret"] = {
             "stock": deck,
@@ -477,6 +534,7 @@ class TableGames:
             "indicator": indicator,
             "opened": {seat["id"]: [] for seat in self._filled(table)},
             "has_opened": {seat["id"]: False for seat in self._filled(table)},
+            "racks": racks,
         }
         # Starter 15/22 taşla başlar → discard aşamasında
         turn_phase = "discard"
@@ -579,18 +637,42 @@ class TableGames:
         seat = self._seat_of(table, peer_id)
 
         if step == "arrange":
-            order = payload.get("order") or []
             by_id = {tile["id"]: tile for tile in hand}
-            arranged = [by_id[item] for item in order if item in by_id]
-            for tile in hand:
-                if tile["id"] not in order:
-                    arranged.append(tile)
-            table["hands"][peer_id] = arranged
+            slots = payload.get("slots")
+            if table["kind"] == "okey" and isinstance(slots, list):
+                rack: list[str | None] = []
+                seen: set[str] = set()
+                for item in slots[:28]:
+                    tid = item if isinstance(item, str) and item in by_id and item not in seen else None
+                    if tid:
+                        seen.add(tid)
+                    rack.append(tid)
+                while len(rack) < 28:
+                    rack.append(None)
+                for tile in hand:
+                    if tile["id"] not in seen:
+                        _place_tile_on_rack(rack, tile["id"])
+                        seen.add(tile["id"])
+                secret.setdefault("racks", {})[peer_id] = rack
+                table["hands"][peer_id] = _rack_ids_to_hand(hand, rack)
+            else:
+                order = payload.get("order") or []
+                arranged = [by_id[item] for item in order if item in by_id]
+                for tile in hand:
+                    if tile["id"] not in order:
+                        arranged.append(tile)
+                table["hands"][peer_id] = arranged
+                if table["kind"] == "okey":
+                    secret.setdefault("racks", {})[peer_id] = _pack_rack(arranged, 28)
             table["updated_at"] = _now()
             return {"type": "game", "action": "move", "table_id": table["id"], "state": self.public_state(table["id"], peer_id)}
 
         if step == "auto_arrange":
-            table["hands"][peer_id] = self._auto_arrange(hand, okey)
+            mode = str(payload.get("mode") or "series")
+            arranged, rack = self._auto_arrange(hand, okey, mode=mode)
+            table["hands"][peer_id] = arranged
+            if table["kind"] == "okey":
+                secret.setdefault("racks", {})[peer_id] = rack
             table["updated_at"] = _now()
             return {"type": "game", "action": "move", "table_id": table["id"], "state": self.public_state(table["id"], peer_id)}
 
@@ -600,7 +682,11 @@ class TableGames:
             stock = secret["stock"]
             if not stock:
                 return {"type": "game", "error": "Deste bitti.", "_direct": True}
-            hand.append(stock.pop())
+            drawn = stock.pop()
+            hand.append(drawn)
+            if table["kind"] == "okey":
+                rack = secret.setdefault("racks", {}).setdefault(peer_id, _pack_rack(hand, 28))
+                _place_tile_on_rack(rack, drawn["id"])
             pub["turn_phase"] = "discard"
             self._sync_okey_public(table)
             table["updated_at"] = _now()
@@ -613,7 +699,11 @@ class TableGames:
             pile = pub.setdefault("discards", {}).setdefault(str(left), [])
             if not pile:
                 return {"type": "game", "error": "Solda alınacak taş yok.", "_direct": True}
-            hand.append(pile.pop())
+            drawn = pile.pop()
+            hand.append(drawn)
+            if table["kind"] == "okey":
+                rack = secret.setdefault("racks", {}).setdefault(peer_id, _pack_rack(hand, 28))
+                _place_tile_on_rack(rack, drawn["id"])
             pub["turn_phase"] = "discard"
             self._sync_okey_public(table)
             table["updated_at"] = _now()
@@ -687,11 +777,17 @@ class TableGames:
             if not match:
                 return {"type": "game", "error": "Taş elde yok.", "_direct": True}
             hand.remove(match)
+            if table["kind"] == "okey":
+                rack = secret.setdefault("racks", {}).setdefault(peer_id, _pack_rack(hand + [match], 28))
+                _remove_tile_from_rack(rack, match["id"])
             pub.setdefault("discards", {}).setdefault(str(seat), []).append(match)
             # Bitme kontrolü: elde kalan taşlar geçerli perler mi?
             finish = False
             if table["kind"] == "okey":
                 finish = _hand_can_finish_okey(hand, okey)
+                if finish:
+                    secret["finish_pairs"] = _hand_is_pairs_finish(hand, okey)
+                    secret["finish_okey_discard"] = bool(match.get("is_okey") or match.get("joker") or _is_real_okey(match, okey))
             else:
                 # 101: açmış ve el boş veya kalanlar geçerli / işlenebilir — basit: el boş
                 finish = secret["has_opened"].get(peer_id) and (len(hand) == 0 or _hand_can_finish_okey(hand, okey))
@@ -717,8 +813,13 @@ class TableGames:
                             return {"type": "game", "error": "Taş elde yok.", "_direct": True}
                         check_hand = [t for t in hand if t["id"] != tile_id]
                         if not _hand_can_finish_okey(check_hand, okey):
-                            return {"type": "game", "error": "Geçerli perler yok.", "_direct": True}
+                            return {"type": "game", "error": "Geçerli perler yok — taş elinde kaldı.", "_direct": True}
                         hand.remove(match)
+                        if table["kind"] == "okey":
+                            rack = secret.setdefault("racks", {}).setdefault(peer_id, _pack_rack(hand + [match], 28))
+                            _remove_tile_from_rack(rack, match["id"])
+                            secret["finish_pairs"] = _hand_is_pairs_finish(check_hand, okey)
+                            secret["finish_okey_discard"] = bool(match.get("is_okey") or match.get("joker") or _is_real_okey(match, okey))
                         pub.setdefault("discards", {}).setdefault(str(seat), []).append(match)
                         self._finish_okey(table, peer_id)
                         self._sync_okey_public(table)
@@ -742,15 +843,133 @@ class TableGames:
 
         return {"type": "game", "error": "Geçersiz okey hamlesi.", "_direct": True}
 
-    def _auto_arrange(self, hand: list[dict[str, Any]], okey: dict[str, Any]) -> list[dict[str, Any]]:
-        tiles = sorted(hand, key=lambda t: (0 if t.get("joker") or t.get("is_okey") else 1, t.get("c") or "", t.get("v") or 0))
-        return tiles
+    def _auto_arrange(
+        self, hand: list[dict[str, Any]], okey: dict[str, Any], mode: str = "series"
+    ) -> tuple[list[dict[str, Any]], list[str | None]]:
+        if mode == "pairs":
+            groups = self._group_pairs(hand, okey)
+        else:
+            groups = self._group_series(hand, okey)
+        rack = _empty_rack(28)
+        cursor = 0
+        arranged: list[dict[str, Any]] = []
+        for group in groups:
+            if cursor > 0 and cursor < 28:
+                cursor += 1  # perler arası 1 boş yuva
+            for tile in group:
+                if cursor >= 28:
+                    _place_tile_on_rack(rack, tile["id"])
+                else:
+                    rack[cursor] = tile["id"]
+                    cursor += 1
+                arranged.append(tile)
+        return arranged, rack
+
+    def _group_pairs(self, hand: list[dict[str, Any]], okey: dict[str, Any]) -> list[list[dict[str, Any]]]:
+        remaining = list(hand)
+        groups: list[list[dict[str, Any]]] = []
+        used: set[str] = set()
+        # Önce normal eşler
+        for i, a in enumerate(remaining):
+            if a["id"] in used or a.get("joker") or _is_real_okey(a, okey):
+                continue
+            for b in remaining[i + 1 :]:
+                if b["id"] in used:
+                    continue
+                if b.get("joker") or _is_real_okey(b, okey):
+                    continue
+                if a.get("c") == b.get("c") and a.get("v") == b.get("v"):
+                    groups.append([a, b])
+                    used.add(a["id"])
+                    used.add(b["id"])
+                    break
+        wilds = [t for t in remaining if t["id"] not in used and (t.get("joker") or _is_real_okey(t, okey))]
+        singles = [t for t in remaining if t["id"] not in used and t not in wilds]
+        while singles and wilds:
+            groups.append([singles.pop(0), wilds.pop(0)])
+        while len(wilds) >= 2:
+            groups.append([wilds.pop(0), wilds.pop(0)])
+        for tile in singles + wilds:
+            groups.append([tile])
+        return groups
+
+    def _group_series(self, hand: list[dict[str, Any]], okey: dict[str, Any]) -> list[list[dict[str, Any]]]:
+        remaining = list(hand)
+        groups: list[list[dict[str, Any]]] = []
+        wilds = [t for t in remaining if t.get("joker") or _is_real_okey(t, okey)]
+        normals = [t for t in remaining if t not in wilds]
+
+        def take(ids: set[str]) -> None:
+            nonlocal normals, wilds
+            normals = [t for t in normals if t["id"] not in ids]
+            wilds = [t for t in wilds if t["id"] not in ids]
+
+        # Setler: aynı sayı, farklı renk
+        by_val: dict[int, list[dict[str, Any]]] = {}
+        for tile in normals:
+            by_val.setdefault(int(tile["v"]), []).append(tile)
+        for value, tiles in list(by_val.items()):
+            colors: dict[str, dict[str, Any]] = {}
+            for tile in tiles:
+                colors.setdefault(str(tile["c"]), tile)
+            uniq = list(colors.values())
+            while len(uniq) + len(wilds) >= 3 and len(uniq) >= 2:
+                need = max(0, 3 - len(uniq[:3]))
+                if need > len(wilds):
+                    break
+                pick = uniq[: min(4, len(uniq))]
+                used_w = [wilds.pop(0) for _ in range(max(0, 3 - len(pick)))]
+                group = pick[:3] + used_w if len(pick) < 3 else pick[:4]
+                if len(group) < 3:
+                    break
+                groups.append(group)
+                take({t["id"] for t in group})
+                uniq = [t for t in uniq if t["id"] not in {g["id"] for g in group}]
+
+        # Seriler: renk bazlı ardışık
+        by_color: dict[str, list[dict[str, Any]]] = {}
+        for tile in normals:
+            by_color.setdefault(str(tile["c"]), []).append(tile)
+        for color, tiles in by_color.items():
+            tiles = sorted(tiles, key=lambda t: int(t["v"]))
+            run: list[dict[str, Any]] = []
+            for tile in tiles:
+                if not run or int(tile["v"]) == int(run[-1]["v"]) + 1:
+                    run.append(tile)
+                elif int(tile["v"]) == int(run[-1]["v"]):
+                    continue
+                else:
+                    if len(run) >= 3:
+                        groups.append(list(run))
+                        take({t["id"] for t in run})
+                    run = [tile]
+            if len(run) >= 3:
+                groups.append(list(run))
+                take({t["id"] for t in run})
+
+        leftovers = sorted(
+            normals + wilds,
+            key=lambda t: (0 if t.get("joker") or t.get("is_okey") else 1, str(t.get("c") or ""), int(t.get("v") or 0)),
+        )
+        for tile in leftovers:
+            groups.append([tile])
+        return groups
 
     def _finish_okey(self, table: dict[str, Any], winner_id: str) -> None:
         okey = table["secret"]["okey"]
         table["phase"] = "ended"
         name = next((p["name"] for p in table["players"] if p and p["id"] == winner_id), "Oyuncu")
-        table["log"].append(name + " bitirdi!")
+        pairs = bool(table["secret"].get("finish_pairs"))
+        okey_discard = bool(table["secret"].get("finish_okey_discard"))
+        note = name + " bitirdi!"
+        bonus = 1
+        if pairs:
+            note = name + " çifte bitti!"
+            bonus += 1
+        if okey_discard:
+            note = name + " okey atarak bitti!"
+            bonus += 1
+        table["log"].append(note)
         if table["kind"] == "okey101":
             for seat in self._filled(table):
                 pid = seat["id"]
@@ -766,7 +985,7 @@ class TableGames:
                 table["scores"][pid] = table["scores"].get(pid, 0) + pen
             table["scores"][winner_id] = table["scores"].get(winner_id, 0)
         else:
-            table["scores"][winner_id] = table["scores"].get(winner_id, 0) + 1
+            table["scores"][winner_id] = table["scores"].get(winner_id, 0) + bonus
 
     def _move_pisti(self, table: dict[str, Any], peer_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         hand = table["hands"].setdefault(peer_id, [])
@@ -1070,13 +1289,32 @@ class TableGames:
             else:
                 self._bot_tavla(table, current["id"])
 
+    def _bot_tile_useful(self, hand: list[dict[str, Any]], tile: dict[str, Any], okey: dict[str, Any]) -> bool:
+        trial = hand + [tile]
+        before = len(self._group_series(hand, okey))
+        after = len(self._group_series(trial, okey))
+        # Daha az tekli grup = daha iyi
+        if after < before:
+            return True
+        # Eş veya aynı renk komşu
+        for other in hand:
+            if other.get("joker") or tile.get("joker") or _is_real_okey(other, okey) or _is_real_okey(tile, okey):
+                return True
+            if other.get("c") == tile.get("c") and abs(int(other.get("v") or 0) - int(tile.get("v") or 0)) <= 1:
+                return True
+            if other.get("v") == tile.get("v") and other.get("c") != tile.get("c"):
+                return True
+        return False
+
     def _bot_okey(self, table: dict[str, Any], peer_id: str) -> None:
         pub = table["public"]
         hand = table["hands"].setdefault(peer_id, [])
+        okey = table["secret"]["okey"]
         if pub.get("turn_phase") == "draw":
             left = self._prev_index(table)
             pile = pub.get("discards", {}).get(str(left)) or []
-            if pile:
+            top = pile[-1] if pile else None
+            if top and self._bot_tile_useful(hand, top, okey):
                 self._move_okey(table, peer_id, {"step": "draw_discard"})
             else:
                 self._move_okey(table, peer_id, {"step": "draw_stock"})
@@ -1087,14 +1325,16 @@ class TableGames:
         if table["phase"] != "play":
             return
         if pub.get("turn_phase") == "discard" and hand:
-            # Bitirme dene
-            okey = table["secret"]["okey"]
             for tile in list(hand):
                 remain = [t for t in hand if t["id"] != tile["id"]]
                 if table["kind"] == "okey" and _hand_can_finish_okey(remain, okey):
                     self._move_okey(table, peer_id, {"step": "finish", "tile_id": tile["id"]})
                     return
-            self._move_okey(table, peer_id, {"step": "discard", "tile_id": hand[-1]["id"]})
+            # Perleri koru: tek kalan / joker olmayan taşları tercih et
+            groups = self._group_series(hand, okey)
+            singles = [g[0] for g in groups if len(g) == 1 and not (g[0].get("joker") or _is_real_okey(g[0], okey))]
+            choice = singles[0] if singles else hand[-1]
+            self._move_okey(table, peer_id, {"step": "discard", "tile_id": choice["id"]})
 
     def _bot_pisti(self, table: dict[str, Any], peer_id: str) -> None:
         hand = table["hands"].get(peer_id) or []
