@@ -11,6 +11,18 @@ function onGameActivity(callback) {
 
 const desktopApi = {
   isDesktop: true,
+  minimize() {
+    ipcRenderer.send("desktop:minimize");
+  },
+  maximize() {
+    ipcRenderer.send("desktop:maximize");
+  },
+  close() {
+    ipcRenderer.send("desktop:close");
+  },
+  openExternal(url) {
+    ipcRenderer.send("desktop:open-external", String(url || ""));
+  },
   show() {
     ipcRenderer.send("desktop:show");
   },

@@ -36,8 +36,10 @@ def test_login_page_and_install_files_stay_public(monkeypatch, tmp_path):
     # Yeni logo girişsiz de gelir (giriş ekranında kullanılır) ve köşeleri şeffaf PNG'dir.
     assert logo_png.status_code == 200 and logo_png.content[:8] == b"\x89PNG\r\n\x1a\n"
     assert 'src="/static/bcd-logo.png"' in page.text
-    assert "Ekibe Katıl" in page.text
-    assert "Giriş" in page.text
+    assert "Hesap oluştur" in page.text
+    assert "Tekrar hoş geldiniz" in page.text
+    assert "E-posta ile giriş yap" in page.text
+    assert "auth-card" in page.text
     assert manifest.status_code == 200
     body = manifest.json()
     assert body["name"] == "BCD Ofis"
@@ -59,9 +61,9 @@ def test_login_page_and_install_files_stay_public(monkeypatch, tmp_path):
     assert 'href="/download/windows"' in browser.text
     assert app_page.status_code == 401
     assert "www-authenticate" not in app_page.headers
-    assert "Ekibe Katıl" in app_page.text
-    assert 'href="/download/windows"' in page.text
-    assert "Windows Uygulamasını İndir (.exe)" in page.text
+    assert "Hesap oluştur" in app_page.text or "Tekrar hoş geldiniz" in app_page.text
+    assert "login-panel" in page.text
+    assert "join-panel" in page.text
     assert missing.status_code == 404
     assert "henüz derlenmedi" in missing.json()["detail"]
     assert info.status_code == 200

@@ -151,6 +151,24 @@ function createTray() {
 }
 
 ipcMain.on("desktop:show", showMain);
+ipcMain.on("desktop:minimize", (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (win && !win.isDestroyed()) win.minimize();
+});
+ipcMain.on("desktop:maximize", (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (!win || win.isDestroyed()) return;
+  if (win.isMaximized()) win.unmaximize();
+  else win.maximize();
+});
+ipcMain.on("desktop:close", (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (win && !win.isDestroyed()) win.close();
+});
+ipcMain.on("desktop:open-external", (_event, url) => {
+  const target = String(url || "").trim();
+  if (/^https?:\/\//i.test(target)) shell.openExternal(target);
+});
 ipcMain.on("desktop:close-to-tray", (_event, enabled) => writeSettings({ closeToTray: Boolean(enabled) }));
 ipcMain.handle("desktop:get-close-to-tray", () => closeToTray());
 ipcMain.handle("desktop:get-activity-enabled", () => activityEnabled());
@@ -529,7 +547,8 @@ function createWindow(options) {
     minWidth: 960,
     minHeight: 640,
     show: false,
-    backgroundColor: "#121316",
+    frame: false,
+    backgroundColor: "#0b0b10",
     icon: path.join(__dirname, "icon.ico"),
     autoHideMenuBar: true,
     title: "BCD Ofis",

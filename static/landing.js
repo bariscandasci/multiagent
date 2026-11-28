@@ -67,7 +67,7 @@
       if (!meta || !info) return;
       const mb = info.bytes ? " · " + (info.bytes / (1024 * 1024)).toFixed(0) + " MB" : "";
       meta.textContent = info.available
-        ? "v1.3.1 — Setup.exe" + mb
+        ? "v1.3.2 — Setup.exe" + mb
         : "Kurulum dosyası hazırlanıyor";
     })
     .catch(() => {});
