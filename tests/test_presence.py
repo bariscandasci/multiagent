@@ -90,6 +90,14 @@ def test_two_employees_share_pose_chat_and_screen():
                 assert pose["z"] == -2.5
                 assert pose["sitting"] is True
                 assert own_pose["speaking"] is True
+                assert pose["scene"] == "default"
+                # 3D sahne (oda teması) yayınlanır; bilinmeyen değer varsayılana düşer.
+                second.send_json({"type": "pose", "x": 1, "z": 1, "yaw": 0, "state": "stand", "scene": "game"})
+                assert first.receive_json()["scene"] == "game"
+                second.receive_json()
+                second.send_json({"type": "pose", "x": 1, "z": 1, "yaw": 0, "state": "stand", "scene": "<x>"})
+                assert first.receive_json()["scene"] == "default"
+                second.receive_json()
 
                 second.send_json({"type": "media", "mode": "youtube", "youtubeId": "jNQXAC9IVRw"})
                 media = first.receive_json()

@@ -93,6 +93,15 @@ def _fold(value: str) -> str:
     return text.replace("i\u0307", "i")
 
 
+SCENES = {"default", "purple", "game"}
+
+
+def _scene(value: Any) -> str:
+    """3D oda sahnesi: bilinen temalardan biri, değilse varsayılan."""
+    text = str(value or "")
+    return text if text in SCENES else "default"
+
+
 def _label(value: Any, limit: int) -> str:
     text = " ".join(str(value or "").split())
     text = "".join(char for char in text if char.isprintable())
@@ -463,6 +472,7 @@ class PresenceHub:
             "state": peer.get("state") or ("sit" if peer["sitting"] else "stand"),
             "speaking": peer["speaking"],
             "muted": bool(peer.get("muted")),
+            "scene": peer.get("scene") or "default",
             "deaf": bool(peer.get("deaf")),
             "voice": peer["voice"],
             "voiceChannel": str(peer.get("voice_channel") or "") if peer["voice"] else "",
@@ -678,6 +688,9 @@ class PresenceHub:
                 peer["state"] = "sit" if peer["sitting"] else peer.get("state") or "stand"
             peer["speaking"] = bool(payload.get("speaking"))
             peer["muted"] = bool(payload.get("muted"))
+            # 3D sahne (oda teması): aynı ofiste farklı sahnedekiler birbirini görmez.
+            if "scene" in payload:
+                peer["scene"] = _scene(payload.get("scene"))
             return {"type": "pose", **self._motion(peer_id)}
         if kind == "voice":
             peer = self.peers[peer_id]
@@ -798,6 +811,7 @@ class PresenceHub:
             "state": peer.get("state") or ("sit" if peer["sitting"] else "stand"),
             "speaking": peer["speaking"],
             "muted": bool(peer.get("muted")),
+            "scene": peer.get("scene") or "default",
         }
 
     def _chat(self, peer_id: str, payload: dict[str, Any]) -> dict[str, Any] | None:

@@ -1279,7 +1279,11 @@ function makeGamingSetup(parent, x, accent) {
   // Oyuncu koltuğu: masaya bakar, karakter oturabilir.
   const chair = makeGamingChair(parent, x, -7.25, Math.PI, accent);
   blockFrom(chair, { game: true }, 0.05);
-  markSeat(chair).userData.gameRoom = true;
+  const seat = markSeat(chair);
+  seat.userData.gameRoom = true;
+  seat.userData.pc = true;
+  group.userData.kind = "pc";
+  group.userData.pcSeat = seat;
 }
 
 function makeGamingChair(parent, x, z, yaw, accent) {
@@ -1515,6 +1519,14 @@ function setGameRoomAgentsHidden(hidden) {
 }
 
 function applyOfficeTheme(name) {
+  applySceneTheme(name);
+  // Sahne değişti: diğer sahnedeki avatarlar hemen kalkar, yeni sahne herkese yayınlanır.
+  if (scene) renderRemotes();
+  poseStamp = 0;
+  publishPose();
+}
+
+function applySceneTheme(name) {
   const game = name === "game" || /oyun/i.test(String(name || ""));
   const wasGame = roomThemeName === "game" || /oyun/i.test(String(roomThemeName || ""));
   roomThemeName = name;
@@ -3230,6 +3242,40 @@ function standUp() {
   }
 }
 
+// ---- Oyun Odası bilgisayarları (static/minigames.js) ----
+function ownPcSeat() {
+  if (!ownSeatId) return null;
+  const seat = seats.find((item) => item.userData && item.userData.seatId === ownSeatId);
+  return seat && seat.userData.pc ? seat : null;
+}
+
+function openComputer() {
+  if (!window.bcdMiniGames || window.bcdMiniGameOpen) return;
+  if (pointerLocked()) releaseLook();
+  resetHeldKeys();
+  paintPcHint();
+  window.bcdMiniGames.open({
+    onClose: () => { resetHeldKeys(); paintPcHint(); },
+    onStand: () => { standUp(); paintPcHint(); },
+  });
+  paintPcHint();
+}
+
+let pcHint = null;
+function paintPcHint() {
+  const show = pose === "sit" && Boolean(ownPcSeat()) && !window.bcdMiniGameOpen && officeVisible();
+  if (!pcHint && !show) return;
+  if (!pcHint) {
+    pcHint = document.createElement("button");
+    pcHint.type = "button";
+    pcHint.className = "pc-hint";
+    pcHint.innerHTML = "Bilgisayarı Kullan / Mini Oyun Oyna <kbd>E</kbd>";
+    pcHint.addEventListener("click", openComputer);
+    (document.getElementById("office-floor") || document.body).appendChild(pcHint);
+  }
+  pcHint.hidden = !show;
+}
+
 function toggleSit() {
   if (!founder || !officeVisible()) return;
   if (!SEAT_POSITIONS.length) indexSeats();
@@ -3331,7 +3377,13 @@ function finishTravel() {
   pose = "stand";
 }
 
+let pcHintState = "";
 function poseFounder(time, moving) {
+  const hintState = pose + "|" + ownSeatId + "|" + Boolean(window.bcdMiniGameOpen);
+  if (hintState !== pcHintState) {
+    pcHintState = hintState;
+    paintPcHint();
+  }
   founder.position.y = 0;
   animateAvatar(founder, pose === "sit" ? "sit" : moving ? "walk" : "idle", time);
 }
@@ -4114,6 +4166,12 @@ function handleHits(hits) {
     if (playSurface && (String(owner.userData.kind || "").startsWith("okey-") || String(owner.userData.kind || "").startsWith("pisti-") || String(owner.userData.kind || "").startsWith("tavla-") || owner.userData.kind === "play-surface")) {
       return;
     }
+    if (owner.userData.kind === "pc") {
+      // Monitöre tıklama: o koltukta oturuyorsa bilgisayarı açar, değilse koltuğa oturur.
+      if (pose === "sit" && ownPcSeat() === owner.userData.pcSeat) openComputer();
+      else sitOn(owner.userData.pcSeat);
+      return;
+    }
     if (owner.userData.kind === "agent") {
       if (window.openAgentCard) window.openAgentCard(owner.userData.agent);
       else meetOfficeAgent(owner.userData.agent);
@@ -4323,7 +4381,9 @@ window.addEventListener("keydown", (event) => {
   if (event.code === "KeyE" && !event.repeat && officeVisible() && camMode !== "free") {
     if (!isTypingTarget(event.target) && !isTypingTarget(document.activeElement) && !event.metaKey && !event.ctrlKey && !event.altKey) {
       event.preventDefault();
-      toggleSit();
+      // Oyun Odası bilgisayarında oturuyorsa E bilgisayarı açar (kalkmak için WASD ya da Otur/Kalk).
+      if (pose === "sit" && ownPcSeat()) openComputer();
+      else toggleSit();
       return;
     }
   }
@@ -4350,6 +4410,8 @@ new MutationObserver(() => {
   resetHeldKeys();
   releaseLook();
   if (lookVeil) lookVeil.hidden = true;
+  // Odadan çıkınca bilgisayar ekranı da kapanır.
+  if (window.bcdMiniGames && window.bcdMiniGameOpen) window.bcdMiniGames.close(false);
 }).observe(document.body, { attributes: true, attributeFilter: ["data-view"] });
 window.addEventListener("keyup", (event) => {
   const flag = keyFlag(event.code);
@@ -5952,6 +6014,7 @@ function publishPose() {
     state: pose === "sit" ? "sit" : moving ? "walk" : "stand",
     speaking: Boolean(window.officeSpeaking) && !localMuted,
     muted: localMuted,
+    scene: currentScene(),
   });
   paintLocalBadge();
 }
@@ -6082,14 +6145,24 @@ function onOfficeEntered() {
   greetAdmin("self", founder);
 }
 
+// 3D sahne kimliği: oda teması (Gece Lounge = "default", "purple", Oyun Odası = "game").
+// Yalnız aynı sahnedeki kişiler çizilir; sahne değişince eski sahnenin avatarları kalkar.
+function currentScene() {
+  const name = String(roomThemeName || "default");
+  if (name === "game" || /oyun/i.test(name)) return "game";
+  return name === "purple" ? "purple" : "default";
+}
+
 function renderRemotes() {
   const seen = new Set();
+  const mine = currentScene();
   const seenUsers = new Set();
   const selfKey = String((window.officeIdentity && window.officeIdentity.username) || "").trim().toLocaleLowerCase("tr");
   pendingPeers.forEach((peer) => {
     if (!peer || !peer.id || !peer.name) return;
     const userKey = String(peer.userId || "").trim().toLocaleLowerCase("tr");
     if (userKey && userKey === selfKey) return;
+    if ((peer.scene || "default") !== mine) return;
     if (userKey && seenUsers.has(userKey)) return;
     if (userKey) seenUsers.add(userKey);
     seen.add(peer.id);
