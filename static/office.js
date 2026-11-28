@@ -895,10 +895,13 @@ let officeHemi = null;
 let officeAmbient = null;
 let officeRim = null;
 // Ekran sol duvarda: izleme önde (merkeze yakın, ekrana bakış), masalar sağ arka köşelerde.
+// Oyun salonu düzeni: sol duvar (büyük ekran) önünde dinlenme alanı, arka duvarda oyuncu
+// istasyonları, sağ tarafta iki kart / tavla masası, ön duvarda konsol rafı ve arcade makineleri.
 const GAME_TABLES = [
-  { id: "masa1", label: "Masa 1", x: 7.0, z: 5.6, seats: 4 },
-  { id: "masa2", label: "Masa 2", x: 7.0, z: -5.6, seats: 4 },
+  { id: "masa1", label: "Masa 1", x: 7.3, z: 3.9, seats: 4 },
+  { id: "masa2", label: "Masa 2", x: 7.3, z: -3.9, seats: 4 },
 ];
+const GAMING_SETUPS = [-6.0, -2.6, 0.8, 4.2];
 const gameTableMeta = Object.create(null);
 let interactiveGameMeshes = [];
 
@@ -1105,7 +1108,7 @@ function applyGameLighting(on) {
 }
 
 function clearGameRoom() {
-  const onGameSeat = pose === "sit" && seats.some((seat) => seat.userData && seat.userData.gameTable && seat.userData.seatId === ownSeatId);
+  const onGameSeat = pose === "sit" && seats.some((seat) => seat.userData && (seat.userData.gameTable || seat.userData.gameRoom) && seat.userData.seatId === ownSeatId);
   clearGamePlay();
   leaveGameTable({ silent: true });
   if (onGameSeat) standUp();
@@ -1117,7 +1120,7 @@ function clearGameRoom() {
   if (gameRoomGroup && scene) {
     const remove = [];
     seats.forEach((seat) => {
-      if (seat.userData && seat.userData.gameTable) remove.push(seat);
+      if (seat.userData && (seat.userData.gameTable || seat.userData.gameRoom)) remove.push(seat);
     });
     remove.forEach((seat) => {
       const index = seats.indexOf(seat);
@@ -1153,13 +1156,6 @@ function makeLoungeChair(parent, x, z, yaw, cushionHex = "#2dd4bf") {
   });
   parent.add(group);
   return group;
-}
-
-function makeStool(parent, x, z) {
-  const wood = standard(0x6b4226, { roughness: 0.48, metalness: 0.06 });
-  addMesh(parent, new THREE.CylinderGeometry(0.2, 0.18, 0.07, 18), wood, x, 0.54, z);
-  addMesh(parent, new THREE.CylinderGeometry(0.045, 0.055, 0.5, 10), wood, x, 0.25, z);
-  addMesh(parent, new THREE.TorusGeometry(0.14, 0.02, 8, 20), wood, x, 0.18, z).rotation.x = Math.PI / 2;
 }
 
 function buildGameTable(def) {
@@ -1200,108 +1196,14 @@ function buildGameTable(def) {
     chair.userData.gameLabel = def.label;
     chair.userData.gameSlot = def.id;
   });
-  // Köşe tabureler
-  [[1.45, 1.45], [-1.45, 1.45], [1.45, -1.45], [-1.45, -1.45]].forEach(([sx, sz]) => makeStool(group, sx, sz));
-  obstacles.push({ x: def.x, z: def.z, r: 1.85, game: true });
+  // Çarpışma: masa gövdesi kutu, sandalyeler ayrı küçük kutular (araları yürünebilir).
+  obstacles.push({ box: [def.x - 1.18, def.z - 1.18, def.x + 1.18, def.z + 1.18], x: def.x, z: def.z, r: 0, game: true });
+  angles.forEach((yaw) => {
+    const cx = def.x + Math.sin(yaw) * 1.72;
+    const cz = def.z + Math.cos(yaw) * 1.72;
+    obstacles.push({ x: cx, z: cz, r: 0.3, game: true });
+  });
   return group;
-}
-
-function makeCrescentSofa(parent, x, z, yaw) {
-  // Ekrana bakan yarım ay kanepe (kavisli sırt).
-  const group = new THREE.Group();
-  group.position.set(x, 0, z);
-  group.rotation.y = yaw;
-  const map = fabricTexture("#6b2d5c", "#ffffff14");
-  const cushion = new THREE.MeshStandardMaterial({ map, roughness: 0.9, metalness: 0.02 });
-  const frame = standard(0x2a1528, { roughness: 0.55 });
-  for (let i = -2; i <= 2; i += 1) {
-    const a = i * 0.32;
-    const cx = Math.sin(a) * 1.1;
-    const cz = Math.cos(a) * 0.55 - 0.2;
-    addMesh(group, new THREE.CylinderGeometry(0.38, 0.4, 0.28, 18), cushion, cx, 0.38, cz);
-    addMesh(group, new THREE.SphereGeometry(0.32, 16, 12), cushion, cx, 0.72, cz - 0.12);
-  }
-  addMesh(group, new THREE.TorusGeometry(1.15, 0.12, 8, 24, Math.PI), frame, 0, 0.55, -0.15, false).rotation.x = Math.PI / 2;
-  parent.add(group);
-  obstacles.push({ x, z, r: 1.45, game: true });
-}
-
-function makeRoundPouf(parent, x, z, hex) {
-  const map = fabricTexture(hex, "#00000022");
-  const mat = new THREE.MeshStandardMaterial({ map, roughness: 0.9 });
-  const pouf = new THREE.Mesh(new THREE.SphereGeometry(0.32, 20, 16), mat);
-  pouf.scale.set(1.2, 0.7, 1.2);
-  pouf.position.set(x, 0.28, z);
-  pouf.castShadow = true;
-  pouf.receiveShadow = true;
-  parent.add(pouf);
-}
-
-function makeDaybed(parent, x, z) {
-  const wood = standard(0x6b4226, { roughness: 0.45, metalness: 0.08 });
-  addMesh(parent, createRoundedBox(3.4, 0.16, 1.45, 0.12, 3), wood, x, 0.3, z);
-  addMesh(parent, createRoundedBox(3.45, 0.05, 1.5, 0.1, 2), wood, x, 0.4, z, false);
-  [[-1.35, -0.55], [0, -0.55], [1.35, -0.55], [-1.35, 0.55], [0, 0.55], [1.35, 0.55]].forEach(([dx, dz]) => {
-    addMesh(parent, new THREE.CylinderGeometry(0.04, 0.055, 0.28, 10), wood, x + dx, 0.14, z + dz);
-  });
-  const led = addMesh(
-    parent,
-    createRoundedBox(3.2, 0.025, 0.05, 0.02, 1),
-    standard(0xfbbf24, { emissive: 0xfbbf24, emissiveIntensity: 1.4, roughness: 0.35 }),
-    x,
-    0.42,
-    z + 0.68,
-    false,
-  );
-  led.castShadow = false;
-  const stripLight = new THREE.PointLight(0xffb347, 1.25, 5.5, 1.8);
-  stripLight.position.set(x, 0.7, z + 0.4);
-  parent.add(stripLight);
-  const poufColors = ["#c0265a", "#2563eb", "#d4af37", "#0d9488", "#7c3aed"];
-  poufColors.forEach((hex, index) => {
-    const map = fabricTexture(hex, "#00000022");
-    const mat = new THREE.MeshStandardMaterial({ map, roughness: 0.9, metalness: 0.02 });
-    const pouf = new THREE.Mesh(new THREE.SphereGeometry(0.28, 20, 16), mat);
-    pouf.scale.set(1.2, 0.58, 1.1);
-    pouf.position.set(x - 1.2 + index * 0.6, 0.58, z + (index % 2 ? 0.18 : -0.12));
-    pouf.castShadow = true;
-    pouf.receiveShadow = true;
-    parent.add(pouf);
-  });
-  obstacles.push({ x, z, r: 1.85, game: true });
-}
-
-function makeCoffeeTable(parent, x, z) {
-  const wood = standard(0x5a3420, { roughness: 0.48, metalness: 0.08 });
-  addMesh(parent, createRoundedBox(1.15, 0.08, 0.72, 0.1, 3), wood, x, 0.42, z);
-  [[-0.42, -0.24], [0.42, -0.24], [-0.42, 0.24], [0.42, 0.24]].forEach(([lx, lz]) => {
-    addMesh(parent, new THREE.CylinderGeometry(0.03, 0.045, 0.4, 10), wood, x + lx, 0.2, z + lz);
-  });
-  // Kitap yığını
-  addMesh(parent, createRoundedBox(0.22, 0.03, 0.16, 0.01, 1), standard(0x1e3a5f), x - 0.22, 0.48, z + 0.08, false);
-  addMesh(parent, createRoundedBox(0.2, 0.03, 0.15, 0.01, 1), standard(0x7c2d12), x - 0.2, 0.51, z + 0.06, false);
-  addMesh(parent, createRoundedBox(0.18, 0.03, 0.14, 0.01, 1), standard(0x365314), x - 0.18, 0.54, z + 0.05, false);
-  // Küçük saksı
-  addMesh(parent, new THREE.CylinderGeometry(0.06, 0.05, 0.09, 12), standard(0xc47a45), x + 0.28, 0.5, z - 0.1, false);
-  addMesh(parent, new THREE.SphereGeometry(0.08, 12, 10), standard(0x3e8f55), x + 0.28, 0.58, z - 0.1, false);
-  obstacles.push({ x, z, r: 0.75, game: true });
-}
-
-function makeConsoleUnit(parent, x, z) {
-  const wood = standard(0x4a2c1a, { roughness: 0.5, metalness: 0.08 });
-  addMesh(parent, createRoundedBox(4.4, 0.55, 0.55, 0.08, 2), wood, x, 0.35, z);
-  addMesh(parent, createRoundedBox(4.5, 0.06, 0.6, 0.06, 2), wood, x, 0.66, z);
-  [-1.5, -0.5, 0.5, 1.5].forEach((dx) => {
-    addMesh(parent, createRoundedBox(0.9, 0.35, 0.04, 0.03, 1), standard(0x2a1a12), x + dx, 0.35, z + 0.26, false);
-  });
-  makePlant(parent, x - 1.7, z - 0.05);
-  makePlant(parent, x + 1.7, z - 0.05);
-  addMesh(parent, createRoundedBox(0.35, 0.08, 0.16, 0.03, 1), standard(0x111827), x - 0.3, 0.74, z, false);
-  addMesh(parent, createRoundedBox(0.35, 0.08, 0.16, 0.03, 1), standard(0x1f2937), x + 0.25, 0.74, z + 0.05, false);
-  const glow = new THREE.PointLight(0xff9f5a, 0.85, 5, 1.7);
-  glow.position.set(x, 1.1, z + 0.4);
-  parent.add(glow);
-  obstacles.push({ x, z, r: 2.2, game: true });
 }
 
 function makeFloorLamp(parent, x, z) {
@@ -1311,9 +1213,122 @@ function makeFloorLamp(parent, x, z) {
   addMesh(parent, new THREE.CylinderGeometry(0.24, 0.32, 0.3, 16), standard(0xffd7a8, { emissive: 0xff9f5a, emissiveIntensity: 0.7, roughness: 0.55 }), x, 1.7, z, false);
   const light = new THREE.PointLight(0xff9f5a, 1.55, 7.5, 1.55);
   light.position.set(x, 1.65, z);
-  light.castShadow = true;
-  light.shadow.mapSize.set(512, 512);
+  light.castShadow = false; // gölge yalnız ana güneş ışığında (performans)
   parent.add(light);
+}
+
+// Ortak koltuk modülü: oyun salonunda da aynı ölçü ve çarpışma kutusu.
+function makeSofaModuleFor(parent, x, z, yaw, fabric, frame, arms, tags) {
+  const group = new THREE.Group();
+  group.position.set(x, 0, z);
+  group.rotation.y = yaw;
+  addMesh(group, createRoundedBox(0.8, 0.26, 0.74, 0.05, 2), frame, 0, 0.16, -0.04);
+  addMesh(group, createRoundedBox(0.76, 0.14, 0.62, 0.06, 2), fabric, 0, 0.38, 0.0, false);
+  addMesh(group, createRoundedBox(0.8, 0.46, 0.16, 0.06, 2), fabric, 0, 0.58, -0.33, false);
+  arms.forEach((side) => addMesh(group, createRoundedBox(0.14, 0.34, 0.74, 0.05, 2), fabric, side * 0.42, 0.42, -0.04, false));
+  parent.add(group);
+  blockFrom(group, tags);
+  const seat = markSeat(group);
+  if (tags && tags.game) seat.userData.gameRoom = true;
+  return seat;
+}
+
+function makeControllerTable(parent, x, z) {
+  const group = new THREE.Group();
+  group.position.set(x, 0, z);
+  const top = standard(0x14121c, { roughness: 0.3, metalness: 0.3 });
+  addMesh(group, createRoundedBox(0.7, 0.36, 1.3, 0.05, 2), top, 0, 0.18, 0);
+  const pad = standard(0x111827, { roughness: 0.45 });
+  [[0.05, -0.3, 0x22d3ee], [-0.05, 0.25, 0xa855f7]].forEach(([px, pz, hex]) => {
+    addMesh(group, createRoundedBox(0.2, 0.04, 0.13, 0.03, 2), pad, px, 0.385, pz, false);
+    addMesh(group, new THREE.BoxGeometry(0.06, 0.008, 0.02), standard(hex, { emissive: hex, emissiveIntensity: 1.2 }), px, 0.41, pz + 0.04, false);
+  });
+  parent.add(group);
+  blockFrom(group, { game: true });
+}
+
+function makeGamingSetup(parent, x, accent) {
+  // Arka duvara yaslı geniş masa; oyuncu duvara (−z) bakar.
+  const group = new THREE.Group();
+  group.position.set(x, 0, -8.2);
+  const desk = standard(0x15151b, { roughness: 0.4, metalness: 0.25 });
+  addMesh(group, createRoundedBox(1.9, 0.05, 0.8, 0.02, 2), desk, 0, 0.75, 0);
+  [-0.9, 0.9].forEach((lx) => addMesh(group, new THREE.BoxGeometry(0.05, 0.73, 0.7), desk, lx, 0.365, 0, false));
+  const glow = standard(accent, { emissive: accent, emissiveIntensity: 1.5 });
+  addMesh(group, new THREE.BoxGeometry(1.8, 0.015, 0.015), glow, 0, 0.72, 0.4, false);
+  // Çift monitör (oyuncuya, +z'ye dönük)
+  const bezel = standard(0x0b0b10, { roughness: 0.4 });
+  [-0.36, 0.36].forEach((mx, index) => {
+    const screen = addMesh(group, new THREE.BoxGeometry(0.66, 0.38, 0.03), bezel, mx, 1.12, -0.18);
+    screen.rotation.y = index ? -0.18 : 0.18;
+    const face = addMesh(group, new THREE.PlaneGeometry(0.62, 0.34), new THREE.MeshBasicMaterial({ color: index ? 0x1e3a8a : 0x312e81, toneMapped: false }), mx, 1.12, -0.16, false);
+    face.rotation.y = screen.rotation.y;
+    addMesh(group, new THREE.CylinderGeometry(0.015, 0.015, 0.28, 8), bezel, mx, 0.9, -0.2, false);
+  });
+  addMesh(group, createRoundedBox(0.46, 0.02, 0.15, 0.01, 1), bezel, -0.1, 0.785, 0.12, false);
+  addMesh(group, new THREE.BoxGeometry(0.42, 0.004, 0.3), standard(0x1f2937), 0.4, 0.778, 0.12, false);
+  addMesh(group, createRoundedBox(0.06, 0.03, 0.1, 0.015, 1), bezel, 0.42, 0.795, 0.12, false);
+  // RGB kasa (masanın yanında yerde)
+  const tower = new THREE.Group();
+  tower.position.set(1.18, 0, 0.05);
+  addMesh(tower, createRoundedBox(0.24, 0.5, 0.48, 0.02, 2), bezel, 0, 0.25, 0);
+  addMesh(tower, new THREE.BoxGeometry(0.005, 0.42, 0.4), glow, -0.123, 0.26, 0, false);
+  group.add(tower);
+  parent.add(group);
+  blockFrom(group, { game: true });
+  // Oyuncu koltuğu: masaya bakar, karakter oturabilir.
+  const chair = makeGamingChair(parent, x, -7.25, Math.PI, accent);
+  blockFrom(chair, { game: true }, 0.05);
+  markSeat(chair).userData.gameRoom = true;
+}
+
+function makeGamingChair(parent, x, z, yaw, accent) {
+  const group = new THREE.Group();
+  group.position.set(x, 0, z);
+  group.rotation.y = yaw;
+  const dark = standard(0x111114, { roughness: 0.5, metalness: 0.3 });
+  const trim = standard(accent, { roughness: 0.5 });
+  for (let leg = 0; leg < 5; leg += 1) {
+    const angle = (leg / 5) * Math.PI * 2;
+    const spoke = addMesh(group, new THREE.BoxGeometry(0.04, 0.035, 0.3), dark, Math.sin(angle) * 0.14, 0.05, Math.cos(angle) * 0.14, false);
+    spoke.rotation.y = angle;
+  }
+  addMesh(group, new THREE.CylinderGeometry(0.03, 0.035, 0.34, 10), dark, 0, 0.24, 0, false);
+  addMesh(group, createRoundedBox(0.52, 0.1, 0.5, 0.05, 2), dark, 0, 0.44, 0);
+  addMesh(group, createRoundedBox(0.5, 0.78, 0.1, 0.05, 2), dark, 0, 0.88, -0.25);
+  addMesh(group, new THREE.BoxGeometry(0.16, 0.7, 0.02), trim, 0, 0.9, -0.195, false);
+  addMesh(group, createRoundedBox(0.3, 0.12, 0.08, 0.04, 2), trim, 0, 1.2, -0.19, false);
+  [-1, 1].forEach((side) => addMesh(group, createRoundedBox(0.06, 0.04, 0.3, 0.015, 1), dark, side * 0.27, 0.66, 0, false));
+  parent.add(group);
+  return group;
+}
+
+function makeConsoleShelf(parent, x, z) {
+  const group = new THREE.Group();
+  group.position.set(x, 0, z);
+  group.rotation.y = Math.PI;
+  const wood = standard(0x1c1622, { roughness: 0.5 });
+  addMesh(group, createRoundedBox(3.2, 0.6, 0.5, 0.04, 2), wood, 0, 0.3, 0);
+  [-1.05, 0, 1.05].forEach((dx) => addMesh(group, createRoundedBox(0.95, 0.4, 0.02, 0.02, 1), standard(0x2a2233), dx, 0.3, 0.25, false));
+  const box = standard(0x0f172a, { roughness: 0.4 });
+  addMesh(group, createRoundedBox(0.42, 0.09, 0.3, 0.02, 1), box, -0.8, 0.65, 0, false);
+  addMesh(group, createRoundedBox(0.36, 0.08, 0.26, 0.02, 1), standard(0xe5e7eb, { roughness: 0.35 }), 0.1, 0.64, 0, false);
+  addMesh(group, new THREE.BoxGeometry(3.0, 0.015, 0.015), standard(0x22d3ee, { emissive: 0x22d3ee, emissiveIntensity: 1.3 }), 0, 0.02, 0.26, false);
+  parent.add(group);
+  blockFrom(group, { game: true });
+}
+
+function makeArcade(parent, x, z, accent) {
+  const group = new THREE.Group();
+  group.position.set(x, 0, z);
+  group.rotation.y = Math.PI; // ön yüzü odaya
+  const body = standard(0x15121c, { roughness: 0.45 });
+  addMesh(group, createRoundedBox(0.8, 1.8, 0.7, 0.04, 2), body, 0, 0.9, 0);
+  addMesh(group, new THREE.PlaneGeometry(0.6, 0.45), new THREE.MeshBasicMaterial({ color: accent, toneMapped: false }), 0, 1.35, 0.355, false);
+  addMesh(group, createRoundedBox(0.72, 0.06, 0.3, 0.02, 1), standard(0x22222b), 0, 0.98, 0.42, false);
+  addMesh(group, new THREE.PlaneGeometry(0.7, 0.16), new THREE.MeshBasicMaterial({ color: accent, toneMapped: false }), 0, 1.72, 0.356, false);
+  parent.add(group);
+  blockFrom(group, { game: true });
 }
 
 function buildGameRoom() {
@@ -1401,48 +1416,30 @@ function buildGameRoom() {
     corner.rotation.y = rot;
   });
 
-  // Oval izleme platformu + halı (ekrana dönük, sol/ön odak)
-  const ovalPlat = addMesh(gameRoomGroup, new THREE.CylinderGeometry(3.4, 3.55, 0.06, 48), standard(0x4a2c1a, { roughness: 0.6 }), -3.2, 0.03, 0, false);
-  ovalPlat.scale.set(1.35, 1, 1);
+  // Dinlenme alanı: sol duvardaki büyük ekranın karşısında düz kanepe, sehpa (oyun kolları), halı.
   const watchRug = new THREE.Mesh(
-    new THREE.CircleGeometry(2.8, 64),
-    new THREE.MeshStandardMaterial({ map: rugTexture("#1e3a5f", "#0f172a"), roughness: 0.92 }),
+    new THREE.PlaneGeometry(4.6, 5.2),
+    new THREE.MeshStandardMaterial({ map: rugTexture("#1e1b3a", "#22d3ee"), roughness: 0.92 }),
   );
   watchRug.rotation.x = -Math.PI / 2;
-  watchRug.position.set(-3.2, 0.06, 0);
-  watchRug.scale.set(1.35, 1, 1);
+  watchRug.position.set(-7.4, 0.012, 0);
   watchRug.receiveShadow = true;
   gameRoomGroup.add(watchRug);
-
-  // Yarım ay mor kanepeler ekrana (-X) bakacak şekilde + orta sehpa
-  makeCrescentSofa(gameRoomGroup, -2.0, 1.85, -Math.PI / 2);
-  makeCrescentSofa(gameRoomGroup, -2.0, -1.85, -Math.PI / 2);
-  makeCoffeeTable(gameRoomGroup, -3.2, 0);
-  makeRoundPouf(gameRoomGroup, -4.6, 1.1, "#c0265a");
-  makeRoundPouf(gameRoomGroup, -4.6, -1.1, "#0d9488");
-  makeRoundPouf(gameRoomGroup, -5.2, 0, "#d4af37");
-  makeRoundPouf(gameRoomGroup, -3.6, 2.4, "#7c3aed");
-  makeRoundPouf(gameRoomGroup, -3.6, -2.4, "#2563eb");
-  makeDaybed(gameRoomGroup, 8.4, 0.2);
-  makeFloorLamp(gameRoomGroup, -8.6, -6.2);
-  makeFloorLamp(gameRoomGroup, -8.6, 6.2);
-  makeFloorLamp(gameRoomGroup, 9.0, 0);
-  // Duvar aplikleri
-  [[-10.5, -4.5], [-10.5, 4.5], [10.5, -4.8], [10.5, 4.8]].forEach(([ax, az]) => {
-    const sconce = addMesh(
-      gameRoomGroup,
-      new THREE.BoxGeometry(0.12, 0.28, 0.18),
-      standard(0xd4af37, { emissive: 0xffc27a, emissiveIntensity: 0.85, roughness: 0.4 }),
-      ax,
-      2.4,
-      az,
-      false,
-    );
-    sconce.castShadow = false;
-    const glow = new THREE.PointLight(0xffc27a, 0.7, 5, 1.8);
-    glow.position.set(ax > 0 ? ax - 0.4 : ax + 0.4, 2.3, az);
-    gameRoomGroup.add(glow);
+  const sofaFabric = new THREE.MeshStandardMaterial({ map: fabricTexture("#3b1d5c", "#ffffff12"), roughness: 0.88 });
+  const sofaFrame = standard(0x1b1226, { roughness: 0.5 });
+  [-0.82, 0, 0.82].forEach((dz, index) => {
+    makeSofaModuleFor(gameRoomGroup, -5.4, dz, -Math.PI / 2, sofaFabric, sofaFrame, index === 0 ? [-1] : index === 2 ? [1] : [], { game: true });
   });
+  makeControllerTable(gameRoomGroup, -7.3, 0);
+  // Arka duvar: oyuncu istasyonları (L masa, çift monitör, RGB kasa, oyuncu koltuğu)
+  const rgb = [0xa855f7, 0x22d3ee, LOUNGE_GOLD, 0xa855f7];
+  GAMING_SETUPS.forEach((x, index) => makeGamingSetup(gameRoomGroup, x, rgb[index]));
+  // Ön duvar: konsol rafı ve iki arcade makinesi
+  makeConsoleShelf(gameRoomGroup, 2.2, 8.55);
+  makeArcade(gameRoomGroup, -7.6, 8.35, 0x22d3ee);
+  makeArcade(gameRoomGroup, -6.4, 8.35, 0xa855f7);
+  // Köşe kavisleri yürünemez
+  [[-10.4, -8.4], [10.4, -8.4], [-10.4, 8.4], [10.4, 8.4]].forEach(([cx, cz]) => obstacles.push({ x: cx, z: cz, r: 0.95, game: true }));
 
   const signMap = canvasTexture(640, 160, (ctx, width, height) => {
     ctx.fillStyle = "#1a0a18";
@@ -1473,28 +1470,21 @@ function buildGameRoom() {
   violet.position.set(-5, 3.0, 0);
   gameRoomGroup.add(violet);
 
-  // Gömme tavan LED şeritleri (sarkıt yok)
-  const ledMat = standard(0xffe0b8, { emissive: 0xffc27a, emissiveIntensity: 1.2, roughness: 0.35 });
-  [[0, -7.5], [0, 7.5], [-8.5, 0], [8.5, 0]].forEach(([x, z], index) => {
-    const strip = addMesh(
-      gameRoomGroup,
-      new THREE.BoxGeometry(index < 2 ? 14 : 0.12, 0.04, index < 2 ? 0.12 : 12),
-      ledMat,
-      x,
-      4.95,
-      z,
-      false,
-    );
-    strip.castShadow = false;
-    const soft = new THREE.PointLight(0xffc27a, 0.85, 10, 1.8);
-    soft.position.set(x * 0.6, 4.2, z * 0.6);
-    gameRoomGroup.add(soft);
+  // Dengeli RGB ambiyansı: mor / camgöbeği / altın tavan şeritleri, gölgesiz dolgu ışıkları.
+  [[0, -8.82, 20, 0.06, 0xa855f7], [0, 8.82, 20, 0.06, 0x22d3ee], [-10.82, 0, 0.06, 16, LOUNGE_GOLD], [10.82, 0, 0.06, 16, 0xa855f7]].forEach(([x, z, w, d, hex]) => {
+    addMesh(gameRoomGroup, new THREE.BoxGeometry(w, 0.04, d), standard(hex, { emissive: hex, emissiveIntensity: 1.4, roughness: 0.3 }), x, WALL_HEIGHT - 0.12, z, false);
+  });
+  [[-6.5, -6, 0xa855f7], [6.5, 0, 0x22d3ee], [-6.5, 4, LOUNGE_GOLD]].forEach(([x, z, hex]) => {
+    const glow = new THREE.PointLight(hex, 0.75, 11, 1.8);
+    glow.position.set(x, 4.2, z);
+    gameRoomGroup.add(glow);
   });
   const wainscot = standard(0x4a2c1a, { roughness: 0.55 });
   addMesh(gameRoomGroup, new THREE.BoxGeometry(20.2, 1.05, 0.08), wainscot, 0, 0.55, -8.78, false);
-  makePlant(gameRoomGroup, -9.0, -5.5);
-  makePlant(gameRoomGroup, -9.0, 5.5);
-  makePlant(gameRoomGroup, 9.0, 0);
+  makeBigPlant(gameRoomGroup, 9.3, -7.2);
+  obstacles.push({ x: 9.3, z: -7.2, r: 0.42, game: true });
+  makeBigPlant(gameRoomGroup, 9.3, 7.2);
+  obstacles.push({ x: 9.3, z: 7.2, r: 0.42, game: true });
 
   GAME_TABLES.forEach((def) => gameRoomGroup.add(buildGameTable(def)));
   scene.add(gameRoomGroup);
@@ -1520,6 +1510,8 @@ function setGameRoomAgentsHidden(hidden) {
     if (entry.group) entry.group.visible = !hidden;
     if (entry.tag) entry.tag.style.display = hidden ? "none" : "";
   });
+  // Gizli bot masaları oyun salonunda görünmez duvar gibi takılmasın.
+  obstacles.forEach((item) => { if (item.bot) item.off = Boolean(hidden); });
 }
 
 function applyOfficeTheme(name) {
@@ -1534,7 +1526,7 @@ function applyOfficeTheme(name) {
     clearGameRoom();
     setMeetingCornerVisible(true);
     if (wasGame) setGameRoomAgentsHidden(false);
-    if (scene && scene.fog) scene.fog.color.set(0xd9d2c6);
+    if (scene && scene.fog) scene.fog.color.set(LOUNGE_FOG);
   }
 }
 
@@ -2419,21 +2411,37 @@ function buildShell() {
   signLight.position.set(0.2, 4.1, -7.2);
   scene.add(signLight);
 
-  buildCornerDecor();
 }
 
 // Dört dış köşe: duvar dibinde ayaklı lambader + yanında saksı bitkisi. Yürüme alanına taşmaz.
-function buildCornerDecor() {
+function buildCornerDecor(parent) {
   CORNERS.forEach(([sx, sz]) => {
     const lampX = sx * 10.35;
     const lampZ = sz * 8.35;
-    makeFloorLamp(scene, lampX, lampZ);
-    obstacles.push({ x: lampX, z: lampZ, r: 0.3 });
-    const plantX = sx * 9.45;
-    const plantZ = sz * 8.4;
-    makePlant(scene, plantX, plantZ);
-    obstacles.push({ x: plantX, z: plantZ, r: 0.28 });
+    makeFloorLamp(parent, lampX, lampZ);
+    obstacles.push({ x: lampX, z: lampZ, r: 0.3, meeting: true });
+    const plantX = sx * 9.35;
+    const plantZ = sz * 8.3;
+    makeBigPlant(parent, plantX, plantZ);
+    obstacles.push({ x: plantX, z: plantZ, r: 0.42, meeting: true });
   });
+}
+
+// Büyük yapraklı salon bitkisi (köşeler). Yapraklar tek geometriden örneklenir.
+const LEAF_GEOMETRY = new THREE.SphereGeometry(0.16, 10, 8);
+function makeBigPlant(parent, x, z) {
+  const pot = addMesh(parent, new THREE.CylinderGeometry(0.3, 0.24, 0.5, 18), standard(0x2a2420, { roughness: 0.6 }), x, 0.25, z);
+  pot.castShadow = false;
+  addMesh(parent, new THREE.CylinderGeometry(0.02, 0.025, 0.9, 6), standard(0x5b4630), x, 0.9, z, false);
+  const leaf = standard(0x2f7a45, { roughness: 0.65 });
+  for (let i = 0; i < 9; i += 1) {
+    const a = i * 2.4;
+    const h = 0.75 + (i % 3) * 0.28;
+    const r = 0.16 + (i % 3) * 0.08;
+    const mesh = addMesh(parent, LEAF_GEOMETRY, leaf, x + Math.cos(a) * r, h, z + Math.sin(a) * r, false);
+    mesh.scale.set(1.5, 0.45, 0.8);
+    mesh.rotation.y = a;
+  }
 }
 
 // Şirket logosu: tabelanın altında, doğrudan krem duvarın üstünde.
@@ -2629,53 +2637,173 @@ function buildStations() {
   applyStations();
 }
 
-// U-şekilli toplantı köşesi: koltuk modülleri ayrı oturma yerleridir (E ile oturulur).
-// Taban koltuğu panoya (−z) bakar; yan koltuklar içe bakar; ortada alçak sehpa.
+// Lounge koltuk modülü: her modül ayrı oturma yeridir (E ile oturulur); çarpışma kutusu gövdeyle aynı.
+function makeSofaModule(parent, x, z, yaw, fabric, frame, arms) {
+  return makeSofaModuleFor(parent, x, z, yaw, fabric, frame, arms, { meeting: true });
+}
+
+// ---- Gece Lounge: L koltuk takımı, sehpa, halı, kahve barı, kitaplık, tablolar, pencereler, LED ----
+// Hepsi tek grupta; oyun salonu temasında grup (oturma yerleri ve engelleriyle) kalkar.
 let meetingGroup = null;
 const meetingSeats = [];
+const LOUNGE_GOLD = 0xd4af37;
+const LOUNGE_FOG = 0x2a221c; // sıcak, koyu derinlik sisi
 
-function makeSofaModule(parent, x, z, yaw, fabric, frame, arms) {
+function makeLoungeTable(parent, x, z) {
+  const group = new THREE.Group();
+  group.position.set(x, 0, z);
+  const wood = standard(0x4a2f1d, { roughness: 0.45 });
+  const glass = new THREE.MeshStandardMaterial({ color: 0x9fb4c8, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.35 });
+  addMesh(group, createRoundedBox(1.4, 0.05, 0.75, 0.03, 2), glass, 0, 0.42, 0, false);
+  addMesh(group, createRoundedBox(1.3, 0.06, 0.65, 0.03, 2), wood, 0, 0.14, 0);
+  [[-0.6, -0.28], [0.6, -0.28], [-0.6, 0.28], [0.6, 0.28]].forEach(([lx, lz]) => {
+    addMesh(group, new THREE.BoxGeometry(0.05, 0.4, 0.05), wood, lx, 0.21, lz, false);
+  });
+  // Kahve fincanları, dergi, küçük bitki
+  const cup = standard(0xf5efe6, { roughness: 0.35 });
+  [[-0.35, 0.1], [0.05, -0.18]].forEach(([cx, cz]) => {
+    addMesh(group, new THREE.CylinderGeometry(0.045, 0.038, 0.08, 14), cup, cx, 0.485, cz, false);
+    addMesh(group, new THREE.CylinderGeometry(0.075, 0.075, 0.008, 16), cup, cx, 0.448, cz, false);
+  });
+  const mag = addMesh(group, new THREE.BoxGeometry(0.3, 0.012, 0.22), standard(0x8b2635, { roughness: 0.6 }), 0.3, 0.452, 0.12, false);
+  mag.rotation.y = 0.35;
+  addMesh(group, new THREE.CylinderGeometry(0.06, 0.05, 0.09, 12), standard(0xc47a45), -0.05, 0.49, 0.18, false);
+  addMesh(group, new THREE.SphereGeometry(0.08, 10, 8), standard(0x3e8f55), -0.05, 0.57, 0.18, false);
+  parent.add(group);
+  blockFrom(group, { meeting: true });
+  return group;
+}
+
+function makeCoffeeBar(parent, x, z) {
+  // Ön duvara yaslı kahve istasyonu: tezgâh, kahve makinesi, fincanlar, raf.
+  const group = new THREE.Group();
+  group.position.set(x, 0, z);
+  const wood = standard(0x3a2516, { roughness: 0.5 });
+  const top = standard(0x1d1a18, { roughness: 0.25, metalness: 0.2 });
+  addMesh(group, createRoundedBox(2.4, 0.95, 0.6, 0.04, 2), wood, 0, 0.475, 0);
+  addMesh(group, createRoundedBox(2.5, 0.05, 0.66, 0.02, 2), top, 0, 0.975, 0, false);
+  const led = standard(LOUNGE_GOLD, { emissive: LOUNGE_GOLD, emissiveIntensity: 1.3 });
+  addMesh(group, new THREE.BoxGeometry(2.3, 0.02, 0.02), led, 0, 0.9, -0.31, false);
+  const steel = standard(0xb8bcc2, { metalness: 0.75, roughness: 0.3 });
+  addMesh(group, createRoundedBox(0.42, 0.42, 0.34, 0.04, 2), steel, -0.7, 1.21, 0.05);
+  addMesh(group, new THREE.BoxGeometry(0.12, 0.04, 0.1), standard(0x111111), -0.7, 1.08, -0.15, false);
+  const cup = standard(0xf5efe6, { roughness: 0.35 });
+  [-0.15, 0.05, 0.25, 0.45].forEach((cx) => addMesh(group, new THREE.CylinderGeometry(0.04, 0.035, 0.08, 12), cup, cx, 1.04, 0.1, false));
+  // Duvar rafı + şişeler / kavanozlar
+  addMesh(group, new THREE.BoxGeometry(2.0, 0.04, 0.24), wood, 0, 2.0, 0.18, false);
+  [0x7c3aed, 0x0f766e, LOUNGE_GOLD, 0xb45309, 0x1d4ed8].forEach((hex, index) => {
+    addMesh(group, new THREE.CylinderGeometry(0.05, 0.05, 0.22, 10), standard(hex, { roughness: 0.25, metalness: 0.2 }), -0.8 + index * 0.4, 2.13, 0.18, false);
+  });
+  group.rotation.y = Math.PI; // yüzü odaya (−z)
+  parent.add(group);
+  blockFrom(group, { meeting: true });
+}
+
+function makeBookshelf(parent, x, z, yaw) {
   const group = new THREE.Group();
   group.position.set(x, 0, z);
   group.rotation.y = yaw;
-  addMesh(group, createRoundedBox(0.8, 0.26, 0.74, 0.05, 2), frame, 0, 0.16, -0.04);
-  addMesh(group, createRoundedBox(0.76, 0.14, 0.62, 0.06, 2), fabric, 0, 0.38, 0.0);
-  addMesh(group, createRoundedBox(0.8, 0.46, 0.16, 0.06, 2), fabric, 0, 0.58, -0.33);
-  arms.forEach((side) => addMesh(group, createRoundedBox(0.14, 0.34, 0.74, 0.05, 2), fabric, side * 0.42, 0.42, -0.04));
+  const wood = standard(0x3a2516, { roughness: 0.55 });
+  addMesh(group, new THREE.BoxGeometry(1.8, 2.3, 0.04), wood, 0, 1.15, -0.17);
+  [-0.88, 0.88].forEach((lx) => addMesh(group, new THREE.BoxGeometry(0.04, 2.3, 0.36), wood, lx, 1.15, 0, false));
+  const colors = [0x8b2635, 0x1e3a5f, 0x365314, 0xb45309, 0x4c1d95, 0xd4af37, 0x0f766e];
+  [0.02, 0.58, 1.14, 1.7, 2.26].forEach((y, row) => {
+    addMesh(group, new THREE.BoxGeometry(1.76, 0.04, 0.34), wood, 0, y, 0, false);
+    if (row === 4) return;
+    let cursor = -0.8;
+    for (let i = 0; cursor < 0.6; i += 1) {
+      const width = 0.05 + ((i * 7 + row * 3) % 4) * 0.012;
+      const height = 0.32 + ((i * 5 + row) % 3) * 0.05;
+      addMesh(group, new THREE.BoxGeometry(width, height, 0.24), standard(colors[(i + row * 2) % colors.length], { roughness: 0.7 }), cursor, y + 0.02 + height / 2, 0.02, false);
+      cursor += width + 0.012;
+    }
+  });
   parent.add(group);
-  return markSeat(group);
+  blockFrom(group, { meeting: true });
+}
+
+function makePainting(parent, x, y, z, yaw, seed, w = 1.2, h = 0.9) {
+  const group = new THREE.Group();
+  group.position.set(x, y, z);
+  group.rotation.y = yaw;
+  addMesh(group, new THREE.BoxGeometry(w + 0.08, h + 0.08, 0.04), standard(0x1a1410, { roughness: 0.4, metalness: 0.3 }), 0, 0, 0, false);
+  addMesh(group, new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: abstractArtTexture(seed), roughness: 0.75 }), 0, 0, 0.022, false);
+  parent.add(group);
+}
+
+function makeNightWindow(parent, x, z, map) {
+  // Arka duvarda gece şehir silüeti / yıldızlı gökyüzü penceresi (ışık yaymaz, yalnız parlar).
+  const group = new THREE.Group();
+  group.position.set(x, 2.7, z);
+  const frame = standard(0x1a1410, { roughness: 0.4, metalness: 0.4 });
+  addMesh(group, new THREE.BoxGeometry(2.5, 2.5, 0.06), frame, 0, 0, 0, false);
+  addMesh(group, new THREE.PlaneGeometry(2.3, 2.3), new THREE.MeshBasicMaterial({ map, toneMapped: false }), 0, 0, 0.035, false);
+  addMesh(group, new THREE.BoxGeometry(0.04, 2.3, 0.04), frame, 0, 0, 0.05, false);
+  addMesh(group, new THREE.BoxGeometry(2.3, 0.04, 0.04), frame, 0, 0, 0.05, false);
+  parent.add(group);
+}
+
+function addCoveLights(parent) {
+  // Tavan kenarında gizli altın LED şerit + düşük yoğunluklu amber dolgu ışıkları (gölgesiz).
+  const led = standard(LOUNGE_GOLD, { emissive: LOUNGE_GOLD, emissiveIntensity: 1.6, roughness: 0.3 });
+  const y = WALL_HEIGHT - 0.12;
+  [[0, -8.82, 21.4, 0.06], [0, 8.82, 21.4, 0.06], [-10.82, 0, 0.06, 17.4], [10.82, 0, 0.06, 17.4]].forEach(([x, z, w, d]) => {
+    addMesh(parent, new THREE.BoxGeometry(w, 0.04, d), led, x, y, z, false);
+  });
+  [[-6, -6], [6, -6], [-6, 6], [6, 6]].forEach(([x, z]) => {
+    const glow = new THREE.PointLight(0xffb45a, 0.9, 9, 1.8);
+    glow.position.set(x, WALL_HEIGHT - 0.5, z);
+    parent.add(glow);
+  });
 }
 
 function buildMeetingCorner() {
   meetingGroup = new THREE.Group();
-  meetingGroup.name = "meeting-corner";
-  const fabric = standard(0x3b4a6b, { roughness: 0.82 });
-  const frame = standard(0x1f1a17, { roughness: 0.6 });
+  meetingGroup.name = "night-lounge";
+  const fabric = new THREE.MeshStandardMaterial({ map: fabricTexture("#2b2236", "#ffffff12"), roughness: 0.88 });
+  const frame = standard(0x1a1412, { roughness: 0.5 });
   const { x, z } = MEETING;
-  makeRug(meetingGroup, 2.4, 0x2a2f3d);
-  meetingGroup.children[meetingGroup.children.length - 1].position.set(x, 0.012, z - 0.1);
+  // Dokulu büyük halı
+  const rug = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 4.2), new THREE.MeshStandardMaterial({ map: rugTexture("#3a2a1e", "#d4af37"), roughness: 0.95 }));
+  rug.rotation.x = -Math.PI / 2;
+  rug.position.set(x, 0.012, z + 0.1);
+  rug.receiveShadow = true;
+  meetingGroup.add(rug);
+  // L koltuk takımı: taban (panoya bakar) + sol kol (içe bakar). Sağ taraf açık: yürüyüş yolu.
   const modules = [
-    // taban: panoya bakar (yaw = π)
-    [x - 0.8, z + 1.45, Math.PI, [1]], [x, z + 1.45, Math.PI, []], [x + 0.8, z + 1.45, Math.PI, [-1]],
-    // sol kol: +x'e bakar
+    [x - 0.8, z + 1.45, Math.PI, []], [x, z + 1.45, Math.PI, []], [x + 0.8, z + 1.45, Math.PI, [-1]],
     [x - 1.95, z + 0.45, Math.PI / 2, []], [x - 1.95, z - 0.35, Math.PI / 2, [1]],
-    // sağ kol: −x'e bakar
-    [x + 1.95, z + 0.45, -Math.PI / 2, []], [x + 1.95, z - 0.35, -Math.PI / 2, [-1]],
   ];
   modules.forEach(([mx, mz, yaw, arms]) => {
     meetingSeats.push(makeSofaModule(meetingGroup, mx, mz, yaw, fabric, frame, arms));
-    obstacles.push({ x: mx, z: mz, r: 0.38, meeting: true });
   });
-  // Köşe birleşim blokları (taban ile kollar arası).
-  [-1, 1].forEach((side) => addMesh(meetingGroup, createRoundedBox(0.74, 0.6, 0.74, 0.06, 2), fabric, x + side * 1.6, 0.3, z + 1.45));
-  obstacles.push({ x: x - 1.6, z: z + 1.45, r: 0.38, meeting: true }, { x: x + 1.6, z: z + 1.45, r: 0.38, meeting: true });
-  // Alçak sehpa
-  const wood = standard(0x5a3a24, { roughness: 0.5 });
-  addMesh(meetingGroup, createRoundedBox(1.3, 0.06, 0.62, 0.03, 2), wood, x, 0.4, z + 0.05);
-  [[-0.56, -0.24], [0.56, -0.24], [-0.56, 0.34], [0.56, 0.34]].forEach(([lx, lz]) => {
-    addMesh(meetingGroup, new THREE.CylinderGeometry(0.025, 0.025, 0.37, 8), wood, x + lx, 0.185, z + lz);
-  });
-  obstacles.push({ x: x - 0.4, z: z + 0.05, r: 0.36, meeting: true }, { x: x + 0.4, z: z + 0.05, r: 0.36, meeting: true });
+  // Köşe birleşim modülü
+  const corner = new THREE.Group();
+  corner.position.set(x - 1.6, 0, z + 1.45);
+  addMesh(corner, createRoundedBox(0.74, 0.3, 0.74, 0.05, 2), frame, 0, 0.16, 0);
+  addMesh(corner, createRoundedBox(0.72, 0.14, 0.72, 0.06, 2), fabric, 0, 0.38, 0, false);
+  addMesh(corner, createRoundedBox(0.74, 0.46, 0.16, 0.06, 2), fabric, 0, 0.58, 0.29, false);
+  addMesh(corner, createRoundedBox(0.16, 0.46, 0.74, 0.06, 2), fabric, -0.29, 0.58, 0, false);
+  meetingGroup.add(corner);
+  blockFrom(corner, { meeting: true });
+  makeLoungeTable(meetingGroup, x, z + 0.05);
+
+  // Ön duvar: kahve barı; sağ duvar: kitaplık; duvarlarda tablolar; arka duvarda gece pencereleri.
+  makeCoffeeBar(meetingGroup, 0.2, 8.6);
+  makeBookshelf(meetingGroup, 10.7, 0, -Math.PI / 2);
+  makePainting(meetingGroup, 10.86, 2.7, -4.0, -Math.PI / 2, 1);
+  makePainting(meetingGroup, 10.86, 2.7, 4.0, -Math.PI / 2, 2);
+  makePainting(meetingGroup, -4.5, 2.8, 8.86, Math.PI, 3, 1.4, 1.0);
+  makePainting(meetingGroup, 4.9, 2.8, 8.86, Math.PI, 0, 1.4, 1.0);
+  const skyline = citySkylineTexture();
+  makeNightWindow(meetingGroup, -7.0, -8.88, skyline);
+  makeNightWindow(meetingGroup, 7.4, -8.88, skyline);
+  // BCD TECHNOLOGIES tabelasının etrafında yumuşak altın neon çerçeve
+  const neon = standard(LOUNGE_GOLD, { emissive: 0xffd27a, emissiveIntensity: 2.2, roughness: 0.3 });
+  [[0.2, 4.79, 4.0, 0.03], [0.2, 4.11, 4.0, 0.03]].forEach(([nx, ny, w, h]) => addMesh(meetingGroup, new THREE.BoxGeometry(w, h, 0.03), neon, nx, ny, -8.85, false));
+  [-1.8, 2.2].forEach((nx) => addMesh(meetingGroup, new THREE.BoxGeometry(0.03, 0.71, 0.03), neon, nx, 4.45, -8.85, false));
+  addCoveLights(meetingGroup);
+  buildCornerDecor(meetingGroup);
   scene.add(meetingGroup);
 }
 
@@ -2888,14 +3016,39 @@ function clampRoom(x, z) {
   };
 }
 
+// Karakter yarıçapı (çarpışma payı). Engeller çember ({x, z, r}) ya da mesh'in dünya
+// sınırlarından üretilen eksen hizalı kutudur ({box: [minX, minZ, maxX, maxZ]}, blockFrom).
+const BODY_RADIUS = 0.22;
+
+// Pozitifse karakter engelin içine o kadar girmiştir.
+function obstacleDepth(item, x, z) {
+  if (item.box) {
+    const [minX, minZ, maxX, maxZ] = item.box;
+    const dx = Math.max(minX - x, 0, x - maxX);
+    const dz = Math.max(minZ - z, 0, z - maxZ);
+    if (!dx && !dz) return BODY_RADIUS + Math.min(x - minX, maxX - x, z - minZ, maxZ - z);
+    return BODY_RADIUS - Math.hypot(dx, dz);
+  }
+  return item.r + BODY_RADIUS - Math.hypot(x - item.x, z - item.z);
+}
+
+// Görsel mesh'in dünya sınır kutusundan (Box3) çarpışma kutusu: görünen boyutla birebir.
+const blockBox = new THREE.Box3();
+function blockFrom(object, tags, shrink = 0) {
+  object.updateWorldMatrix(true, true);
+  blockBox.setFromObject(object);
+  const item = Object.assign({
+    box: [blockBox.min.x + shrink, blockBox.min.z + shrink, blockBox.max.x - shrink, blockBox.max.z - shrink],
+    x: (blockBox.min.x + blockBox.max.x) / 2,
+    z: (blockBox.min.z + blockBox.max.z) / 2,
+    r: 0,
+  }, tags || {});
+  obstacles.push(item);
+  return item;
+}
+
 function hitsBlock(x, z) {
-  const blocked = obstacles.some((item) => {
-    if (item.off) return false;
-    const dx = x - item.x;
-    const dz = z - item.z;
-    const reach = item.r + 0.22;
-    return dx * dx + dz * dz < reach * reach;
-  });
+  const blocked = obstacles.some((item) => !item.off && obstacleDepth(item, x, z) > 0);
   if (blocked) return true;
   for (const entry of remotes.values()) {
     const dx = x - entry.group.position.x;
@@ -2910,8 +3063,7 @@ function overlapDepth(x, z) {
   let depth = 0;
   obstacles.forEach((item) => {
     if (item.off) return;
-    const reach = item.r + 0.22;
-    depth = Math.max(depth, reach - Math.hypot(x - item.x, z - item.z));
+    depth = Math.max(depth, obstacleDepth(item, x, z));
   });
   return depth;
 }
@@ -5469,7 +5621,7 @@ async function bootOffice() {
   renderer.toneMappingExposure = 1.15 * (cinemaLights ? CINEMA_DIM : 1);
   renderer.setClearColor(0x000000, 0);
   scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(0xd9d2c6, 22, 40);
+  scene.fog = new THREE.Fog(LOUNGE_FOG, 16, 42);
   camera = new THREE.PerspectiveCamera(48, 1, 0.1, 48);
   camera.position.copy(HOME.position);
   officeAmbient = new THREE.AmbientLight(0xfff4e6, 0.78);
