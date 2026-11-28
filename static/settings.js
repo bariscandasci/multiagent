@@ -886,7 +886,7 @@
       const wait = Math.max(0, 650 - (performance.now() - started));
       window.setTimeout(() => {
         boot.classList.add("is-out");
-        window.setTimeout(() => boot.remove(), 420);
+        window.setTimeout(() => boot.remove(), 560);
       }, wait);
     };
     let done = false;

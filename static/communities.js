@@ -359,7 +359,7 @@
     // Ses bağlantısı başka bir sunucudaysa arka planda sürer; ortada yeni sunucunun metin kanalı açılır.
     const voice = window.bcdVoiceState ? window.bcdVoiceState() : null;
     if (voice && voice.on) {
-      const owner = voice.channel.includes(":") ? voice.channel.split(":")[0] : DEFAULT_ID;
+      const owner = window.bcdVoiceOwner ? window.bcdVoiceOwner(voice.channel) : (voice.channel.includes(":") ? voice.channel.split(":")[0] : DEFAULT_ID);
       if (owner !== id && window.showView) {
         document.body.classList.remove("chat-open");
         window.showView("channels");

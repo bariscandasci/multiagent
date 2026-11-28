@@ -23,8 +23,12 @@
     return Object.assign({}, DEFAULTS, saved);
   })();
 
+  // Hesapta da saklanan görünüm / sohbet tercihleri (api/account.py APP_PREF_RULES ile aynı).
+  const SYNCED = ["zoom", "chatFont", "wallpaper", "unreadBadges", "linkPreviews", "reactions", "emoticons", "spoilers"];
+  let serverReady = false;
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch (error) { /* depolama kapalı */ }
+    if (serverReady && typeof pushServer === "function") pushServer();
   }
 
   function note(id, text, bad) {
@@ -119,6 +123,22 @@
     prefs: () => Object.assign({}, prefs),
   };
 
+  // Hesaptan gelen tercihleri ayar ekranındaki kontrollere yansıtır.
+  function syncControls() {
+    const set = (id, value) => { const node = $(id); if (node) node.value = value; };
+    const check = (id, value) => { const node = $(id); if (node) node.checked = Boolean(value); };
+    set("look-zoom", prefs.zoom);
+    if ($("look-zoom-read")) $("look-zoom-read").textContent = prefs.zoom + "%";
+    set("look-chat-font", prefs.chatFont || 0);
+    if ($("look-chat-font-read")) $("look-chat-font-read").textContent = prefs.chatFont ? prefs.chatFont + "px" : "Varsayılan";
+    check("look-wallpaper", prefs.wallpaper);
+    check("notify-unread", prefs.unreadBadges);
+    check("chat-link-previews", prefs.linkPreviews);
+    check("chat-reactions", prefs.reactions);
+    check("chat-emoticons", prefs.emoticons);
+    document.querySelectorAll('input[name="chat-spoilers"]').forEach((input) => { input.checked = input.value === prefs.spoilers; });
+  }
+
   // ---- Sunucu tarafı tercihler (tema + hızlı CSS) ----
   let serverTimer = 0;
   function pushServer() {
@@ -128,7 +148,7 @@
         method: "PUT",
         credentials: "same-origin",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ theme: prefs.theme, custom_css: prefs.customCss }),
+        body: JSON.stringify({ theme: prefs.theme, custom_css: prefs.customCss, app: Object.fromEntries(SYNCED.map((key) => [key, prefs[key]])) }),
       }).then((response) => {
         note("theme-css-note", response.ok ? "Kaydedildi (bu tarayıcı + hesabın)." : "Yalnız bu tarayıcıya kaydedildi.", !response.ok);
       }).catch(() => note("theme-css-note", "Yalnız bu tarayıcıya kaydedildi.", true));
@@ -141,11 +161,19 @@
       if (!server) return;
       prefs.theme = server.theme || prefs.theme;
       prefs.customCss = server.custom_css != null ? server.custom_css : prefs.customCss;
+      // Hesaptaki görünüm tercihleri yerel önbelleğin üstüne yazılır (ilk kez: yerel değerler hesaba taşınır).
+      const app = server.app || {};
+      const fresh = !Object.keys(app).length;
+      SYNCED.forEach((key) => { if (key in app) prefs[key] = app[key]; });
       save();
       applyAll();
       paintThemes();
+      syncControls();
+      serverReady = true;
+      if (fresh) pushServer();
     })
-    .catch(() => {});
+    .catch(() => {})
+    .finally(() => { serverReady = true; });
 
   // ---- Görünüm sekmesi ----
   function wireRange(id, key, format, after) {

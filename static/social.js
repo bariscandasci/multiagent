@@ -192,7 +192,7 @@
     const dot = el("span", "friend-dot " + tone);
     dot.title = label;
     face.appendChild(dot);
-    face.dataset.profileUser = person.username;
+    // Satıra (avatar dahil) tıklamak sohbeti açar; profil kartı sağ tık ile açılır.
     const body = el("div", "dm-row-body");
     const top = el("div", "dm-row-top");
     const name = el("span", "friend-name", person.name);
@@ -225,7 +225,8 @@
     row.addEventListener("click", () => openChat(person.username));
     row.addEventListener("contextmenu", (event) => {
       event.preventDefault();
-      openRowMenu(person, event.clientX, event.clientY);
+      if (window.bcdProfileCard) window.bcdProfileCard.showAt(person.username, event.clientX, event.clientY, { reopen: true });
+      else openRowMenu(person, event.clientX, event.clientY);
     });
     row.addEventListener("mouseenter", () => prefetch(person.username), { once: true });
     row.addEventListener("keydown", (event) => { if (event.key === "Enter") openChat(person.username); });
@@ -1120,6 +1121,13 @@
     cancel: (username) => change("/api/social/requests/" + encodeURIComponent(username), "DELETE"),
     unfriend: (username) => change("/api/social/friends/" + encodeURIComponent(username), "DELETE"),
     // Profil kartındaki "Mesaj @kullanıcı gönder" kutusu: DM'i açar ve mesajı gönderir.
+    // Profil kartındaki "Sesli Ara": DM'i açar ve iki kişiye özel arama kanalına katılır.
+    call: async (username, video) => {
+      await ensureLoaded();
+      if (relation(username) !== "friend") throw new Error("Arama için önce arkadaş olun.");
+      await openChat(username);
+      await startCall(video);
+    },
     sendTo: async (username, text) => {
       await ensureLoaded();
       if (relation(username) !== "friend") throw new Error("Özel mesaj için önce arkadaş olun.");
