@@ -150,7 +150,10 @@
   const MODEL_LABEL = {
     hat: { none: "Yok", cap: "Kep", beanie: "Bere", crown: "Taç" },
     glasses: { none: "Yok", round: "Yuvarlak", shades: "Güneş gözlüğü", visor: "Vizör" },
+    outfit: { hoodie: "Kapüşonlu", jacket: "Ceket", tee: "Tişört" },
+    headphones: { none: "Yok", on: "Var" },
   };
+  const MODEL_TITLE = { hat: "Şapka", glasses: "Gözlük", outfit: "Kıyafet tarzı", headphones: "Kulaklık" };
   let look = null;
   let lookTimer = 0;
 
@@ -170,9 +173,9 @@
       el("span", { text: label }),
       el("input", { type: "color", value: look[key], "data-look-key": key, "aria-label": label + " rengi", oninput: (event) => changeLook(key, event.target.value) }),
     ]));
-    const modelRows = ["hat", "glasses"].map((key) => el("div", { class: "acc-look-row" }, [
-      el("span", { text: key === "hat" ? "Şapka" : "Gözlük" }),
-      el("div", { class: "acc-chips", role: "radiogroup", "aria-label": key === "hat" ? "Şapka" : "Gözlük" }, view.appearance_options.models[key].map((model) => el("button", {
+    const modelRows = ["outfit", "headphones", "hat", "glasses"].filter((key) => view.appearance_options.models[key]).map((key) => el("div", { class: "acc-look-row" }, [
+      el("span", { text: MODEL_TITLE[key] }),
+      el("div", { class: "acc-chips", role: "radiogroup", "aria-label": MODEL_TITLE[key] }, view.appearance_options.models[key].map((model) => el("button", {
         type: "button",
         role: "radio",
         class: "settings-chip" + (look[key] === model ? " is-on" : ""),
@@ -186,7 +189,7 @@
     box.replaceChildren(...colorRows, ...modelRows, el("button", {
       type: "button", class: "settings-button is-ghost", text: "Varsayılana döndür",
       onclick: () => {
-        Object.assign(look, { face: "#f0c2a0", hair: "#1f1610", top: "#2563eb", bottom: "#262a36", shoes: "#17120e", hat: "none", glasses: "none" });
+        Object.assign(look, { face: "#f0c2a0", hair: "#1f1610", top: "#2563eb", bottom: "#262a36", shoes: "#17120e", hat: "none", glasses: "none", outfit: "hoodie", headphones: "none" });
         view.appearance = Object.assign({}, look);
         renderCharacter();
         queueLook();

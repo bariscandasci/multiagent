@@ -75,10 +75,16 @@ REFERRAL_TIERS = (
 )
 APPEARANCE_DEFAULT = {
     "face": "#f0c2a0", "hair": "#1f1610", "top": "#2563eb", "bottom": "#262a36", "shoes": "#17120e",
-    "hat": "none", "glasses": "none",
+    "hat": "none", "glasses": "none", "outfit": "hoodie", "headphones": "none",
 }
 APPEARANCE_COLORS = ("face", "hair", "top", "bottom", "shoes")
-APPEARANCE_MODELS = {"hat": ("none", "cap", "beanie", "crown"), "glasses": ("none", "round", "shades", "visor")}
+APPEARANCE_MODELS = {
+    "hat": ("none", "cap", "beanie", "crown"),
+    "glasses": ("none", "round", "shades", "visor"),
+    # 3D odadaki modern avatarın kıyafet tarzı ve kulaklığı (static/office.js).
+    "outfit": ("hoodie", "jacket", "tee"),
+    "headphones": ("none", "on"),
+}
 HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 PRIVACY_DEFAULT = {"visibility": "communities", "friend_requests": True, "direct_messages": True, "calls": "friends"}
 VISIBILITY = ("public", "communities", "friends", "private")
@@ -369,6 +375,8 @@ class AppearanceBody(BaseModel):
     shoes: str | None = None
     hat: str | None = None
     glasses: str | None = None
+    outfit: str | None = None
+    headphones: str | None = None
 
 
 @router.patch("/appearance")
