@@ -50,7 +50,7 @@ def flush_writes() -> None:
         pass
 
 CHANNELS = ("genel", "projeler", "room")
-STATUSES = ("online", "meeting", "busy", "invisible")
+STATUSES = ("online", "idle", "meeting", "busy", "invisible")
 MEDIA_MODES = ("board", "youtube", "share")
 MENTIONS = (
     ("@yönetici", "supervisor"),
@@ -274,6 +274,8 @@ class PresenceHub:
         self._restored: set[str] = set()
         self._office = DEFAULT_OFFICE
         self._n = 0
+        # Müzik Botu: sesli kanal anahtarı -> kuyruk ve çalma durumu (api/music_bot.py).
+        self.music: dict[str, dict[str, Any]] = {}
         # Metin kanalı ekran paylaşımları: kanal anahtarı -> {"peer", "name"}. Kanal başına tek yayın.
         self.chat_shares: dict[str, dict[str, str]] = {}
 
@@ -386,6 +388,9 @@ class PresenceHub:
         self.screens = {DEFAULT_OFFICE: self.screens[DEFAULT_OFFICE]}
         self._restored = {DEFAULT_OFFICE}
         self._n = 0
+        for state in self.music.values():
+            state["gen"] += 1
+        self.music = {}
         try:
             self.load_persisted()
         except Exception:
@@ -521,6 +526,8 @@ class PresenceHub:
         return peer_id, True, office if owned_media else ""
 
     def welcome(self, peer_id: str) -> dict[str, Any]:
+        from api.music_bot import snapshot
+
         screen = self.media_view(self.office_of(peer_id))
         return {
             "type": "welcome",
@@ -531,6 +538,7 @@ class PresenceHub:
             "chat_shares": self.visible_shares(peer_id),
             "media": screen,
             "office_screen_state": screen,
+            "music": snapshot(self, peer_id),
         }
 
     def apply(self, peer_id: str, payload: Any) -> dict[str, Any] | None:
@@ -1038,6 +1046,11 @@ class PresenceHub:
             if changed:
                 moved.append({"type": "peer", "peer": self.peer_view(peer_id)})
         self.screens.pop(key, None)
+        if key in self.music:
+            from api.music_bot import broadcast_state, stop_channel
+
+            stop_channel(self, key)
+            await broadcast_state(self, key)
         await self.broadcast(
             {"type": "channel_removed", "channel": {name: row.get(name) for name in ("key", "name", "label", "kind")}},
             audience=audience,
@@ -1104,7 +1117,14 @@ async def serve_office(websocket: WebSocket) -> None:
         if created:
             await hub.broadcast({"type": "peer", "peer": hub.peer_view(peer_id)}, skip=peer_id)
         while True:
-            outcome = hub.apply(peer_id, await websocket.receive_json())
+            message = await websocket.receive_json()
+            if isinstance(message, dict) and message.get("type") == "music":
+                # YouTube çözümlemesi saniyeler sürer; kişinin diğer olaylarını bekletmez.
+                from api.music_bot import handle_command, spawn
+
+                spawn(handle_command(hub, peer_id, message))
+                continue
+            outcome = hub.apply(peer_id, message)
             if not outcome:
                 continue
             if outcome.pop("_direct", False):
