@@ -39,6 +39,7 @@
   let voiceRevert = null;
   let localStream = null;
   let shareStream = null;
+  const remoteShares = new Map();
   let channel = "genel";
   let reconnectTimer = 0;
   let speaking = false;
@@ -1335,7 +1336,7 @@
         deaf: Boolean(peer.deaf),
         speaking: Boolean(peer.speaking) && !peer.muted,
         self: false,
-        video: peer.camera ? remoteCams.get(peer.id) || null : null,
+        video: remoteCams.get(peer.id) || null,
         // Profil fotoğrafı: presence'taki, yoksa kayıtlı üye dizinindeki; o da yoksa baş harf.
         avatar: peer.avatar || avatarFor(peer.userId) || "",
         style: peer.style,
@@ -1999,32 +2000,32 @@
     }
   }
 
-  function paintDmCallMedia(list) {
-    const box = document.getElementById("dm-call-media");
-    if (!box) return;
-    const share = document.getElementById("stage-share-video");
-    const liveShare = Boolean(share && share.srcObject && share.srcObject.getVideoTracks().some((track) => track.readyState === "live"));
-    const cam = (list || []).find((person) => liveVideo(person));
-    box.replaceChildren();
-    if (liveShare) {
-      const video = document.createElement("video");
-      video.autoplay = true;
-      video.playsInline = true;
-      video.muted = true;
-      video.srcObject = share.srcObject;
-      box.append(video);
-      box.hidden = false;
-      video.play().catch(() => {});
-      return;
+  function dmShareStream() {
+    if (shareStream && shareStream.getVideoTracks().some((track) => track.readyState === "live")) return { stream: shareStream, self: true, name: "Ekranınız" };
+    for (const [id, stream] of remoteShares.entries()) {
+      if (stream && stream.getVideoTracks().some((track) => track.readyState === "live")) {
+        const peer = peers.get(id);
+        return { stream, self: false, name: (peer && peer.name ? peer.name + " — Ekran" : "Ekran paylaşımı"), id };
+      }
     }
-    if (cam && cam.video) {
-      const video = tileVideo("dm-call-" + cam.key, cam.video, cam.self);
-      box.append(video);
-      box.hidden = false;
-      video.play().catch(() => {});
-      return;
-    }
-    box.hidden = true;
+    return null;
+  }
+
+  function shareTile(info) {
+    const tile = document.createElement("article");
+    tile.className = "voice-tile dm-share-tile has-video" + (info.self ? " is-self" : "");
+    tile.dataset.share = info.self ? "self" : String(info.id || "remote");
+    const video = tileVideo("dm-share-" + tile.dataset.share, info.stream, false);
+    video.style.transform = "none";
+    const chip = document.createElement("div");
+    chip.className = "tile-chip";
+    const name = document.createElement("span");
+    name.className = "tile-name";
+    name.textContent = info.name || "Ekran paylaşımı";
+    chip.append(name);
+    tile.append(video, chip);
+    video.play().catch(() => {});
+    return tile;
   }
 
   function paintDmCallPanel() {
@@ -2042,21 +2043,28 @@
       return;
     }
     setDmCallMode(dmCallMode);
-    const list = voiceParticipants(voiceChannel);
+    const list = voiceParticipants(voiceChannel).slice(0, 2);
+    const share = dmShareStream();
     const grid = document.getElementById("dm-call-grid");
     if (grid) {
-      grid.replaceChildren(...list.map((person) => participantTile(person)));
-      grid.dataset.count = String(Math.min(list.length, 4));
+      const tiles = list.map((person) => participantTile(person));
+      if (share) tiles.push(shareTile(share));
+      grid.replaceChildren(...tiles);
+      grid.dataset.count = String(Math.min(Math.max(tiles.length, 1), 3));
     }
+    const media = document.getElementById("dm-call-media");
+    if (media) { media.hidden = true; media.replaceChildren(); }
     const title = document.getElementById("dm-call-title");
     const sub = document.getElementById("dm-call-sub");
     const videoCall = /görüntülü/i.test(voiceLabel);
     if (title) title.textContent = videoCall ? "Görüntülü Arama" : "Sesli Arama";
     if (sub) {
       const others = list.filter((person) => !person.self);
-      sub.textContent = others.length ? (others.length + " katılımcı · bağlı") : "Aranıyor…";
+      const bits = [];
+      bits.push(others.length ? (others.length + " katılımcı · bağlı") : "Aranıyor…");
+      if (share) bits.push("ekran paylaşımı");
+      sub.textContent = bits.join(" · ");
     }
-    paintDmCallMedia(list);
     paintDmCallControls();
   }
   window.bcdPaintDmCall = paintDmCallPanel;
@@ -2075,10 +2083,11 @@
       cam.classList.toggle("is-on", camOn);
       cam.setAttribute("aria-label", camOn ? "Kamerayı kapat" : "Kamerayı aç");
     }
-    const sharing = Boolean(shareStream);
+    const sharing = Boolean(shareStream && shareStream.getVideoTracks().some((track) => track.readyState === "live"));
     if (share) {
       share.classList.toggle("is-on", sharing);
       share.setAttribute("aria-label", sharing ? "Ekran paylaşımını durdur" : "Ekran paylaş");
+      share.setAttribute("aria-pressed", sharing ? "true" : "false");
     }
   }
 
@@ -3785,11 +3794,11 @@
   // Ekran paylaşımı butonu: paylaşım sürüyorsa etkin görünür.
   function paintShareButtons() {
     const on = Boolean(shareStream && shareStream.getVideoTracks().some((track) => track.readyState === "live"));
-    ["stage-share", "meet-share"].forEach((id) => {
+    ["stage-share", "meet-share", "dm-call-share"].forEach((id) => {
       const button = document.getElementById(id);
       if (!button || button.classList.contains("is-on") === on) return;
       button.classList.toggle("is-on", on);
-      const label = on ? "Ekran paylaşımı açık" : "Ekran Paylaş";
+      const label = on ? "Ekran paylaşımını durdur" : "Ekran Paylaş";
       button.setAttribute("aria-label", label);
       button.setAttribute("aria-pressed", on ? "true" : "false");
       if (button.dataset.tip) button.dataset.tip = label;
@@ -3830,20 +3839,9 @@
       stopped = true;
     }
     if (shareStream) {
-      const stream = shareStream;
-      shareStream = null;
-      const video = stream.getVideoTracks()[0];
-      pcs.forEach((pc, id) => {
-        const sender = pc.getSenders().find((item) => item.track && item.track === video);
-        if (sender) {
-          try { pc.removeTrack(sender); } catch (error) { /* bağlantı kapanmış */ }
-          renegotiate(id, pc);
-        }
-      });
-      stream.getTracks().forEach((track) => track.stop());
       if (window.officeStopMyShare) window.officeStopMyShare();
+      stopShareTracks("");
       stopped = true;
-      paintStage(voiceParticipants());
     }
     if (stopped && reason) note(reason);
   }
@@ -3969,6 +3967,18 @@
           paintRoster();
           return;
         }
+        // DM aramasında ekran paylaşımı kart gridinde; kanal/ofis paylaşımı duvarda.
+        if (isDmVoice(voiceChannel)) {
+          remoteShares.set(id, stream);
+          const clear = () => {
+            if (remoteShares.get(id) === stream) remoteShares.delete(id);
+            paintRoster();
+          };
+          event.track.addEventListener("ended", clear);
+          stream.addEventListener("removetrack", clear);
+          paintRoster();
+          return;
+        }
         if (window.officeShowRemoteStream) window.officeShowRemoteStream(stream);
         // Bağlı olunan sesli kanaldaki paylaşım sohbet ekranındaki yayın panelinde de izlenebilir.
         if (window.bcdChatShare) window.bcdChatShare.voiceShare(stream, id);
@@ -4066,6 +4076,8 @@
   function resetVoiceLinks() {
     Array.from(pcs.keys()).forEach((id) => closePeer(id));
     iceQueues.clear();
+    remoteCams.clear();
+    remoteShares.clear();
     document.querySelectorAll("audio[id^='voice-']").forEach((node) => {
       node.srcObject = null;
       node.remove();
@@ -4091,6 +4103,7 @@
     pcs.delete(id);
     iceQueues.delete(id);
     remoteCams.delete(id);
+    remoteShares.delete(id);
     const audio = document.getElementById("voice-" + id);
     if (audio) audio.remove();
     unrouteVoice(id);
@@ -4101,6 +4114,63 @@
     if (window.openScreenPanel) window.openScreenPanel();
     else if (window.officeStartShare) await window.officeStartShare();
   }
+
+  function stopShareTracks(reason) {
+    if (!shareStream) return false;
+    const stream = shareStream;
+    shareStream = null;
+    const video = stream.getVideoTracks()[0];
+    pcs.forEach((pc, id) => {
+      const sender = pc.getSenders().find((item) => item.track && item.track === video);
+      if (sender) {
+        try { pc.removeTrack(sender); } catch (error) { /* bağlantı kapanmış */ }
+        renegotiate(id, pc);
+      }
+    });
+    stream.getTracks().forEach((track) => track.stop());
+    paintShareButtons();
+    paintStage(voiceParticipants());
+    paintDmCallPanel();
+    if (reason) note(reason);
+    return true;
+  }
+
+  // DM arama paneli: sesli kanallarla aynı WebRTC + Electron desktopCapturer (getDisplayMedia) yolu.
+  async function toggleDmScreenShare() {
+    if (!voiceOn || !isDmVoice(voiceChannel)) {
+      note("Ekran paylaşımı için önce DM aramasında olun.");
+      return;
+    }
+    if (shareStream && shareStream.getVideoTracks().some((track) => track.readyState === "live")) {
+      stopShareTracks("Ekran paylaşımı durduruldu.");
+      return;
+    }
+    if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+      note("Ekran paylaşımı için güvenli bağlantı (HTTPS / Electron) gerekir.");
+      return;
+    }
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: false });
+    } catch (error) {
+      if (!(error && error.name === "AbortError")) {
+        note("Ekran paylaşımı başlatılamadı.");
+        toast(error && error.name === "NotAllowedError" ? "Ekran paylaşımı izni verilmedi." : "Ekran seçilemedi.", "error");
+      }
+      return;
+    }
+    const track = stream.getVideoTracks()[0];
+    if (track) {
+      track.addEventListener("ended", () => {
+        if (shareStream === stream) stopShareTracks("Ekran paylaşımı durduruldu.");
+      });
+    }
+    await attachShare(stream);
+    paintShareButtons();
+    paintDmCallControls();
+    paintDmCallPanel();
+  }
+  window.bcdToggleDmScreenShare = toggleDmScreenShare;
 
   window.replaceOfficeMic = (stream) => {
     const track = stream && stream.getAudioTracks()[0];
@@ -4138,6 +4208,7 @@
     shareStream = stream;
     const video = stream && stream.getVideoTracks()[0];
     paintStage(voiceParticipants());
+    paintDmCallPanel();
     if (!video) return;
     for (const id of peers.keys()) {
       // Yayın yalnız aynı sesli kanaldakilere gider; sesli kanalda olmayan kimse almaz.
@@ -4589,10 +4660,7 @@
   const dmCallCam = document.getElementById("dm-call-camera");
   if (dmCallCam) dmCallCam.addEventListener("click", () => clickId("voice-camera"));
   const dmCallShare = document.getElementById("dm-call-share");
-  if (dmCallShare) dmCallShare.addEventListener("click", () => {
-    const share = document.getElementById("stage-share") || document.getElementById("room-share");
-    if (share) share.click();
-  });
+  if (dmCallShare) dmCallShare.addEventListener("click", () => { toggleDmScreenShare(); });
   const dmCallHang = document.getElementById("dm-call-hangup");
   if (dmCallHang) dmCallHang.addEventListener("click", () => leaveVoice());
   const dmCallCompact = document.getElementById("dm-call-compact");
