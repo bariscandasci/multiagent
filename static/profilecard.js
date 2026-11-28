@@ -253,6 +253,26 @@
     return row;
   }
 
+  // Sesli ara (arkadaşsa) ve sesli kanaldaki kişi için kullanıcı ses ayarı.
+  function callRow(data) {
+    const row = el("div", "profile-pop-foot-row");
+    if (data.relation === "friend" && window.bcdSocial && window.bcdSocial.call) {
+      row.append(button("Sesli Ara", "is-primary", () => {
+        close();
+        window.bcdSocial.call(data.username, false);
+      }));
+    }
+    const peer = open && open.peer;
+    if (peer && window.bcdUserVolume) {
+      row.append(button("Ses Ayarları", "is-ghost", (event) => {
+        const rect = event.currentTarget.getBoundingClientRect();
+        close();
+        window.bcdUserVolume.open(peer, rect.left, rect.top, false);
+      }));
+    }
+    return row;
+  }
+
   function editOwnProfile() {
     close();
     const modal = document.getElementById("profile-modal");
@@ -295,6 +315,7 @@
     else if (data.relation === "incoming") row.append(button("İsteği Kabul Et", "is-ghost", act(data, "/api/social/requests/" + encodeURIComponent(data.username) + "/accept", "POST", "Artık arkadaşsınız.")));
     row.append(button("Profili Görüntüle", "", () => expand()));
     foot.append(row);
+    foot.append(callRow(data));
     return foot;
   }
 
@@ -442,7 +463,7 @@
       if (about.childNodes.length) body.append(about);
       if (full) body.append(tabsNode(data));
     }
-    if (full) body.append(relationButtons(data));
+    if (full) body.append(relationButtons(data), callRow(data));
     else body.append(quickFooter(data));
     body.append(el("p", "profile-pop-note settings-note"));
     box.replaceChildren(banner, el("div", "acc-card-effect"), closeButton, body);
@@ -468,10 +489,10 @@
         pin();
         return;
       }
-      if (pinned) close();
-      return;
+      if (pinned && !(options && options.reopen)) close();
+      if (!(options && options.reopen)) return;
     }
-    open = { username, anchor, tab: "communities", pinned, full: false };
+    open = { username, anchor, tab: "communities", pinned, full: false, peer: (options && options.peer) || "" };
     openedAt = performance.now();
     box.classList.remove("is-leaving", "is-full");
     box.classList.toggle("is-pinned", pinned);
@@ -599,10 +620,25 @@
   window.addEventListener("bcd:game", () => cache.forEach((entry) => { entry.at = 0; }));
 
   // Ekran koordinatından açma (3D avatar tıklaması): nokta büyüklüğünde sanal bir çapa.
-  function showAt(username, x, y) {
+  function showAt(username, x, y, options) {
     const point = { left: x, right: x, top: y, bottom: y, width: 0, height: 0 };
-    return show(username, { getBoundingClientRect: () => point }, { pinned: true });
+    return show(username, { getBoundingClientRect: () => point }, Object.assign({ pinned: true }, options || {}));
   }
+
+  // Sağ tık: kanal üye listesi, sesli kanal katılımcıları ve sohbet mesajlarındaki kişiler için profil
+  // kartı. Sesli kanaldaki kişide kartta "Ses Ayarları" da bulunur (eski sağ tık ses menüsü).
+  document.addEventListener("contextmenu", (event) => {
+    const node = event.target;
+    if (!node || !node.closest || node.closest("#profile-pop, input, textarea")) return;
+    const tagged = node.closest("[data-profile-user], [data-username], .msg[data-user]");
+    if (!tagged) return;
+    const username = tagged.dataset.profileUser || tagged.dataset.username || tagged.dataset.user;
+    if (!username) return;
+    const peerNode = node.closest("[data-peer]");
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    showAt(username, event.clientX, event.clientY, { peer: peerNode ? peerNode.dataset.peer : "", reopen: true });
+  }, true);
 
   window.bcdProfileCard = { show, showAt, close, expand, invalidate: (username) => cache.delete(key(username)) };
 })();

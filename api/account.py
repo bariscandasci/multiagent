@@ -867,6 +867,32 @@ MAX_CSS = 20000
 class PrefsBody(BaseModel):
     theme: str | None = None
     custom_css: str | None = Field(default=None, max_length=MAX_CSS)
+    app: dict | None = None
+
+
+# Görünüm / sohbet tercihleri (static/appsettings.js): hesapta saklanır, her cihazda aynı açılır.
+APP_PREF_RULES = {
+    "zoom": (int, 50, 200), "chatFont": (int, 0, 24),
+    "wallpaper": (bool,), "unreadBadges": (bool,), "linkPreviews": (bool,), "reactions": (bool,), "emoticons": (bool,),
+    "spoilers": (str, ("click", "always")),
+}
+
+
+def _clean_app_prefs(raw) -> dict:
+    out: dict = {}
+    if not isinstance(raw, dict):
+        return out
+    for key, rule in APP_PREF_RULES.items():
+        if key not in raw:
+            continue
+        value = raw[key]
+        if rule[0] is int and isinstance(value, (int, float)) and not isinstance(value, bool):
+            out[key] = max(rule[1], min(rule[2], int(value)))
+        elif rule[0] is bool and isinstance(value, bool):
+            out[key] = value
+        elif rule[0] is str and value in rule[1]:
+            out[key] = value
+    return out
 
 
 def _prefs_of(record: dict) -> dict:
@@ -874,6 +900,7 @@ def _prefs_of(record: dict) -> dict:
     return {
         "theme": raw.get("theme") if raw.get("theme") in THEMES else "koyu-gece",
         "custom_css": str(raw.get("custom_css") or "")[:MAX_CSS],
+        "app": _clean_app_prefs(raw.get("app")),
     }
 
 
@@ -889,7 +916,11 @@ def save_prefs(body: PrefsBody, request: Request) -> dict:
         _fail(422, "Geçersiz tema.")
 
     def change(record, store):
-        merged = {**_prefs_of(record), **{key: value for key, value in body.model_dump().items() if value is not None}}
+        current = _prefs_of(record)
+        update = {key: value for key, value in body.model_dump().items() if value is not None and key != "app"}
+        merged = {**current, **update}
+        if body.app is not None:
+            merged["app"] = {**current["app"], **_clean_app_prefs(body.app)}
         record["app_prefs"] = merged
         return merged
 

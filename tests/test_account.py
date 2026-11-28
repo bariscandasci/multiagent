@@ -302,11 +302,15 @@ def test_app_prefs_and_profile_update_broadcast(monkeypatch):
     app = create_app(Orchestrator())
     ada, deniz = _register(app, "ada"), _register(app, "deniz")
     try:
-        assert ada.get("/api/account/prefs").json() == {"theme": "koyu-gece", "custom_css": ""}
+        assert ada.get("/api/account/prefs").json() == {"theme": "koyu-gece", "custom_css": "", "app": {}}
         assert ada.put("/api/account/prefs", json={"theme": "pembe"}).status_code == 422
         assert ada.put("/api/account/prefs", json={"custom_css": "x" * 20001}).status_code == 422
         saved = ada.put("/api/account/prefs", json={"theme": "mor-lounge", "custom_css": ".msg { color: red; }"}).json()
-        assert saved == {"theme": "mor-lounge", "custom_css": ".msg { color: red; }"}
+        assert saved == {"theme": "mor-lounge", "custom_css": ".msg { color: red; }", "app": {}}
+        # Görünüm tercihleri hesapta saklanır; bilinmeyen alanlar ve sınır dışı değerler süzülür.
+        app = ada.put("/api/account/prefs", json={"app": {"zoom": 500, "chatFont": 16, "wallpaper": True, "spoilers": "x", "evil": 1}}).json()["app"]
+        assert app == {"zoom": 200, "chatFont": 16, "wallpaper": True}
+        assert ada.get("/api/account/prefs").json()["app"]["chatFont"] == 16
         assert deniz.get("/api/account/prefs").json()["theme"] == "koyu-gece"
         with deniz.websocket_connect("/ws/office") as theirs:
             theirs.send_json({"type": "hello", "name": "Deniz", "title": "Ekip"})

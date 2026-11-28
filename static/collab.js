@@ -175,7 +175,9 @@
     };
   }
 
-  function saveProfile(next) {
+  // options.remote === false: yalnız yerel önbellek (açılışta hesaptan gelen veriyi geri yazmamak için).
+  function saveProfile(next, options) {
+    const remote = !options || options.remote !== false;
     const previous = profile();
     if (!next.username && previous.username) next.username = previous.username;
     localStorage.setItem(PROFILE_KEY, JSON.stringify(next));
@@ -185,7 +187,7 @@
     if (window.setOfficeIdentity) window.setOfficeIdentity(next.name, next.title);
     const style = stylePayload(next);
     send({ type: "profile", name: next.name, title: next.title || next.pronouns || "", status: next.status, avatar: next.avatar || "", style });
-    fetch("/api/auth/me", {
+    if (remote) fetch("/api/auth/me", {
       method: "PATCH",
       credentials: "same-origin",
       headers: { "content-type": "application/json" },
@@ -1838,16 +1840,24 @@
       });
   }
 
+  // Sesli kanalın ait olduğu topluluk; doğrudan mesaj araması ("dm:<a>|<b>") hiçbir topluluğa ait değildir.
+  function voiceOwner(key) {
+    const text = String(key || "");
+    if (text.startsWith("dm:")) return "";
+    return text.includes(":") ? text.split(":")[0] : "bcd";
+  }
+  window.bcdVoiceOwner = voiceOwner;
+
   function paintVoiceStrip() {
     const strip = document.getElementById("voice-strip");
     if (strip) strip.classList.toggle("hidden", !voiceOn);
     const where = document.getElementById("voice-strip-label");
     if (where) {
       // Kanalın ait olduğu topluluk (o an açık olan topluluk değil).
-      const owner = voiceChannel.includes(":") ? voiceChannel.split(":")[0] : "bcd";
+      const owner = voiceOwner(voiceChannel);
       const list = window.bcdCommunities && window.bcdCommunities.list ? window.bcdCommunities.list() : [];
       const community = list.find((item) => item.id === owner);
-      where.textContent = voiceLabel + " / " + ((community && community.name) || "BCD TECHNOLOGIES");
+      where.textContent = owner ? voiceLabel + " / " + ((community && community.name) || "BCD TECHNOLOGIES") : voiceLabel + " / Doğrudan Mesaj";
     }
     if (voiceOn) {
       paintLatency();
@@ -3328,11 +3338,14 @@
     }
   }
 
-  async function toggleMic() {
+  // Mikrofon butonu yalnız mikrofonu açar / kapatır. Sesli kanalda değilken tercih saklanır ve
+  // katılınca uygulanır; kanal değiştirmez (eskiden burada "Genel" sesli kanalına katılınıyordu).
+  async function toggleMic(event) {
+    if (event && event.stopPropagation) event.stopPropagation();
     if (!localStream) {
-      await joinVoice();
-      const mic = document.getElementById("room-mic");
-      if (mic) mic.setAttribute("aria-pressed", voiceOn ? "true" : "false");
+      micMuted = !micMuted;
+      playToggleTone(micMuted);
+      paintDevices();
       return;
     }
     if (!localStream.getAudioTracks().length) return;
@@ -3362,19 +3375,21 @@
   }
 
   function paintDevices() {
-    const micMuted = localMuted();
-    ["room-mic", "meet-mic", "stage-mic"].forEach((id) => paintAudio(document.getElementById(id), micMuted, "Mikrofon Açık", "Mikrofon Kapalı"));
+    // Butonlar ses kanalı dışında da tercihi gösterir (katılınca bu durumla başlanır).
+    const shownMute = micMuted;
+    ["room-mic", "meet-mic", "stage-mic"].forEach((id) => paintAudio(document.getElementById(id), shownMute, "Mikrofon Açık", "Mikrofon Kapalı"));
     ["dock-deafen", "meet-deafen", "stage-deafen"].forEach((id) => paintAudio(document.getElementById(id), deaf, "Kulaklık Açık", "Kulaklık Kapalı"));
     const chipMic = document.getElementById("chip-mic");
     const chipDeaf = document.getElementById("chip-deaf");
-    if (chipMic) chipMic.classList.toggle("is-muted", micMuted);
+    if (chipMic) chipMic.classList.toggle("is-muted", shownMute);
     if (chipDeaf) chipDeaf.classList.toggle("is-muted", deaf);
-    if (window.syncOfficeDevices) window.syncOfficeDevices({ muted: micMuted });
+    if (window.syncOfficeDevices) window.syncOfficeDevices({ muted: localMuted() });
     sendVoiceState();
     paintRoster();
   }
 
-  function toggleDeafen() {
+  function toggleDeafen(event) {
+    if (event && event.stopPropagation) event.stopPropagation();
     deaf = !deaf;
     playToggleTone(deaf);
     applyDeafState();
@@ -4160,13 +4175,13 @@
   // doğrudan sesli oda sahnesine döndürür. Sağdaki butonlar kendi işini yapar (stopPropagation).
   function goToVoice() {
     if (!voiceOn) return;
-    const owner = voiceChannel.includes(":") ? voiceChannel.split(":")[0] : "bcd";
+    const owner = voiceOwner(voiceChannel);
     const active = window.bcdCommunities ? window.bcdCommunities.active() : "bcd";
     const show = () => {
       document.body.classList.remove("chat-open");
       if (window.showView) window.showView("voice");
     };
-    if (owner !== active && window.bcdCommunities && window.bcdCommunities.select) {
+    if (owner && owner !== active && window.bcdCommunities && window.bcdCommunities.select) {
       Promise.resolve(window.bcdCommunities.select(owner)).then(show, show);
     } else {
       show();
@@ -4278,7 +4293,21 @@
         accountUser = me.username || "";
         meRole = me.role || "";
         window.officeRole = meRole;
-        saveProfile({ name: me.name, title: me.title, status: current.status || "online", username: accountUser });
+        // Hesaptaki profil (ad, fotoğraf, yazı tipi, renkler) yerel önbelleğin üstüne yazılır; önbellek
+        // yalnız ilk çizimi hızlandırır. Daha önce burada profil yalnız ad/unvanla yeniden kuruluyor ve
+        // fotoğraf ile stil boş olarak hesaba geri yazılıyordu (uygulama her açılışta sıfırlanıyordu).
+        const style = me.style || {};
+        const merged = Object.assign({}, current, {
+          name: me.name || current.name,
+          title: me.title || current.title,
+          status: current.status || "online",
+          username: accountUser,
+          avatar: me.avatar != null ? me.avatar : (current.avatar || ""),
+        });
+        ["font", "accent", "nameColor", "nameGradient", "theme", "pronouns", "handle", "bannerColor", "bannerImage", "bio"].forEach((field) => {
+          if (style[field] != null && style[field] !== "") merged[field] = style[field];
+        });
+        saveProfile(merged, { remote: false });
         paintFounder(me);
       }
     })

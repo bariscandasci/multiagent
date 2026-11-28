@@ -1149,21 +1149,25 @@ body.density-compact .channel-log .msg .avatar { width: 30px; height: 30px; font
 }
 
 /* ---- Açılış perdesi ---- */
+/* Tamamen opak sahne: arkadaki arayüz hiçbir anda sızmaz. Kalkarken önce içerik söner, zemin en son. */
 .boot-splash {
-  position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.8rem;
-  background: #0d0f12; transition: opacity 0.4s ease, visibility 0.4s ease;
+  position: fixed; inset: 0; z-index: 2147483000; isolation: isolate; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.9rem;
+  background: #0b0d11; opacity: 1; transition: opacity 0.35s ease 0.15s, visibility 0s linear 0.5s;
 }
 .boot-splash.is-out { opacity: 0; visibility: hidden; }
-.boot-glow { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(45% 40% at 50% 40%, rgba(88, 101, 242, 0.16), transparent 70%), radial-gradient(30% 25% at 50% 36%, rgba(255, 255, 255, 0.06), transparent 70%); animation: boot-breathe 3s ease-in-out infinite; }
-.boot-splash img { position: relative; width: 104px; height: 104px; border-radius: 26px; box-shadow: 0 18px 40px rgba(0,0,0,0.6), 0 0 0 1px rgba(88,101,242,0.3); animation: boot-float 3s ease-in-out infinite; }
-.boot-title { position: relative; margin: 0.3rem 0 0; font-weight: 700; letter-spacing: 0.16em; font-size: 0.82rem; color: #c7cdfa; }
-.boot-bar { position: relative; width: 220px; height: 4px; border-radius: 999px; background: rgba(255,255,255,0.07); overflow: hidden; }
-.boot-bar span { position: absolute; inset: 0 auto 0 0; width: 38%; border-radius: inherit; background: linear-gradient(90deg, #4752c4, #c7cdfa, #5865f2); animation: boot-slide 1.2s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
-.boot-status { position: relative; margin: 0; font-size: 0.8rem; color: #a1a1aa; }
-@keyframes boot-slide { from { transform: translateX(-110%); } to { transform: translateX(270%); } }
-@keyframes boot-breathe { 0%, 100% { opacity: 0.75; } 50% { opacity: 1; } }
-@keyframes boot-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
-@media (prefers-reduced-motion: reduce) { .boot-glow, .boot-splash img, .boot-bar span { animation: none; } }
+.boot-splash > * { transition: opacity 0.2s ease, transform 0.2s ease; }
+.boot-splash.is-out > * { opacity: 0; transform: scale(0.98); }
+.boot-glow { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(38% 34% at 50% 42%, rgba(212, 175, 55, 0.16), transparent 70%), radial-gradient(20% 18% at 50% 40%, rgba(255, 236, 179, 0.08), transparent 70%); animation: boot-breathe 3.2s ease-in-out infinite; }
+.boot-logo { position: relative; width: 108px; height: 108px; padding: 10px; box-sizing: border-box; border-radius: 30px; overflow: hidden; background: linear-gradient(145deg, #1a1d24, #111318); box-shadow: 0 0 0 1px rgba(212, 175, 55, 0.45), 0 18px 44px rgba(0, 0, 0, 0.65), 0 0 46px rgba(212, 175, 55, 0.18); animation: boot-pulse 2.4s ease-in-out infinite; }
+.boot-logo img { display: block; width: 100%; height: 100%; border-radius: 22px; object-fit: cover; }
+.boot-title { position: relative; margin: 0.35rem 0 0; font-weight: 700; letter-spacing: 0.22em; font-size: 0.8rem; color: #e8d39a; }
+.boot-bar { position: relative; width: 220px; height: 3px; border-radius: 999px; background: rgba(255, 255, 255, 0.07); overflow: hidden; }
+.boot-bar span { position: absolute; inset: 0 auto 0 0; width: 40%; border-radius: inherit; background: linear-gradient(90deg, rgba(212, 175, 55, 0), #d4af37 35%, #fff6d8 60%, rgba(255, 255, 255, 0)); animation: boot-slide 1.25s cubic-bezier(0.45, 0, 0.2, 1) infinite; }
+.boot-status { position: relative; margin: 0; font-size: 0.78rem; color: #8b8f98; }
+@keyframes boot-slide { from { transform: translateX(-110%); } to { transform: translateX(260%); } }
+@keyframes boot-breathe { 0%, 100% { opacity: 0.7; } 50% { opacity: 1; } }
+@keyframes boot-pulse { 0%, 100% { transform: scale(1); box-shadow: 0 0 0 1px rgba(212, 175, 55, 0.45), 0 18px 44px rgba(0, 0, 0, 0.65), 0 0 36px rgba(212, 175, 55, 0.14); } 50% { transform: scale(1.035); box-shadow: 0 0 0 1px rgba(212, 175, 55, 0.6), 0 18px 44px rgba(0, 0, 0, 0.65), 0 0 60px rgba(212, 175, 55, 0.26); } }
+@media (prefers-reduced-motion: reduce) { .boot-glow, .boot-logo, .boot-bar span { animation: none; } }
 
 /* ---- @ bahsetme: mesaj vurgusu, rozet (pill), otomatik tamamlama, bildirim rozeti ---- */
 .channel-log .msg.is-mention, #room-log p.is-mention {
@@ -3124,3 +3128,10 @@ body.stage-focus .stage-card.has-cams .stage-watch-corner { right: 12px; bottom:
 .dm-profile-call:hover { background: #1a6334; }
 @media (max-width: 1100px) { .dm-profile { display: none !important; } }
 @media (prefers-reduced-motion: reduce) { .dm-typing-dots i { animation: none; } }
+
+/* Sesli kanal katılımcı satırı: ad tek satır (taşarsa …), mikrofon / kulaklık sağda sabit. */
+.voice-roster li { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
+.voice-roster li > .member-body { flex: 1 1 auto; min-width: 0; overflow: hidden; }
+.voice-roster li > .member-body > span:first-child { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.voice-roster li > .roster-badge { flex: none; }
+.voice-roster li > .member-body + .roster-badge { margin-left: auto; }
