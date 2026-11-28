@@ -522,12 +522,6 @@
     reconnectTimer = window.setTimeout(connect, 2000);
   }
 
-  // Metin kanalı ekran paylaşımı (static/chatshare.js) için olay köprüsü.
-  function shareBridge(payload) {
-    if (payload.type === "welcome" || payload.type === "chat_share" || payload.type === "share_signal" || payload.type === "peer-left" || payload.type === "error") {
-      window.dispatchEvent(new CustomEvent("bcd:chatshare", { detail: payload }));
-    }
-  }
   window.bcdSend = send;
   window.bcdSelfId = () => selfId;
   window.bcdCurrentChannel = () => channel;
@@ -553,12 +547,8 @@
       musicBridge(payload);
       return;
     }
-    if (payload.type !== "welcome") shareBridge(payload);
     if (payload.type === "welcome") {
-      window.setTimeout(() => {
-        shareBridge(payload);
-        musicBridge(payload);
-      }, 0);
+      window.setTimeout(() => musicBridge(payload), 0);
       selfId = payload.self && payload.self.id;
       if (payload.self && payload.self.userId) {
         accountUser = payload.self.userId;
@@ -831,23 +821,22 @@
     if (mixContext && mixContext.setSinkId) mixContext.setSinkId(sink || "").catch(() => {});
   };
 
+  // Varsayılan yol düz <audio> öğesidir (en güvenilir; otomatik oynatma kilidine takılmaz).
+  // Web Audio kazanç düğümü yalnız %100 üzeri (boost) istenirse ve ses bağlamı çalışıyorsa kullanılır.
   function routeVoice(id, stream, audio) {
-    const old = voiceMix.get(id);
-    if (old) {
-      try { old.source.disconnect(); old.gain.disconnect(); } catch (error) { /* kapanmış */ }
-      voiceMix.delete(id);
-    }
+    if (voiceMix.has(id) && voiceMix.get(id).stream === stream) return voiceMix.get(id);
+    unrouteVoice(id);
     const context = mixer();
-    if (!context || !stream.getAudioTracks().length) return;
+    if (!context || context.state !== "running" || !stream || !stream.getAudioTracks().length) return null;
     try {
       const source = context.createMediaStreamSource(stream);
       const gain = context.createGain();
       source.connect(gain).connect(context.destination);
-      voiceMix.set(id, { source, gain, stream });
-      audio.muted = true;
-      audio.volume = 0;
+      const entry = { source, gain, stream };
+      voiceMix.set(id, entry);
+      return entry;
     } catch (error) {
-      /* Web Audio kullanılamıyor: <audio> öğesinin kendi sesi (en çok %100) kullanılır */
+      return null;
     }
   }
 
@@ -858,22 +847,37 @@
     voiceMix.delete(id);
   }
 
+  function playVoice(audio) {
+    if (!audio || audio.muted || !audio.paused || !audio.srcObject) return;
+    audio.play().catch(() => { /* otomatik oynatma kilidi: ilk tıklamada yeniden denenir */ });
+  }
+
   function applyDeafState() {
     document.querySelectorAll("audio[id^='voice-']").forEach((node) => {
       const id = node.id.slice("voice-".length);
       const pref = volumePref(peerKeyOf(id));
-      const level = deaf || pref.muted ? 0 : pref.volume / 100;
-      const entry = voiceMix.get(id);
-      if (entry) {
+      const silent = deaf || pref.muted;
+      const boost = !silent && pref.volume > 100 ? routeVoice(id, node.srcObject, node) : null;
+      if (boost) {
+        // Boost: ses Web Audio'dan gelir, öğe sessiz kalır (çift ses olmasın).
         node.muted = true;
-        const now = entry.gain.context.currentTime;
-        entry.gain.gain.setTargetAtTime(level, now, 0.03);
+        boost.gain.gain.setTargetAtTime(pref.volume / 100, boost.gain.context.currentTime, 0.03);
       } else {
-        node.muted = deaf || pref.muted;
-        node.volume = Math.min(1, level);
+        unrouteVoice(id);
+        node.muted = silent;
+        node.volume = silent ? 0 : Math.min(1, pref.volume / 100);
+        playVoice(node);
       }
     });
   }
+
+  // Tarayıcı / Electron otomatik oynatmayı durdurduysa ilk etkileşimde bütün uzak sesler yeniden başlar.
+  function resumeVoiceAudio() {
+    if (mixContext && mixContext.state === "suspended") mixContext.resume().catch(() => {});
+    if (audioContext && audioContext.state === "suspended") audioContext.resume().catch(() => {});
+    document.querySelectorAll("audio[id^='voice-']").forEach(playVoice);
+  }
+  ["pointerdown", "keydown"].forEach((name) => window.addEventListener(name, resumeVoiceAudio, true));
 
   // ---- Sesli odaya giriş / çıkış sesleri (Web Audio, dosyasız) ----
   // Kulaklık kapalıysa veya Ayarlar > Bildirimler'de sesler kapalıysa çalmaz.
@@ -2865,6 +2869,11 @@
       if (event.candidate) send({ type: "signal", to: id, data: { candidate: event.candidate } });
     });
     pc.addEventListener("track", (event) => {
+      // Odadan çıkmış / odada olmayan birinin akışı hiçbir şekilde oynatılmaz.
+      if (!inMyVoiceRoom(id)) {
+        closePeer(id);
+        return;
+      }
       const stream = event.streams[0] || new MediaStream([event.track]);
       if (event.track.kind === "video") {
         // Sesle aynı akıştan gelen görüntü kameradır (katılımcı kartı); ayrı akış ekran paylaşımıdır.
@@ -2891,16 +2900,17 @@
         audio = document.createElement("audio");
         audio.id = "voice-" + id;
         audio.autoplay = true;
+        audio.setAttribute("playsinline", "");
         document.body.appendChild(audio);
       }
       // Kulaklık kapalıyken odaya yeni gelen kişinin sesi de kapalı başlar.
       audio.muted = deaf;
       const sink = window.bcdMediaPrefs ? window.bcdMediaPrefs.output() : "";
       if (sink && audio.setSinkId) audio.setSinkId(sink).catch(() => {});
-      audio.srcObject = stream;
-      // Kişiye özel ses seviyesi / yerel susturma için Web Audio kazanç düğümü.
-      routeVoice(id, stream, audio);
+      if (audio.srcObject !== stream) audio.srcObject = stream;
+      // Kişiye özel ses seviyesi / yerel susturma (varsayılan: %100, açık) ve oynatmayı başlatma.
       applyDeafState();
+      playVoice(audio);
     });
     return pc;
   }
@@ -2913,7 +2923,18 @@
     send({ type: "signal", to: id, data: { sdp: pc.localDescription } });
   }
 
+  // Bir kişi benimle aynı sesli kanalda mı? Ses, kamera ve ekran paylaşımı yalnız bu durumda akar
+  // (sunucu da sinyali yalnız aynı sesli kanaldakiler arasında iletir).
+  function inMyVoiceRoom(id) {
+    const peer = peers.get(id);
+    return Boolean(voiceOn && peer && peer.voice && (peer.voiceChannel || "room") === voiceChannel);
+  }
+
   async function onSignal(from, data) {
+    if (!inMyVoiceRoom(from)) {
+      if (pcs.has(from)) closePeer(from);
+      return;
+    }
     const pc = await ensurePc(from);
     if (data.sdp) {
       try {
@@ -2994,7 +3015,8 @@
     const video = stream && stream.getVideoTracks()[0];
     if (!video) return;
     for (const id of peers.keys()) {
-      if (!id || id === selfId) continue;
+      // Yayın yalnız aynı sesli kanaldakilere gider; sesli kanalda olmayan kimse almaz.
+      if (!id || id === selfId || !inMyVoiceRoom(id)) continue;
       const pc = await ensurePc(id);
       const sender = pc.getSenders().find((item) => item.track && item.track.kind === "video" && item.track !== cameraTrack);
       if (sender) await sender.replaceTrack(video);
