@@ -2709,6 +2709,34 @@
     if (window.showView) window.showView("voice");
   }
 
+  let toggleToneCtx = null;
+  function playToggleTone(isMuted) {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      if (!toggleToneCtx) toggleToneCtx = new Ctx();
+      if (toggleToneCtx.state === "suspended") toggleToneCtx.resume();
+      const now = toggleToneCtx.currentTime;
+      const notes = isMuted ? [520, 390] : [390, 540];
+      notes.forEach((freq, index) => {
+        const osc = toggleToneCtx.createOscillator();
+        const gain = toggleToneCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = freq;
+        const start = now + index * 0.09;
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.exponentialRampToValueAtTime(0.08, start + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.09);
+        osc.connect(gain);
+        gain.connect(toggleToneCtx.destination);
+        osc.start(start);
+        osc.stop(start + 0.1);
+      });
+    } catch (error) {
+      /* ses yoksa sessiz kal */
+    }
+  }
+
   async function toggleMic() {
     if (!localStream) {
       await joinVoice();
@@ -2718,6 +2746,7 @@
     }
     if (!localStream.getAudioTracks().length) return;
     micMuted = !micMuted;
+    playToggleTone(micMuted);
     applyMicState();
     paintDevices();
   }
@@ -2756,6 +2785,7 @@
 
   function toggleDeafen() {
     deaf = !deaf;
+    playToggleTone(deaf);
     applyDeafState();
     paintDevices();
   }

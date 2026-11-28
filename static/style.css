@@ -78,8 +78,9 @@ main.stage { position: relative; }
 .chip-icons .is-muted { color: #da373c; }
 .chat-fab {
   position: absolute; left: 1rem; bottom: 1rem; width: 48px; height: 48px; border: 0; border-radius: 50%;
-  background: #1e1f22; color: #fff; display: grid; place-items: center; z-index: 5; box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+  background: #1e1f22; color: #fff; display: inline-flex; align-items: center; justify-content: center; line-height: 0; z-index: 5; box-shadow: 0 8px 24px rgba(0,0,0,0.35);
 }
+.chat-fab svg, .chat-fab i { display: block; flex: none; margin: 0; }
 .chat-fab .tip {
   display: none; position: absolute; left: 0; bottom: calc(100% + 8px); padding: 0.4rem 0.55rem; border-radius: 8px;
   background: #111214; color: #fff; font-size: 0.78rem; white-space: nowrap;
@@ -88,11 +89,12 @@ main.stage { position: relative; }
 .chat-fab kbd { border-radius: 4px; background: #2b2d31; padding: 0.05rem 0.28rem; font-size: 0.68rem; }
 .stage-pill, body.room-live .meet-bar {
   position: absolute; left: 50%; bottom: 1rem; transform: translateX(-50%); z-index: 6;
-  display: flex; gap: 0.45rem; align-items: center; padding: 0.45rem 0.6rem; border-radius: 999px; background: #121316;
+  display: flex; align-items: center; justify-content: center; gap: 0.45rem; padding: 0.45rem 0.6rem; border-radius: 999px; background: #121316;
   box-shadow: 0 10px 30px rgba(0,0,0,0.35);
 }
 .stage-pill button, body.room-live .meet-bar button {
   width: 42px; height: 42px; border: 0; border-radius: 50%; background: #2b2d31; color: #f2f3f5;
+  display: inline-flex; align-items: center; justify-content: center; line-height: 0; padding: 0;
 }
 .stage-pill .hangup, body.room-live .meet-bar .meet-leave { background: #da373c; color: #fff; }
 body.room-live #meet-exit { display: none; }
@@ -172,8 +174,14 @@ body.room-live #meet-exit { display: none; }
 .screen-pip-volume input { width: 92px; }
 .screen-pip-actions button { flex: 1; border: 0; border-radius: 8px; background: #2b2d31; color: #fff; font: inherit; font-size: 0.75rem; font-weight: 700; padding: 0.4rem 0.3rem; cursor: pointer; }
 #screen-pip-focus { background: #1e66f5; }
-.stage-zoom { position: absolute; right: 1rem; bottom: 1.15rem; display: flex; gap: 0.35rem; z-index: 5; }
-.stage-zoom button { width: 36px; height: 36px; border: 0; border-radius: 8px; background: rgba(0,0,0,0.35); color: #fff; }
+.stage-zoom { position: absolute; right: 1rem; bottom: 1rem; display: flex; align-items: center; gap: 0.35rem; z-index: 5; height: 48px; }
+.stage-zoom button {
+  width: 36px; height: 36px; border: 0; border-radius: 8px; background: rgba(0,0,0,0.35); color: #fff;
+  display: inline-flex; align-items: center; justify-content: center; line-height: 0; padding: 0;
+}
+.stage-zoom button svg, .stage-zoom button i, .stage-zoom .icon-enter, .stage-zoom .icon-exit {
+  display: inline-flex; align-items: center; justify-content: center; line-height: 0; margin: 0;
+}
 .stage-join { position: absolute; left: 50%; top: 58%; transform: translate(-50%, -50%); z-index: 4; border: 0; border-radius: 999px; background: #fff; color: #1e66f5; font-weight: 700; padding: 0.7rem 1rem; }
 body.voice-on .stage-join { display: none; }
 body.chat-open[data-view="voice"] #view-channels.hidden,
@@ -328,10 +336,10 @@ body.room-live .room-theme select { min-width: 0; max-width: 14rem; text-overflo
 }
 .stage-pill button, body.room-live .meet-bar button {
   display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
-  padding: 0; line-height: 1; font-size: 18px; text-align: center;
+  padding: 0; line-height: 0; font-size: 18px; text-align: center;
 }
 .stage-pill button svg, .stage-pill button i, body.room-live .meet-bar button svg, body.room-live .meet-bar button i {
-  width: 20px; height: 20px; flex: none; display: block; margin: 0;
+  width: 20px; height: 20px; flex: none; display: block; margin: 0; line-height: 0;
 }
 body.room-live .meet-bar .meet-sit, body.room-live .meet-bar .meet-exit { width: auto; padding: 0 0.9rem; font-size: 0.75rem; white-space: nowrap; }
 
@@ -341,12 +349,12 @@ body.room-live .meet-bar .meet-sit, body.room-live .meet-bar .meet-exit { width:
 .voice-card-top > div:not(.voice-icons) span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .voice-icons { display: flex; align-items: center; gap: 0.25rem; flex-shrink: 0; }
 .voice-icons button {
-  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; line-height: 0;
   width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: #b5bac1;
 }
 .voice-icons button:hover { background: #2b2d31; color: #fff; }
 #room-leave { color: #da373c; }
-.voice-icons button svg { width: 16px; height: 16px; display: block; }
+.voice-icons button svg, .voice-icons button i { width: 16px; height: 16px; display: block; margin: 0; line-height: 0; }
 .voice-actions button, #room-3d, #room-share, #voice-camera, #sound-open {
   display: inline-flex; align-items: center; justify-content: center; padding: 0; line-height: 0;
 }
