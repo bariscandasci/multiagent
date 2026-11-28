@@ -126,6 +126,13 @@ def test_steam_manual_and_custom_games(monkeypatch, tmp_path):
         assert status["steam_api"] is False
         assert "steam" in status["guide"]["steam"].casefold() or "STEAM" in status["guide"]["steam"]
 
+        login = ada.get("/api/connections/steam/login?format=json&popup=1")
+        assert login.status_code == 200, login.text
+        body = login.json()
+        assert "steamcommunity.com/openid" in body["url"]
+        assert body["popup"] is True
+        assert "state=" in body["url"] or "openid.return_to=" in body["url"]
+
         linked = ada.post("/api/connections/steam/manual", json={"profile": "https://steamcommunity.com/id/gaben"})
         assert linked.status_code == 200, linked.text
         rows = linked.json()["connections"]

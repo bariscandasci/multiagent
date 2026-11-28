@@ -169,6 +169,99 @@ ipcMain.on("desktop:open-external", (_event, url) => {
   const target = String(url || "").trim();
   if (/^https?:\/\//i.test(target)) shell.openExternal(target);
 });
+
+// Steam OpenID: Valve X-Frame-Options: DENY — ana pencerede / iframe'de açılmaz.
+// Aynı oturum çerezleriyle küçük bir BrowserWindow popup'ı açılır; callback gelince kapanır.
+let steamAuthWindow = null;
+function steamReturnStatus(raw) {
+  const text = String(raw || "");
+  try {
+    const url = new URL(text);
+    const steam = url.searchParams.get("steam");
+    if (steam) return steam === "ok" ? "connected" : steam;
+    // Callback cevabı sunucuda işlendikten sonra (did-finish-load) buraya düşer.
+    if (/\/api\/connections\/steam\/callback/i.test(url.pathname) && url.searchParams.get("openid.claimed_id")) {
+      return "connected";
+    }
+  } catch (_) { /* yok */ }
+  const match = text.match(/[?&]steam=(connected|ok|auth|error|invalid)\b/i);
+  if (match) return match[1].toLowerCase() === "ok" ? "connected" : match[1].toLowerCase();
+  return "";
+}
+function closeSteamAuthWindow() {
+  if (steamAuthWindow && !steamAuthWindow.isDestroyed()) {
+    try { steamAuthWindow.close(); } catch (_) { /* yok */ }
+  }
+  steamAuthWindow = null;
+}
+ipcMain.handle("desktop:open-steam-auth", async (event, url) => {
+  const target = String(url || "").trim();
+  if (!/^https?:\/\//i.test(target)) return { ok: false, reason: "bad-url" };
+  const parent = BrowserWindow.fromWebContents(event.sender) || mainWindow;
+  closeSteamAuthWindow();
+  const session = parent && !parent.isDestroyed() ? parent.webContents.session : undefined;
+  steamAuthWindow = new BrowserWindow({
+    width: 640,
+    height: 760,
+    minWidth: 480,
+    minHeight: 560,
+    show: true,
+    autoHideMenuBar: true,
+    backgroundColor: "#1b2838",
+    title: "Steam ile bağlan",
+    parent: parent && !parent.isDestroyed() ? parent : undefined,
+    modal: false,
+    webPreferences: {
+      session,
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+  const win = steamAuthWindow;
+  let finished = false;
+  const finish = (status) => {
+    if (finished) return;
+    finished = true;
+    try {
+      if (parent && !parent.isDestroyed()) {
+        parent.webContents.send("desktop:steam-connected", { status: status || "connected" });
+      }
+    } catch (_) { /* yok */ }
+    if (win && !win.isDestroyed()) {
+      try { win.close(); } catch (_) { /* yok */ }
+    }
+    if (steamAuthWindow === win) steamAuthWindow = null;
+  };
+  win.on("closed", () => {
+    if (steamAuthWindow === win) steamAuthWindow = null;
+  });
+  const check = (nextUrl) => {
+    const status = steamReturnStatus(nextUrl);
+    if (status) finish(status);
+  };
+  // will-redirect: henüz callback işlenmeden kapatma — did-finish-load bekle.
+  win.webContents.on("did-finish-load", () => {
+    try { check(win.webContents.getURL()); } catch (_) { /* yok */ }
+  });
+  win.webContents.on("will-redirect", (_event, nextUrl) => {
+    const status = steamReturnStatus(nextUrl);
+    if (status && status !== "connected") finish(status);
+    if (status === "connected" && /[?&]steam=/i.test(String(nextUrl || ""))) finish(status);
+  });
+  win.webContents.setWindowOpenHandler(({ url: openUrl }) => {
+    if (/^https?:\/\//i.test(openUrl)) shell.openExternal(openUrl);
+    return { action: "deny" };
+  });
+  try {
+    await win.loadURL(target);
+    return { ok: true };
+  } catch (error) {
+    closeSteamAuthWindow();
+    shell.openExternal(target);
+    return { ok: false, reason: "fallback-external" };
+  }
+});
 ipcMain.on("desktop:close-to-tray", (_event, enabled) => writeSettings({ closeToTray: Boolean(enabled) }));
 ipcMain.handle("desktop:get-close-to-tray", () => closeToTray());
 ipcMain.handle("desktop:get-activity-enabled", () => activityEnabled());
@@ -572,6 +665,17 @@ function createWindow(options) {
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     shell.openExternal(url);
     return { action: "deny" };
+  });
+  // Ana pencerede Steam OpenID / harici OAuth sayfasına gitmeyi engelle (siyah boş ekran).
+  mainWindow.webContents.on("will-navigate", (event, url) => {
+    try {
+      const next = new URL(String(url || ""));
+      const host = next.hostname.replace(/^www\./, "");
+      if (host === "steamcommunity.com" || host.endsWith(".steampowered.com")) {
+        event.preventDefault();
+        shell.openExternal(next.href);
+      }
+    } catch (_) { /* yok */ }
   });
   const reveal = () => {
     if (!mainWindow || mainWindow.isDestroyed() || mainWindow.isVisible()) return;

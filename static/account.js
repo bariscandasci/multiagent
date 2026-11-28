@@ -813,5 +813,115 @@
   on("acc-game-add", "click", addCustomGame);
   on("acc-steam-manual", "click", steamManual);
 
-  window.bcdAccount = { load, view: () => view };
+  // Steam OpenID: Valve X-Frame-Options: DENY — asla iframe / uygulama içi gömülü pencere.
+  // Masaüstü: Electron ortak oturumlu popup veya sistem tarayıcısı.
+  // Web/PWA: window.open popup (aynı tarayıcı çerezleri) veya tam sayfa yedek.
+  let steamPopup = null;
+  let steamWatch = 0;
+
+  function clearSteamWatch() {
+    if (steamWatch) window.clearInterval(steamWatch);
+    steamWatch = 0;
+  }
+
+  function steamAbsolute(path) {
+    try { return new URL(path, window.location.origin).href; } catch (error) { return path; }
+  }
+
+  async function steamOpenIdUrl() {
+    const data = await connApi("/steam/login?format=json&popup=1");
+    if (!data || !data.url) throw new Error("Steam OpenID adresi alınamadı.");
+    return String(data.url);
+  }
+
+  function applySteamResult(status) {
+    clearSteamWatch();
+    const code = String(status || "");
+    if (code === "connected" || code === "ok") {
+      note("acc-connections-note", "Steam bağlandı.");
+      load().then(() => {
+        renderConnections();
+        if (window.bcdOpenSettings) window.bcdOpenSettings("connections");
+      }).catch(() => {});
+      return;
+    }
+    const messages = {
+      auth: "Steam oturumu doğrulanamadı. Tekrar giriş yapıp deneyin.",
+      error: "Steam profili okunamadı.",
+      invalid: "Steam OpenID doğrulaması başarısız.",
+    };
+    note("acc-connections-note", messages[code] || "Steam bağlantısı tamamlanamadı.", true);
+  }
+
+  async function startSteamOpenId(event) {
+    if (event) event.preventDefault();
+    // Önceki denemeden kalan boş overlay / popup kalmasın.
+    clearSteamWatch();
+    try { if (steamPopup && !steamPopup.closed) steamPopup.close(); } catch (error) { /* yok */ }
+    steamPopup = null;
+    note("acc-connections-note", "Steam OpenID açılıyor…");
+    let url;
+    try {
+      url = await steamOpenIdUrl();
+    } catch (error) {
+      note("acc-connections-note", error.message || "Steam OpenID başlatılamadı.", true);
+      return false;
+    }
+    const desktop = window.bcdDesktop;
+    if (desktop && desktop.isDesktop && typeof desktop.openSteamAuth === "function") {
+      try {
+        await desktop.openSteamAuth(url);
+        return false;
+      } catch (error) {
+        /* sistem tarayıcısına düş */
+      }
+    }
+    if (desktop && desktop.isDesktop && typeof desktop.openExternal === "function") {
+      desktop.openExternal(url);
+      note("acc-connections-note", "Steam tarayıcıda açıldı. Bağlantı bitince bu pencereye dönün.");
+      steamWatch = window.setInterval(() => {
+        load().then(() => {
+          const linked = (view && view.connections || []).some((row) => row.provider === "steam" && row.verified);
+          if (linked) applySteamResult("connected");
+        }).catch(() => {});
+      }, 2500);
+      window.setTimeout(clearSteamWatch, 180000);
+      return false;
+    }
+    steamPopup = window.open(url, "bcd_steam_openid", "popup=yes,width=620,height=740,noopener=no");
+    if (!steamPopup) {
+      window.location.href = url;
+      return false;
+    }
+    steamWatch = window.setInterval(() => {
+      try {
+        if (!steamPopup || steamPopup.closed) {
+          clearSteamWatch();
+          load().then(() => {
+            const linked = (view && view.connections || []).some((row) => row.provider === "steam");
+            if (linked) applySteamResult("connected");
+          }).catch(() => {});
+        }
+      } catch (error) { /* cross-origin */ }
+    }, 900);
+    window.setTimeout(clearSteamWatch, 180000);
+    return false;
+  }
+
+  const steamLink = $("acc-steam-openid");
+  if (steamLink) {
+    steamLink.setAttribute("rel", "noopener");
+    steamLink.addEventListener("click", startSteamOpenId);
+  }
+  window.addEventListener("message", (event) => {
+    if (event.origin !== window.location.origin) return;
+    const data = event.data;
+    if (!data || data.type !== "bcd-steam") return;
+    applySteamResult(data.status || "connected");
+  });
+  if (window.bcdDesktop && typeof window.bcdDesktop.onSteamConnected === "function") {
+    window.bcdDesktop.onSteamConnected((payload) => applySteamResult((payload && payload.status) || "connected"));
+  }
+
+  window.bcdAccount = { load, view: () => view, applySteamResult, startSteamOpenId };
 })();

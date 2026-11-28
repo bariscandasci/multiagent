@@ -23,6 +23,15 @@ const desktopApi = {
   openExternal(url) {
     ipcRenderer.send("desktop:open-external", String(url || ""));
   },
+  openSteamAuth(url) {
+    return ipcRenderer.invoke("desktop:open-steam-auth", String(url || ""));
+  },
+  onSteamConnected(callback) {
+    if (typeof callback !== "function") return () => {};
+    const handler = (_event, payload) => callback(payload || {});
+    ipcRenderer.on("desktop:steam-connected", handler);
+    return () => ipcRenderer.removeListener("desktop:steam-connected", handler);
+  },
   show() {
     ipcRenderer.send("desktop:show");
   },

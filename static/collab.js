@@ -4306,6 +4306,30 @@
       if (modal) modal.classList.remove("hidden");
     });
   }
+
+  // Steam OpenID dönüşü: /app?steam=connected → ayarlar > bağlantılar, siyah overlay bırakma.
+  (function handleSteamReturn() {
+    let params;
+    try { params = new URLSearchParams(window.location.search || ""); } catch (error) { return; }
+    const steam = params.get("steam");
+    const settings = params.get("settings");
+    if (!steam && settings !== "connections") return;
+    const clean = () => {
+      params.delete("steam");
+      params.delete("settings");
+      const next = window.location.pathname + (params.toString() ? "?" + params.toString() : "") + (window.location.hash || "");
+      try { window.history.replaceState({}, "", next); } catch (error) { /* yok */ }
+    };
+    window.setTimeout(() => {
+      if (window.bcdOpenSettings) window.bcdOpenSettings(settings === "connections" || steam ? "connections" : "profile");
+      if (window.bcdAccount && window.bcdAccount.applySteamResult && steam) {
+        window.bcdAccount.applySteamResult(steam === "ok" ? "connected" : steam);
+      } else if (window.bcdAccount && window.bcdAccount.load) {
+        window.bcdAccount.load().catch(() => {});
+      }
+      clean();
+    }, 80);
+  })();
   const profileModal = document.getElementById("profile-modal");
   if (profileModal) {
     profileModal.addEventListener("click", (event) => {

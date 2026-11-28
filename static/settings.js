@@ -132,6 +132,13 @@
     if (window.bcdCloseStatusPicker) window.bcdCloseStatusPicker();
   }
 
+  function openModal(tab) {
+    const modal = $("profile-modal");
+    if (modal) modal.classList.remove("hidden");
+    showTab(tab || "profile");
+  }
+  window.bcdOpenSettings = openModal;
+
   // ---- Profil fotoğrafı ----
   function initial() {
     const name = (window.bcdProfile && window.bcdProfile().name)
