@@ -112,7 +112,12 @@ def founder_profile() -> dict[str, str]:
     founder = load_store().get("founder") or {}
     name = str(founder.get("name") or FOUNDER_NAME).strip() or FOUNDER_NAME
     title = str(founder.get("title") or FOUNDER_TITLE).strip() or FOUNDER_TITLE
-    return {"name": name, "title": title, "avatar": clean_avatar(founder.get("avatar"))}
+    return {
+        "name": name,
+        "title": title,
+        "avatar": clean_avatar(founder.get("avatar")),
+        "style": clean_style(founder.get("style")),
+    }
 
 
 def _fold_name(value: str) -> str:
@@ -161,6 +166,28 @@ def _label(value: str, field: str) -> str:
     return text
 
 
+def clean_style(value: object) -> dict:
+    raw = value if isinstance(value, dict) else {}
+    font = str(raw.get("font") or "yuvarlak")[:32]
+    accent = str(raw.get("accent") or "#5865f2")[:7]
+    name_color = str(raw.get("nameColor") or "#FFFFFF")[:7]
+    theme = str(raw.get("theme") or accent)[:7]
+    pronouns = " ".join(str(raw.get("pronouns") or "").split())[:40]
+    handle = str(raw.get("handle") or "").strip()[:32]
+    return {
+        "font": font,
+        "accent": accent if accent.startswith("#") else "#5865f2",
+        "nameColor": name_color if name_color.startswith("#") else "#FFFFFF",
+        "nameGradient": bool(raw.get("nameGradient")),
+        "theme": theme if theme.startswith("#") else "#5865f2",
+        "pronouns": pronouns,
+        "handle": handle,
+        "bannerColor": str(raw.get("bannerColor") or theme)[:7],
+        "bannerImage": str(raw.get("bannerImage") or "")[:120],
+        "bio": " ".join(str(raw.get("bio") or "").split())[:190],
+    }
+
+
 def _public(account: dict) -> dict:
     return {
         "authenticated": True,
@@ -169,6 +196,7 @@ def _public(account: dict) -> dict:
         "title": account["title"],
         "role": account["role"],
         "avatar": clean_avatar(account.get("avatar")),
+        "style": clean_style(account.get("style")),
     }
 
 
@@ -214,7 +242,14 @@ def authenticate(username: str, password: str) -> dict | None:
     creds = admin_credentials()
     if creds and _same(given, creds[0]) and _same(secret, creds[1]):
         profile = founder_profile()
-        return {"username": creds[0], "name": profile["name"], "title": profile["title"], "role": "founder", "avatar": profile["avatar"]}
+        return {
+            "username": creds[0],
+            "name": profile["name"],
+            "title": profile["title"],
+            "role": "founder",
+            "avatar": profile["avatar"],
+            "style": profile.get("style") or clean_style(None),
+        }
     user = find_user(given)
     if not user or user.get("disabled"):
         return None
@@ -226,6 +261,7 @@ def authenticate(username: str, password: str) -> dict | None:
         "title": str(user.get("title") or ""),
         "role": "employee",
         "avatar": clean_avatar(user.get("avatar")),
+        "style": clean_style(user.get("style")),
     }
 
 
@@ -304,7 +340,14 @@ def account_from_token(token: str) -> dict | None:
         if creds is None or not _same(username, creds[0]):
             return None
         profile = founder_profile()
-        return {"username": creds[0], "name": profile["name"], "title": profile["title"], "role": "founder", "avatar": profile["avatar"]}
+        return {
+            "username": creds[0],
+            "name": profile["name"],
+            "title": profile["title"],
+            "role": "founder",
+            "avatar": profile["avatar"],
+            "style": profile.get("style") or clean_style(None),
+        }
     if role != "employee":
         return None
     user = find_user(username)
@@ -316,6 +359,7 @@ def account_from_token(token: str) -> dict | None:
         "title": str(user.get("title") or ""),
         "role": "employee",
         "avatar": clean_avatar(user.get("avatar")),
+        "style": clean_style(user.get("style")),
     }
 
 
@@ -361,9 +405,10 @@ def effective_account(scope) -> dict | None:
     return None
 
 
-def update_profile(account: dict, name: str, title: str, avatar: str | None = None) -> dict:
+def update_profile(account: dict, name: str, title: str, avatar: str | None = None, style: object | None = None) -> dict:
     person = _label(name, "Ad soyad")
     job = _label(title, "Unvan")
+    styled = clean_style(style) if style is not None else None
     with json_lock(USERS_PATH):
         store = load_store()
         if account["role"] == "founder":
@@ -371,17 +416,33 @@ def update_profile(account: dict, name: str, title: str, avatar: str | None = No
             founder.update({"name": person, "title": job})
             if avatar is not None:
                 founder["avatar"] = clean_avatar(avatar)
+            if styled is not None:
+                founder["style"] = styled
             store["founder"] = founder
             _save(store)
-            return {**account, "name": person, "title": job, "avatar": clean_avatar(founder.get("avatar"))}
+            return {
+                **account,
+                "name": person,
+                "title": job,
+                "avatar": clean_avatar(founder.get("avatar")),
+                "style": clean_style(founder.get("style")),
+            }
         for user in store["users"]:
             if isinstance(user, dict) and user.get("username") == account["username"]:
                 user["name"] = person
                 user["title"] = job
                 if avatar is not None:
                     user["avatar"] = clean_avatar(avatar)
+                if styled is not None:
+                    user["style"] = styled
                 _save(store)
-                return {**account, "name": person, "title": job, "avatar": clean_avatar(user.get("avatar"))}
+                return {
+                    **account,
+                    "name": person,
+                    "title": job,
+                    "avatar": clean_avatar(user.get("avatar")),
+                    "style": clean_style(user.get("style")),
+                }
     raise AuthError(404, "Hesap bulunamadı.")
 
 

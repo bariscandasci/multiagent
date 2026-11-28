@@ -123,7 +123,7 @@
     .ch { width: 1rem; color: #949ba4; }
     main.stage { min-width: 0; padding: 0; background: #1c1d24; display: flex; flex-direction: column; overflow: hidden; }
     #view-command, #view-studio, #view-crm, #view-finance, #view-repos { padding: 1rem 1.15rem; overflow: auto; }
-    .channel-stage, .voice-lobby { flex: 1; min-height: 0; display: flex; flex-direction: column; background: #1c1d24; }
+    .channel-stage, .voice-lobby { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; background: #1c1d24; }
     .stage-bar { height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0 1rem; border-bottom: 1px solid #111216; box-shadow: 0 1px 0 rgba(0,0,0,0.2); }
     .stage-tools { display: flex; align-items: center; gap: 0.25rem; }
     .stage-tools button, .composer-plus { width: 32px; height: 32px; border: 0; border-radius: 4px; background: transparent; color: #b5bac1; }
@@ -255,7 +255,8 @@
       .iso-bob, .iso-arm, .iso-screen, .role-dot { animation: none !important; }
     }
   </style>
-  <link rel="stylesheet" href="/style.css?v=20261128-9">
+  <link rel="stylesheet" href="/style.css?v=20261128-10">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Comic+Neue:wght@700&family=Orbitron:wght@700&family=Pacifico&family=Permanent+Marker&family=Press+Start+2P&family=Roboto+Mono:wght@700&family=UnifrakturCook:wght@700&display=swap">
 </head>
 <body data-mode="team" class="members-off">
   <!-- Açılış perdesi: uygulama hazır olunca kaybolur (settings.js). -->
@@ -763,10 +764,23 @@
           <div id="attach-tray" class="attach-tray" hidden></div>
           <form id="channel-form" class="composer">
             <button id="attach-button" class="composer-plus" type="button" aria-label="Dosya veya görsel ekle" title="Dosya veya görsel ekle">+</button>
-            <input id="attach-input" type="file" multiple hidden accept=".png,.jpg,.jpeg,.webp,.gif,.pdf,.zip,.docx,.xlsx,.pptx,.txt,.csv,.md">
+            <input id="attach-input" type="file" multiple hidden accept=".png,.jpg,.jpeg,.webp,.gif,.mp4,.webm,.pdf,.zip,.docx,.xlsx,.pptx,.txt,.csv,.md,image/*,video/*">
             <input id="channel-text" placeholder="#genel kanalına mesaj gönder" aria-label="Kanal mesajı" maxlength="500">
+            <div class="composer-tools" role="toolbar" aria-label="Mesaj araçları">
+              <button id="tool-gif" class="composer-tool" type="button" aria-label="GIF'ler" data-tip="GIF'ler" data-keys="Ctrl + G"><i data-lucide="image" class="h-4 w-4"></i></button>
+              <button id="tool-media" class="composer-tool" type="button" aria-label="Medya" data-tip="Medya" data-keys="Ctrl + M"><i data-lucide="paperclip" class="h-4 w-4"></i></button>
+              <button id="tool-sticker" class="composer-tool" type="button" aria-label="Çıkartmalar" data-tip="Çıkartmalar" data-keys="Ctrl + S"><i data-lucide="sticky-note" class="h-4 w-4"></i></button>
+              <button id="tool-emoji" class="composer-tool" type="button" aria-label="Emojiler" data-tip="Emojiler" data-keys="Ctrl + E"><i data-lucide="smile" class="h-4 w-4"></i></button>
+            </div>
             <button type="submit">Gönder</button>
           </form>
+          <div id="composer-pop" class="composer-pop hidden" hidden>
+            <div class="composer-pop-head">
+              <strong id="composer-pop-title">Araçlar</strong>
+              <button id="composer-pop-close" type="button" aria-label="Kapat">×</button>
+            </div>
+            <div id="composer-pop-body" class="composer-pop-body"></div>
+          </div>
         </section>
 
         <section id="view-dm" class="hidden dm-stage">
@@ -918,9 +932,9 @@
         </label>
         <div class="settings-nav-scroll" role="tablist" aria-label="Ayar bölümleri">
           <p id="settings-title" class="settings-nav-title">Kullanıcı Ayarları</p>
-          <p class="settings-section-label" data-settings-group="account">Kullanıcı Ayarları</p>
-          <button type="button" role="tab" aria-selected="true" data-settings-tab="profile" data-settings-group="account" data-settings-search="hesabım hesap bilgileri şifre güvenlik parola kullanıcı adı e-posta">Hesabım</button>
-          <button type="button" role="tab" aria-selected="false" data-settings-tab="customize" data-settings-group="account" data-settings-search="profil özelleştirme banner renk görsel hakkımda biyografi">Profil Özelleştirme</button>
+          <p class="settings-section-label" data-settings-group="account">HESABINIZ</p>
+          <button type="button" role="tab" aria-selected="true" data-settings-tab="profile" data-settings-group="account" data-settings-search="hesap bilgileri şifre güvenlik parola kullanıcı adı e-posta">Hesap</button>
+          <button type="button" role="tab" aria-selected="false" data-settings-tab="customize" data-settings-group="account" data-settings-search="profil özelleştirme banner renk görsel hakkımda biyografi font avatar vurgu">Profil</button>
           <button type="button" role="tab" aria-selected="false" data-settings-tab="privacy" data-settings-group="account" data-settings-search="veri gizlilik depolama">Veri ve Gizlilik</button>
           <p class="settings-section-label" data-settings-group="system">Deneyimler &amp; Sistem</p>
           <button type="button" role="tab" aria-selected="false" data-settings-tab="media" data-settings-group="system" data-settings-search="ses görüntü mikrofon kamera hoparlör cihaz gürültü">Ses ve Görüntü</button>
@@ -942,7 +956,7 @@
         <button id="settings-close" class="settings-close" type="button" aria-label="Ayarları kapat" title="Kapat (ESC)">✕</button>
 
         <section class="settings-pane" data-settings-pane="profile" role="tabpanel">
-          <h2>Hesabım</h2>
+          <h2>Hesap</h2>
           <div class="settings-subtabs" role="tablist" aria-label="Hesabım alt sekmeleri">
             <button type="button" class="settings-subtab is-on" role="tab" aria-selected="true" data-settings-subtab="info">Hesap Bilgileri</button>
             <button type="button" class="settings-subtab" role="tab" aria-selected="false" data-settings-subtab="security">Şifre ve Güvenlik</button>
@@ -1023,24 +1037,79 @@
         </section>
 
         <section class="settings-pane" data-settings-pane="customize" role="tabpanel" hidden>
-          <h2>Profil Özelleştirme</h2>
-          <div class="settings-field">Banner rengi
-            <div id="banner-color-picks" class="accent-picks" role="radiogroup" aria-label="Banner rengi">
-              <button type="button" class="accent-pick" data-banner-color="#5865f2" role="radio"><span style="background:#5865f2"></span>Blurple</button>
-              <button type="button" class="accent-pick" data-banner-color="#248046" role="radio"><span style="background:#248046"></span>Yeşil</button>
-              <button type="button" class="accent-pick" data-banner-color="#d4af37" role="radio"><span style="background:#d4af37"></span>Altın</button>
-              <button type="button" class="accent-pick" data-banner-color="#da373c" role="radio"><span style="background:#da373c"></span>Kırmızı</button>
+          <h2>Profil</h2>
+          <div class="profile-editor">
+            <div class="profile-editor-form">
+              <div class="settings-field">Kullanıcı adı
+                <div class="profile-inline">
+                  <strong id="profile-username-read">—</strong>
+                  <button id="profile-username-edit" class="settings-button" type="button">Kullanıcı adını değiştir</button>
+                </div>
+                <input id="profile-username-input" class="hidden" maxlength="32" autocomplete="username" aria-label="Yeni kullanıcı adı">
+                <small id="profile-username-note" class="settings-note"></small>
+              </div>
+              <label class="settings-field" for="profile-display-name">Görünen ad
+                <input id="profile-display-name" maxlength="80" autocomplete="nickname">
+              </label>
+              <label class="settings-field" for="profile-pronouns">Zamirler / Unvan
+                <input id="profile-pronouns" maxlength="40" placeholder="ör. o/onu · Kurucu">
+              </label>
+              <div class="settings-field">Avatar
+                <div class="settings-avatar-actions">
+                  <label class="settings-button">Avatarı değiştir<input id="profile-avatar-input" type="file" accept=".png,.jpg,.jpeg,.webp,.gif" hidden></label>
+                  <button id="profile-avatar-remove" class="settings-button is-ghost" type="button">Kaldır</button>
+                </div>
+              </div>
+              <div class="settings-field">Vurgu rengi
+                <div class="profile-inline">
+                  <input id="profile-accent" type="color" value="#5865f2" aria-label="Vurgu rengi">
+                  <input id="profile-accent-hex" maxlength="7" value="#5865f2" aria-label="Vurgu Hex">
+                </div>
+              </div>
+              <div class="settings-field">Ad yazı tipi
+                <div id="profile-font-grid" class="font-style-grid" role="radiogroup" aria-label="Ad yazı tipi"></div>
+              </div>
+              <div class="settings-field">Ad rengi &amp; Profil teması
+                <div class="profile-inline">
+                  <label class="settings-chip"><input type="radio" name="name-fill" value="solid" checked> Düz</label>
+                  <label class="settings-chip"><input type="radio" name="name-fill" value="gradient"> Gradyan</label>
+                  <input id="profile-name-color" type="color" value="#ffffff" aria-label="Ad rengi">
+                  <input id="profile-name-hex" maxlength="7" value="#FFFFFF" aria-label="Ad Hex">
+                </div>
+                <div id="banner-color-picks" class="accent-picks" role="radiogroup" aria-label="Profil teması">
+                  <button type="button" class="accent-pick" data-banner-color="#5865f2" role="radio"><span style="background:#5865f2"></span>Blurple</button>
+                  <button type="button" class="accent-pick" data-banner-color="#248046" role="radio"><span style="background:#248046"></span>Yeşil</button>
+                  <button type="button" class="accent-pick" data-banner-color="#d4af37" role="radio"><span style="background:#d4af37"></span>Altın</button>
+                  <button type="button" class="accent-pick" data-banner-color="#da373c" role="radio"><span style="background:#da373c"></span>Kırmızı</button>
+                  <button type="button" class="accent-pick" data-banner-color="#eb459e" role="radio"><span style="background:#eb459e"></span>Fuşya</button>
+                  <button type="button" class="accent-pick" data-banner-color="#57f287" role="radio"><span style="background:#57f287"></span>Neon</button>
+                </div>
+              </div>
+              <div class="settings-field">Banner görseli
+                <div class="settings-avatar-actions">
+                  <label class="settings-button">Görsel yükle<input id="banner-image-input" type="file" accept=".png,.jpg,.jpeg,.webp,.gif" hidden></label>
+                  <button id="banner-image-remove" class="settings-button is-ghost" type="button">Kaldır</button>
+                  <small id="banner-image-note"></small>
+                </div>
+              </div>
+              <label class="settings-field" for="profile-bio">Hakkımda<textarea id="profile-bio" maxlength="190" rows="3" placeholder="Kendinizden kısaca bahsedin"></textarea></label>
+              <div id="profile-save-bar" class="profile-save-bar hidden">
+                <button id="profile-reset" class="settings-button is-ghost" type="button">Sıfırla</button>
+                <button id="profile-save" class="settings-button" type="button">Kaydet</button>
+              </div>
             </div>
+            <aside class="profile-preview-card" aria-label="Canlı profil önizlemesi">
+              <div id="preview-banner" class="profile-preview-banner" style="--banner:#5865f2"></div>
+              <div class="profile-preview-body">
+                <span id="preview-avatar" class="settings-avatar lg"><img id="preview-avatar-img" alt="" hidden><b id="preview-avatar-initial">B</b><i class="status-dot" data-status="online"></i></span>
+                <p id="preview-name" class="profile-preview-name">Barış Can Daşcı</p>
+                <p id="preview-handle" class="profile-preview-handle">@kullanici</p>
+                <p id="preview-pronouns" class="profile-preview-meta"></p>
+                <p id="preview-joined" class="profile-preview-meta">Üyelik: —</p>
+                <div class="profile-preview-msg">Mesaj <span id="preview-mention">@kullanici</span></div>
+              </div>
+            </aside>
           </div>
-          <div class="settings-field">Banner görseli
-            <div class="settings-avatar-actions">
-              <label class="settings-button">Görsel yükle<input id="banner-image-input" type="file" accept=".png,.jpg,.jpeg,.webp,.gif" hidden></label>
-              <button id="banner-image-remove" class="settings-button is-ghost" type="button">Kaldır</button>
-              <small id="banner-image-note"></small>
-            </div>
-          </div>
-          <label class="settings-field" for="profile-bio">Hakkımda<textarea id="profile-bio" maxlength="190" rows="3" placeholder="Kendinizden kısaca bahsedin"></textarea></label>
-          <p class="settings-note">Unvan, Hesabım sekmesindeki "Görünen Ad" satırının altından düzenlenir. Banner ve hakkımda yalnız bu tarayıcıda saklanır; diğer cihazlarla senkronize edilmez.</p>
         </section>
 
         <section class="settings-pane" data-settings-pane="privacy" role="tabpanel" hidden>
@@ -2756,14 +2825,14 @@
       <ol id="music-queue-list" class="music-queue-list"></ol>
     </div>
   </div>
-  <script src="/collab.js?v=20261128-8"></script>
+  <script src="/collab.js?v=20261128-9"></script>
   <script src="/mentions.js?v=20261127-1"></script>
   <script src="/communities.js?v=20261128-2"></script>
   <script src="/channels.js?v=20261127-1"></script>
   <script src="/chatshare.js?v=20261128-4"></script>
   <script src="/music.js?v=20261128-2"></script>
   <script src="/social.js?v=20261127-7"></script>
-  <script src="/settings.js?v=20261128-1"></script>
+  <script src="/settings.js?v=20261128-2"></script>
   <script type="module" src="/office.js?v=20261128-3"></script>
   <script src="/app.js?v=20261128-3"></script>
 </body>

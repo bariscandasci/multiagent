@@ -98,21 +98,39 @@
     return { name: "Barış Can Daşcı", title: "Kurucu", status: "online" };
   }
 
+  function stylePayload(next) {
+    return {
+      font: next.font || "yuvarlak",
+      accent: next.accent || next.bannerColor || "#5865f2",
+      nameColor: next.nameColor || "#FFFFFF",
+      nameGradient: Boolean(next.nameGradient),
+      theme: next.theme || next.bannerColor || "#5865f2",
+      pronouns: next.pronouns || next.title || "",
+      handle: next.handle || next.username || "",
+      bannerColor: next.bannerColor || "#5865f2",
+      bannerImage: next.bannerImage || "",
+      bio: next.bio || "",
+    };
+  }
+
   function saveProfile(next) {
     const previous = profile();
     if (!next.username && previous.username) next.username = previous.username;
     localStorage.setItem(PROFILE_KEY, JSON.stringify(next));
     window.officeIdentity = next;
     paintProfile(next);
+    notifyProfileListeners(next);
     if (window.setOfficeIdentity) window.setOfficeIdentity(next.name, next.title);
-    send({ type: "profile", name: next.name, title: next.title, status: next.status, avatar: next.avatar || "" });
+    const style = stylePayload(next);
+    send({ type: "profile", name: next.name, title: next.title || next.pronouns || "", status: next.status, avatar: next.avatar || "", style });
     fetch("/api/auth/me", {
       method: "PATCH",
       credentials: "same-origin",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ name: next.name, title: next.title, avatar: next.avatar || "" })
+      body: JSON.stringify({ name: next.name, title: next.title || next.pronouns || "Ekip", avatar: next.avatar || "", style })
     }).catch(() => {});
     repaintAvatars(accountUser || next.username || "");
+    paintRoster();
   }
   window.bcdSaveProfile = (change) => saveProfile(Object.assign(profile(), change));
   window.bcdProfile = () => profile();
@@ -781,14 +799,48 @@
     return rows;
   }
 
-  function personRow(name, mark, offline, devices, avatarUrl) {
+  function fontFamily(id) {
+    const map = {
+      yuvarlak: "system-ui, Segoe UI, sans-serif",
+      oyuncu: "\"Comic Neue\", \"Comic Sans MS\", cursive",
+      retro: "\"Press Start 2P\", monospace",
+      elyazisi: "Caveat, cursive",
+      piksel: "\"Press Start 2P\", monospace",
+      terminal: "\"Roboto Mono\", Consolas, monospace",
+      tekno: "Orbitron, sans-serif",
+      gotik: "UnifrakturCook, serif",
+      kalin: "Impact, Haettenschweiler, sans-serif",
+      zarif: "Pacifico, cursive",
+      korsan: "\"Permanent Marker\", cursive",
+      cizgiroman: "\"Comic Neue\", cursive",
+    };
+    return map[id] || map.yuvarlak;
+  }
+
+  function paintStyledName(node, name, style) {
+    const look = style || {};
+    node.textContent = name;
+    node.classList.add("profile-name-styled");
+    node.style.fontFamily = fontFamily(look.font);
+    if (look.nameGradient) {
+      node.style.backgroundImage = "linear-gradient(90deg, " + (look.nameColor || "#fff") + ", " + (look.accent || "#5865f2") + ")";
+      node.style.webkitBackgroundClip = "text";
+      node.style.backgroundClip = "text";
+      node.style.color = "transparent";
+    } else {
+      node.style.backgroundImage = "none";
+      node.style.color = look.nameColor || "";
+    }
+  }
+
+  function personRow(name, mark, offline, devices, avatarUrl, style) {
     const item = document.createElement("li");
     if (offline) item.className = "offline";
     const avatar = document.createElement("span");
     avatar.className = "avatar sm";
     paintAvatarNode(avatar, { name, avatarUrl });
     const label = document.createElement("span");
-    label.textContent = name + (mark === "👑" ? " 👑" : "");
+    paintStyledName(label, name + (mark === "👑" ? " 👑" : ""), style);
     item.append(avatar, label);
     if (devices) {
       const mic = document.createElement("span");
@@ -1288,7 +1340,7 @@
       if (!list) return;
       list.replaceChildren();
       heard.forEach((person) => {
-        const row = personRow(person.name, "", false, { muted: person.muted, deaf: person.deaf }, person.avatar);
+        const row = personRow(person.name, "", false, { muted: person.muted, deaf: person.deaf }, person.avatar, person.style);
         row.classList.toggle("is-speaking", person.speaking);
         row.dataset.participant = person.key;
         if (!person.self && person.id) {
@@ -1337,7 +1389,7 @@
       members.replaceChildren();
       online.forEach((person) => {
         const title = String(person.title || "").toLocaleLowerCase("tr");
-        members.appendChild(personRow(person.name, title.includes("kurucu") ? "👑" : "", false, null, person.avatar));
+        members.appendChild(personRow(person.name, title.includes("kurucu") ? "👑" : "", false, null, person.avatar, person.style));
       });
       ROOM_AGENTS.forEach((agent) => members.appendChild(personRow(agent, "BOT")));
     }
@@ -1347,7 +1399,7 @@
       offline.replaceChildren();
       directory.forEach((person) => {
         if (!person || !person.name || onlineKeys.has(personKey(person))) return;
-        offline.appendChild(personRow(person.name, "", true, null, person.avatar));
+        offline.appendChild(personRow(person.name, "", true, null, person.avatar, person.style));
       });
     }
   }
@@ -2257,7 +2309,8 @@
     const body = document.createElement("div");
     const head = document.createElement("p");
     const who = document.createElement("strong");
-    who.textContent = item.name || "Ekip";
+    const authorPeer = Array.from(peers.values()).find((peer) => peer.id === item.from || peer.userId === item.userId) || {};
+    paintStyledName(who, item.name || "Ekip", item.style || authorPeer.style);
     const time = document.createElement("time");
     time.textContent = clock(item.at);
     head.append(who, time);
@@ -2269,9 +2322,25 @@
     }
     body.append(head);
     if (item.text) {
-      const text = document.createElement("p");
-      text.append(renderMessageBody(item.text));
-      body.append(text);
+      const sticker = /^sticker:([\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}])$/u.exec(item.text);
+      const gif = /^gif:(https?:\/\/\S+)$/i.exec(item.text);
+      if (sticker) {
+        const big = document.createElement("span");
+        big.className = "msg-sticker";
+        big.textContent = sticker[1];
+        body.append(big);
+      } else if (gif) {
+        const img = document.createElement("img");
+        img.className = "msg-gif";
+        img.src = gif[1];
+        img.alt = "GIF";
+        img.loading = "lazy";
+        body.append(img);
+      } else {
+        const text = document.createElement("p");
+        text.append(renderMessageBody(item.text));
+        body.append(text);
+      }
     }
     const card = embedCard(item.embed);
     if (card) {
@@ -3297,6 +3366,207 @@
       attachInput.value = "";
     });
   }
+
+  const COMPOSER_GIFS = [
+    { cat: "Tepki", url: "https://media.giphy.com/media/3oEjI6SIIHBdRxXI40/giphy.gif", label: "Alkış" },
+    { cat: "Tepki", url: "https://media.giphy.com/media/l0MYt5jPR6QX5pnqM/giphy.gif", label: "Evet" },
+    { cat: "Tepki", url: "https://media.giphy.com/media/26u4cqiYI30juCOGY/giphy.gif", label: "Hayır" },
+    { cat: "Komik", url: "https://media.giphy.com/media/JIX9t2j0ZTN9S/giphy.gif", label: "Kedi" },
+    { cat: "Komik", url: "https://media.giphy.com/media/ICOgUNjpvO0PC/giphy.gif", label: "Kahve" },
+    { cat: "Ofis", url: "https://media.giphy.com/media/xT9IgzoKnwFNmISR8I/giphy.gif", label: "Çalış" },
+    { cat: "Ofis", url: "https://media.giphy.com/media/3o7abKhOpu0NwenH3O/giphy.gif", label: "Toplantı" },
+    { cat: "Kutlama", url: "https://media.giphy.com/media/g9582DMo3hpiuCRv18/giphy.gif", label: "Kutla" },
+  ];
+  const COMPOSER_STICKERS = ["🔥", "🚀", "😎", "🤖", "💡", "🎯", "✨", "✅", "🙌", "🎉", "🧠", "☕"];
+  const COMPOSER_EMOJI = {
+    Yüzler: ["😀", "😁", "😂", "🤣", "😊", "😍", "🤔", "😴", "😮", "😢", "😡", "🥳"],
+    Jestler: ["👍", "👎", "👏", "🙏", "🤝", "👋", "✌️", "🤞", "💪", "🫶", "👌", "👊"],
+    Nesneler: ["💻", "📱", "📎", "📁", "🖊️", "📌", "🎧", "📷", "🔑", "🔔", "📦", "🧪"],
+    Semboller: ["❤️", "💙", "💚", "⭐", "⚡", "⚠️", "❓", "❗", "💯", "🔴", "🟢", "🟣"],
+  };
+  const pop = document.getElementById("composer-pop");
+  const popBody = document.getElementById("composer-pop-body");
+  const popTitle = document.getElementById("composer-pop-title");
+  let popMode = "";
+
+  function closeComposerPop() {
+    if (!pop) return;
+    pop.hidden = true;
+    pop.classList.add("hidden");
+    popMode = "";
+    document.querySelectorAll(".composer-tool").forEach((btn) => btn.classList.remove("is-on"));
+  }
+
+  function openComposerPop(mode, title) {
+    if (!pop || !popBody || !popTitle) return;
+    if (popMode === mode && !pop.hidden) {
+      closeComposerPop();
+      return;
+    }
+    popMode = mode;
+    popTitle.textContent = title;
+    pop.hidden = false;
+    pop.classList.remove("hidden");
+    document.querySelectorAll(".composer-tool").forEach((btn) => btn.classList.toggle("is-on", btn.id === "tool-" + mode));
+    popBody.replaceChildren();
+    if (mode === "gif") paintGifPop();
+    if (mode === "sticker") paintStickerPop();
+    if (mode === "emoji") paintEmojiPop();
+  }
+
+  function paintGifPop() {
+    const search = document.createElement("input");
+    search.className = "composer-search";
+    search.placeholder = "GIF ara veya kategori seç";
+    const cats = document.createElement("div");
+    cats.className = "composer-cats";
+    const grid = document.createElement("div");
+    grid.className = "composer-grid";
+    let active = "Tümü";
+    function render() {
+      const needle = search.value.trim().toLocaleLowerCase("tr");
+      grid.replaceChildren();
+      COMPOSER_GIFS.filter((item) => (active === "Tümü" || item.cat === active) && (!needle || item.label.toLocaleLowerCase("tr").includes(needle) || item.cat.toLocaleLowerCase("tr").includes(needle))).forEach((item) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.title = item.label;
+        const img = document.createElement("img");
+        img.src = item.url;
+        img.alt = item.label;
+        btn.append(img);
+        btn.addEventListener("click", () => {
+          say(channel, "gif:" + item.url);
+          closeComposerPop();
+        });
+        grid.append(btn);
+      });
+    }
+    ["Tümü", "Tepki", "Komik", "Ofis", "Kutlama"].forEach((name) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = name;
+      btn.classList.toggle("is-on", name === active);
+      btn.addEventListener("click", () => {
+        active = name;
+        Array.from(cats.children).forEach((node) => node.classList.toggle("is-on", node.textContent === active));
+        render();
+      });
+      cats.append(btn);
+    });
+    const urlRow = document.createElement("div");
+    urlRow.className = "composer-url-row";
+    const urlInput = document.createElement("input");
+    urlInput.placeholder = "GIF URL yapıştır";
+    const sendUrl = document.createElement("button");
+    sendUrl.type = "button";
+    sendUrl.textContent = "Ekle";
+    sendUrl.addEventListener("click", () => {
+      const url = urlInput.value.trim();
+      if (!/^https?:\/\//i.test(url)) return;
+      say(channel, "gif:" + url);
+      closeComposerPop();
+    });
+    urlRow.append(urlInput, sendUrl);
+    search.addEventListener("input", render);
+    popBody.append(search, cats, grid, urlRow);
+    render();
+  }
+
+  function paintStickerPop() {
+    const grid = document.createElement("div");
+    grid.className = "composer-grid";
+    COMPOSER_STICKERS.forEach((mark) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "is-sticker";
+      btn.textContent = mark;
+      btn.addEventListener("click", () => {
+        say(channel, "sticker:" + mark);
+        closeComposerPop();
+      });
+      grid.append(btn);
+    });
+    popBody.append(grid);
+  }
+
+  function paintEmojiPop() {
+    const search = document.createElement("input");
+    search.className = "composer-search";
+    search.placeholder = "Emoji ara";
+    const cats = document.createElement("div");
+    cats.className = "composer-cats";
+    const grid = document.createElement("div");
+    grid.className = "composer-grid";
+    let active = "Yüzler";
+    function render() {
+      const needle = search.value.trim();
+      grid.replaceChildren();
+      const pool = needle
+        ? Object.values(COMPOSER_EMOJI).flat().filter((mark) => mark.includes(needle))
+        : (COMPOSER_EMOJI[active] || []);
+      pool.forEach((mark) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = mark;
+        btn.addEventListener("click", () => {
+          const input = document.getElementById("channel-text");
+          if (!input) return;
+          const start = input.selectionStart || input.value.length;
+          const end = input.selectionEnd || start;
+          input.value = input.value.slice(0, start) + mark + input.value.slice(end);
+          input.focus();
+          const pos = start + mark.length;
+          input.setSelectionRange(pos, pos);
+          input.dispatchEvent(new Event("input"));
+        });
+        grid.append(btn);
+      });
+    }
+    Object.keys(COMPOSER_EMOJI).forEach((name) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = name;
+      btn.classList.toggle("is-on", name === active);
+      btn.addEventListener("click", () => {
+        active = name;
+        Array.from(cats.children).forEach((node) => node.classList.toggle("is-on", node.textContent === active));
+        render();
+      });
+      cats.append(btn);
+    });
+    search.addEventListener("input", render);
+    popBody.append(search, cats, grid);
+    render();
+  }
+
+  const toolGif = document.getElementById("tool-gif");
+  const toolMedia = document.getElementById("tool-media");
+  const toolSticker = document.getElementById("tool-sticker");
+  const toolEmoji = document.getElementById("tool-emoji");
+  if (toolGif) toolGif.addEventListener("click", () => openComposerPop("gif", "GIF'ler"));
+  if (toolMedia) toolMedia.addEventListener("click", () => {
+    closeComposerPop();
+    if (attachInput) attachInput.click();
+  });
+  if (toolSticker) toolSticker.addEventListener("click", () => openComposerPop("sticker", "Çıkartmalar"));
+  if (toolEmoji) toolEmoji.addEventListener("click", () => openComposerPop("emoji", "Emojiler"));
+  const popClose = document.getElementById("composer-pop-close");
+  if (popClose) popClose.addEventListener("click", closeComposerPop);
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") closeComposerPop();
+    if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+    const key = event.key.toLowerCase();
+    const typing = document.activeElement && document.activeElement.id === "channel-text";
+    if (key === "g") { event.preventDefault(); openComposerPop("gif", "GIF'ler"); }
+    if (key === "m") { event.preventDefault(); closeComposerPop(); if (attachInput) attachInput.click(); }
+    if (key === "e") { event.preventDefault(); openComposerPop("emoji", "Emojiler"); }
+    if (key === "s" && typing) { event.preventDefault(); openComposerPop("sticker", "Çıkartmalar"); }
+  });
+  document.addEventListener("click", (event) => {
+    if (!pop || pop.hidden) return;
+    if (pop.contains(event.target) || event.target.closest(".composer-tool")) return;
+    closeComposerPop();
+  });
   document.getElementById("channel-text").addEventListener("paste", (event) => {
     const items = Array.from((event.clipboardData && event.clipboardData.files) || []);
     const images = items.filter((file) => /^image\//.test(file.type));

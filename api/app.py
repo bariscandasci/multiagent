@@ -382,6 +382,7 @@ class ProfileBody(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     title: str = Field(min_length=1, max_length=80)
     avatar: str | None = Field(default=None, max_length=80)
+    style: dict | None = None
 
 
 class InviteBody(BaseModel):
@@ -731,7 +732,7 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
         account = identity_from_scope(request.scope)
         if account is None:
             raise HTTPException(status_code=401, detail="Oturum yok.")
-        saved = _call_auth(update_profile, account, body.name, body.title, body.avatar)
+        saved = _call_auth(update_profile, account, body.name, body.title, body.avatar, body.style)
         return public_account(saved)
 
     @app.get("/api/auth/directory", tags=["kimlik"])

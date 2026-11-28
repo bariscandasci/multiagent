@@ -421,6 +421,7 @@ class PresenceHub:
             "role": str(peer.get("role") or ""),
             "office": str(peer.get("office") or DEFAULT_OFFICE),
             "avatar": str(peer.get("avatar") or ""),
+            "style": dict(peer.get("style") or {}),
         }
 
     def media_view(self, office: str | None = None) -> dict[str, Any]:
@@ -656,6 +657,10 @@ class PresenceHub:
                 from api.auth import clean_avatar
 
                 self.peers[peer_id]["avatar"] = clean_avatar(payload.get("avatar"))
+            if "style" in payload:
+                from api.auth import clean_style
+
+                self.peers[peer_id]["style"] = clean_style(payload.get("style"))
             return {"type": "peer", "peer": self.peer_view(peer_id)}
         if kind == "ping":
             return {"type": "screen_sync", "office_screen_state": self.media_view(), "_direct": True}
@@ -1128,8 +1133,11 @@ async def serve_office(websocket: WebSocket) -> None:
         hub.attach(conn_id, peer_id, websocket)
         _ensure_sweeper(hub)
         if account and peer_id in hub.peers:
+            from api.auth import clean_style
+
             hub.peers[peer_id]["role"] = str(account.get("role") or "")
             hub.peers[peer_id]["avatar"] = str(account.get("avatar") or "")
+            hub.peers[peer_id]["style"] = clean_style(account.get("style"))
         await websocket.send_json(hub.welcome(peer_id))
         if created:
             await hub.broadcast({"type": "peer", "peer": hub.peer_view(peer_id)}, skip=peer_id)

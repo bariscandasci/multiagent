@@ -65,7 +65,7 @@
     if (name === "media") loadDevices();
     if (name === "team" && window.bcdRefreshTeam) window.bcdRefreshTeam();
     if (name === "profile") { paintAvatar(); syncAccountRows(); }
-    if (name === "customize") paintBanner();
+    if (name === "customize") { paintBanner(); fillProfileEditor(); paintProfilePreview(); }
   }
 
   // ---- Hesabım alt sekmeleri (Hesap Bilgileri / Şifre ve Güvenlik) ----
@@ -403,25 +403,250 @@
     paintAvatar();
   });
 
+  const FONT_STYLES = [
+    ["yuvarlak", "Yuvarlak", "system-ui, Segoe UI, sans-serif"],
+    ["oyuncu", "Oyuncu el yazısı", "\"Comic Neue\", cursive"],
+    ["retro", "Retro yazı", "\"Press Start 2P\", monospace"],
+    ["elyazisi", "El yazısı", "Caveat, cursive"],
+    ["piksel", "Piksel", "\"Press Start 2P\", monospace"],
+    ["terminal", "Terminal", "\"Roboto Mono\", monospace"],
+    ["tekno", "Tekno", "Orbitron, sans-serif"],
+    ["gotik", "Gotik", "UnifrakturCook, serif"],
+    ["kalin", "Kalın blok", "Impact, sans-serif"],
+    ["zarif", "Zarif el yazısı", "Pacifico, cursive"],
+    ["korsan", "Korsan", "\"Permanent Marker\", cursive"],
+    ["cizgiroman", "Çizgi roman", "\"Comic Neue\", cursive"],
+  ];
+  let draft = null;
+  let baseline = null;
+
+  function currentProfile() {
+    return window.bcdProfile ? window.bcdProfile() : {};
+  }
+
+  function showSaveBar(on) {
+    const bar = $("profile-save-bar");
+    if (bar) bar.classList.toggle("hidden", !on);
+  }
+
+  function markDirty() {
+    showSaveBar(true);
+    paintProfilePreview(draft || readEditor());
+  }
+
+  function readEditor() {
+    const fill = document.querySelector('input[name="name-fill"]:checked');
+    return {
+      name: ($("profile-display-name") && $("profile-display-name").value.trim()) || currentProfile().name,
+      title: ($("profile-pronouns") && $("profile-pronouns").value.trim()) || currentProfile().title || "",
+      pronouns: ($("profile-pronouns") && $("profile-pronouns").value.trim()) || "",
+      accent: ($("profile-accent-hex") && $("profile-accent-hex").value) || "#5865f2",
+      nameColor: ($("profile-name-hex") && $("profile-name-hex").value) || "#FFFFFF",
+      nameGradient: Boolean(fill && fill.value === "gradient"),
+      font: (document.querySelector(".font-style-card.is-on") && document.querySelector(".font-style-card.is-on").dataset.font) || "yuvarlak",
+      bannerColor: (document.querySelector("#banner-color-picks .accent-pick.is-on") && document.querySelector("#banner-color-picks .accent-pick.is-on").dataset.bannerColor) || currentProfile().bannerColor || "#5865f2",
+      bannerImage: (draft && draft.bannerImage) || currentProfile().bannerImage || "",
+      bio: ($("profile-bio") && $("profile-bio").value.trim()) || "",
+      avatar: (draft && draft.avatar != null) ? draft.avatar : (currentProfile().avatar || ""),
+      handle: ($("profile-username-input") && !$("profile-username-input").classList.contains("hidden") && $("profile-username-input").value.trim()) || currentProfile().handle || currentProfile().username || "",
+      username: currentProfile().username || "",
+      theme: (document.querySelector("#banner-color-picks .accent-pick.is-on") && document.querySelector("#banner-color-picks .accent-pick.is-on").dataset.bannerColor) || "#5865f2",
+    };
+  }
+
+  function fillProfileEditor() {
+    const current = currentProfile();
+    baseline = Object.assign({}, current);
+    draft = Object.assign({}, current);
+    if ($("profile-username-read")) $("profile-username-read").textContent = current.username || "—";
+    if ($("profile-username-input")) {
+      $("profile-username-input").value = current.handle || current.username || "";
+      $("profile-username-input").classList.add("hidden");
+    }
+    if ($("profile-username-note")) $("profile-username-note").textContent = "";
+    if ($("profile-display-name")) $("profile-display-name").value = current.name || "";
+    if ($("profile-pronouns")) $("profile-pronouns").value = current.pronouns || current.title || "";
+    if ($("profile-accent")) $("profile-accent").value = current.accent || current.bannerColor || "#5865f2";
+    if ($("profile-accent-hex")) $("profile-accent-hex").value = (current.accent || current.bannerColor || "#5865F2").toUpperCase();
+    if ($("profile-name-color")) $("profile-name-color").value = current.nameColor || "#ffffff";
+    if ($("profile-name-hex")) $("profile-name-hex").value = (current.nameColor || "#FFFFFF").toUpperCase();
+    document.querySelectorAll('input[name="name-fill"]').forEach((box) => {
+      box.checked = (box.value === "gradient") === Boolean(current.nameGradient);
+    });
+    if ($("profile-bio")) $("profile-bio").value = current.bio || "";
+    const grid = $("profile-font-grid");
+    if (grid && !grid.childElementCount) {
+      FONT_STYLES.forEach(([id, label, family]) => {
+        const card = document.createElement("button");
+        card.type = "button";
+        card.className = "font-style-card";
+        card.dataset.font = id;
+        card.style.fontFamily = family;
+        card.innerHTML = "Aa<small>" + label + "</small>";
+        card.addEventListener("click", () => {
+          grid.querySelectorAll(".font-style-card").forEach((node) => node.classList.toggle("is-on", node === card));
+          draft = Object.assign(readEditor(), { font: id });
+          markDirty();
+        });
+        grid.append(card);
+      });
+    }
+    if (grid) grid.querySelectorAll(".font-style-card").forEach((card) => {
+      card.classList.toggle("is-on", card.dataset.font === (current.font || "yuvarlak"));
+    });
+    document.querySelectorAll("#banner-color-picks .accent-pick").forEach((button) => {
+      button.classList.toggle("is-on", button.dataset.bannerColor === (current.bannerColor || "#5865f2"));
+    });
+    showSaveBar(false);
+  }
+
+  function paintProfilePreview(source) {
+    const look = source || draft || currentProfile();
+    const banner = $("preview-banner");
+    if (banner) {
+      banner.style.setProperty("--banner", look.bannerColor || look.theme || "#5865f2");
+      banner.style.backgroundImage = look.bannerImage ? "url(" + look.bannerImage + ")" : "";
+    }
+    const name = $("preview-name");
+    if (name) {
+      name.textContent = look.name || "İsimsiz";
+      name.style.fontFamily = (FONT_STYLES.find((row) => row[0] === look.font) || FONT_STYLES[0])[2];
+      if (look.nameGradient) {
+        name.style.backgroundImage = "linear-gradient(90deg, " + (look.nameColor || "#fff") + ", " + (look.accent || "#5865f2") + ")";
+        name.style.webkitBackgroundClip = "text";
+        name.style.backgroundClip = "text";
+        name.style.color = "transparent";
+      } else {
+        name.style.backgroundImage = "none";
+        name.style.color = look.nameColor || "#fff";
+      }
+    }
+    const handle = "@" + (look.handle || look.username || "kullanici");
+    if ($("preview-handle")) $("preview-handle").textContent = handle;
+    if ($("preview-mention")) $("preview-mention").textContent = handle;
+    if ($("preview-pronouns")) $("preview-pronouns").textContent = look.pronouns || look.title || "";
+    if ($("preview-joined")) $("preview-joined").textContent = "Üyelik: " + (look.joined || "BCD Ofis");
+    [["preview-avatar-img", "preview-avatar-initial"]].forEach(([imgId, letterId]) => {
+      const img = $(imgId);
+      const letter = $(letterId);
+      if (!img || !letter) return;
+      if (look.avatar) {
+        img.src = /^https?:\/\//.test(look.avatar) || look.avatar.startsWith("/") ? look.avatar : ("/api/attachments/" + look.avatar.replace(/^\/?api\/attachments\//, ""));
+        img.hidden = false;
+        letter.hidden = true;
+      } else {
+        img.removeAttribute("src");
+        img.hidden = true;
+        letter.hidden = false;
+        letter.textContent = (look.name || "?").trim().charAt(0).toLocaleUpperCase("tr");
+      }
+    });
+  }
+
+  window.fillProfileEditor = fillProfileEditor;
+  window.paintProfilePreview = paintProfilePreview;
+
   document.querySelectorAll("#banner-color-picks .accent-pick").forEach((button) => {
     button.addEventListener("click", () => {
-      if (window.bcdSaveProfile) window.bcdSaveProfile({ bannerColor: button.dataset.bannerColor });
-      paintBanner();
+      document.querySelectorAll("#banner-color-picks .accent-pick").forEach((node) => node.classList.toggle("is-on", node === button));
+      draft = Object.assign(readEditor(), { bannerColor: button.dataset.bannerColor, theme: button.dataset.bannerColor });
+      markDirty();
     });
   });
   const bannerInput = $("banner-image-input");
-  if (bannerInput) bannerInput.addEventListener("change", () => {
-    uploadBanner(bannerInput.files && bannerInput.files[0]);
+  if (bannerInput) bannerInput.addEventListener("change", async () => {
+    const file = bannerInput.files && bannerInput.files[0];
     bannerInput.value = "";
+    if (!file) return;
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const response = await fetch("/api/attachments", { method: "POST", body: form, credentials: "same-origin" });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok || !body.url) throw new Error(body.detail || "Yüklenemedi.");
+      draft = Object.assign(readEditor(), { bannerImage: body.url });
+      markDirty();
+    } catch (error) {
+      const note = $("banner-image-note");
+      if (note) note.textContent = error.message || "Yüklenemedi.";
+    }
   });
   const bannerRemove = $("banner-image-remove");
   if (bannerRemove) bannerRemove.addEventListener("click", () => {
-    if (window.bcdSaveProfile) window.bcdSaveProfile({ bannerImage: "" });
-    paintBanner();
+    draft = Object.assign(readEditor(), { bannerImage: "" });
+    markDirty();
   });
-  const bioInput = $("profile-bio");
-  if (bioInput) bioInput.addEventListener("blur", () => {
-    if (window.bcdSaveProfile) window.bcdSaveProfile({ bio: bioInput.value.trim() });
+  ["profile-display-name", "profile-pronouns", "profile-bio", "profile-accent-hex", "profile-name-hex", "profile-username-input"].forEach((id) => {
+    const node = $(id);
+    if (!node) return;
+    node.addEventListener("input", () => {
+      if (id === "profile-accent-hex" && $("profile-accent") && /^#[0-9A-Fa-f]{6}$/.test(node.value)) $("profile-accent").value = node.value;
+      if (id === "profile-name-hex" && $("profile-name-color") && /^#[0-9A-Fa-f]{6}$/.test(node.value)) $("profile-name-color").value = node.value;
+      draft = readEditor();
+      markDirty();
+    });
+  });
+  [["profile-accent", "profile-accent-hex"], ["profile-name-color", "profile-name-hex"]].forEach(([colorId, hexId]) => {
+    const color = $(colorId);
+    const hex = $(hexId);
+    if (!color || !hex) return;
+    color.addEventListener("input", () => {
+      hex.value = color.value.toUpperCase();
+      draft = readEditor();
+      markDirty();
+    });
+  });
+  document.querySelectorAll('input[name="name-fill"]').forEach((box) => {
+    box.addEventListener("change", () => { draft = readEditor(); markDirty(); });
+  });
+  const profileAvatarInput = $("profile-avatar-input");
+  if (profileAvatarInput) profileAvatarInput.addEventListener("change", async () => {
+    const file = profileAvatarInput.files && profileAvatarInput.files[0];
+    profileAvatarInput.value = "";
+    if (!file) return;
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const response = await fetch("/api/attachments", { method: "POST", body: form, credentials: "same-origin" });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok || !body.url) throw new Error(body.detail || "Yüklenemedi.");
+      draft = Object.assign(readEditor(), { avatar: body.url });
+      markDirty();
+    } catch (error) { /* yükleme notu yok */ }
+  });
+  const profileAvatarRemove = $("profile-avatar-remove");
+  if (profileAvatarRemove) profileAvatarRemove.addEventListener("click", () => {
+    draft = Object.assign(readEditor(), { avatar: "" });
+    markDirty();
+  });
+  const usernameEdit = $("profile-username-edit");
+  if (usernameEdit) usernameEdit.addEventListener("click", () => {
+    const input = $("profile-username-input");
+    if (!input) return;
+    input.classList.remove("hidden");
+    input.focus();
+    if ($("profile-username-note")) $("profile-username-note").textContent = "Görünen @kullanıcı adı (giriş adı sabit kalır).";
+  });
+  const profileSave = $("profile-save");
+  if (profileSave) profileSave.addEventListener("click", () => {
+    const next = Object.assign({}, currentProfile(), draft || readEditor());
+    if (window.bcdSaveProfile) window.bcdSaveProfile(next);
+    if ($("employee-name")) $("employee-name").value = next.name || "";
+    if ($("employee-title")) $("employee-title").value = next.pronouns || next.title || "";
+    baseline = Object.assign({}, next);
+    draft = Object.assign({}, next);
+    showSaveBar(false);
+    syncAccountRows();
+    paintAvatar();
+    paintBanner();
+    paintProfilePreview(next);
+  });
+  const profileReset = $("profile-reset");
+  if (profileReset) profileReset.addEventListener("click", () => {
+    draft = Object.assign({}, baseline || currentProfile());
+    fillProfileEditor();
+    paintProfilePreview(draft);
+    showSaveBar(false);
   });
 
   const clearLocal = $("privacy-clear-local");
@@ -529,11 +754,28 @@
     .then((body) => {
       if (body && body.authenticated && window.bcdProfile) {
         const current = window.bcdProfile();
-        if ((body.avatar || "") !== (current.avatar || "")) {
-          try { localStorage.setItem("bcd-employee", JSON.stringify(Object.assign(current, { avatar: body.avatar || "" }))); } catch (error) { /* depolama kapalı */ }
-        }
+        const style = body.style || {};
+        const merged = Object.assign({}, current, {
+          name: body.name || current.name,
+          title: body.title || current.title,
+          avatar: body.avatar || "",
+          username: body.username || current.username,
+          font: style.font || current.font,
+          accent: style.accent || current.accent,
+          nameColor: style.nameColor || current.nameColor,
+          nameGradient: style.nameGradient != null ? style.nameGradient : current.nameGradient,
+          theme: style.theme || current.theme,
+          pronouns: style.pronouns || current.pronouns,
+          handle: style.handle || body.username || current.handle,
+          bannerColor: style.bannerColor || style.theme || current.bannerColor,
+          bannerImage: style.bannerImage != null ? style.bannerImage : current.bannerImage,
+          bio: style.bio != null ? style.bio : current.bio,
+        });
+        try { localStorage.setItem("bcd-employee", JSON.stringify(merged)); } catch (error) { /* depolama kapalı */ }
       }
       paintAvatar();
+      fillProfileEditor();
+      paintProfilePreview();
     })
     .catch(paintAvatar);
 })();
