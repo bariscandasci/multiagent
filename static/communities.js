@@ -162,6 +162,9 @@
               const avatar = el("span", "avatar sm");
               paintAvatar(avatar, person.name, person.avatar);
               item.append(avatar, el("span", "", person.name + (person.muted ? " 🔇" : "")));
+              // Sağ tıkla kullanıcı ses menüsü (collab.js); yerel susturulan kişide kırmızı simge.
+              if (person.id) item.dataset.peer = person.id;
+              if (person.localMuted) item.append(el("span", "local-mute-icon is-text", "🔇"));
               roster.append(item);
             });
             box.append(roster);

@@ -317,6 +317,8 @@
     document.querySelectorAll("audio[id^='voice-']").forEach((audio) => {
       if (audio.setSinkId) audio.setSinkId(prefs.output || "").catch(() => {});
     });
+    // Kişi başı ses seviyesi Web Audio üzerinden çalar; çıkış cihazı orada da değişir.
+    if (window.bcdSetVoiceOutput) window.bcdSetVoiceOutput(prefs.output || "");
   }
 
   // ---- Mikrofon testi ----

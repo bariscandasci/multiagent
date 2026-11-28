@@ -590,6 +590,12 @@
       const before = peers.get(payload.peer.id);
       const joined = voiceOn && payload.peer.voice && (payload.peer.voiceChannel || "room") === voiceChannel
         && !(before && before.voice && (before.voiceChannel || "room") === voiceChannel) && payload.peer.id !== selfId;
+      const wasHere = Boolean(before && before.voice && (before.voiceChannel || "room") === voiceChannel);
+      const nowHere = payload.peer.voice && (payload.peer.voiceChannel || "room") === voiceChannel;
+      if (voiceOn && payload.peer.id !== selfId && !sameAccount(payload.peer)) {
+        if (joined) voiceCue("join");
+        else if (wasHere && !nowHere) voiceCue("leave");
+      }
       if (joined && document.hidden && window.bcdNotify) {
         window.bcdNotify.show({ key: "voice:" + payload.peer.id, from: payload.peer.name || "Biri", where: "Sesli kanal • " + voiceLabel, text: "kanala katıldı", open: () => window.showView && window.showView("voice") });
       }
@@ -629,6 +635,8 @@
     }
     if (payload.type === "peer-left") {
       clearPeerTyping(payload.id);
+      const gone = peers.get(payload.id);
+      if (voiceOn && gone && gone.voice && (gone.voiceChannel || "room") === voiceChannel && !sameAccount(gone)) voiceCue("leave");
       peers.delete(payload.id);
       closePeer(payload.id);
       publishPeers();
@@ -772,8 +780,127 @@
     if (localStream) localStream.getAudioTracks().forEach((track) => { track.enabled = !micMuted; });
   }
 
+  // ---- Katılımcı başına ses seviyesi (%0-200) ve yerel susturma ----
+  // Uzak ses Web Audio ile çalınır: MediaStreamSource -> GainNode -> çıkış. %100 üzeri kazanç
+  // (boost) böylece mümkün olur. <audio> öğesi sessiz durur; Chrome uzak WebRTC akışını ancak bir
+  // medya öğesine bağlıyken Web Audio'ya verir. Tercihler kullanıcı kimliğine göre saklanır.
+  const VOLUME_KEY = "bcd-user-volume";
+  let userVolumes = {};
+  try { userVolumes = JSON.parse(localStorage.getItem(VOLUME_KEY) || "{}") || {}; } catch (error) { userVolumes = {}; }
+  const voiceMix = new Map();
+  let mixContext = null;
+
+  function saveUserVolumes() {
+    try { localStorage.setItem(VOLUME_KEY, JSON.stringify(userVolumes)); } catch (error) { /* depolama kapalı */ }
+  }
+
+  function volumePref(key) {
+    const saved = userVolumes[key] || {};
+    const volume = Number.isFinite(Number(saved.volume)) ? Math.min(200, Math.max(0, Number(saved.volume))) : 100;
+    return { volume, muted: Boolean(saved.muted) };
+  }
+
+  function setVolumePref(key, change) {
+    if (!key) return;
+    const next = Object.assign(volumePref(key), change);
+    if (next.volume === 100 && !next.muted) delete userVolumes[key];
+    else userVolumes[key] = { volume: next.volume, muted: next.muted };
+    saveUserVolumes();
+    applyDeafState();
+    if (window.bcdPaintRoster) window.bcdPaintRoster();
+    else paintRoster();
+  }
+
+  function peerKeyOf(id) {
+    const peer = peers.get(id);
+    return peer ? personKey(peer) : "";
+  }
+
+  function mixer() {
+    const Context = window.AudioContext || window.webkitAudioContext;
+    if (!Context) return null;
+    if (!mixContext) {
+      mixContext = new Context();
+      const sink = window.bcdMediaPrefs ? window.bcdMediaPrefs.output() : "";
+      if (sink && mixContext.setSinkId) mixContext.setSinkId(sink).catch(() => {});
+    }
+    if (mixContext.state === "suspended") mixContext.resume().catch(() => {});
+    return mixContext;
+  }
+  window.bcdSetVoiceOutput = (sink) => {
+    if (mixContext && mixContext.setSinkId) mixContext.setSinkId(sink || "").catch(() => {});
+  };
+
+  function routeVoice(id, stream, audio) {
+    const old = voiceMix.get(id);
+    if (old) {
+      try { old.source.disconnect(); old.gain.disconnect(); } catch (error) { /* kapanmış */ }
+      voiceMix.delete(id);
+    }
+    const context = mixer();
+    if (!context || !stream.getAudioTracks().length) return;
+    try {
+      const source = context.createMediaStreamSource(stream);
+      const gain = context.createGain();
+      source.connect(gain).connect(context.destination);
+      voiceMix.set(id, { source, gain, stream });
+      audio.muted = true;
+      audio.volume = 0;
+    } catch (error) {
+      /* Web Audio kullanılamıyor: <audio> öğesinin kendi sesi (en çok %100) kullanılır */
+    }
+  }
+
+  function unrouteVoice(id) {
+    const entry = voiceMix.get(id);
+    if (!entry) return;
+    try { entry.source.disconnect(); entry.gain.disconnect(); } catch (error) { /* kapanmış */ }
+    voiceMix.delete(id);
+  }
+
   function applyDeafState() {
-    document.querySelectorAll("audio[id^='voice-']").forEach((node) => { node.muted = deaf; });
+    document.querySelectorAll("audio[id^='voice-']").forEach((node) => {
+      const id = node.id.slice("voice-".length);
+      const pref = volumePref(peerKeyOf(id));
+      const level = deaf || pref.muted ? 0 : pref.volume / 100;
+      const entry = voiceMix.get(id);
+      if (entry) {
+        node.muted = true;
+        const now = entry.gain.context.currentTime;
+        entry.gain.gain.setTargetAtTime(level, now, 0.03);
+      } else {
+        node.muted = deaf || pref.muted;
+        node.volume = Math.min(1, level);
+      }
+    });
+  }
+
+  // ---- Sesli odaya giriş / çıkış sesleri (Web Audio, dosyasız) ----
+  // Kulaklık kapalıysa veya Ayarlar > Bildirimler'de sesler kapalıysa çalmaz.
+  function voiceCue(kind) {
+    if (deaf || !notifyPrefs.sound) return;
+    try {
+      const Context = window.AudioContext || window.webkitAudioContext;
+      if (!Context) return;
+      audioContext = audioContext || new Context();
+      if (audioContext.state === "suspended") audioContext.resume().catch(() => {});
+      const now = audioContext.currentTime;
+      // Katılma: yükselen iki ton (Sol -> Re); ayrılma: alçalan iki ton (Re -> Sol).
+      const notes = kind === "join" ? [[783.99, 0], [1174.66, 0.09]] : [[1174.66, 0], [659.25, 0.1]];
+      notes.forEach(([frequency, offset]) => {
+        const oscillator = audioContext.createOscillator();
+        const gain = audioContext.createGain();
+        oscillator.type = "triangle";
+        oscillator.frequency.value = frequency;
+        gain.gain.setValueAtTime(0.0001, now + offset);
+        gain.gain.exponentialRampToValueAtTime(0.09, now + offset + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.22);
+        oscillator.connect(gain).connect(audioContext.destination);
+        oscillator.start(now + offset);
+        oscillator.stop(now + offset + 0.25);
+      });
+      window.bcdLastVoiceCue = kind;
+    } catch (error) { /* ses çalınamadı */ }
   }
 
   function voiceParticipants(target) {
@@ -830,6 +957,125 @@
     return icon;
   }
 
+  const ICON_LOCAL_MUTE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="m22 9-6 6M16 9l6 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg>';
+
+  function localMuteIcon() {
+    const icon = document.createElement("span");
+    icon.className = "local-mute-icon";
+    icon.title = "Sizin için susturuldu";
+    icon.setAttribute("aria-label", "Sizin için susturuldu");
+    icon.innerHTML = ICON_LOCAL_MUTE;
+    return icon;
+  }
+
+  function volumeBadge(volume) {
+    const badge = document.createElement("span");
+    badge.className = "local-volume-badge";
+    badge.textContent = "%" + volume;
+    badge.title = "Sizin için ses seviyesi";
+    return badge;
+  }
+
+  // Katılımcı ses menüsü: sağ tık veya kart üzerindeki "⋯" ile açılır.
+  let volumeMenu = null;
+
+  function closeVolumeMenu() {
+    if (volumeMenu) volumeMenu.remove();
+    volumeMenu = null;
+  }
+
+  function openVolumeMenu(peerId, x, y, alignRight) {
+    const peer = peers.get(peerId);
+    if (!peer) return;
+    const key = personKey(peer);
+    closeVolumeMenu();
+    const pref = volumePref(key);
+    const menu = document.createElement("div");
+    menu.className = "user-volume-menu";
+    menu.setAttribute("role", "dialog");
+    menu.setAttribute("aria-label", (peer.name || "Kullanıcı") + " ses ayarları");
+    const head = document.createElement("div");
+    head.className = "uvm-head";
+    const avatar = document.createElement("span");
+    avatar.className = "avatar sm";
+    paintAvatarNode(avatar, { name: peer.name, avatarUrl: peer.avatar || "" });
+    const name = document.createElement("strong");
+    name.textContent = peer.name || "Kullanıcı";
+    head.append(avatar, name);
+    const label = document.createElement("label");
+    label.className = "uvm-label";
+    const caption = document.createElement("span");
+    caption.textContent = "Kullanıcı Ses Seviyesi";
+    const value = document.createElement("output");
+    value.textContent = "%" + pref.volume;
+    label.append(caption, value);
+    const slider = document.createElement("input");
+    slider.type = "range";
+    slider.min = "0";
+    slider.max = "200";
+    slider.step = "1";
+    slider.value = String(pref.volume);
+    slider.className = "uvm-slider";
+    slider.setAttribute("aria-label", "Kullanıcı ses seviyesi");
+    const paintFill = () => slider.style.setProperty("--fill", (Number(slider.value) / 2) + "%");
+    paintFill();
+    slider.addEventListener("input", () => {
+      value.textContent = "%" + slider.value;
+      paintFill();
+      setVolumePref(key, { volume: Number(slider.value) });
+    });
+    const muteRow = document.createElement("label");
+    muteRow.className = "uvm-switch";
+    const muteText = document.createElement("span");
+    muteText.textContent = "Kullanıcıyı Sustur";
+    const mute = document.createElement("input");
+    mute.type = "checkbox";
+    mute.checked = pref.muted;
+    const track = document.createElement("span");
+    track.className = "uvm-track";
+    track.setAttribute("aria-hidden", "true");
+    mute.addEventListener("change", () => setVolumePref(key, { muted: mute.checked }));
+    muteRow.append(muteText, mute, track);
+    const reset = document.createElement("button");
+    reset.type = "button";
+    reset.className = "uvm-reset";
+    reset.textContent = "Varsayılana sıfırla";
+    reset.addEventListener("click", () => {
+      slider.value = "100";
+      value.textContent = "%100";
+      paintFill();
+      mute.checked = false;
+      setVolumePref(key, { volume: 100, muted: false });
+    });
+    const hint = document.createElement("p");
+    hint.className = "uvm-hint";
+    hint.textContent = "Yalnız sizin duyduğunuzu değiştirir.";
+    menu.append(head, label, slider, muteRow, reset, hint);
+    document.body.append(menu);
+    const width = menu.offsetWidth;
+    const height = menu.offsetHeight;
+    const left = alignRight ? x - width : x;
+    menu.style.left = Math.max(8, Math.min(left, window.innerWidth - width - 8)) + "px";
+    menu.style.top = Math.max(8, Math.min(y, window.innerHeight - height - 8)) + "px";
+    volumeMenu = menu;
+    slider.focus({ preventScroll: true });
+  }
+
+  document.addEventListener("contextmenu", (event) => {
+    const target = event.target.closest && event.target.closest("[data-peer]");
+    if (!target || !peers.has(target.dataset.peer)) return;
+    event.preventDefault();
+    openVolumeMenu(target.dataset.peer, event.clientX, event.clientY, false);
+  });
+  document.addEventListener("pointerdown", (event) => {
+    if (volumeMenu && !volumeMenu.contains(event.target)) closeVolumeMenu();
+  }, true);
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && volumeMenu) closeVolumeMenu();
+  });
+  window.addEventListener("resize", closeVolumeMenu);
+  window.bcdUserVolume = { get: (key) => volumePref(key), set: setVolumePref, open: openVolumeMenu };
+
   function participantTile(person) {
     const tile = document.createElement("article");
     tile.className = "voice-tile" + (person.speaking ? " is-speaking" : "") + (person.self ? " is-self" : "");
@@ -848,6 +1094,24 @@
       stateIcon(ICON_EAR, person.deaf, "Kulaklık Açık", "Kulaklık Kapalı")
     );
     tile.append(avatar, chip);
+    if (!person.self && person.id) {
+      tile.dataset.peer = person.id;
+      const pref = volumePref(person.key);
+      if (pref.muted) chip.append(localMuteIcon());
+      else if (pref.volume !== 100) chip.append(volumeBadge(pref.volume));
+      const more = document.createElement("button");
+      more.type = "button";
+      more.className = "tile-more";
+      more.title = "Kullanıcı ses ayarları";
+      more.setAttribute("aria-label", person.name + " için ses ayarları");
+      more.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>';
+      more.addEventListener("click", (event) => {
+        event.stopPropagation();
+        const rect = more.getBoundingClientRect();
+        openVolumeMenu(person.id, rect.right, rect.bottom + 4, true);
+      });
+      tile.append(more);
+    }
     if (person.video && person.video.getVideoTracks().some((track) => track.readyState === "live")) {
       const video = tileVideo(person.key, person.video, person.self);
       tile.classList.add("has-video");
@@ -965,6 +1229,11 @@
         const row = personRow(person.name, "", false, { muted: person.muted, deaf: person.deaf }, person.avatar);
         row.classList.toggle("is-speaking", person.speaking);
         row.dataset.participant = person.key;
+        if (!person.self && person.id) {
+          row.dataset.peer = person.id;
+          const pref = volumePref(person.key);
+          if (pref.muted) row.append(localMuteIcon());
+        }
         list.appendChild(row);
       });
       // Müzik çalan kanalda Müzik Botu da katılımcı olarak görünür.
@@ -2266,12 +2535,11 @@
     channel = /^((c-[a-f0-9]{10}):)?[a-z0-9][a-z0-9-]{0,31}$/.test(asked) ? asked : "genel";
     paintChannelHeader();
     paintTyping();
-    if (voiceOn) {
-      document.body.classList.add("chat-open");
-      paintChannelNav();
-    } else if (window.showView) window.showView("channels");
-    else paintChannelNav();
-    if (!voiceOn) paintChannelNav();
+    // Sesli sohbet arka planda sürerken metin kanalı ana ekranı tamamen kaplar; sesli sahnenin
+    // yanındaki sohbet çekmecesi yalnız sahnedeki "Sohbeti göster" butonuyla açılır.
+    document.body.classList.remove("chat-open");
+    if (window.showView) window.showView("channels");
+    paintChannelNav();
     markRead(channel);
     // Metin kanalına ya da başka sunucuya geçmek sesli odadaki kamera / ekran paylaşımı / YouTube'u
     // kapatmaz; bunlar yalnız açıkça durdurulunca, sesli odadan ayrılınca veya uygulama kapanınca biter.
@@ -2313,6 +2581,7 @@
       paintRoster();
       note("Sesli kanal: " + voiceLabel);
       syncOffice();
+      voiceCue("join");
     }
     if (voiceOn) {
       if (window.showView) window.showView("voice");
@@ -2336,6 +2605,8 @@
       return;
     }
     voiceOn = true;
+    mixer();
+    voiceCue("join");
     const button = document.getElementById("room-join");
     if (button) button.setAttribute("aria-pressed", "true");
     document.getElementById("room-mic").disabled = false;
@@ -2352,6 +2623,7 @@
   }
 
   function leaveVoice() {
+    if (voiceOn) voiceCue("leave");
     stopOwnMedia();
     voiceOn = false;
     speaking = false;
@@ -2626,6 +2898,9 @@
       const sink = window.bcdMediaPrefs ? window.bcdMediaPrefs.output() : "";
       if (sink && audio.setSinkId) audio.setSinkId(sink).catch(() => {});
       audio.srcObject = stream;
+      // Kişiye özel ses seviyesi / yerel susturma için Web Audio kazanç düğümü.
+      routeVoice(id, stream, audio);
+      applyDeafState();
     });
     return pc;
   }
@@ -2682,6 +2957,7 @@
     remoteCams.delete(id);
     const audio = document.getElementById("voice-" + id);
     if (audio) audio.remove();
+    unrouteVoice(id);
   }
 
   async function shareScreen() {
@@ -2708,7 +2984,10 @@
   };
   window.joinVoice = joinVoice;
   window.bcdVoiceState = () => ({ on: voiceOn, channel: voiceChannel, deaf: deaf });
-  window.bcdVoicePeople = (target) => voiceParticipants(target).map((person) => ({ name: person.name, speaking: person.speaking, muted: person.muted, avatar: person.avatar }));
+  window.bcdVoicePeople = (target) => voiceParticipants(target).map((person) => ({
+    name: person.name, speaking: person.speaking, muted: person.muted, avatar: person.avatar,
+    id: person.self ? "" : person.id, localMuted: !person.self && volumePref(person.key).muted,
+  }));
 
   async function attachShare(stream) {
     shareStream = stream;
