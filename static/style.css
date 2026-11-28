@@ -206,8 +206,10 @@ body.room-live main { padding: 0; min-height: 0; }
 body.room-live .iso-shell { height: 100%; border: 0; border-radius: 0; padding: 0.35rem 0.75rem 0; background: transparent; }
 body.room-live .iso-canvas { height: calc(100vh - 8px); min-height: 0; margin: 0; border-radius: 18px; }
 body.room-live .meet-bar { position: absolute; }
-body.stage-wide .channels { display: none; }
-body.stage-wide .shell, body.stage-wide[data-mode="team"] .shell { grid-template-columns: 72px minmax(0, 1fr); }
+/* Sahneyi genişlet yalnız sesli oda sahnesinde geçerlidir; başka görünüme / topluluğa geçince
+   kanal listesi ve "Sesli sohbette" paneli her zaman görünür. */
+body.stage-wide[data-view="voice"] .channels { display: none; }
+body.stage-wide[data-view="voice"] .shell, body.stage-wide[data-view="voice"][data-mode="team"] .shell { grid-template-columns: 72px minmax(0, 1fr); }
 #screen-panel:not(.hidden) {
   position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 70; width: min(24rem, calc(100vw - 2rem));
 }
@@ -914,7 +916,7 @@ body.voice-on #room-join { display: none; }
 
 /* ---- Tam ekran: sesli sahne tüm ekranı kaplar, kontroller görünür kalır ---- */
 #view-voice:fullscreen, body.stage-full #view-voice { background: var(--bcd-main, #181b21); padding: 1rem; }
-body.stage-full .rail, body.stage-full .channels, body.stage-full .members { display: none !important; }
+body.stage-full[data-view="voice"] .rail, body.stage-full[data-view="voice"] .channels, body.stage-full[data-view="voice"] .members { display: none !important; }
 #stage-full .icon-exit { display: none; }
 body.is-fullscreen #stage-full .icon-enter { display: none; }
 body.is-fullscreen #stage-full .icon-exit { display: inline-flex; }

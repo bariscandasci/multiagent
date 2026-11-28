@@ -3111,25 +3111,22 @@ function updateFounder(time, reduced, dt) {
     pose = "walk";
     founder.position.y = 0;
     const stepDt = reduced ? 0.35 : dt;
-    // A/D: yerinde yumuşak dönüş (~1.6 rad/sn); W/S: bakış/yüz yönünde ilerle
-    const turn = ((held.l ? 1 : 0) + (held.r ? -1 : 0)) * TURN_SPEED * stepDt;
-    if (turn !== 0) {
-      if (camMode === "first") {
-        camYaw += turn;
-        founder.rotation.y = camYaw;
-      } else {
-        founder.rotation.y += turn;
-      }
-      moving = true;
-    }
-    const yaw = camMode === "first" ? camYaw : founder.rotation.y;
+    // Kameraya göre hareket: W ileri (kameranın baktığı yön), S geri, A sola, D sağa.
+    // 3. şahısta kamera karakterin camYaw yönünde durur; bakış yönü bunun tersidir.
+    const yaw = camMode === "first" ? camYaw : camYaw + Math.PI;
     const forward = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+    const right = new THREE.Vector3(-Math.cos(yaw), 0, Math.sin(yaw));
     const wish = new THREE.Vector3();
     if (held.f) wish.add(forward);
     if (held.b) wish.sub(forward);
+    if (held.r) wish.add(right);
+    if (held.l) wish.sub(right);
     if (wish.lengthSq() > 0) {
-      moving = moveFounder(wish.x, wish.z, stepDt) > 0.0001 || moving;
-      if (camMode === "first") camYaw = founder.rotation.y;
+      // Çaprazda hız artmasın: yön vektörü birim uzunlukta.
+      wish.normalize();
+      moving = moveFounder(wish.x, wish.z, stepDt) > 0.0001;
+      // 1. şahısta gövde bakış yönünde kalır (yana kayarken dönmez).
+      if (camMode === "first") founder.rotation.y = camYaw;
     }
   } else if (travel) {
     const dx = travel.x - founder.position.x;
@@ -3180,6 +3177,12 @@ let followLookDragging = false;
 let lookGestureActive = false;
 const FOLLOW_LERP = 0.14;
 const ORBIT_DIST = 3.85;
+// 3. şahıs yakınlaştırma (fare tekerleği) sınırları.
+const ORBIT_MIN = 1.8;
+const ORBIT_MAX = 7.5;
+let orbitDist = ORBIT_DIST;
+// Dikey bakış sınırları: kamera zemine girmesin, baş aşağı dönmesin.
+const PITCH_LIMITS = { third: [-0.35, 1.15], first: [-1.2, 1.2], free: [-1.45, 1.45] };
 const followFocus = new THREE.Vector3();
 const followDesired = new THREE.Vector3();
 const rigPos = new THREE.Vector3();
@@ -3214,13 +3217,13 @@ function followCameraPose(outPos, outTarget) {
     founder.position.y + hipY + 1.5,
     founder.position.z,
   );
-  const pitch = THREE.MathUtils.clamp(camPitch, -1.05, 1.15);
+  const pitch = THREE.MathUtils.clamp(camPitch, PITCH_LIMITS.third[0], PITCH_LIMITS.third[1]);
   const cp = Math.cos(pitch);
   const sp = Math.sin(pitch);
   outPos.set(
-    outTarget.x + Math.sin(camYaw) * cp * ORBIT_DIST,
-    outTarget.y + sp * ORBIT_DIST,
-    outTarget.z + Math.cos(camYaw) * cp * ORBIT_DIST,
+    outTarget.x + Math.sin(camYaw) * cp * orbitDist,
+    outTarget.y + sp * orbitDist,
+    outTarget.z + Math.cos(camYaw) * cp * orbitDist,
   );
   return { position: outPos, target: outTarget };
 }
@@ -3469,15 +3472,19 @@ function paintCameraHud() {
     event.preventDefault();
     cycleCameraMode();
   });
+  // Yalnız gerçekten çalışan kısayollar listelenir.
   const rows = [
     hint("V", "Takip / 1. Şahıs / Serbest"),
-    hint("Sol/Sağ Tık", "Etrafa bak"),
+    hint("Sol/Sağ Tık", "Sürükle: etrafa bak"),
   ];
-  if (lookModeActive()) {
-    rows.push(pointerLocked() ? hint("Fare", "Serbest bakış") : hint("L", "Fareyi kilitle"));
-    if (pointerLocked()) rows.push(hint("ESC", "İmleci serbest bırak"));
+  if (camMode === "free") rows.push(hint("WASD", "Baktığın yöne uç"), hint("Q / E", "Alçal / Yüksel"), hint("Tekerlek", "İleri / geri"));
+  else {
+    rows.push(hint("WASD", "Kameraya göre yürü"), hint("E", "Otur / Kalk"));
+    if (camMode === "third") rows.push(hint("Tekerlek", "Yakınlaş / uzaklaş"));
   }
-  if (camMode === "free") rows.push(hint("WASD", "Baktığın yöne uç"), hint("Q / E", "Alçal / Yüksel"));
+  if (lookModeActive()) {
+    rows.push(pointerLocked() ? hint("L / ESC", "Fareyi bırak") : hint("L", "Fareyi kilitle"));
+  }
   if (camMode === "table") {
     hud.replaceChildren();
     paintLookVeil();
@@ -3517,8 +3524,7 @@ function applyLook(dx, dy, scale) {
   const vertical = (controlSettings.invertY ? -dy : dy) * 0.86;
   // Ortak serbest bakış: Takip / 1. Şahıs / Serbest
   camYaw -= dx * sens;
-  const pitchMax = camMode === "free" ? 1.45 : (camMode === "third" ? 1.15 : 1.2);
-  const pitchMin = camMode === "third" ? -1.05 : -1.2;
+  const [pitchMin, pitchMax] = PITCH_LIMITS[camMode] || PITCH_LIMITS.third;
   camPitch = THREE.MathUtils.clamp(camPitch - vertical * sens, pitchMin, pitchMax);
 }
 
@@ -3668,7 +3674,9 @@ function bindCameraInput(canvas) {
     }
     if ((event.code === "KeyL" || event.code === "KeyF") && !event.repeat && lookModeActive()) {
       event.preventDefault();
-      requestLook();
+      // L: fareyi kilitle / kilitliyse bırak.
+      if (pointerLocked()) releaseLook();
+      else requestLook();
       return;
     }
     if (event.code === "Escape" && settingsOpen()) {
@@ -4008,10 +4016,23 @@ function bindOfficeInput(canvas) {
     handleHits(raycaster.intersectObjects(scene.children, true));
   });
   canvas.addEventListener("wheel", (event) => {
-    if (!tableCamActive || !tableCam) return;
-    event.preventDefault();
-    const next = (tableCam.zoom || 1) + (event.deltaY > 0 ? 0.06 : -0.06);
-    tableCam.zoom = Math.min(1.35, Math.max(0.72, next));
+    if (tableCamActive && tableCam) {
+      event.preventDefault();
+      const next = (tableCam.zoom || 1) + (event.deltaY > 0 ? 0.06 : -0.06);
+      tableCam.zoom = Math.min(1.35, Math.max(0.72, next));
+      return;
+    }
+    if (camMode === "third") {
+      // Takip kamerası: tekerlekle yaklaş / uzaklaş (sınırlı).
+      event.preventDefault();
+      orbitDist = THREE.MathUtils.clamp(orbitDist + (event.deltaY > 0 ? 0.45 : -0.45), ORBIT_MIN, ORBIT_MAX);
+      thirdGoal = null;
+    } else if (camMode === "free") {
+      // Serbest kamera: tekerlekle baktığı yöne ilerle / geri çekil.
+      event.preventDefault();
+      const dir = camera.getWorldDirection(new THREE.Vector3());
+      freePos.addScaledVector(dir, event.deltaY > 0 ? -0.6 : 0.6);
+    }
   }, { passive: false });
 }
 
@@ -4033,8 +4054,7 @@ window.addEventListener("keydown", (event) => {
     return;
   }
   if (event.code === "KeyE" && !event.repeat && officeVisible() && camMode !== "free") {
-    const typing = event.target && event.target.tagName;
-    if (typing !== "INPUT" && typing !== "TEXTAREA" && typing !== "SELECT" && !event.metaKey && !event.ctrlKey && !event.altKey) {
+    if (!isTypingTarget(event.target) && !isTypingTarget(document.activeElement) && !event.metaKey && !event.ctrlKey && !event.altKey) {
       event.preventDefault();
       toggleSit();
       return;
@@ -4042,11 +4062,28 @@ window.addEventListener("keydown", (event) => {
   }
   const flag = keyFlag(event.code);
   if (!flag || !officeVisible()) return;
-  const tag = event.target && event.target.tagName;
-  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+  // Sohbet kutusu / herhangi bir giriş alanı odaktayken tuşlar karakteri yürütmez.
+  if (isTypingTarget(event.target) || isTypingTarget(document.activeElement) || event.metaKey || event.ctrlKey || event.altKey) return;
   held[flag] = true;
   event.preventDefault();
 });
+
+// Takılı tuş olmasın: pencere odağı gidince, sekme gizlenince ya da 3D odadan çıkılınca
+// basılı tuşlar sıfırlanır; odadan çıkarken fare kilidi de bırakılır.
+function resetHeldKeys() {
+  held.f = held.b = held.l = held.r = false;
+  freeHeld.up = false;
+  freeHeld.down = false;
+}
+window.addEventListener("blur", resetHeldKeys);
+document.addEventListener("visibilitychange", () => { if (document.hidden) resetHeldKeys(); });
+document.addEventListener("focusin", (event) => { if (isTypingTarget(event.target)) resetHeldKeys(); });
+new MutationObserver(() => {
+  if (officeVisible()) return;
+  resetHeldKeys();
+  releaseLook();
+  if (lookVeil) lookVeil.hidden = true;
+}).observe(document.body, { attributes: true, attributeFilter: ["data-view"] });
 window.addEventListener("keyup", (event) => {
   const flag = keyFlag(event.code);
   if (flag) held[flag] = false;
