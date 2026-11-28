@@ -23,9 +23,37 @@
 
   window.paintStageMedia = function (payload) {
     paintStageMediaNow(payload);
+    paintWatchButtons();
     // Medya değişince kamera kartları ızgara ↔ yan şerit arasında yer değiştirir.
     if (window.bcdRepaintStage) window.bcdRepaintStage();
   };
+
+  // Yayın (ekran paylaşımı / YouTube) sahnedeyken "Tam ekran izle": kontrol barında ve yayının sağ altında.
+  const FULL_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg>';
+  function paintWatchButtons() {
+    const card = document.getElementById("stage-card");
+    if (!card) return;
+    const live = card.classList.contains("has-media") || card.classList.contains("has-share");
+    const bar = document.getElementById("stage-watch-full");
+    if (bar) bar.hidden = !live;
+    let corner = document.getElementById("stage-watch-corner");
+    if (live && !corner) {
+      corner = document.createElement("button");
+      corner.id = "stage-watch-corner";
+      corner.type = "button";
+      corner.className = "stage-watch-corner";
+      corner.title = "Yayını tam ekran izle";
+      corner.setAttribute("aria-label", "Yayını tam ekran izle");
+      corner.innerHTML = FULL_ICON;
+      corner.addEventListener("click", (event) => {
+        event.stopPropagation();
+        if (window.bcdToggleStageWatch) window.bcdToggleStageWatch();
+      });
+      card.appendChild(corner);
+    }
+    if (corner) corner.hidden = !live;
+    if (!live && document.fullscreenElement === card) document.exitFullscreen().catch(() => {});
+  }
 
   function paintStageMediaNow(payload) {
     const card = document.getElementById("stage-card");
@@ -77,6 +105,9 @@
           shared.autoplay = true;
           shared.muted = true;
           shared.playsInline = true;
+          shared.title = "Tam ekran için çift tıklayın";
+          // Yayına çift tıklayınca tam ekran açılır / kapanır.
+          shared.addEventListener("dblclick", () => { if (window.bcdToggleStageWatch) window.bcdToggleStageWatch(); });
           card.prepend(shared);
         }
         if (shared.srcObject !== stream) shared.srcObject = stream;

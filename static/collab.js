@@ -3165,7 +3165,71 @@
     if (button) say("room", button.dataset.emoji, false);
   });
   document.getElementById("room-join").addEventListener("click", joinVoice);
-  document.getElementById("room-leave").addEventListener("click", leaveVoice);
+  document.getElementById("room-leave").addEventListener("click", (event) => {
+    event.stopPropagation();
+    leaveVoice();
+  });
+
+  // Sol alttaki "Sesli sohbette" alanı: başka kanal / sunucudayken sesli kanalın sunucusuna ve
+  // doğrudan sesli oda sahnesine döndürür. Sağdaki butonlar kendi işini yapar (stopPropagation).
+  function goToVoice() {
+    if (!voiceOn) return;
+    const owner = voiceChannel.includes(":") ? voiceChannel.split(":")[0] : "bcd";
+    const active = window.bcdCommunities ? window.bcdCommunities.active() : "bcd";
+    const show = () => {
+      document.body.classList.remove("chat-open");
+      if (window.showView) window.showView("voice");
+    };
+    if (owner !== active && window.bcdCommunities && window.bcdCommunities.select) {
+      Promise.resolve(window.bcdCommunities.select(owner)).then(show, show);
+    } else {
+      show();
+    }
+  }
+  window.bcdGoToVoice = goToVoice;
+  const stripTop = document.querySelector("#voice-strip .voice-card-top");
+  if (stripTop) {
+    stripTop.classList.add("is-clickable");
+    stripTop.addEventListener("click", (event) => {
+      if (event.target.closest(".voice-icons")) return;
+      goToVoice();
+    });
+    stripTop.querySelectorAll(".voice-icons button").forEach((button) => button.addEventListener("click", (event) => event.stopPropagation()));
+  }
+  const stripGo = document.getElementById("voice-strip-go");
+  if (stripGo) {
+    stripGo.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        goToVoice();
+      }
+    });
+  }
+
+  // ---- Yayını tam ekran izleme (ekran paylaşımı / YouTube sahnede açıkken) ----
+  function toggleStageWatch() {
+    const card = document.getElementById("stage-card");
+    if (!card) return;
+    if (document.fullscreenElement) {
+      document.exitFullscreen().catch(() => {});
+      return;
+    }
+    if (card.requestFullscreen) card.requestFullscreen().catch(() => {});
+  }
+  window.bcdToggleStageWatch = toggleStageWatch;
+  const watchFull = document.getElementById("stage-watch-full");
+  if (watchFull) watchFull.addEventListener("click", toggleStageWatch);
+  document.addEventListener("fullscreenchange", () => {
+    const card = document.getElementById("stage-card");
+    const on = Boolean(card && document.fullscreenElement === card);
+    document.body.classList.toggle("stage-watching", on);
+    document.querySelectorAll("#stage-watch-full, #stage-watch-corner").forEach((button) => {
+      const label = on ? "Tam ekrandan çık" : "Yayını tam ekran izle";
+      button.setAttribute("aria-label", label);
+      button.title = label;
+      button.classList.toggle("is-on", on);
+    });
+  });
   document.getElementById("room-mic").addEventListener("click", toggleMic);
   document.getElementById("room-share").addEventListener("click", shareScreen);
   document.getElementById("room-3d").addEventListener("click", () => {

@@ -1410,3 +1410,50 @@ a.msg-embed-title:hover { text-decoration: underline; }
 @media (hover: none) { .tile-more { opacity: 1; } }
 @keyframes uvm-in { from { opacity: 0; transform: scale(0.97); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .user-volume-menu { animation: none; } }
+
+/* ---- "Sesli sohbette" alanı: tıklayınca sesli odaya dön ---- */
+.voice-card-top.is-clickable { cursor: pointer; border-radius: 8px; transition: background 0.15s ease; }
+.voice-card-top.is-clickable:hover { background: rgba(35, 165, 90, 0.08); }
+.voice-card-top.is-clickable:hover .voice-strip-go strong { text-decoration: underline; }
+.voice-strip-go:focus-visible { outline: 2px solid #23a55a; outline-offset: 2px; border-radius: 6px; }
+.voice-card-top .voice-icons { cursor: default; }
+
+/* ---- Sesli oda: dengeli, ekrana sığan katılımcı kartları ---- */
+.stage-card.has-grid .stage-grid {
+  align-content: center; justify-content: center; grid-auto-rows: auto; grid-template-rows: none;
+  gap: 0.75rem; padding: clamp(0.75rem, 2vw, 1.5rem); overflow-y: auto;
+  /* Kartlar 16:9; sütun genişliği, satırlar ekran yüksekliğine sığacak şekilde sınırlanır. */
+  grid-template-columns: repeat(var(--cols), minmax(0, min(calc((100% - (var(--cols) - 1) * 0.75rem) / var(--cols)), calc((100cqh - 3rem - (var(--rows) - 1) * 0.75rem) / var(--rows) * 16 / 9))));
+}
+.stage-card { container-type: size; }
+.stage-grid { --rows: 1; --cols: 1; }
+.stage-card.has-grid .stage-grid .voice-tile { aspect-ratio: 16 / 9; width: 100%; min-height: 0; height: auto; max-height: 100%; }
+.stage-grid[data-count="2"] { --cols: 2; --rows: 1; }
+.stage-grid[data-count="3"], .stage-grid[data-count="4"] { --cols: 2; --rows: 2; }
+.stage-grid[data-count="5"], .stage-grid[data-count="6"] { --cols: 3; --rows: 2; }
+.stage-grid[data-count="7"], .stage-grid[data-count="8"], .stage-grid[data-count="9"] { --cols: 3; --rows: 3; }
+.stage-grid[data-count="10"] { --cols: 4; --rows: 3; }
+.stage-card.has-grid .stage-grid[data-count="3"] .voice-tile:last-child { grid-column: 1 / -1; justify-self: center; width: calc(50% - 0.375rem); }
+.stage-card.has-grid .voice-tile .tile-avatar { width: clamp(44px, 18%, 96px); font-size: clamp(1rem, 3vw, 2.2rem); }
+@media (max-width: 760px) {
+  .stage-grid[data-count="2"], .stage-grid[data-count="3"], .stage-grid[data-count="4"] { --cols: 1; --rows: 2; }
+  .stage-grid[data-count="5"], .stage-grid[data-count="6"], .stage-grid[data-count="7"], .stage-grid[data-count="8"],
+  .stage-grid[data-count="9"], .stage-grid[data-count="10"] { --cols: 2; --rows: 3; }
+  .stage-card.has-grid .stage-grid[data-count="3"] .voice-tile:last-child { width: 100%; }
+}
+
+/* ---- Yayını tam ekran izle ---- */
+.stage-watch-corner { position: absolute; right: 12px; bottom: 12px; z-index: 6; width: 36px; height: 36px; display: grid; place-items: center;
+  padding: 0; border: 0; border-radius: 9px; background: rgba(0,0,0,0.6); color: #fff; cursor: pointer; opacity: 0.85; transition: opacity 0.15s ease, background 0.15s ease; }
+.stage-watch-corner:hover { opacity: 1; background: rgba(0,0,0,0.8); }
+.stage-watch-corner[hidden], #stage-watch-full[hidden] { display: none !important; }
+.stage-card.has-cams .stage-watch-corner { right: 216px; }
+#stage-share-video { cursor: zoom-in; }
+.stage-card:fullscreen { border-radius: 0; border: 0; background: #000; }
+.stage-card:fullscreen #stage-share-video { cursor: zoom-out; }
+.stage-card:fullscreen .stage-watch-corner svg { transform: rotate(180deg); }
+.stage-card:fullscreen #stage-self { display: none !important; }
+@media (max-width: 760px) { .stage-card.has-cams .stage-watch-corner { right: 12px; bottom: 124px; } }
+
+/* Sohbet panelindeki sesli kanal önizlemesine tıklayınca sahneye dönülür */
+.chat-share[data-kind="voice"] .cs-stage { cursor: pointer; }

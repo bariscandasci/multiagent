@@ -255,7 +255,7 @@
       .iso-bob, .iso-arm, .iso-screen, .role-dot { animation: none !important; }
     }
   </style>
-  <link rel="stylesheet" href="/style.css?v=20261128-5">
+  <link rel="stylesheet" href="/style.css?v=20261128-6">
 </head>
 <body data-mode="team" class="members-off">
   <!-- Açılış perdesi: uygulama hazır olunca kaybolur (settings.js). -->
@@ -381,7 +381,7 @@
           <div id="voice-strip" class="voice-strip voice-card hidden">
             <div class="voice-card-top">
               <span class="voice-signal" aria-hidden="true"><i data-lucide="wifi" class="h-4 w-4"></i></span>
-              <div>
+              <div id="voice-strip-go" class="voice-strip-go" role="button" tabindex="0" title="Sesli odaya dön" aria-label="Sesli odaya dön">
                 <strong>Sesli sohbette</strong>
                 <span id="voice-strip-label">Genel / BCD TECHNOLOGIES</span>
               </div>
@@ -728,6 +728,7 @@
               <button id="stage-camera" class="dock-btn" type="button" aria-label="Kamerayı aç" data-tip="Kamera"><i data-lucide="video" class="h-[18px] w-[18px]"></i></button>
               <button id="stage-share" class="dock-btn" type="button" aria-label="Ekranınızı paylaşın" data-tip="Ekran paylaş"><i data-lucide="monitor-up" class="h-[18px] w-[18px]"></i></button>
               <button id="stage-3d" class="dock-btn" type="button" aria-label="3D odaya geç" data-tip="3D oda"><i data-lucide="box" class="h-[18px] w-[18px]"></i></button>
+              <button id="stage-watch-full" class="dock-btn" type="button" aria-label="Yayını tam ekran izle" data-tip="Tam ekran izle" hidden><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button>
               <span class="dock-sep" aria-hidden="true"></span>
               <button id="stage-leave" class="dock-btn hangup" type="button" aria-label="Görüşmeyi sonlandır" data-tip="Ayrıl"><i data-lucide="phone-off" class="h-[18px] w-[18px]"></i></button>
             </div>
@@ -2746,15 +2747,15 @@
       <ol id="music-queue-list" class="music-queue-list"></ol>
     </div>
   </div>
-  <script src="/collab.js?v=20261128-4"></script>
+  <script src="/collab.js?v=20261128-5"></script>
   <script src="/mentions.js?v=20261127-1"></script>
   <script src="/communities.js?v=20261128-2"></script>
   <script src="/channels.js?v=20261127-1"></script>
-  <script src="/chatshare.js?v=20261128-2"></script>
+  <script src="/chatshare.js?v=20261128-3"></script>
   <script src="/music.js?v=20261128-2"></script>
   <script src="/social.js?v=20261127-7"></script>
   <script src="/settings.js?v=20261128-1"></script>
   <script type="module" src="/office.js?v=20261128-2"></script>
-  <script src="/app.js?v=20261128-1"></script>
+  <script src="/app.js?v=20261128-2"></script>
 </body>
 </html>
