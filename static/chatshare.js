@@ -329,16 +329,16 @@
     }
   }
 
-  // Açık kanaldaki yayın izlenir; kanaldan çıkınca bırakılır (mini pencerede izlemeye devam edilir).
+  // Açık kanaldaki yayın izlenir. Kanal ya da sunucu değişince yayın kapanmaz: yayıncının yayını
+  // arka planda sürer, izleyicinin bağlantısı açık kalır (panel gizlenir); geri dönülünce anında görünür.
+  // Yayın yalnız "Paylaşımı Durdur" ile, yayıncı ayrılınca ya da uygulama kapanınca biter.
   function sync() {
     const here = current();
-    if (mine && mine.channel !== here) stopShare("Kanal değişti: ekran paylaşımı durduruldu.");
-    if (watching && watching.channel !== here && mode !== "mini") endWatch();
     const share = shares.get(here);
-    if (share && share.peer !== selfId() && !mine && (!watching || watching.channel !== here)) {
-      if (!(watching && mode === "mini")) watch(share.peer, here);
+    if (share && share.peer !== selfId() && !mine && (!watching || watching.peer !== share.peer)) {
+      watch(share.peer, here);
     }
-    if (mode === "mini" && watching && watching.channel === here) mode = "panel";
+    if (mode === "mini" && ((watching && watching.channel === here) || (mine && mine.channel === here))) mode = "panel";
     render();
   }
 

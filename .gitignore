@@ -20,3 +20,6 @@ projeler/*.pdf
 desktop-app/node_modules/
 static/downloads/
 logs/
+
+# Kullanıcı yüklemeleri (sohbet ekleri, profil fotoğrafları) depoya girmez.
+data/ekler/

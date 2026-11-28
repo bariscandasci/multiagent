@@ -533,10 +533,32 @@
   window.bcdCurrentChannel = () => channel;
   window.bcdPeerName = (id) => ((peers.get(id) || {}).name || "");
 
+  // Müzik Botu (static/music.js) için olay köprüsü.
+  function musicBridge(payload) {
+    if (payload.type === "music_state" || payload.type === "music_notice") {
+      window.dispatchEvent(new CustomEvent("bcd:music", { detail: payload }));
+    } else if (payload.type === "welcome") {
+      window.dispatchEvent(new CustomEvent("bcd:music", { detail: { type: "music_reset" } }));
+      (payload.music || []).forEach((state) => window.dispatchEvent(new CustomEvent("bcd:music", { detail: state })));
+    }
+  }
+  window.bcdSendOffice = (payload) => {
+    if (!socket || socket.readyState !== WebSocket.OPEN) return false;
+    socket.send(JSON.stringify(payload));
+    return true;
+  };
+
   function onEvent(payload) {
+    if (payload.type === "music_state" || payload.type === "music_notice") {
+      musicBridge(payload);
+      return;
+    }
     if (payload.type !== "welcome") shareBridge(payload);
     if (payload.type === "welcome") {
-      window.setTimeout(() => shareBridge(payload), 0);
+      window.setTimeout(() => {
+        shareBridge(payload);
+        musicBridge(payload);
+      }, 0);
       selfId = payload.self && payload.self.id;
       if (payload.self && payload.self.userId) {
         accountUser = payload.self.userId;
@@ -835,6 +857,75 @@
     return tile;
   }
 
+  // Ekran paylaşımı / YouTube sahnedeyken kameralar sağda (dar ekranda altta) küçük kartlar hâlinde
+  // durur. Şerit gizlenebilir; kimsenin kamerası açık değilse hiç görünmez.
+  const CAMS_KEY = "bcd-stage-cams-hidden";
+  let camsHidden = false;
+  try { camsHidden = localStorage.getItem(CAMS_KEY) === "1"; } catch (error) { camsHidden = false; }
+
+  function liveVideo(person) {
+    return Boolean(person.video && person.video.getVideoTracks().some((track) => track.readyState === "live"));
+  }
+
+  function setCamsHidden(hidden) {
+    camsHidden = hidden;
+    try { localStorage.setItem(CAMS_KEY, hidden ? "1" : "0"); } catch (error) { /* depolama kapalı */ }
+    paintStage(voiceParticipants());
+  }
+
+  function paintCamStrip(card, cams, media) {
+    let strip = document.getElementById("stage-cams");
+    let badge = document.getElementById("stage-cams-badge");
+    if (!strip) {
+      strip = document.createElement("aside");
+      strip.id = "stage-cams";
+      strip.className = "stage-cams";
+      strip.setAttribute("aria-label", "Kameralar");
+      const head = document.createElement("div");
+      head.className = "stage-cams-head";
+      const title = document.createElement("span");
+      title.className = "stage-cams-title";
+      const hide = document.createElement("button");
+      hide.type = "button";
+      hide.className = "stage-cams-hide";
+      hide.title = "Kameraları gizle";
+      hide.setAttribute("aria-label", "Kameraları gizle");
+      hide.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
+      hide.addEventListener("click", () => setCamsHidden(true));
+      head.append(title, hide);
+      const list = document.createElement("div");
+      list.className = "stage-cams-list";
+      strip.append(head, list);
+      card.appendChild(strip);
+    }
+    if (!badge) {
+      badge = document.createElement("button");
+      badge.id = "stage-cams-badge";
+      badge.type = "button";
+      badge.className = "stage-cams-badge";
+      badge.title = "Kameraları göster";
+      badge.addEventListener("click", () => setCamsHidden(false));
+      card.appendChild(badge);
+    }
+    const show = media && cams.length > 0;
+    card.classList.toggle("has-cams", show && !camsHidden);
+    strip.hidden = !show || camsHidden;
+    badge.hidden = !show || !camsHidden;
+    badge.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m22 8-6 4 6 4V8Z"/><rect x="2" y="6" width="14" height="12" rx="2"/></svg><span>' + cams.length + "</span>";
+    badge.setAttribute("aria-label", "Kameraları göster (" + cams.length + ")");
+    strip.querySelector(".stage-cams-title").textContent = "Kameralar · " + cams.length;
+    const list = strip.querySelector(".stage-cams-list");
+    if (!show) {
+      list.replaceChildren();
+      return;
+    }
+    list.replaceChildren(...cams.map((person) => {
+      const tile = participantTile(person);
+      tile.classList.add("is-mini");
+      return tile;
+    }));
+  }
+
   function paintStage(list) {
     const card = document.getElementById("stage-card");
     if (!card) return;
@@ -845,10 +936,15 @@
       grid.className = "stage-grid";
       card.appendChild(grid);
     }
-    grid.replaceChildren(...list.map(participantTile));
+    const media = card.classList.contains("has-media") || card.classList.contains("has-share");
+    const cams = list.filter(liveVideo);
+    // Medya açıkken kamera görüntüleri şeritte; ızgaradaki kartlar (gizli) görüntüsüz çizilir.
+    grid.replaceChildren(...list.map((person) => participantTile(media ? Object.assign({}, person, { video: null }) : person)));
     grid.dataset.count = String(Math.min(list.length, 10));
     card.classList.toggle("has-grid", list.length > 0);
+    paintCamStrip(card, cams, media);
   }
+  window.bcdRepaintStage = () => paintStage(voiceParticipants());
 
   function paintRoster() {
     const voice = document.getElementById("voice-roster");
@@ -862,7 +958,7 @@
     });
     const online = uniquePeople(people);
     // Her sesli kanalın altında yalnız o kanaldakiler; sayaç da o kanalın sayısı.
-    const fill = (list, heard) => {
+    const fill = (list, heard, where) => {
       if (!list) return;
       list.replaceChildren();
       heard.forEach((person) => {
@@ -871,15 +967,27 @@
         row.dataset.participant = person.key;
         list.appendChild(row);
       });
+      // Müzik çalan kanalda Müzik Botu da katılımcı olarak görünür.
+      if (window.bcdMusic && window.bcdMusic.activeIn(where)) {
+        const bot = personRow("Müzik Botu", "BOT", false, null, "");
+        bot.classList.add("is-music-bot");
+        const face = bot.querySelector(".avatar");
+        if (face) {
+          face.classList.add("music-bot-avatar");
+          face.textContent = "♪";
+        }
+        bot.classList.toggle("is-speaking", window.bcdMusic.playingIn(where));
+        list.appendChild(bot);
+      }
     };
     const heard = voiceParticipants("room");
-    fill(voice, heard);
+    fill(voice, heard, "room");
     const count = document.getElementById("room-count");
     if (count) count.textContent = String(heard.length);
     document.querySelectorAll("[data-voice-roster]").forEach((list) => {
       const name = list.dataset.voiceRoster;
       const rows = voiceParticipants(name);
-      fill(list, rows);
+      fill(list, rows, name);
       const badge = document.querySelector('[data-voice-count="' + CSS.escape(name) + '"]');
       if (badge) badge.textContent = rows.length ? String(rows.length) : "";
     });
@@ -912,6 +1020,11 @@
       });
     }
   }
+
+  window.bcdPaintRoster = () => {
+    paintRoster();
+    if (window.bcdCommunities && window.bcdCommunities.repaint) window.bcdCommunities.repaint();
+  };
 
   function refreshDirectory() {
     fetch("/api/auth/directory", { credentials: "same-origin" })
@@ -1746,6 +1859,56 @@
     return frag;
   }
 
+  // Bot mesajlarındaki zengin kart (Müzik Botu: şimdi çalıyor, sıraya eklendi, kuyruk...).
+  function embedCard(embed) {
+    if (!embed || typeof embed !== "object" || !embed.title) return null;
+    const card = document.createElement("div");
+    card.className = "msg-embed embed-" + String(embed.kind || "info").replace(/[^a-z_]/g, "");
+    const main = document.createElement("div");
+    main.className = "msg-embed-main";
+    const title = document.createElement(/^https:\/\//.test(embed.url || "") ? "a" : "strong");
+    title.className = "msg-embed-title";
+    title.textContent = embed.title;
+    if (title.tagName === "A") {
+      title.href = embed.url;
+      title.target = "_blank";
+      title.rel = "noopener noreferrer";
+    }
+    main.append(title);
+    if (embed.description) {
+      const text = document.createElement("p");
+      text.className = "msg-embed-text";
+      text.textContent = embed.description;
+      main.append(text);
+    }
+    const fields = Array.isArray(embed.fields) ? embed.fields.slice(0, 6) : [];
+    if (fields.length) {
+      const grid = document.createElement("dl");
+      grid.className = "msg-embed-fields";
+      fields.forEach((field) => {
+        const box = document.createElement("div");
+        const name = document.createElement("dt");
+        name.textContent = String(field.name || "");
+        const value = document.createElement("dd");
+        value.textContent = String(field.value || "");
+        box.append(name, value);
+        grid.append(box);
+      });
+      main.append(grid);
+    }
+    card.append(main);
+    if (/^https:\/\/i\.ytimg\.com\//.test(embed.thumbnail || "")) {
+      const thumb = document.createElement("img");
+      thumb.className = "msg-embed-thumb";
+      thumb.src = embed.thumbnail;
+      thumb.alt = "";
+      thumb.loading = "lazy";
+      thumb.addEventListener("error", () => thumb.remove());
+      card.append(thumb);
+    }
+    return card;
+  }
+
   function appendChannelLine(item, replace, fresh) {
     const box = document.getElementById("channel-log");
     if (!box) return;
@@ -1778,6 +1941,15 @@
       const text = document.createElement("p");
       text.append(renderMessageBody(item.text));
       body.append(text);
+    }
+    const card = embedCard(item.embed);
+    if (card) {
+      // Embed kartı varken metin yedeği tekrar gösterilmez.
+      const plain = body.querySelector("p:not(:first-child)");
+      if (plain) plain.remove();
+      body.append(card);
+      avatar.classList.add("music-bot-avatar");
+      avatar.textContent = "♪";
     }
     const files = attachmentBlock(item.attachments);
     if (files) body.append(files);
@@ -2101,7 +2273,8 @@
     else paintChannelNav();
     if (!voiceOn) paintChannelNav();
     markRead(channel);
-    if (voiceOn && userNavigation) stopOwnMedia("Metin kanalına geçildi: kamera ve ekran paylaşımı kapatıldı.");
+    // Metin kanalına ya da başka sunucuya geçmek sesli odadaki kamera / ekran paylaşımı / YouTube'u
+    // kapatmaz; bunlar yalnız açıkça durdurulunca, sesli odadan ayrılınca veya uygulama kapanınca biter.
     window.dispatchEvent(new CustomEvent("bcd:channel-opened", { detail: { channel } }));
     shownFrom.delete(channel);
     renderChannel(channel);
@@ -2226,6 +2399,8 @@
   function sendVoiceState() {
     const state = { type: "voice", voice: voiceOn, channel: voiceOn ? voiceChannel : "", muted: localMuted(), deaf: deaf, speaking: voiceOn && speaking && !localMuted(), camera: Boolean(cameraTrack) };
     const blob = JSON.stringify(state);
+    // Müzik Botu sesli kanal / kulaklık değişimini izler (static/music.js).
+    window.dispatchEvent(new CustomEvent("bcd:voice"));
     if (blob === lastVoiceState || !socket || socket.readyState !== WebSocket.OPEN) return;
     lastVoiceState = blob;
     send(state);
@@ -2324,6 +2499,14 @@
     if (stopped && reason) note(reason);
   }
   window.bcdStopOwnMedia = stopOwnMedia;
+  // Uygulama genelindeki medya oturumu: seçili sunucudan bağımsızdır (sunucu değişince sıfırlanmaz).
+  window.bcdMediaState = () => ({
+    activeVoiceRoomId: voiceOn ? voiceChannel : "",
+    isScreenSharing: Boolean(shareStream),
+    screenShareStream: shareStream,
+    camera: Boolean(cameraTrack),
+    youtubeState: window.officeYoutubeState ? window.officeYoutubeState() : null,
+  });
 
   async function toggleCamera() {
     if (!window.isSecureContext || !navigator.mediaDevices) {
@@ -2524,7 +2707,7 @@
     paintDevices();
   };
   window.joinVoice = joinVoice;
-  window.bcdVoiceState = () => ({ on: voiceOn, channel: voiceChannel });
+  window.bcdVoiceState = () => ({ on: voiceOn, channel: voiceChannel, deaf: deaf });
   window.bcdVoicePeople = (target) => voiceParticipants(target).map((person) => ({ name: person.name, speaking: person.speaking, muted: person.muted, avatar: person.avatar }));
 
   async function attachShare(stream) {
@@ -2635,6 +2818,11 @@
       return;
     }
     stopTyping();
+    // "/play", "/skip" ... Müzik Botu komutlarıdır; sohbete mesaj olarak gitmez.
+    if (!files.length && window.bcdMusic && window.bcdMusic.runCommand(channel, input.value)) {
+      input.value = "";
+      return;
+    }
     if (say(channel, input.value, false, "", files)) input.value = "";
   });
   const attachButton = document.getElementById("attach-button");
@@ -2686,6 +2874,10 @@
     event.preventDefault();
     const input = document.getElementById("room-text");
     stopTyping();
+    if (window.bcdMusic && window.bcdMusic.runCommand("room", input.value)) {
+      input.value = "";
+      return;
+    }
     say("room", input.value, false);
     input.value = "";
   });

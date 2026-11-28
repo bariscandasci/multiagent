@@ -255,7 +255,7 @@
       .iso-bob, .iso-arm, .iso-screen, .role-dot { animation: none !important; }
     }
   </style>
-  <link rel="stylesheet" href="/style.css?v=20261128-1">
+  <link rel="stylesheet" href="/style.css?v=20261128-3">
 </head>
 <body data-mode="team" class="members-off">
   <!-- Açılış perdesi: uygulama hazır olunca kaybolur (settings.js). -->
@@ -355,6 +355,29 @@
           </div>
         </div>
         <footer class="user-dock">
+          <!-- Müzik Botu: bağlı olunan sesli kanalda çalan şarkı (static/music.js) -->
+          <section id="music-dock" class="music-dock" hidden aria-label="Şu an çalıyor">
+            <img id="music-cover" class="music-cover" alt="" width="44" height="44">
+            <div class="music-info">
+              <p class="music-kicker">Şu an çalıyor</p>
+              <div class="music-title-wrap"><span id="music-title" class="music-title"></span></div>
+              <span id="music-artist" class="music-artist"></span>
+            </div>
+            <div class="music-buttons">
+              <button id="music-toggle" type="button" class="music-btn" aria-label="Duraklat"></button>
+              <button id="music-skip" type="button" class="music-btn" aria-label="Sıradaki şarkı" title="Sıradaki şarkı"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14l9-7zM16 5h2v14h-2z"/></svg></button>
+              <button id="music-queue-open" type="button" class="music-btn" aria-label="Kuyruğu göster" title="Kuyruk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h12v2H4zM4 11h12v2H4zM4 16h8v2H4zM18 14v-8h3v2h-1v8a2 2 0 1 1-2-2z"/></svg></button>
+            </div>
+            <div class="music-progress">
+              <span id="music-elapsed">0:00</span>
+              <div class="music-bar"><span id="music-bar-fill"></span></div>
+              <span id="music-duration">—</span>
+            </div>
+            <label class="music-volume" title="Sizin için müzik sesi">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5Z"/></svg>
+              <input id="music-volume" type="range" min="0" max="100" step="1" aria-label="Müzik ses seviyesi">
+            </label>
+          </section>
           <div id="voice-strip" class="voice-strip voice-card hidden">
             <div class="voice-card-top">
               <span class="voice-signal" aria-hidden="true"><i data-lucide="wifi" class="h-4 w-4"></i></span>
@@ -2711,14 +2734,27 @@
     loadProjects();
     loadLedger();
   </script>
-  <script src="/collab.js?v=20261128-1"></script>
+  <!-- Müzik Botu kuyruğu -->
+  <div id="music-queue-modal" class="music-queue-modal hidden" role="dialog" aria-modal="true" aria-labelledby="music-queue-heading">
+    <div class="music-queue-card">
+      <header>
+        <h2 id="music-queue-heading">Müzik kuyruğu</h2>
+        <button id="music-queue-close" type="button" aria-label="Kapat">×</button>
+      </header>
+      <p id="music-queue-now" class="music-queue-now"></p>
+      <p id="music-queue-meta" class="music-queue-meta"></p>
+      <ol id="music-queue-list" class="music-queue-list"></ol>
+    </div>
+  </div>
+  <script src="/collab.js?v=20261128-3"></script>
   <script src="/mentions.js?v=20261127-1"></script>
-  <script src="/communities.js?v=20261127-9"></script>
+  <script src="/communities.js?v=20261128-1"></script>
   <script src="/channels.js?v=20261127-1"></script>
-  <script src="/chatshare.js?v=20261128-1"></script>
+  <script src="/chatshare.js?v=20261128-2"></script>
+  <script src="/music.js?v=20261128-1"></script>
   <script src="/social.js?v=20261127-7"></script>
   <script src="/settings.js?v=20261127-1"></script>
-  <script type="module" src="/office.js?v=20261127-9"></script>
-  <script src="/app.js?v=20261127-8"></script>
+  <script type="module" src="/office.js?v=20261128-1"></script>
+  <script src="/app.js?v=20261128-1"></script>
 </body>
 </html>
