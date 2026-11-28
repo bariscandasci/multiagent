@@ -31,7 +31,10 @@ def test_channel_page_and_script_are_served():
     assert 'id="nav-projeler"' in page.text
     assert "Genel Toplantı Odası" in page.text
     assert ">3D Oda</button>" in page.text
-    assert 'src="/collab.js?v=20261128-11"' in page.text
+    assert 'src="/collab.js?v=20261128-12"' in page.text
+    assert 'src="/bots.js?v=20261128-1"' in page.text
+    assert 'id="view-bots"' in page.text
+    assert 'id="nav-bots"' in page.text
     assert "Kayıtlı Ekip Üyeleri" in page.text
     assert "← Odaya Dön (ESC)" in page.text
     assert "3D Odadan Çık" in page.text

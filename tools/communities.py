@@ -140,12 +140,14 @@ def _normalize(doc: dict) -> dict:
     doc.setdefault("members", [])
     doc.setdefault("channels", [])
     doc.setdefault("bots", [])
+    doc.setdefault("installed_bots", [])
     builtin = {role["id"]: role for role in BUILTIN_ROLES}
     custom = [role for role in doc["roles"] if isinstance(role, dict) and role.get("id") not in builtin]
     doc["roles"] = [dict(role) for role in BUILTIN_ROLES] + custom
     doc["members"] = [item for item in doc["members"] if isinstance(item, dict) and item.get("username")]
     doc["channels"] = [item for item in doc["channels"] if isinstance(item, dict) and item.get("name")]
     doc["bots"] = [item for item in doc["bots"] if isinstance(item, dict) and item.get("id")]
+    doc["installed_bots"] = [item for item in doc["installed_bots"] if isinstance(item, dict) and item.get("id")]
     return doc
 
 
@@ -386,6 +388,12 @@ def detail(community_id: str, account: dict | None) -> dict:
     })
     managing = can(doc, account, "manage_server")
     view["bots"] = [_bot_view(bot, managing) for bot in doc["bots"]]
+    try:
+        from tools.bot_system import installed_view
+
+        view["installed_bots"] = installed_view(doc["id"])
+    except Exception:
+        view["installed_bots"] = []
     if managing:
         view["invite_code"] = doc.get("invite_code") or ""
     return view

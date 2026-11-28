@@ -1192,6 +1192,11 @@ async def serve_office(websocket: WebSocket) -> None:
 
                 spawn(handle_command(hub, peer_id, message))
                 continue
+            if isinstance(message, dict) and message.get("type") == "bot_action":
+                from api.bot_system import handle_bot_action, spawn as bot_spawn
+
+                bot_spawn(handle_bot_action(hub, peer_id, message))
+                continue
             outcome = hub.apply(peer_id, message)
             if not outcome:
                 continue
@@ -1216,6 +1221,10 @@ async def serve_office(websocket: WebSocket) -> None:
             channel = str(outcome.get("channel") or "") if outcome.get("type") in {"chat", "typing", "message_deleted"} else ""
             audience = (lambda target: hub.may_use(target, channel)) if _community_key(channel) else None
             await hub.broadcast(outcome, skip=peer_id if outcome.get("type") == "typing" else "", audience=audience)
+            if outcome.get("type") == "chat" and not outcome.get("agent"):
+                from api.bot_system import maybe_handle_chat, spawn as bot_spawn
+
+                bot_spawn(maybe_handle_chat(hub, peer_id, outcome))
     except (WebSocketDisconnect, RuntimeError, TypeError, ValueError, json.JSONDecodeError):
         return
     finally:
