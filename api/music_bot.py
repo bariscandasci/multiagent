@@ -31,6 +31,10 @@ LOOP_ALIASES = {
     "queue": "queue", "kuyruk": "queue", "hepsi": "queue",
 }
 COMMANDS = ("play", "skip", "pause", "resume", "stop", "queue", "volume", "loop")
+# Dinleyicilerin tarayıcısındaki YouTube oynatıcısının bildirimleri (kullanıcı komutu değildir):
+# "ended": şarkı bitti (süresi bilinmeyen şarkılarda kuyruğu ilerletir),
+# "unplayable": video YouTube dışında oynatılamıyor; şarkı geçilir.
+PLAYER_EVENTS = ("ended", "unplayable")
 # Şarkı bittikten sonra istemcilerin son baytları çalabilmesi için küçük pay.
 END_GRACE = 0.6
 
@@ -172,7 +176,7 @@ async def _finish_later(hub, channel: str, gen: int, delay: float) -> None:
     await advance(hub, channel, announce=True)
 
 
-async def advance(hub, channel: str, announce: bool, skipped: bool = False) -> None:
+async def advance(hub, channel: str, announce: bool, skipped: bool = False, drop: bool = False) -> None:
     """Sıradaki şarkıya geçer; döngü moduna uyar. Kanalda kimse kalmadıysa bot ayrılır."""
     state = hub.music.get(channel)
     if not state:
@@ -185,7 +189,7 @@ async def advance(hub, channel: str, announce: bool, skipped: bool = False) -> N
         _start(hub, channel, state)
         await broadcast_state(hub, channel)
         return
-    if state["loop"] == "queue" and finished:
+    if state["loop"] == "queue" and finished and not drop:
         state["queue"].append(finished)
     state["current"] = state["queue"].pop(0) if state["queue"] else None
     if not state["current"]:
@@ -232,6 +236,9 @@ async def _handle(hub, peer_id: str, payload: dict[str, Any]) -> None:
     command = str(payload.get("command") or "").lower()
     arg = str(payload.get("arg") or "").strip()[:300]
     text_channel = str(payload.get("channel") or "")
+    if command in PLAYER_EVENTS:
+        await _player_event(hub, peer, command, arg)
+        return
     if command not in COMMANDS:
         await _notice(hub, peer_id, "Bilinmeyen müzik komutu.")
         return
@@ -347,6 +354,27 @@ async def _control(hub, peer_id: str, voice: str, text_channel: str, command: st
         state["loop"] = wanted
         await broadcast_state(hub, voice)
         await bot_say(hub, reply, f"Döngü: {LOOP_LABELS[wanted]}.", _embed("info", f"Döngü: {LOOP_LABELS[wanted]}", f"{requester} döngü modunu değiştirdi."))
+
+
+async def _player_event(hub, peer: dict[str, Any], event: str, track_id: str) -> None:
+    """Bir dinleyicinin oynatıcısı şarkının bittiğini / oynatılamadığını bildirdi.
+    Aynı şarkı için ilk bildirim işlenir; diğerleri şarkı kimliği tutmadığı için yok sayılır."""
+    voice = str(peer.get("voice_channel") or "") if peer.get("voice") else ""
+    state = hub.music.get(voice) if voice else None
+    if not state or not state.get("current") or state["current"]["id"] != track_id:
+        return
+    track = state["current"]
+    if event == "ended":
+        if state["paused"]:
+            return
+        # Süresi bilinen şarkıyı sunucu zaten zamanlar; erken "bitti" bildirimi (sarma, hata) yok sayılır.
+        if track.get("duration") and position(state) < track["duration"] - 3:
+            return
+        await advance(hub, voice, announce=True)
+        return
+    text = f"{track['title']} YouTube dışında oynatılamıyor; sıradaki şarkıya geçildi."
+    await bot_say(hub, state["text_channel"], text, _embed("info", "Şarkı oynatılamadı", text, track))
+    await advance(hub, voice, announce=True, skipped=True, drop=True)
 
 
 def spawn(coro) -> None:

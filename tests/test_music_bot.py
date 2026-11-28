@@ -1,6 +1,6 @@
 """Müzik Botu: komutlar, sesli kanal başına kuyruk, bot kartları ve ses akışı vekili."""
 
-import httpx
+import pytest
 from fastapi.testclient import TestClient
 
 from api.app import create_app
@@ -9,10 +9,11 @@ from tools import music
 
 
 def _fake_info(target):
-    name = target.split(":", 1)[-1] if target.startswith("ytsearch1:") else target.rsplit("=", 1)[-1]
+    """Sahte yt-dlp araması (extract_flat): sorgudan türetilmiş tek sonuç."""
+    assert target.startswith("ytsearch5:"), target
+    name = target.split(":", 1)[1]
     slug = (name.replace(" ", "") + "xxxxxxxxxxx")[:11]
-    return {"id": slug, "title": name.title(), "uploader": "Sanatçı - Topic", "duration": 200,
-            "url": "https://media.example/" + slug, "http_headers": {"User-Agent": "yt"}}
+    return {"_type": "playlist", "entries": [{"id": slug, "title": name.title(), "uploader": "Sanatçı - Topic", "duration": 200}]}
 
 
 def _until(ws, kind, **match):
@@ -69,27 +70,63 @@ def test_music_commands_queue_and_embeds(monkeypatch):
             assert "YouTube" in _until(a, "music_notice")["text"]
 
 
-def test_music_stream_proxy_supports_range_and_refresh(monkeypatch):
-    calls = []
+@pytest.mark.parametrize("url, video_id", [
+    ("https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=PL1", "dQw4w9WgXcQ"),
+    ("https://youtu.be/dQw4w9WgXcQ?t=5", "dQw4w9WgXcQ"),
+    ("https://music.youtube.com/watch?v=dQw4w9WgXcQ", "dQw4w9WgXcQ"),
+    ("https://www.youtube.com/shorts/dQw4w9WgXcQ", "dQw4w9WgXcQ"),
+])
+def test_links_are_resolved_without_player_requests(monkeypatch, url, video_id):
+    seen = []
 
-    def fake_source(video_id, fresh=False):
-        calls.append(fresh)
-        return ("https://media.example/old" if not fresh else "https://media.example/new"), {"User-Agent": "yt"}
+    def search(target):
+        seen.append(target)
+        return {"entries": [{"id": "zzzzzzzzzzz", "title": "Başka"}, {"id": video_id, "title": "Never Gonna", "channel": "Rick", "duration": 213}]}
 
-    def handler(request):
-        if request.url.path == "/old":
-            return httpx.Response(403)
-        assert request.headers["range"] == "bytes=0-3"
-        return httpx.Response(206, content=b"abcd", headers={"content-type": "audio/mp4", "content-range": "bytes 0-3/10", "content-length": "4"})
+    monkeypatch.setattr(music, "_extract_info", search)
+    track = music.resolve(url)
+    assert track == {"id": video_id, "title": "Never Gonna", "artist": "Rick", "duration": 213,
+                     "thumbnail": f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg", "url": f"https://www.youtube.com/watch?v={video_id}"}
+    # Yalnız arama yapılır: videonun kendi sayfası / oynatıcısı istenmez (YouTube bot doğrulaması oradan gelir).
+    assert seen == ["ytsearch5:" + video_id]
+    assert "extract_flat" in music.YDL_OPTIONS
 
-    real = httpx.AsyncClient
-    monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: real(transport=httpx.MockTransport(handler), **kwargs))
-    monkeypatch.setattr(music, "stream_source", fake_source)
+
+def test_bad_links_and_unknown_videos(monkeypatch):
+    monkeypatch.setattr(music, "_extract_info", lambda target: {"entries": []})
+    with pytest.raises(music.MusicError, match="YouTube"):
+        music.resolve("https://evil.example/watch?v=dQw4w9WgXcQ")
+    with pytest.raises(music.MusicError, match="oynatma listeleri"):
+        music.resolve("https://www.youtube.com/playlist?list=PL123")
+    # Aramada çıkmayan bağlantı yine çalınır; süresi bilinmez
+    fallback = music.resolve("https://youtu.be/dQw4w9WgXcQ")
+    assert fallback["id"] == "dQw4w9WgXcQ" and fallback["duration"] == 0
+    with pytest.raises(music.MusicError, match="sonuç"):
+        music.resolve("hiçbir şey")
+
+
+def test_player_reports_end_and_unplayable(monkeypatch):
+    monkeypatch.setattr(music, "_extract_info", _fake_info)
     with TestClient(create_app(Orchestrator())) as client:
-        response = client.get("/api/music/stream/abcdefghijk", headers={"range": "bytes=0-3"})
-        assert response.status_code == 206 and response.content == b"abcd"
-        assert response.headers["content-range"] == "bytes 0-3/10" and response.headers["content-type"] == "audio/mp4"
-        assert calls == [False, True], "süresi dolan adres bir kez yenilenmeli"
-        monkeypatch.setattr(music, "stream_source", lambda video_id, fresh=False: (_ for _ in ()).throw(music.MusicError("Geçersiz şarkı kimliği.")))
-        assert client.get("/api/music/stream/kotu").status_code == 404
-        assert client.get("/music.js").status_code == 200
+        with client.websocket_connect("/ws/office") as a:
+            a.send_json({"type": "hello", "name": "Mehmet"}); a.receive_json()
+            a.send_json({"type": "voice", "voice": True, "channel": "room"}); _until(a, "peer")
+            for query in ("bir", "iki", "uc"):
+                a.send_json({"type": "music", "command": "play", "arg": query, "channel": "genel"})
+                _until(a, "music_state")
+            a.send_json({"type": "music", "command": "loop", "arg": "kuyruk", "channel": "genel"})
+            first = _until(a, "music_state")["current"]["id"]
+            # Erken "bitti" (süre dolmadan) yok sayılır; yanlış şarkının bildirimi de
+            a.send_json({"type": "music", "command": "ended", "arg": first})
+            a.send_json({"type": "music", "command": "unplayable", "arg": "yanlisxxxxx"})
+            # Oynatılamayan şarkı geçilir ve kuyruk döngüsünde bile sıraya geri eklenmez
+            a.send_json({"type": "music", "command": "unplayable", "arg": first})
+            seen = []
+            while True:
+                event = a.receive_json()
+                seen.append(event)
+                if event.get("type") == "music_state":
+                    break
+            assert any("oynatılamıyor" in str(event.get("text")) for event in seen if event.get("type") == "chat")
+            assert seen[-1]["current"]["title"] == "Iki"
+            assert [row["title"] for row in seen[-1]["queue"]] == ["Uc"]

@@ -1370,3 +1370,4 @@ a.msg-embed-title:hover { text-decoration: underline; }
 @keyframes music-marquee { from { transform: translateX(0); } to { transform: translateX(-100%); } }
 @keyframes music-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(35, 165, 90, 0.5); } 50% { box-shadow: 0 0 0 5px rgba(35, 165, 90, 0); } }
 @media (prefers-reduced-motion: reduce) { .music-title-wrap.is-scrolling .music-title, .music-btn.is-attention { animation: none; } }
+.music-player-host { position: fixed; left: -10000px; top: 0; width: 200px; height: 200px; overflow: hidden; pointer-events: none; }

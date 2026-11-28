@@ -577,58 +577,6 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     def music_script() -> FileResponse:
         return FileResponse(ROOT / "static" / "music.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
 
-    @app.get("/api/music/stream/{video_id}", tags=["ofis"])
-    async def music_stream(video_id: str, request: Request) -> Response:
-        """Müzik Botu ses akışı: YouTube'un doğrudan ses adresini sunucu üzerinden aktarır
-        (adres kısa ömürlüdür ve CORS'a takılır). Sarma (Range) istekleri desteklenir."""
-        import httpx
-
-        from tools.music import MusicError, forget_stream, stream_source
-
-        wanted = {"user-agent": "Mozilla/5.0"}
-        if request.headers.get("range"):
-            wanted["range"] = request.headers["range"]
-        client = httpx.AsyncClient(timeout=httpx.Timeout(20.0, read=60.0), follow_redirects=True)
-        upstream = None
-        try:
-            for fresh in (False, True):
-                try:
-                    url, headers = await run_in_threadpool(stream_source, video_id, fresh)
-                except MusicError as exc:
-                    raise HTTPException(status_code=404, detail=str(exc)) from exc
-                request_obj = client.build_request("GET", url, headers={**headers, **wanted})
-                upstream = await client.send(request_obj, stream=True)
-                # Süresi dolmuş adres: bir kez taze adresle yeniden denenir.
-                if upstream.status_code in (403, 404, 410) and not fresh:
-                    await upstream.aclose()
-                    forget_stream(video_id)
-                    continue
-                break
-        except HTTPException:
-            await client.aclose()
-            raise
-        except httpx.HTTPError as exc:
-            await client.aclose()
-            raise HTTPException(status_code=502, detail="Ses akışına ulaşılamadı.") from exc
-        if upstream is None or upstream.status_code >= 400:
-            if upstream is not None:
-                await upstream.aclose()
-            await client.aclose()
-            raise HTTPException(status_code=502, detail="Ses akışına ulaşılamadı.")
-        passed = {key: upstream.headers[key] for key in ("content-type", "content-length", "content-range", "accept-ranges") if key in upstream.headers}
-        passed.setdefault("accept-ranges", "bytes")
-        passed["cache-control"] = "no-store"
-
-        async def body():
-            try:
-                async for chunk in upstream.aiter_bytes(64 * 1024):
-                    yield chunk
-            finally:
-                await upstream.aclose()
-                await client.aclose()
-
-        return StreamingResponse(body(), status_code=upstream.status_code, headers=passed, media_type=passed.get("content-type", "audio/mp4"))
-
     @app.get("/chatshare.js", include_in_schema=False)
     def chatshare_script() -> FileResponse:
         return FileResponse(ROOT / "static" / "chatshare.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
