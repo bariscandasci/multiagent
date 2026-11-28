@@ -241,20 +241,22 @@
     const activity = (state.activities && state.activities[key]) || (window.bcdActivities && window.bcdActivities[key]);
     if (activity && activity.game_name) {
       const line = el("span", "member-activity");
-      line.dataset.startedAt = String(activity.started_at || "");
-      const start = Number(activity.started_at) || Date.now();
-      const ms = Math.max(0, Date.now() - (start < 1e12 ? start * 1000 : start));
-      const total = Math.floor(ms / 1000);
-      const h = Math.floor(total / 3600);
-      const m = Math.floor((total % 3600) / 60);
-      const s = total % 60;
-      const pad = (n) => String(n).padStart(2, "0");
-      const clock = pad(h) + ":" + pad(m) + ":" + pad(s);
-      line.append(
-        el("span", "member-activity-icon", activity.game_icon || "🎮"),
-        el("span", "member-activity-text", activity.game_name + " oynuyor"),
-        el("span", "member-activity-time", clock)
-      );
+      line.title = activity.game_name + " oynuyor";
+      if (window.bcdActivityArt) line.append(window.bcdActivityArt(activity));
+      else {
+        const art = el("span", "member-activity-art");
+        if (activity.game_image) {
+          const img = document.createElement("img");
+          img.className = "member-activity-img";
+          img.src = activity.game_image;
+          img.alt = "";
+          art.append(img);
+        }
+        line.append(art);
+      }
+      const text = el("span", "member-activity-text");
+      text.append(el("strong", "member-activity-game", activity.game_name), el("span", "member-activity-verb", " oynuyor"));
+      line.append(text);
       body.append(line);
     }
     row.append(avatar, body);

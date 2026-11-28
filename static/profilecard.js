@@ -185,22 +185,32 @@
     body.append(avatarNode(data), plate, handle, status);
     const activity = data.activity || (window.bcdActivities && window.bcdActivities[key(data.username)]);
     if (activity && activity.game_name) {
-      const start = Number(activity.started_at) || Date.now();
-      const ms = Math.max(0, Date.now() - (start < 1e12 ? start * 1000 : start));
-      const total = Math.floor(ms / 1000);
-      const h = Math.floor(total / 3600);
-      const m = Math.floor((total % 3600) / 60);
-      const s = total % 60;
-      const pad = (n) => String(n).padStart(2, "0");
-      const clock = pad(h) + ":" + pad(m) + ":" + pad(s);
+      const elapsed = window.bcdActivityElapsed
+        ? window.bcdActivityElapsed(activity.started_at)
+        : "00:00";
       const card = el("div", "profile-now-playing");
       card.dataset.startedAt = String(activity.started_at || "");
       card.append(el("p", "profile-now-playing-label", "ŞU AN OYNUYOR"));
       const row = el("div", "profile-now-playing-row");
-      const icon = el("span", "profile-now-playing-icon", activity.game_icon || "🎮");
+      let art;
+      if (window.bcdActivityArt) {
+        art = window.bcdActivityArt(activity, "profile-now-playing-art");
+      } else {
+        art = el("span", "profile-now-playing-art");
+        const src = activity.game_image || "";
+        if (src) {
+          const img = el("img", "member-activity-img");
+          img.src = src;
+          img.alt = "";
+          art.append(img);
+        }
+      }
       const meta = el("div", "profile-now-playing-meta");
-      meta.append(el("strong", "", activity.game_name), el("span", "member-activity-time", clock));
-      row.append(icon, meta);
+      meta.append(
+        el("strong", "profile-now-playing-game", activity.game_name),
+        el("span", "profile-now-playing-elapsed", elapsed + " süredir oynuyor")
+      );
+      row.append(art, meta);
       card.append(row);
       body.append(card);
     }

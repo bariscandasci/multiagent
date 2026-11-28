@@ -59,36 +59,45 @@ def list_processes() -> list[str]:
         return []
 
 
-def detect_running_game(extra: list[dict] | None = None) -> dict[str, Any] | None:
-    """Yerel süreç listesinde bilinen ilk oyunu activity nesnesi olarak döner."""
-    procs = list_processes()
-    hit = match_processes(procs, extra)
+def steam_image_url(appid: object, kind: str = "capsule") -> str:
+    """Steam CDN kapak/capsule URL (API anahtarı gerekmez)."""
+    try:
+        aid = int(appid)
+    except (TypeError, ValueError):
+        return ""
+    if aid <= 0:
+        return ""
+    asset = "header.jpg" if kind == "header" else "capsule_184x69.jpg"
+    return f"https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/{aid}/{asset}"
+
+
+def activity_from_hit(hit: dict[str, Any], started_at: int | None = None) -> dict[str, Any] | None:
+    """Katalog eşleşmesinden temiz activity (Steam görseli dahil)."""
     if not hit:
         return None
+    appid = hit.get("steam_appid")
+    image = steam_image_url(appid, "capsule") if appid else str(hit.get("game_image") or "")
     return clean_activity(
         {
             "game_name": hit.get("name"),
-            "game_icon": hit.get("icon") or "🎮",
-            "started_at": _now_ms(),
+            "game_image": image,
+            "steam_appid": appid,
+            "started_at": started_at if started_at is not None else _now_ms(),
             "exe": hit.get("exe") or "",
         }
     )
+
+
+def detect_running_game(extra: list[dict] | None = None) -> dict[str, Any] | None:
+    """Yerel süreç listesinde bilinen ilk oyunu activity nesnesi olarak döner."""
+    return activity_from_hit(match_processes(list_processes(), extra) or {})
 
 
 def detect_running_game_report(extra: list[dict] | None = None) -> dict[str, Any]:
     """Ayarlar teşhis kutusu için: activity + eşleşen exe + tarama özeti."""
     procs = list_processes()
     hit = match_processes(procs, extra)
-    activity = None
-    if hit:
-        activity = clean_activity(
-            {
-                "game_name": hit.get("name"),
-                "game_icon": hit.get("icon") or "🎮",
-                "started_at": _now_ms(),
-                "exe": hit.get("exe") or "",
-            }
-        )
+    activity = activity_from_hit(hit) if hit else None
     sample = sorted({_proc_base(p) for p in procs if _proc_base(p).endswith(".exe")})[:40]
     return {
         "activity": activity,
@@ -115,11 +124,18 @@ def catalog_by_exe(extra: list[dict] | None = None) -> dict[str, dict[str, Any]]
         exe = str(item.get("exe") or "").strip()
         if not exe:
             continue
-        mapping[exe.casefold()] = {
+        entry: dict[str, Any] = {
             "exe": exe,
             "name": str(item.get("name") or exe),
-            "icon": str(item.get("icon") or "🎮"),
         }
+        try:
+            appid = int(item.get("steam_appid") or 0)
+        except (TypeError, ValueError):
+            appid = 0
+        if appid > 0:
+            entry["steam_appid"] = appid
+            entry["game_image"] = steam_image_url(appid, "capsule")
+        mapping[exe.casefold()] = entry
     for item in extra or []:
         if not isinstance(item, dict):
             continue
@@ -127,7 +143,15 @@ def catalog_by_exe(extra: list[dict] | None = None) -> dict[str, dict[str, Any]]
         name = str(item.get("name") or "").strip()
         if not _EXE.fullmatch(exe) or len(name) < 2:
             continue
-        mapping[exe.casefold()] = {"exe": exe, "name": name[:64], "icon": str(item.get("icon") or "🎮")}
+        entry = {"exe": exe, "name": name[:64]}
+        try:
+            appid = int(item.get("steam_appid") or 0)
+        except (TypeError, ValueError):
+            appid = 0
+        if appid > 0:
+            entry["steam_appid"] = appid
+            entry["game_image"] = steam_image_url(appid, "capsule")
+        mapping[exe.casefold()] = entry
     return mapping
 
 
@@ -203,6 +227,10 @@ def match_processes(process_names: list[str], extra: list[dict] | None = None) -
     return None
 
 
+_IMAGE_HTTP = re.compile(r"^https://[^\s]{8,400}$", re.IGNORECASE)
+_IMAGE_DATA = re.compile(r"^data:image/(?:png|jpeg|jpg|webp|gif|x-icon|svg\+xml);base64,[A-Za-z0-9+/=]{32,200000}$")
+
+
 def clean_activity(value: object, clear: bool = False) -> dict[str, Any] | None:
     """WS / API için sınırlı activity nesnesi. clear veya boş → None."""
     if clear or value is None or value is False:
@@ -214,7 +242,6 @@ def clean_activity(value: object, clear: bool = False) -> dict[str, Any] | None:
     name = str(value.get("game_name") or value.get("name") or "").strip()[:64]
     if not name:
         return None
-    icon = str(value.get("game_icon") or value.get("icon") or "🎮").strip()[:8] or "🎮"
     started = value.get("started_at")
     try:
         started_at = int(started) if started is not None else _now_ms()
@@ -226,12 +253,25 @@ def clean_activity(value: object, clear: bool = False) -> dict[str, Any] | None:
     exe = str(value.get("exe") or "").strip()[:80]
     if exe and not _EXE.fullmatch(exe):
         exe = ""
-    return {
+    try:
+        appid = int(value.get("steam_appid") or 0)
+    except (TypeError, ValueError):
+        appid = 0
+    image = str(value.get("game_image") or value.get("image") or "").strip()
+    if image and not (_IMAGE_HTTP.fullmatch(image) or _IMAGE_DATA.fullmatch(image)):
+        image = ""
+    if not image and appid > 0:
+        image = steam_image_url(appid, "capsule")
+    out: dict[str, Any] = {
         "game_name": name,
-        "game_icon": icon,
+        "game_icon": "",
+        "game_image": image,
         "started_at": started_at,
         "exe": exe,
     }
+    if appid > 0:
+        out["steam_appid"] = appid
+    return out
 
 
 def format_elapsed(started_at: int, now_ms: int | None = None) -> str:

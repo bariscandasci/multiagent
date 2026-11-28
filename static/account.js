@@ -570,7 +570,7 @@
     const activity = (report && report.activity) || (window.bcdSelfActivity && window.bcdSelfActivity()) || null;
     if (activity && activity.game_name) {
       status.className = "acc-detect-status is-on";
-      status.textContent = "🎮 " + activity.game_name + " oynuyor"
+      status.textContent = activity.game_name + " oynuyor"
         + (activity.exe ? "  ·  " + activity.exe : "");
     } else {
       status.className = "acc-detect-status is-off";

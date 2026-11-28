@@ -235,9 +235,65 @@ function refreshCatalog() {
   const custom = readSettings().customGames || [];
   custom.forEach((item) => {
     if (item && item.exe && item.name) {
-      gameCatalog.push({ exe: String(item.exe), name: String(item.name), icon: item.icon || "🎮" });
+      const row = { exe: String(item.exe), name: String(item.name) };
+      if (item.steam_appid) row.steam_appid = Number(item.steam_appid) || 0;
+      gameCatalog.push(row);
     }
   });
+}
+
+function steamCapsuleUrl(appid) {
+  const id = Number(appid) || 0;
+  if (id <= 0) return "";
+  return "https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/" + id + "/capsule_184x69.jpg";
+}
+
+async function findProcessPath(exeName) {
+  const target = String(exeName || "").toLowerCase();
+  if (!target || process.platform !== "win32") return "";
+  const stem = target.endsWith(".exe") ? target.slice(0, -4) : target;
+  // PowerShell: çalışan sürecin tam yolu
+  const script = [
+    "$ErrorActionPreference='SilentlyContinue'",
+    "$n='" + stem.replace(/'/g, "") + "'",
+    "Get-CimInstance Win32_Process | Where-Object { $_.Name -and $_.Name.ToLower() -eq ($n + '.exe') } | Select-Object -First 1 -ExpandProperty ExecutablePath",
+  ].join("; ");
+  try {
+    const { stdout } = await execFileAsync(
+      "powershell.exe",
+      ["-NoProfile", "-NonInteractive", "-Command", script],
+      { windowsHide: true, timeout: 6000, maxBuffer: 2 * 1024 * 1024 }
+    );
+    const line = String(stdout || "").trim().split(/\r?\n/).map((s) => s.trim()).find(Boolean);
+    if (line && /\.exe$/i.test(line) && fs.existsSync(line)) return line;
+  } catch (_) { /* wmic yedeği */ }
+  try {
+    const { stdout } = await execFileAsync(
+      "wmic",
+      ["process", "where", "name='" + (stem + ".exe").replace(/'/g, "") + "'", "get", "ExecutablePath", "/value"],
+      { windowsHide: true, timeout: 5000, maxBuffer: 2 * 1024 * 1024 }
+    );
+    const match = /ExecutablePath=(.+)/i.exec(String(stdout || ""));
+    const line = match ? match[1].trim() : "";
+    if (line && fs.existsSync(line)) return line;
+  } catch (_) { /* yok */ }
+  return "";
+}
+
+async function resolveGameImage(game) {
+  const appid = Number(game && game.steam_appid) || 0;
+  if (appid > 0) return steamCapsuleUrl(appid);
+  const exe = String((game && game.exe) || "");
+  if (!exe) return "";
+  try {
+    const exePath = await findProcessPath(exe);
+    if (!exePath) return "";
+    const image = await app.getFileIcon(exePath, { size: "normal" });
+    if (!image || image.isEmpty()) return "";
+    return image.toDataURL();
+  } catch (_) {
+    return "";
+  }
 }
 
 const GAME_ALIASES = {
@@ -340,12 +396,17 @@ function matchGame(names) {
 
 function activityPayload(activity) {
   if (!activity) return { clear: true };
-  return {
+  const payload = {
     game_name: activity.name || activity.game_name,
-    game_icon: activity.icon || activity.game_icon || "🎮",
+    game_icon: "",
+    game_image: activity.game_image || "",
     started_at: activity.started_at,
     exe: activity.exe || "",
   };
+  const appid = Number(activity.steam_appid) || 0;
+  if (appid > 0) payload.steam_appid = appid;
+  if (!payload.game_image && appid > 0) payload.game_image = steamCapsuleUrl(appid);
+  return payload;
 }
 
 function broadcastActivity(activity) {
@@ -380,15 +441,23 @@ async function scanGames(force) {
     return;
   }
   if (!activeGame || String(activeGame.exe).toLowerCase() !== key) {
+    const steamId = Number(hit.steam_appid) || 0;
     activeGame = {
       name: hit.name,
-      icon: hit.icon || "🎮",
       exe: hit.exe,
+      steam_appid: steamId || undefined,
+      game_image: steamId ? steamCapsuleUrl(steamId) : "",
       started_at: Date.now(),
       _via: hit._via || "",
     };
+    if (!activeGame.game_image) {
+      activeGame.game_image = await resolveGameImage(activeGame);
+    }
   } else {
     activeGame._via = hit._via || activeGame._via;
+    if (!activeGame.game_image) {
+      activeGame.game_image = await resolveGameImage(activeGame);
+    }
   }
   broadcastActivity(activeGame);
 }

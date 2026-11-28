@@ -152,10 +152,41 @@
   let deaf = false;
 
   function selfStatusText(next) {
-    if (selfActivity && selfActivity.game_name) {
-      return "🎮 " + selfActivity.game_name + " oynuyor";
-    }
     return (next && next.statusText || "").trim() || STATUS_WORD[(next && next.status) || "online"] || "Çevrimiçi";
+  }
+
+  const GAMEPAD_SVG = '<svg class="gamepad-fallback" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8.5 7h7c2.5 0 4.5 2 4.5 4.5S18 16 15.5 16H14l-1.2 1.8a1.2 1.2 0 0 1-2 0L9.6 16H8.5C6 16 4 14 4 11.5S6 7 8.5 7zm1.2 2.2a.9.9 0 0 0-.9.9v.7H8a.9.9 0 0 0 0 1.8h.8v.7a.9.9 0 0 0 1.8 0v-.7h.8a.9.9 0 0 0 0-1.8h-.8v-.7a.9.9 0 0 0-.9-.9zM15 10.2a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm2.2 2.2a1 1 0 1 0 0 2 1 1 0 0 0 0-2z"/></svg>';
+
+  function steamCapsuleFromActivity(activity) {
+    const id = Number(activity && activity.steam_appid) || 0;
+    if (id <= 0) return "";
+    return "https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/" + id + "/capsule_184x69.jpg";
+  }
+
+  function activityImageSrc(activity) {
+    if (!activity) return "";
+    return activity.game_image || steamCapsuleFromActivity(activity) || "";
+  }
+
+  function activityArtNode(activity, className) {
+    const wrap = document.createElement("span");
+    wrap.className = className || "member-activity-art";
+    const src = activityImageSrc(activity);
+    if (src) {
+      const img = document.createElement("img");
+      img.className = "member-activity-img";
+      img.src = src;
+      img.alt = "";
+      img.decoding = "async";
+      img.referrerPolicy = "no-referrer";
+      img.addEventListener("error", () => {
+        wrap.innerHTML = GAMEPAD_SVG;
+      });
+      wrap.append(img);
+    } else {
+      wrap.innerHTML = GAMEPAD_SVG;
+    }
+    return wrap;
   }
 
   function paintSelfActivity() {
@@ -168,10 +199,7 @@
       label.append(status);
     }
     if (selfActivity && selfActivity.game_name) {
-      status.className = "user-status is-playing";
-      status.hidden = false;
-      status.dataset.startedAt = String(selfActivity.started_at || "");
-      status.textContent = "🎮 " + selfActivity.game_name + " oynuyor";
+      status.hidden = true;
       let act = label.querySelector(".user-activity");
       if (!act) {
         act = document.createElement("span");
@@ -179,22 +207,21 @@
         label.append(act);
       }
       act.hidden = false;
-      act.dataset.startedAt = String(selfActivity.started_at || "");
       act.replaceChildren();
-      const icon = document.createElement("span");
-      icon.className = "member-activity-icon";
-      icon.textContent = selfActivity.game_icon || "🎮";
+      act.append(activityArtNode(selfActivity));
       const text = document.createElement("span");
       text.className = "member-activity-text";
-      text.textContent = selfActivity.game_name + " oynuyor";
-      const time = document.createElement("span");
-      time.className = "member-activity-time";
-      time.textContent = activityElapsed(selfActivity.started_at);
-      act.append(icon, text, time);
+      const game = document.createElement("strong");
+      game.className = "member-activity-game";
+      game.textContent = selfActivity.game_name;
+      const verb = document.createElement("span");
+      verb.className = "member-activity-verb";
+      verb.textContent = " oynuyor";
+      text.append(game, verb);
+      act.append(text);
     } else {
       status.className = "user-status";
       status.hidden = false;
-      delete status.dataset.startedAt;
       status.textContent = selfStatusText(profile());
       const act = label.querySelector(".user-activity");
       if (act) act.remove();
@@ -741,7 +768,8 @@
             selfActivity = incoming;
           } else {
             selfActivity = Object.assign({}, selfActivity, {
-              game_icon: incoming.game_icon || selfActivity.game_icon,
+              game_image: incoming.game_image || selfActivity.game_image,
+              steam_appid: incoming.steam_appid || selfActivity.steam_appid,
               exe: incoming.exe || selfActivity.exe,
             });
           }
@@ -932,26 +960,31 @@
     const m = Math.floor((total % 3600) / 60);
     const s = total % 60;
     const pad = (n) => String(n).padStart(2, "0");
-    return pad(h) + ":" + pad(m) + ":" + pad(s);
+    return h > 0 ? pad(h) + ":" + pad(m) + ":" + pad(s) : pad(m) + ":" + pad(s);
   }
 
   function activityLine(activity) {
     if (!activity || !activity.game_name) return null;
     const line = document.createElement("span");
     line.className = "member-activity";
-    line.dataset.startedAt = String(activity.started_at || "");
-    const icon = document.createElement("span");
-    icon.className = "member-activity-icon";
-    icon.textContent = activity.game_icon || "🎮";
+    line.title = activity.game_name + " oynuyor";
+    line.append(activityArtNode(activity));
     const text = document.createElement("span");
     text.className = "member-activity-text";
-    text.textContent = (activity.game_name || "") + " oynuyor";
-    const time = document.createElement("span");
-    time.className = "member-activity-time";
-    time.textContent = activityElapsed(activity.started_at);
-    line.append(icon, text, time);
+    const game = document.createElement("strong");
+    game.className = "member-activity-game";
+    game.textContent = activity.game_name;
+    const verb = document.createElement("span");
+    verb.className = "member-activity-verb";
+    verb.textContent = " oynuyor";
+    text.append(game, verb);
+    line.append(text);
     return line;
   }
+
+  window.bcdActivityArt = activityArtNode;
+  window.bcdActivityElapsed = activityElapsed;
+  window.bcdActivityImageSrc = activityImageSrc;
 
   function personRow(name, mark, offline, devices, avatarUrl, style, username, activity) {
     const item = document.createElement("li");
@@ -4194,9 +4227,28 @@
     const activity = person.activity || (user && window.bcdActivities && window.bcdActivities[String(user).toLocaleLowerCase("tr")]) || null;
     if (activity && activity.game_name) {
       actBox.hidden = false;
-      actBox.innerHTML = "";
-      const line = activityLine(activity);
-      if (line) actBox.append(line);
+      actBox.replaceChildren();
+      const card = document.createElement("div");
+      card.className = "profile-now-playing";
+      card.dataset.startedAt = String(activity.started_at || "");
+      const label = document.createElement("p");
+      label.className = "profile-now-playing-label";
+      label.textContent = "ŞU AN OYNUYOR";
+      const row = document.createElement("div");
+      row.className = "profile-now-playing-row";
+      row.append(activityArtNode(activity, "profile-now-playing-art"));
+      const meta = document.createElement("div");
+      meta.className = "profile-now-playing-meta";
+      const game = document.createElement("strong");
+      game.className = "profile-now-playing-game";
+      game.textContent = activity.game_name;
+      const elapsed = document.createElement("span");
+      elapsed.className = "profile-now-playing-elapsed";
+      elapsed.textContent = activityElapsed(activity.started_at) + " süredir oynuyor";
+      meta.append(game, elapsed);
+      row.append(meta);
+      card.append(label, row);
+      actBox.append(card);
     } else {
       actBox.hidden = true;
       actBox.replaceChildren();
@@ -4255,10 +4307,10 @@
 
   if (!activityTick) {
     activityTick = window.setInterval(() => {
-      document.querySelectorAll(".member-activity-time").forEach((node) => {
-        const root = node.closest("[data-started-at]") || node.parentElement;
+      document.querySelectorAll(".profile-now-playing-elapsed").forEach((node) => {
+        const root = node.closest("[data-started-at]");
         const started = root && root.dataset.startedAt;
-        if (started) node.textContent = activityElapsed(started);
+        if (started) node.textContent = activityElapsed(started) + " süredir oynuyor";
       });
     }, 1000);
   }
@@ -4279,15 +4331,23 @@
     }
     const next = {
       game_name: payload.game_name || payload.name,
-      game_icon: payload.game_icon || payload.icon || "🎮",
+      game_icon: "",
+      game_image: payload.game_image || "",
+      steam_appid: Number(payload.steam_appid) || 0,
       started_at: payload.started_at || Date.now(),
       exe: payload.exe || "",
     };
+    if (!next.steam_appid) delete next.steam_appid;
+    if (!next.game_image && next.steam_appid) {
+      next.game_image = steamCapsuleFromActivity(next);
+    }
     if (!next.game_name) return;
     const exeKey = String(next.exe || next.game_name).toLowerCase();
     // Aynı oyun sürerken started_at'i sıfırlama (yerel poll her seferinde yeni timestamp gönderebilir).
     if (selfActivity && lastPushedExe === exeKey) {
       next.started_at = selfActivity.started_at || next.started_at;
+      if (!next.game_image && selfActivity.game_image) next.game_image = selfActivity.game_image;
+      if (!next.steam_appid && selfActivity.steam_appid) next.steam_appid = selfActivity.steam_appid;
       selfActivity = next;
       paintSelfActivity();
       window.dispatchEvent(new CustomEvent("bcd:activity-detect", { detail: lastDetectReport || { activity: selfActivity } }));
