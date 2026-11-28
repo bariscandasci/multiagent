@@ -3831,7 +3831,11 @@ function handleHits(hits) {
   for (const hit of hits) {
     const owner = ownerOf(hit.object);
     if (!owner) continue;
-    if (owner.userData.kind === "founder" || owner.userData.kind === "remote") continue;
+    if (owner.userData.kind === "founder") continue;
+    if (owner.userData.kind === "remote" && owner.userData.peerId) {
+      openPeerCard(owner.userData.peerId, lastClick.x, lastClick.y);
+      return;
+    }
     if (playSurface && (String(owner.userData.kind || "").startsWith("okey-") || String(owner.userData.kind || "").startsWith("pisti-") || String(owner.userData.kind || "").startsWith("tavla-") || owner.userData.kind === "play-surface")) {
       return;
     }
@@ -3865,6 +3869,77 @@ function handleHits(hits) {
   if (floorHit) walkTo(floorHit.point);
 }
 
+// ---- Odadaki diğer kişiler: üzerine gelince vurgu, tıklayınca profil kartı (static/peercard.js) ----
+const lastClick = { x: 0, y: 0 };
+const hoverRay = new THREE.Raycaster();
+const hoverPointer = new THREE.Vector2();
+let hoveredPeer = "";
+let hoverStamp = 0;
+
+function remoteUnder(hits) {
+  for (const hit of hits) {
+    const owner = ownerOf(hit.object);
+    if (!owner) continue;
+    if (owner.userData.kind === "remote" && owner.userData.peerId) return owner.userData.peerId;
+    // Önde başka bir nesne (duvar, masa) varsa arkadaki kişi seçilmez.
+    if (owner.userData.kind !== "founder") return "";
+  }
+  return "";
+}
+
+// Hafif vurgu: avatar malzemelerine kısa süreli ışıma.
+function highlightRemote(peerId, on) {
+  const entry = remotes.get(peerId);
+  if (!entry) return;
+  entry.group.traverse((node) => {
+    if (!node.isMesh || !node.material || !node.material.emissive) return;
+    const mat = node.material;
+    if (mat.userData.baseEmissive === undefined) {
+      mat.userData.baseEmissive = mat.emissive.getHex();
+      mat.userData.baseIntensity = mat.emissiveIntensity;
+    }
+    if (on) {
+      mat.emissive.setHex(0x5865f2);
+      mat.emissiveIntensity = 0.28;
+    } else {
+      mat.emissive.setHex(mat.userData.baseEmissive);
+      mat.emissiveIntensity = mat.userData.baseIntensity;
+    }
+  });
+  entry.badge.classList.toggle("is-hover", on);
+}
+
+function hoverPeer(peerId) {
+  if (peerId === hoveredPeer) return;
+  if (hoveredPeer) highlightRemote(hoveredPeer, false);
+  hoveredPeer = peerId || "";
+  if (hoveredPeer) highlightRemote(hoveredPeer, true);
+}
+
+function hoverPeers(canvas, event) {
+  if (!camera || document.pointerLockElement === canvas || !remotes.size) return;
+  const now = performance.now();
+  if (now - hoverStamp < 60) return;
+  hoverStamp = now;
+  const rect = canvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  hoverPointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+  hoverPointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+  hoverRay.setFromCamera(hoverPointer, camera);
+  const peerId = remoteUnder(hoverRay.intersectObjects(scene.children, true));
+  hoverPeer(peerId);
+  canvas.style.cursor = peerId ? "pointer" : "";
+}
+
+function openPeerCard(peerId, x, y) {
+  const entry = remotes.get(peerId);
+  if (!entry || !window.bcdOpenPeerCard) return;
+  // Kart açılırken fare kilidi bırakılır; imleç serbest kalır.
+  if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
+  held.f = held.b = held.l = held.r = false;
+  window.bcdOpenPeerCard(Object.assign({}, entry.goal || {}, { id: peerId }), x, y);
+}
+
 function bindOfficeInput(canvas) {
   let down = null;
   canvas.addEventListener("pointerdown", (event) => {
@@ -3882,6 +3957,11 @@ function bindOfficeInput(canvas) {
   canvas.addEventListener("pointermove", (event) => {
     if (tableCamActive) handlePlayPointerMove(event);
     else if (playDrag) handlePlayPointerMove(event);
+    else hoverPeers(canvas, event);
+  });
+  canvas.addEventListener("pointerleave", () => {
+    hoverPeer(null);
+    canvas.style.cursor = "";
   });
   canvas.addEventListener("pointerup", (event) => {
     if (playDrag || (down && down.play)) {
@@ -3895,7 +3975,20 @@ function bindOfficeInput(canvas) {
       return;
     }
     if (!down || !camera) return;
-    if (document.pointerLockElement === canvas || (camMode === "first" && down.lockClick)) {
+    if (document.pointerLockElement === canvas) {
+      // Fare kilitliyken ekranın ortasındaki kişiye tıklanırsa kilit bırakılır ve kartı açılır.
+      down = null;
+      pointer.set(0, 0);
+      raycaster.setFromCamera(pointer, camera);
+      const target = remoteUnder(raycaster.intersectObjects(scene.children, true));
+      if (target) {
+        if (document.exitPointerLock) document.exitPointerLock();
+        const rect = canvas.getBoundingClientRect();
+        openPeerCard(target, rect.left + rect.width / 2, rect.top + rect.height / 2);
+      }
+      return;
+    }
+    if (camMode === "first" && down.lockClick) {
       down = null;
       return;
     }
@@ -3909,6 +4002,8 @@ function bindOfficeInput(canvas) {
     if (!rect.width || !rect.height) return;
     pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
     pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+    lastClick.x = event.clientX;
+    lastClick.y = event.clientY;
     raycaster.setFromCamera(pointer, camera);
     handleHits(raycaster.intersectObjects(scene.children, true));
   });
@@ -5541,10 +5636,21 @@ function ensureRemote(peer) {
   group.userData.phase = ((peer.id || "").length % 7) * 0.9;
   group.position.set(peer.x || 0, 0, peer.z || 3);
   group.rotation.y = Number(peer.yaw) || Math.PI;
+  group.userData.peerId = peer.id;
   scene.add(group);
   const badge = document.createElement("span");
-  badge.className = "role-tag";
+  badge.className = "role-tag is-peer";
+  badge.dataset.peerLabel = peer.id;
+  badge.title = "Profili göster";
   setBadgeName(badge, peer.name + (peer.title ? " (" + peer.title + ")" : ""));
+  // İsim etiketine tıklayınca kişinin kartı açılır.
+  badge.addEventListener("pointerdown", (event) => event.stopPropagation());
+  badge.addEventListener("click", (event) => {
+    event.stopPropagation();
+    openPeerCard(peer.id, event.clientX, event.clientY);
+  });
+  badge.addEventListener("pointerenter", () => highlightRemote(peer.id, true));
+  badge.addEventListener("pointerleave", () => highlightRemote(peer.id, false));
   const label = new CSS2DObject(badge);
   label.position.set(0, AVATAR_LABEL_Y, 0);
   group.add(label);
