@@ -83,6 +83,27 @@ def test_create_join_and_role_hierarchy(monkeypatch):
             client.__exit__(None, None, None)
 
 
+def test_member_list_hidden_without_view_members(monkeypatch):
+    _lock(monkeypatch)
+    app = create_app(Orchestrator())
+    ada, deniz = _person(app, "ada"), _person(app, "deniz")
+    try:
+        club = ada.post("/api/communities", json={"name": "Gizli Liste"}).json()
+        code = ada.get(f"/api/communities/{club['id']}").json()["invite_code"]
+        deniz.post("/api/communities/join", json={"invite_code": code})
+        owner = ada.get(f"/api/communities/{club['id']}").json()
+        assert owner["members_hidden"] is False
+        assert {row["username"] for row in owner["members"]} == {"ada", "deniz"}
+        guest = deniz.get(f"/api/communities/{club['id']}").json()
+        assert guest["members_hidden"] is True
+        assert [row["username"] for row in guest["members"]] == ["deniz"]
+        assert "view_members" not in guest["permissions"]
+        assert "view_members" in owner["permissions"]
+    finally:
+        for client in (ada, deniz):
+            client.__exit__(None, None, None)
+
+
 def test_only_bcd_founder_can_enable_agents_and_default_channels_need_permission(monkeypatch):
     _lock(monkeypatch)
     app = create_app(Orchestrator())

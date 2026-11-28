@@ -2135,9 +2135,18 @@
   // kişi listeleri kare başına en fazla bir kez çizilir, "çevrimiçi" olayı yalnız liste değişince gider.
   let rosterFrame = 0;
   let onlineKey = "";
+  window.bcdRepublishPeers = () => publishPeers();
   function publishPeers() {
     const visible = visiblePeers();
-    if (window.syncOfficePeers) window.syncOfficePeers(visible.filter((peer) => (peer.office || "bcd") === office));
+    if (window.syncOfficePeers) {
+      const myRoom = window.officeCurrentRoom || "main";
+      window.syncOfficePeers(visible.filter((peer) => {
+        if ((peer.office || "bcd") !== office) return false;
+        const peerRoom = peer.roomId || peer.room_id || peer.scene || "main";
+        const norm = (value) => (value === "default" ? "main" : value);
+        return norm(peerRoom) === norm(myRoom);
+      }));
+    }
     if (!rosterFrame) {
       rosterFrame = window.requestAnimationFrame(() => {
         rosterFrame = 0;

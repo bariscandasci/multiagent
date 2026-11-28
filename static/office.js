@@ -88,7 +88,7 @@ let lamps = {};
 let people = {};
 let glide = null;
 let orbFlight = null;
-let pipDismissed = false;
+let miniScreenDismissed = false;
 const AUDIO_KEY = "bcd-room-audio";
 const mediaBarState = { key: "" };
 const audio = (() => {
@@ -883,7 +883,29 @@ function updateSitRings(time) {
 }
 
 let gameRoomGroup = null;
-let roomThemeName = "default";
+let roomThemeName = "main";
+window.officeCurrentRoom = "main";
+const ROOM_SPAWNS = {
+  main: { x: 0.2, z: 3.8 },
+  meeting: { x: 0.2, z: 5.4 },
+  game: { x: 0, z: 1.2 },
+  purple: { x: -2.4, z: 2.6 },
+};
+const ROOM_FOG = {
+  main: 0x2a221c,
+  meeting: 0x1c2430,
+  game: 0x3b1848,
+  purple: 0x2a1438,
+};
+
+function normalizeRoomId(name) {
+  const raw = String(name || "").trim().toLowerCase();
+  if (raw === "game" || /oyun/.test(raw)) return "game";
+  if (raw === "meeting" || /toplant/.test(raw)) return "meeting";
+  if (raw === "purple" || /mor/.test(raw)) return "purple";
+  if (raw === "main" || raw === "default" || /ana|ofis|lounge/.test(raw)) return "main";
+  return raw || "main";
+}
 let agentsBeforeGame = true;
 let savedFloorMaterial = null;
 let tableCam = null;
@@ -1523,6 +1545,25 @@ function setGameRoomAgentsHidden(hidden) {
   obstacles.forEach((item) => { if (item.bot) item.off = Boolean(hidden); });
 }
 
+function enterRoomSpawn(roomId) {
+  if (!founder) return;
+  const spot = ROOM_SPAWNS[roomId] || ROOM_SPAWNS.main;
+  if (pose === "sit") {
+    try { standUp(); } catch (error) { /* oda geçişi */ }
+  }
+  travel = null;
+  pose = "stand";
+  founder.position.set(spot.x, 0, spot.z);
+  founder.rotation.y = Math.PI;
+  previousSafePosition = { x: spot.x, z: spot.z };
+}
+
+function clearForeignRemotes() {
+  const mine = currentScene();
+  pendingPeers = (pendingPeers || []).filter((peer) => peerRoomId(peer) === mine);
+  if (scene) renderRemotes();
+}
+
 function applyOfficeTheme(name) {
   // Oda değişimi temiz başlar: bilgisayar / oyun masası kapanır, oturma ve yürüme yarıda
   // kalmaz, basılı tuşlar ve fare kilidi sıfırlanır.
@@ -1535,10 +1576,11 @@ function applyOfficeTheme(name) {
   }
   resetHeldKeys();
   if (typeof releaseLook === "function") releaseLook();
-  applySceneTheme(name);
-  // Çarpışma listesi yeni odanın objeleriyle kuruldu; karakter bir eşyanın içinde kaldıysa
-  // yeni odanın boş bir başlangıç noktasına alınır, kamera karakterin arkasına oturur.
-  if (founder) {
+  const next = normalizeRoomId(name);
+  const changed = next !== normalizeRoomId(roomThemeName);
+  applySceneTheme(next);
+  if (changed) enterRoomSpawn(next);
+  else if (founder) {
     founder.position.y = 0;
     if (hitsBlock(founder.position.x, founder.position.z)) {
       const spot = freeSpawn(selfSpawnKey());
@@ -1551,16 +1593,18 @@ function applyOfficeTheme(name) {
     }
     if (camMode === "free") freePos.copy(camera.position);
   }
-  // Sahne değişti: diğer sahnedeki avatarlar hemen kalkar, yeni sahne herkese yayınlanır.
-  if (scene) renderRemotes();
+  clearForeignRemotes();
   poseStamp = 0;
   publishPose();
+  if (typeof window.bcdRepublishPeers === "function") window.bcdRepublishPeers();
 }
 
 function applySceneTheme(name) {
-  const game = name === "game" || /oyun/i.test(String(name || ""));
-  const wasGame = roomThemeName === "game" || /oyun/i.test(String(roomThemeName || ""));
-  roomThemeName = name;
+  const next = normalizeRoomId(name);
+  const wasGame = roomThemeName === "game";
+  roomThemeName = next;
+  window.officeCurrentRoom = next;
+  const game = next === "game";
   if (game) {
     setMeetingCornerVisible(false);
     buildGameRoom();
@@ -1569,8 +1613,8 @@ function applySceneTheme(name) {
     clearGameRoom();
     setMeetingCornerVisible(true);
     if (wasGame) setGameRoomAgentsHidden(false);
-    if (scene && scene.fog) scene.fog.color.set(LOUNGE_FOG);
   }
+  if (scene && scene.fog) scene.fog.color.set(ROOM_FOG[next] || ROOM_FOG.main);
 }
 
 function openGameTableSetup(slotId, label) {
@@ -3914,10 +3958,35 @@ function toggleFollowFreeCam() {
 function paintCameraHud() {
   const hud = document.getElementById("camera-hud");
   if (!hud) return;
+  const collapsed = hud.classList.contains("is-collapsed");
   hud.dataset.mode = camMode === "third" ? "follow" : camMode;
+  const top = document.createElement("div");
+  top.className = "camera-hud-top";
   const title = document.createElement("strong");
   title.className = "camera-hud-mode";
   title.textContent = CAMERA_LABELS[camMode] || "Takip Kamerası";
+  const collapse = document.createElement("button");
+  collapse.type = "button";
+  collapse.className = "camera-hud-collapse";
+  collapse.id = "camera-hud-collapse";
+  collapse.title = collapsed ? "Paneli genişlet" : "Paneli daralt";
+  collapse.setAttribute("aria-label", collapse.title);
+  collapse.textContent = collapsed ? "+" : "−";
+  collapse.addEventListener("click", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    hud.classList.toggle("is-collapsed");
+    paintCameraHud();
+  });
+  top.append(title, collapse);
+  if (camMode === "table") {
+    hud.replaceChildren(top);
+    paintLookVeil();
+    syncCameraModeToggle();
+    return;
+  }
+  const body = document.createElement("div");
+  body.className = "camera-hud-body";
   const toggle = document.createElement("button");
   toggle.type = "button";
   toggle.id = "camera-hud-toggle";
@@ -3940,13 +4009,26 @@ function paintCameraHud() {
   if (lookModeActive()) {
     rows.push(pointerLocked() ? hint("L / ESC", "Fareyi bırak") : hint("L", "Fareyi kilitle"));
   }
-  if (camMode === "table") {
-    hud.replaceChildren();
-    paintLookVeil();
-    syncCameraModeToggle();
-    return;
-  }
-  hud.replaceChildren(title, toggle, ...rows);
+  const vol = document.createElement("label");
+  vol.className = "camera-hud-hint";
+  vol.style.display = "flex";
+  vol.style.alignItems = "center";
+  vol.style.gap = "0.35rem";
+  vol.style.pointerEvents = "auto";
+  vol.append(document.createTextNode("Ses"));
+  const slider = document.createElement("input");
+  slider.type = "range";
+  slider.min = "0";
+  slider.max = "100";
+  slider.value = String(audio.volume);
+  slider.setAttribute("aria-label", "Oda sesi");
+  slider.addEventListener("input", () => {
+    const volume = Number(slider.value) || 0;
+    setAudio({ volume, muted: volume === 0, blocked: false });
+  });
+  vol.append(slider);
+  body.append(toggle, ...rows, vol);
+  hud.replaceChildren(top, body);
   paintLookVeil();
   syncCameraModeToggle();
 }
@@ -4607,24 +4689,25 @@ function youtubeId(input) {
   if (!text) return "";
   const clean = (value) => {
     const id = String(value || "").split(/[?&#/]/)[0];
-    return /^[A-Za-z0-9_-]{6,}$/.test(id) ? id : "";
+    return /^[A-Za-z0-9_-]{6,16}$/.test(id) ? id : "";
   };
+  if (/^[A-Za-z0-9_-]{6,16}$/.test(text)) return text;
   try {
-    const url = new URL(text, "https://www.youtube.com");
-    const host = url.hostname.replace(/^www\./, "");
+    const url = new URL(text.includes("://") ? text : "https://" + text.replace(/^\/+/, ""), "https://www.youtube.com");
+    const host = url.hostname.replace(/^www\./, "").replace(/^m\./, "");
     if (host === "youtu.be") return clean(url.pathname.slice(1));
-    if (host.endsWith("youtube.com") || host.endsWith("youtube-nocookie.com")) {
+    if (host.endsWith("youtube.com") || host.endsWith("youtube-nocookie.com") || host === "music.youtube.com") {
       const watch = url.searchParams.get("v");
       if (watch) return clean(watch);
       const parts = url.pathname.split("/").filter(Boolean);
-      const marker = parts.findIndex((part) => part === "embed" || part === "shorts" || part === "live");
+      const marker = parts.findIndex((part) => part === "embed" || part === "shorts" || part === "live" || part === "v");
       if (marker >= 0) return clean(parts[marker + 1]);
     }
   } catch (error) {
-    const match = text.match(/(?:v=|youtu\.be\/|shorts\/|embed\/)([A-Za-z0-9_-]{6,})/);
-    return match ? clean(match[1]) : "";
+    /* regex yedek */
   }
-  return "";
+  const match = text.match(/(?:youtube(?:-nocookie)?\.com\/(?:watch\?(?:[^#]*&)?v=|embed\/|shorts\/|live\/|v\/)|youtu\.be\/)([A-Za-z0-9_-]{6,16})/i);
+  return match ? clean(match[1]) : "";
 }
 
 function faceScreen() {
@@ -4816,6 +4899,7 @@ async function startScreenShare() {
     shareTexture = new THREE.VideoTexture(shareVideo);
     shareTexture.colorSpace = THREE.SRGBColorSpace;
     screenMode = "share";
+    miniScreenDismissed = false;
     applyScreenMap(shareTexture, true);
     syncMediaPointer();
     const track = stream.getVideoTracks()[0];
@@ -4829,7 +4913,8 @@ async function startScreenShare() {
     if (typeof window.paintStageMedia === "function") window.paintStageMedia({ mode: "share" });
     mediaOwner = true;
     if (typeof window.onOfficeShare === "function") window.onOfficeShare(stream);
-    announceMedia({ mode: "share", youtubeId: "" });
+    announceMedia({ mode: "share", youtubeId: "", isPlaying: true });
+    paintPipRestore();
   } catch (error) {
     const reason = shareFailure(error);
     screenNote(reason);
@@ -4838,20 +4923,29 @@ async function startScreenShare() {
   }
 }
 
-const YOUTUBE_EMBED_QUERY = "autoplay=1&mute=1&rel=0";
-
 function mediaOffset(payload) {
   const started = Number(payload && payload.started_at);
   if (Number.isFinite(started) && started > 1000000000) {
     return Math.max(0, Math.floor(Date.now() / 1000 - started));
   }
-  return Math.max(0, Math.floor(Number(payload && payload.timestamp) || 0));
+  const current = Number(payload && (payload.currentTime ?? payload.current_time ?? payload.timestamp));
+  return Math.max(0, Math.floor(Number.isFinite(current) ? current : 0));
 }
 
 function youtubeEmbed(id, offset) {
   const start = Math.max(0, Math.floor(Number(offset) || 0));
-  const query = YOUTUBE_EMBED_QUERY.replace("rel=0", "start=" + start + "&rel=0");
-  return "https://www.youtube.com/embed/" + encodeURIComponent(id) + "?" + query;
+  const origin = encodeURIComponent(window.location.origin || "https://localhost");
+  const query = [
+    "autoplay=1",
+    "mute=1",
+    "rel=0",
+    "playsinline=1",
+    "modestbranding=1",
+    "enablejsapi=1",
+    "start=" + start,
+    "origin=" + origin,
+  ].join("&");
+  return "https://www.youtube-nocookie.com/embed/" + encodeURIComponent(id) + "?" + query;
 }
 
 function loadYoutubeApi() {
@@ -4887,6 +4981,8 @@ function expectedTime() {
 
 function livePosition(payload) {
   if (!payload) return 0;
+  const current = Number(payload.currentTime ?? payload.current_time);
+  if (Number.isFinite(current) && current >= 0) return current;
   const base = Number(payload.position_sec);
   if (Number.isFinite(base)) return Math.max(0, base);
   return mediaOffset(payload);
@@ -5178,7 +5274,7 @@ function ensureSlot(parent, id) {
 function createPlayer(elementId, videoId, start, host, report) {
   const player = new window.YT.Player(elementId, {
     videoId: videoId,
-    host: "https://www.youtube.com",
+    host: "https://www.youtube-nocookie.com",
     playerVars: {
       autoplay: 1,
       mute: 1,
@@ -5191,6 +5287,8 @@ function createPlayer(elementId, videoId, start, host, report) {
       fs: 1,
       modestbranding: 1,
       playsinline: 1,
+      enablejsapi: 1,
+      origin: window.location.origin || undefined,
     },
     events: {
       onReady: (event) => {
@@ -5280,9 +5378,13 @@ function showWallYoutube(input, startAt, state) {
       url: /^https?:\/\//i.test(raw) ? raw : "https://www.youtube.com/watch?v=" + id,
       title: "YouTube",
       playing: true,
+      isPlaying: true,
+      currentTime: Math.floor(start),
       timestamp: Math.floor(start),
     });
   }
+  miniScreenDismissed = false;
+  paintPipRestore();
   if (typeof window.paintStageMedia === "function") window.paintStageMedia({ mode: "youtube", video_id: id, timestamp: Math.floor(start) });
 }
 
@@ -5304,8 +5406,10 @@ function setWallMedia(payload) {
   }
   if (payload.mode === "share") {
     screenMode = "share";
+    miniScreenDismissed = false;
     screenNote("Ekran paylaşımı odadaki herkesin duvarında.");
     if (typeof window.paintStageMedia === "function") window.paintStageMedia({ mode: "share" });
+    paintPipRestore();
     return;
   }
   if (closing) showBoard("");
@@ -5447,9 +5551,34 @@ function ensureScreenPip(host) {
       closeTheater();
       return;
     }
-    pipDismissed = true;
+    miniScreenDismissed = true;
     showPip(false);
+    paintPipRestore();
   });
+}
+
+function ensurePipRestore(host) {
+  if (!host || document.getElementById("screen-pip-restore")) return;
+  const button = document.createElement("button");
+  button.type = "button";
+  button.id = "screen-pip-restore";
+  button.className = "screen-pip-restore";
+  button.hidden = true;
+  button.textContent = "Küçük Ekranı Göster";
+  button.addEventListener("click", () => {
+    miniScreenDismissed = false;
+    syncPipMedia();
+    showPip(true);
+    paintPipRestore();
+  });
+  host.appendChild(button);
+}
+
+function paintPipRestore() {
+  const button = document.getElementById("screen-pip-restore");
+  if (!button) return;
+  const active = (screenMode === "youtube" && currentVideoId) || screenMode === "share";
+  button.hidden = !(active && miniScreenDismissed && !theater);
 }
 
 // ---- Sinema penceresi: duvardaki yayının büyük, doğrudan kontrol edilebilen hâli ----
@@ -5460,10 +5589,11 @@ function openTheater() {
   if (!pip) return;
   if (pointerLocked()) releaseLook();
   theater = true;
-  pipDismissed = false;
+  miniScreenDismissed = false;
   syncPipMedia();
   pip.classList.add("is-theater");
   showPip(true);
+  paintPipRestore();
   applyAudio();
 }
 
@@ -5571,9 +5701,10 @@ function bindMediaBar() {
     full.dataset.bound = "1";
     full.addEventListener("click", () => {
       // Tam ekran: mini oynatıcı çerçevesi büyütülür (YouTube veya ekran paylaşımı).
-      pipDismissed = false;
+      miniScreenDismissed = false;
       syncPipMedia();
       showPip(true);
+      paintPipRestore();
       const frame = document.querySelector(".screen-pip-frame");
       if (frame && frame.requestFullscreen) frame.requestFullscreen().catch(() => {});
     });
@@ -5594,30 +5725,36 @@ function updateScreenPip() {
   if (!pip) return;
   const active = screenMode === "youtube" || screenMode === "share";
   if (!active) {
-    pipDismissed = false;
+    miniScreenDismissed = false;
     if (theater) closeTheater();
     showPip(false);
+    paintPipRestore();
     return;
   }
   if (theater) {
     showPip(true);
+    paintPipRestore();
     return;
   }
   if (document.fullscreenElement && document.fullscreenElement.closest && document.fullscreenElement.closest("#screen-pip")) {
     showPip(true);
+    paintPipRestore();
     return;
   }
+  // Büyük ekran kadrajdaysa mini gerekmez; dismissed bayrağı kamera/WASD ile asla sıfırlanmaz.
   if (screenInFrame()) {
-    pipDismissed = false;
     showPip(false);
+    paintPipRestore();
     return;
   }
-  if (pipDismissed) {
+  if (miniScreenDismissed) {
     showPip(false);
+    paintPipRestore();
     return;
   }
   syncPipMedia();
   showPip(true);
+  paintPipRestore();
 }
 
 function speakerLabel(item) {
@@ -5892,6 +6029,7 @@ async function bootOffice() {
     camToggle.addEventListener("click", () => toggleFollowFreeCam());
   }
   ensureScreenPip(host);
+  ensurePipRestore(host);
   resize();
   if (typeof ResizeObserver !== "undefined") {
     const observer = new ResizeObserver(() => resize());
@@ -5914,6 +6052,16 @@ async function bootOffice() {
   if (themeSelect) {
     applyOfficeTheme(themeSelect.value || themeSelect.options[themeSelect.selectedIndex]?.text || "");
     themeSelect.addEventListener("change", () => applyOfficeTheme(themeSelect.value || themeSelect.options[themeSelect.selectedIndex]?.text || ""));
+  }
+  const channelsToggle = document.getElementById("office-channels-toggle");
+  if (channelsToggle && !channelsToggle.dataset.bound) {
+    channelsToggle.dataset.bound = "1";
+    channelsToggle.addEventListener("click", () => {
+      const off = document.body.classList.toggle("office-channels-off");
+      channelsToggle.setAttribute("aria-pressed", off ? "true" : "false");
+      channelsToggle.textContent = off ? "☰ Kanallar" : "☰ Gizle";
+      window.dispatchEvent(new Event("resize"));
+    });
   }
   startLoop();
 }
@@ -6150,6 +6298,7 @@ function publishPose() {
     state: pose === "sit" ? "sit" : moving ? "walk" : "stand",
     speaking: Boolean(window.officeSpeaking) && !localMuted,
     muted: localMuted,
+    roomId: currentScene(),
     scene: currentScene(),
   });
   paintLocalBadge();
@@ -6281,12 +6430,14 @@ function onOfficeEntered() {
   greetAdmin("self", founder);
 }
 
-// 3D sahne kimliği: oda teması (Gece Lounge = "default", "purple", Oyun Odası = "game").
-// Yalnız aynı sahnedeki kişiler çizilir; sahne değişince eski sahnenin avatarları kalkar.
+// 3D oda kimliği (roomId): Ana Ofis / Toplantı / Oyun / Mor Salon.
+// Yalnız aynı odadaki kişiler çizilir; oda değişince eski odanın avatarları kalkar.
 function currentScene() {
-  const name = String(roomThemeName || "default");
-  if (name === "game" || /oyun/i.test(name)) return "game";
-  return name === "purple" ? "purple" : "default";
+  return normalizeRoomId(window.officeCurrentRoom || roomThemeName || "main");
+}
+
+function peerRoomId(peer) {
+  return normalizeRoomId(peer && (peer.roomId || peer.room_id || peer.scene) || "main");
 }
 
 function renderRemotes() {
@@ -6296,9 +6447,9 @@ function renderRemotes() {
   const selfKey = String((window.officeIdentity && window.officeIdentity.username) || "").trim().toLocaleLowerCase("tr");
   pendingPeers.forEach((peer) => {
     if (!peer || !peer.id || !peer.name) return;
+    if (peerRoomId(peer) !== mine) return;
     const userKey = String(peer.userId || "").trim().toLocaleLowerCase("tr");
     if (userKey && userKey === selfKey) return;
-    if ((peer.scene || "default") !== mine) return;
     if (userKey && seenUsers.has(userKey)) return;
     if (userKey) seenUsers.add(userKey);
     seen.add(peer.id);

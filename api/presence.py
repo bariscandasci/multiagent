@@ -93,13 +93,15 @@ def _fold(value: str) -> str:
     return text.replace("i\u0307", "i")
 
 
-SCENES = {"default", "purple", "game"}
+SCENES = {"default", "main", "meeting", "purple", "game"}
 
 
 def _scene(value: Any) -> str:
-    """3D oda sahnesi: bilinen temalardan biri, değilse varsayılan."""
-    text = str(value or "")
-    return text if text in SCENES else "default"
+    """3D oda / roomId: bilinen sahneler; eski 'default' = 'main'."""
+    text = str(value or "").strip()[:40]
+    if text in {"default", "main", ""}:
+        return "main"
+    return text if text in SCENES else "main"
 
 
 def _label(value: Any, limit: int) -> str:
@@ -472,13 +474,14 @@ class PresenceHub:
             "state": peer.get("state") or ("sit" if peer["sitting"] else "stand"),
             "speaking": peer["speaking"],
             "muted": bool(peer.get("muted")),
-            "scene": peer.get("scene") or "default",
+            "scene": _scene(peer.get("room_id") or peer.get("scene")),
             "deaf": bool(peer.get("deaf")),
             "voice": peer["voice"],
             "voiceChannel": str(peer.get("voice_channel") or "") if peer["voice"] else "",
             "camera": bool(peer.get("camera")) and peer["voice"],
             "role": str(peer.get("role") or ""),
             "office": str(peer.get("office") or DEFAULT_OFFICE),
+            "roomId": _scene(peer.get("room_id") or peer.get("scene")),
             "avatar": str(peer.get("avatar") or ""),
             "style": dict(peer.get("style") or {}),
             "appearance": dict(peer.get("appearance") or {}),
@@ -491,10 +494,12 @@ class PresenceHub:
                 return self.media_view()
         view = dict(self.media)
         view["is_playing"] = bool(view.get("is_playing") if "is_playing" in view else view.get("playing"))
+        view["isPlaying"] = view["is_playing"]
         if view.get("mode") == "youtube":
             live = live_position(self.media)
             view["type"] = "youtube"
             view["position_sec"] = live
+            view["currentTime"] = live
             view["playing"] = view["is_playing"]
             if view["is_playing"] and self.media.get("started_at"):
                 view["timestamp"] = playback_offset(float(self.media["started_at"]))
@@ -553,6 +558,9 @@ class PresenceHub:
             "deaf": False,
             "voice": False,
             "activity": None,
+            "room_id": "main",
+            "scene": "main",
+            "office": DEFAULT_OFFICE,
         }
         if user_key:
             self.user_peer[user_key] = peer_id
@@ -688,9 +696,12 @@ class PresenceHub:
                 peer["state"] = "sit" if peer["sitting"] else peer.get("state") or "stand"
             peer["speaking"] = bool(payload.get("speaking"))
             peer["muted"] = bool(payload.get("muted"))
-            # 3D sahne (oda teması): aynı ofiste farklı sahnedekiler birbirini görmez.
-            if "scene" in payload:
-                peer["scene"] = _scene(payload.get("scene"))
+            # 3D oda (roomId / scene): aynı ofiste farklı odadakiler birbirini görmez.
+            raw_room = payload.get("roomId") or payload.get("room_id") or payload.get("scene")
+            if raw_room is not None and str(raw_room).strip() != "":
+                room = _scene(raw_room)
+                peer["room_id"] = room
+                peer["scene"] = room
             return {"type": "pose", **self._motion(peer_id)}
         if kind == "voice":
             peer = self.peers[peer_id]
@@ -811,7 +822,8 @@ class PresenceHub:
             "state": peer.get("state") or ("sit" if peer["sitting"] else "stand"),
             "speaking": peer["speaking"],
             "muted": bool(peer.get("muted")),
-            "scene": peer.get("scene") or "default",
+            "scene": _scene(peer.get("room_id") or peer.get("scene")),
+            "roomId": _scene(peer.get("room_id") or peer.get("scene")),
         }
 
     def _chat(self, peer_id: str, payload: dict[str, Any]) -> dict[str, Any] | None:

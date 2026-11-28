@@ -38,18 +38,19 @@ MAX_ROLES = 20
 MAX_BOTS = 8
 BOT_COLORS = ("#7dd3fc", "#c4b5fd", "#86efac", "#fca5a5", "#fcd34d", "#f9a8d4", "#a5b4fc", "#5eead4")
 
-PERMISSIONS = ("manage_server", "manage_channels", "manage_roles", "kick_members", "delete_messages")
+PERMISSIONS = ("manage_server", "manage_channels", "manage_roles", "kick_members", "delete_messages", "view_members")
 PERMISSION_LABELS = {
     "manage_server": "Sunucu ayarları",
     "manage_channels": "Kanal oluşturma / silme",
     "manage_roles": "Rol atama ve rol yönetimi",
     "kick_members": "Üye atma",
     "delete_messages": "Mesaj silme",
+    "view_members": "Üye listesini görüntüleme",
 }
 BUILTIN_ROLES = (
     {"id": "owner", "name": "Kurucu", "color": "#e8c99a", "rank": 100, "permissions": list(PERMISSIONS), "builtin": True},
     {"id": "admin", "name": "Yönetici", "color": "#f04747", "rank": 80, "permissions": list(PERMISSIONS), "builtin": True},
-    {"id": "moderator", "name": "Moderatör", "color": "#3ba55d", "rank": 50, "permissions": ["kick_members", "delete_messages"], "builtin": True},
+    {"id": "moderator", "name": "Moderatör", "color": "#3ba55d", "rank": 50, "permissions": ["kick_members", "delete_messages", "view_members"], "builtin": True},
     {"id": "member", "name": "Üye", "color": "#b5bac1", "rank": 10, "permissions": [], "builtin": True},
 )
 _guard = threading.RLock()
@@ -452,10 +453,19 @@ def _people(doc: dict) -> list[dict]:
 def detail(community_id: str, account: dict | None) -> dict:
     doc, _ = _require(load(community_id), _require_account(account) if community_id != DEFAULT_ID else account)
     view = summary(doc, account)
+    people = _people(doc)
+    can_view = can(doc, account, "view_members") or can(doc, account, "manage_roles") or can(doc, account, "kick_members")
+    if can_view:
+        members = people
+    else:
+        # Yetkisiz üye yalnız kendini görür; tam liste API yanıtına konmaz.
+        me = _fold((account or {}).get("username") or "")
+        members = [row for row in people if _fold(row.get("username")) == me] if me else []
     view.update({
         "channels": _channels(doc),
         "roles": [_role_view(role) for role in sorted(doc["roles"], key=lambda item: -item["rank"])],
-        "members": _people(doc),
+        "members": members,
+        "members_hidden": not can_view,
         "permission_labels": PERMISSION_LABELS,
     })
     managing = can(doc, account, "manage_server")

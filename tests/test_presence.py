@@ -82,21 +82,26 @@ def test_two_employees_share_pose_chat_and_screen():
                 assert heard["text"] == "selam @finans"
 
                 second.send_json({"type": "chat", "channel": "yok", "text": "dışarı"})
-                second.send_json({"type": "pose", "x": 99, "z": -2.5, "yaw": 0.4, "sitting": True, "speaking": True})
+                second.send_json({"type": "pose", "x": 99, "z": -2.5, "yaw": 0.4, "sitting": True, "speaking": True, "roomId": "game"})
                 pose = first.receive_json()
                 own_pose = second.receive_json()
                 assert pose["type"] == "pose"
                 assert pose["x"] == 11
                 assert pose["z"] == -2.5
                 assert pose["sitting"] is True
+                assert pose["roomId"] == "game"
+                assert pose["scene"] == "game"
                 assert own_pose["speaking"] is True
-                assert pose["scene"] == "default"
-                # 3D sahne (oda teması) yayınlanır; bilinmeyen değer varsayılana düşer.
-                second.send_json({"type": "pose", "x": 1, "z": 1, "yaw": 0, "state": "stand", "scene": "game"})
-                assert first.receive_json()["scene"] == "game"
+                assert own_pose["roomId"] == "game"
+                assert second_welcome["self"].get("roomId") == "main"
+                # 3D oda (roomId/scene) yayınlanır; bilinmeyen değer Ana Ofis'e düşer.
+                second.send_json({"type": "pose", "x": 1, "z": 1, "yaw": 0, "state": "stand", "scene": "meeting"})
+                meet = first.receive_json()
+                assert meet["scene"] == "meeting" and meet["roomId"] == "meeting"
                 second.receive_json()
                 second.send_json({"type": "pose", "x": 1, "z": 1, "yaw": 0, "state": "stand", "scene": "<x>"})
-                assert first.receive_json()["scene"] == "default"
+                bad = first.receive_json()
+                assert bad["scene"] == "main" and bad["roomId"] == "main"
                 second.receive_json()
 
                 second.send_json({"type": "media", "mode": "youtube", "youtubeId": "jNQXAC9IVRw"})

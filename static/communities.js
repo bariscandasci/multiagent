@@ -172,6 +172,14 @@
     if (offline) offline.replaceChildren();
     const detail = state.detail;
     if (!detail) return;
+    if (detail.members_hidden) {
+      list.append(el("li", "member-group member-hidden-note", "Üye listesini görüntüleme yetkiniz yok"));
+      (detail.members || []).forEach((member) => {
+        const role = (detail.roles || []).find((item) => item.id === member.role) || { id: member.role, name: member.role, color: "" };
+        list.append(memberRow(member, role));
+      });
+      return;
+    }
     const byRole = new Map(detail.roles.map((role) => [role.id, []]));
     detail.members.forEach((member) => {
       if (!byRole.has(member.role)) byRole.set(member.role, []);
