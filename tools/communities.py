@@ -817,6 +817,24 @@ def kick(account: dict | None, community_id: str, username: str) -> None:
         _save(doc)
 
 
+def rename_member(old: str, new: str) -> None:
+    """Kullanıcı adı değişince sahiplik ve üyelik kayıtları yeni ada geçer."""
+    for doc in all_communities():
+        if doc["id"] == DEFAULT_ID:
+            continue
+        touched = False
+        with json_lock(_path(doc["id"])):
+            if _fold(doc.get("owner")) == _fold(old):
+                doc["owner"] = new
+                touched = True
+            for item in doc["members"]:
+                if _fold(item["username"]) == _fold(old):
+                    item["username"] = new
+                    touched = True
+            if touched:
+                _save(doc)
+
+
 def leave(account: dict | None, community_id: str) -> None:
     doc, role = _require(load(community_id), _require_account(account))
     if doc["id"] == DEFAULT_ID:

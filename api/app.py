@@ -368,6 +368,7 @@ def _request_authorized(scope) -> bool:
 class LoginBody(BaseModel):
     username: str = Field(min_length=1, max_length=64)
     password: str = Field(min_length=1, max_length=128)
+    otp: str = Field(default="", max_length=12)
 
 
 class RegisterBody(BaseModel):
@@ -376,6 +377,7 @@ class RegisterBody(BaseModel):
     title: str = Field(min_length=1, max_length=80)
     username: str = Field(min_length=1, max_length=32)
     password: str = Field(min_length=1, max_length=128)
+    ref: str = Field(default="", max_length=32)
 
 
 class ProfileBody(BaseModel):
@@ -418,9 +420,10 @@ def _call_auth(func, *args):
 
 def _session_response(account: dict, request: Request) -> JSONResponse:
     response = JSONResponse(public_account(account))
+    client = request.client.host if request.client else ""
     response.set_cookie(
         COOKIE,
-        issue_token(account),
+        issue_token(account, request.headers.get("user-agent", ""), client),
         max_age=MAX_AGE,
         httponly=True,
         samesite="lax",
@@ -550,6 +553,9 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     from api.communities import router as communities_router
     from api.social import router as social_router
 
+    from api.account import router as account_router
+
+    app.include_router(account_router)
     app.include_router(communities_router)
     app.include_router(social_router)
     runner = orchestrator or get_orchestrator()
@@ -601,6 +607,10 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     @app.get("/collab.js", include_in_schema=False)
     def collab_script() -> FileResponse:
         return FileResponse(COLLAB_JS, media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
+    @app.get("/account.js", include_in_schema=False)
+    def account_script() -> FileResponse:
+        return FileResponse(ROOT / "static" / "account.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
 
     @app.get("/mentions.js", include_in_schema=False)
     def mentions_script() -> FileResponse:
@@ -710,16 +720,19 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
 
     @app.post("/api/auth/login", tags=["kimlik"])
     def auth_login(body: LoginBody, request: Request) -> JSONResponse:
-        account = _call_auth(login_account, body.username, body.password)
+        account = _call_auth(login_account, body.username, body.password, body.otp)
         return _session_response(account, request)
 
     @app.post("/api/auth/register", tags=["kimlik"])
     def auth_register(body: RegisterBody, request: Request) -> JSONResponse:
-        account = _call_auth(register_user, body.invite_code, body.name, body.title, body.username, body.password)
+        account = _call_auth(register_user, body.invite_code, body.name, body.title, body.username, body.password, body.ref)
         return _session_response(account, request)
 
     @app.post("/api/auth/logout", tags=["kimlik"])
     def auth_logout(request: Request) -> JSONResponse:
+        from api.account import end_session
+
+        end_session(identity_from_scope(request.scope))
         response = JSONResponse({"authenticated": False})
         response.delete_cookie(COOKIE, path="/", secure=request.url.scheme == "https")
         return response
@@ -729,7 +742,9 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
         account = identity_from_scope(request.scope)
         if account is None:
             return {"authenticated": False, "auth_required": admin_credentials() is not None}
-        return public_account(account)
+        from api.account import public_extras
+
+        return {**public_account(account), **public_extras(account)}
 
     @app.patch("/api/auth/me", tags=["kimlik"])
     def auth_update_me(body: ProfileBody, request: Request) -> dict:

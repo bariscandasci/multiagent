@@ -173,6 +173,10 @@ def request(user: str, target: str) -> str:
     if row:
         accept(me, other)
         return "accepted"
+    from api.account import allows
+
+    if not allows(other, "friend_requests"):
+        raise SocialError(403, "Bu kişi arkadaşlık isteklerini kapattı.")
     a, b = _pair(me, other)
     _write(
         "insert into friendships (user_a, user_b, requester, status) values (%s, %s, %s, 'pending') on conflict do nothing",
@@ -251,6 +255,10 @@ def messages(user: str, target: str, before: int = 0) -> list[dict]:
 
 def send(user: str, target: str, text: str, nonce: str = "") -> dict:
     pair = _require_friend(user, target)
+    from api.account import allows
+
+    if not allows(target, "direct_messages"):
+        raise SocialError(403, "Bu kişi doğrudan mesajları kapattı.")
     body = " ".join(str(text or "").split()) if "\n" not in str(text or "") else str(text or "").strip()
     if not body:
         raise SocialError(422, "Mesaj boş olamaz.")
@@ -275,3 +283,55 @@ def send(user: str, target: str, text: str, nonce: str = "") -> dict:
     if nonce:
         item["nonce"] = str(nonce)[:32]
     return item
+
+
+def rename_user(old: str, new: str) -> None:
+    """Kullanıcı adı değişince arkadaşlıklar ve özel mesajlar yeni ada taşınır (anahtarlar küçük harflidir)."""
+    was, now = _key(old), _key(new)
+    if not was or not now or was == now:
+        return
+    pool = _pg()
+    if pool is not None:
+        with pool.connection() as conn:
+            rows = conn.execute(
+                "select user_a, user_b, requester, status, created_at, accepted_at from friendships where user_a = %s or user_b = %s", (was, was)
+            ).fetchall()
+            for row in rows:
+                other = row["user_b"] if row["user_a"] == was else row["user_a"]
+                a, b = _pair(now, other)
+                requester = now if row["requester"] == was else row["requester"]
+                conn.execute("delete from friendships where user_a = %s and user_b = %s", (row["user_a"], row["user_b"]))
+                conn.execute(
+                    "insert into friendships (user_a, user_b, requester, status, created_at, accepted_at) values (%s, %s, %s, %s, %s, %s) on conflict do nothing",
+                    (a, b, requester, row["status"], row["created_at"], row["accepted_at"]),
+                )
+            _rename_messages(conn, was, now, "%s")
+        return
+    with _sqlite() as conn:
+        rows = conn.execute(
+            "SELECT user_a, user_b, requester, status, created_at, accepted_at FROM friendships WHERE user_a = ? OR user_b = ?", (was, was)
+        ).fetchall()
+        for row in rows:
+            other = row["user_b"] if row["user_a"] == was else row["user_a"]
+            a, b = _pair(now, other)
+            requester = now if row["requester"] == was else row["requester"]
+            conn.execute("DELETE FROM friendships WHERE user_a = ? AND user_b = ?", (row["user_a"], row["user_b"]))
+            conn.execute(
+                "INSERT OR IGNORE INTO friendships (user_a, user_b, requester, status, created_at, accepted_at) VALUES (?, ?, ?, ?, ?, ?)",
+                (a, b, requester, row["status"], row["created_at"], row["accepted_at"]),
+            )
+        _rename_messages(conn, was, now, "?")
+
+
+def _rename_messages(conn, was: str, now: str, mark: str) -> None:
+    conn.execute(f"UPDATE direct_messages SET sender = {mark} WHERE sender = {mark}", (now, was))
+    conn.execute(f"UPDATE direct_messages SET recipient = {mark} WHERE recipient = {mark}", (now, was))
+    rows = conn.execute(f"SELECT DISTINCT pair FROM direct_messages WHERE sender = {mark} OR recipient = {mark}", (now, now)).fetchall()
+    for row in rows:
+        pair = row["pair"]
+        a, _, b = pair.partition("|")
+        if was not in (a, b):
+            continue
+        other = b if a == was else a
+        x, y = _pair(now, other)
+        conn.execute(f"UPDATE direct_messages SET pair = {mark} WHERE pair = {mark}", (f"{x}|{y}", pair))

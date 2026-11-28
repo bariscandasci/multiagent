@@ -255,7 +255,7 @@
       .iso-bob, .iso-arm, .iso-screen, .role-dot { animation: none !important; }
     }
   </style>
-  <link rel="stylesheet" href="/style.css?v=20261128-22">
+  <link rel="stylesheet" href="/style.css?v=20261128-23">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Comic+Neue:wght@700&family=Orbitron:wght@700&family=Pacifico&family=Permanent+Marker&family=Press+Start+2P&family=Roboto+Mono:wght@700&family=UnifrakturCook:wght@700&display=swap">
 </head>
 <body data-mode="team" class="members-off">
@@ -961,14 +961,17 @@
         </button>
         <label class="settings-search">
           <i data-lucide="search" class="h-3.5 w-3.5" aria-hidden="true"></i>
-          <input id="settings-search-input" type="search" placeholder="Ayarlarda ara" aria-label="Ayarlarda ara" autocomplete="off">
+          <input id="settings-search-input" type="search" placeholder="Ayarları ara..." aria-label="Ayarları ara" autocomplete="off">
         </label>
         <div class="settings-nav-scroll" role="tablist" aria-label="Ayar bölümleri">
           <p id="settings-title" class="settings-nav-title">Kullanıcı Ayarları</p>
           <p class="settings-section-label" data-settings-group="account">HESABINIZ</p>
-          <button type="button" role="tab" aria-selected="true" data-settings-tab="profile" data-settings-group="account" data-settings-search="hesap bilgileri şifre güvenlik parola kullanıcı adı e-posta">Hesap</button>
+          <button type="button" role="tab" aria-selected="true" data-settings-tab="profile" data-settings-group="account" data-settings-search="hesap oturum açma ayrıntıları bilgileri şifre parola güvenlik kullanıcı adı değiştir e-posta email iki adımlı doğrulama 2fa totp authenticator cihaz oturumlar aktif tehlike bölgesi devre dışı bırak hesabı sil kapat">Hesap</button>
           <button type="button" role="tab" aria-selected="false" data-settings-tab="customize" data-settings-group="account" data-settings-search="profil özelleştirme banner renk görsel hakkımda biyografi font avatar vurgu">Profil</button>
-          <button type="button" role="tab" aria-selected="false" data-settings-tab="privacy" data-settings-group="account" data-settings-search="veri gizlilik depolama">Veri ve Gizlilik</button>
+          <button type="button" role="tab" aria-selected="false" data-settings-tab="cosmetics" data-settings-group="account" data-settings-search="profil süsleri avatar çerçevesi isim plakası profil efekti gece tacı sakura neon altın takılı kozmetik 3d oda karakteri karakter yüz saç üst alt ayakkabı şapka gözlük kıyafet avatar görünüm">Profil Süsleri &amp; Oda Karakteri</button>
+          <button type="button" role="tab" aria-selected="false" data-settings-tab="referral" data-settings-group="account" data-settings-search="referans davet bağlantısı link arkadaş davet et ödül kopyala beklemede geçerli reddedildi">Referans</button>
+          <button type="button" role="tab" aria-selected="false" data-settings-tab="privacy" data-settings-group="account" data-settings-search="gizlilik veri profil görünürlüğü herkese açık ortak topluluklar arkadaşlar sadece ben arkadaşlık isteği direkt mesaj dm arama çağrı verilerimi dışa aktar indir depolama yerel temizle">Gizlilik</button>
+          <button type="button" role="tab" aria-selected="false" data-settings-tab="connections" data-settings-group="account" data-settings-search="bağlantılar bağlı hesaplar github steam twitch kick spotify entegrasyon profil kartında göster">Bağlantılar</button>
           <p class="settings-section-label" data-settings-group="system">Deneyimler &amp; Sistem</p>
           <button type="button" role="tab" aria-selected="false" data-settings-tab="media" data-settings-group="system" data-settings-search="ses görüntü mikrofon kamera hoparlör cihaz gürültü">Ses ve Görüntü</button>
           <button type="button" role="tab" aria-selected="false" data-settings-tab="look" data-settings-group="system" data-settings-search="görünüm tema yoğunluk yazı tipi ölçek vurgu renk">Görünüm</button>
@@ -991,8 +994,9 @@
         <section class="settings-pane" data-settings-pane="profile" role="tabpanel">
           <h2>Hesap</h2>
           <div class="settings-subtabs" role="tablist" aria-label="Hesabım alt sekmeleri">
-            <button type="button" class="settings-subtab is-on" role="tab" aria-selected="true" data-settings-subtab="info">Hesap Bilgileri</button>
-            <button type="button" class="settings-subtab" role="tab" aria-selected="false" data-settings-subtab="security">Şifre ve Güvenlik</button>
+            <button type="button" class="settings-subtab is-on" role="tab" aria-selected="true" data-settings-subtab="info">Oturum açma ayrıntıları</button>
+            <button type="button" class="settings-subtab" role="tab" aria-selected="false" data-settings-subtab="security">Güvenlik</button>
+            <button type="button" class="settings-subtab is-danger" role="tab" aria-selected="false" data-settings-subtab="danger">Tehlike bölgesi</button>
           </div>
 
           <div class="settings-subpane" data-settings-subpane="info">
@@ -1022,8 +1026,19 @@
                 <div class="settings-row-text">
                   <span class="settings-row-label">Kullanıcı Adı</span>
                   <span id="row-username-value" class="settings-row-value">—</span>
+                  <small id="acc-username-note" class="settings-note"></small>
                 </div>
+                <button id="acc-username-open" type="button" class="settings-row-edit">Değiştir</button>
               </div>
+              <form id="acc-username-form" class="acc-form hidden" autocomplete="off">
+                <label class="settings-field">Yeni kullanıcı adı<input name="username" maxlength="32" required pattern="[A-Za-z0-9._\-]{3,32}" autocomplete="username"></label>
+                <label class="settings-field">Mevcut parola<input name="password" type="password" maxlength="128" required autocomplete="current-password"></label>
+                <div class="acc-form-actions">
+                  <button type="button" class="settings-button is-ghost" data-form-cancel="acc-username-form">Vazgeç</button>
+                  <button type="submit" class="settings-button">Kullanıcı adını değiştir</button>
+                </div>
+                <small id="acc-username-form-note" class="settings-note"></small>
+              </form>
               <div class="settings-row" data-row="title">
                 <div class="settings-row-text">
                   <span class="settings-row-label">Unvan</span>
@@ -1037,8 +1052,20 @@
                   <span class="settings-row-label">E-posta</span>
                   <span id="row-email-value" class="settings-row-value">Tanımlı değil</span>
                 </div>
-                <button id="row-email-toggle" type="button" class="settings-row-edit" disabled title="Bu hesapta tanımlı e-posta yok.">Göster</button>
+                <div class="acc-row-actions">
+                  <button id="row-email-toggle" type="button" class="settings-row-edit" disabled title="Bu hesapta tanımlı e-posta yok.">Göster</button>
+                  <button id="acc-email-open" type="button" class="settings-row-edit">Değiştir</button>
+                </div>
               </div>
+              <form id="acc-email-form" class="acc-form hidden" autocomplete="off">
+                <label class="settings-field">Yeni e-posta<input name="email" type="email" maxlength="120" autocomplete="email"></label>
+                <label class="settings-field">Mevcut parola <small>(e-posta tanımlıysa gerekir)</small><input name="password" type="password" maxlength="128" autocomplete="current-password"></label>
+                <div class="acc-form-actions">
+                  <button type="button" class="settings-button is-ghost" data-form-cancel="acc-email-form">Vazgeç</button>
+                  <button type="submit" class="settings-button">Kaydet</button>
+                </div>
+                <small id="acc-email-form-note" class="settings-note">E-posta doğrulaması bu sürümde yok; adres "doğrulanmamış" olarak saklanır.</small>
+              </form>
               <div class="settings-row" data-row="status">
                 <div class="settings-row-text">
                   <span class="settings-row-label">Durum</span>
@@ -1050,22 +1077,60 @@
           </div>
 
           <div class="settings-subpane hidden" data-settings-subpane="security">
+            <h3 class="acc-heading">Parola</h3>
+            <form id="acc-password-form" class="settings-card acc-form" autocomplete="off">
+              <input type="hidden" name="username" autocomplete="username">
+              <label class="settings-field">Mevcut parola<input name="current" type="password" maxlength="128" required autocomplete="current-password"></label>
+              <label class="settings-field">Yeni parola<input name="new" type="password" minlength="8" maxlength="128" required autocomplete="new-password"></label>
+              <label class="settings-field">Yeni parola (tekrar)<input name="repeat" type="password" minlength="8" maxlength="128" required autocomplete="new-password"></label>
+              <div class="acc-form-actions"><button type="submit" class="settings-button">Parolayı değiştir</button></div>
+              <small id="acc-password-note" class="settings-note"></small>
+            </form>
+            <h3 class="acc-heading">İki adımlı doğrulama (2FA)</h3>
+            <div id="acc-totp" class="settings-card acc-totp"></div>
+            <h3 class="acc-heading">Aktif cihazlar ve oturumlar</h3>
             <div class="settings-card">
-              <div class="settings-row">
-                <div class="settings-row-text">
-                  <span class="settings-row-label">Kullanıcı Adı</span>
-                  <span id="row-username-value-2" class="settings-row-value">—</span>
-                </div>
-              </div>
-              <div class="settings-row">
-                <div class="settings-row-text">
-                  <span class="settings-row-label">Şifre</span>
-                  <span class="settings-row-value">••••••••</span>
-                </div>
-                <button type="button" class="settings-row-edit" disabled title="Şifre değiştirme bu sürümde desteklenmiyor.">Değiştir</button>
-              </div>
+              <ul id="acc-sessions" class="acc-list"></ul>
+              <div class="acc-form-actions"><button id="acc-sessions-revoke" type="button" class="settings-button is-ghost">Diğer tüm oturumları kapat</button></div>
+              <small id="acc-sessions-note" class="settings-note"></small>
             </div>
-            <p class="settings-note">Şifre değiştirme bu sürümde desteklenmiyor; bu alan sunucu tarafında henüz açılmadı. Şifrenizi unuttuysanız kurucudan yeni bir davet kodu isteyip hesabı yeniden oluşturabilirsiniz.</p>
+          </div>
+
+          <div class="settings-subpane hidden" data-settings-subpane="danger">
+            <div class="settings-card acc-danger">
+              <div class="settings-row">
+                <div class="settings-row-text">
+                  <span class="settings-row-label">Hesabı devre dışı bırak</span>
+                  <span class="settings-row-value">Giriş kapanır, verilerin silinmez. Yeniden açmak için kurucuyla iletişime geç.</span>
+                </div>
+                <button type="button" class="settings-button is-danger-ghost" data-danger-open="disable">Devre dışı bırak</button>
+              </div>
+              <form id="acc-disable-form" class="acc-form hidden" autocomplete="off">
+                <label class="settings-field">Onaylamak için parolanı gir<input name="password" type="password" maxlength="128" required autocomplete="current-password"></label>
+                <div class="acc-form-actions">
+                  <button type="button" class="settings-button is-ghost" data-form-cancel="acc-disable-form">Vazgeç</button>
+                  <button type="submit" class="settings-button is-danger">Hesabı devre dışı bırak</button>
+                </div>
+                <small id="acc-disable-form-note" class="settings-note"></small>
+              </form>
+              <div class="settings-row">
+                <div class="settings-row-text">
+                  <span class="settings-row-label">Hesabı sil</span>
+                  <span class="settings-row-value">Hesap kaydın kalıcı olarak silinir; bu işlem geri alınamaz.</span>
+                </div>
+                <button type="button" class="settings-button is-danger" data-danger-open="delete">Hesabı sil</button>
+              </div>
+              <form id="acc-delete-form" class="acc-form hidden" autocomplete="off">
+                <label class="settings-field">Parola<input name="password" type="password" maxlength="128" required autocomplete="current-password"></label>
+                <label class="settings-field">Onay için kullanıcı adını yaz<input id="acc-delete-confirm" name="confirm" maxlength="32" required></label>
+                <div class="acc-form-actions">
+                  <button type="button" class="settings-button is-ghost" data-form-cancel="acc-delete-form">Vazgeç</button>
+                  <button type="submit" class="settings-button is-danger">Kalıcı olarak sil</button>
+                </div>
+                <small id="acc-delete-form-note" class="settings-note"></small>
+              </form>
+            </div>
+            <small id="acc-danger-note" class="settings-note"></small>
           </div>
         </section>
 
@@ -1145,14 +1210,122 @@
           </div>
         </section>
 
+        <section class="settings-pane" data-settings-pane="cosmetics" role="tabpanel" hidden>
+          <h2>Profil Süsleri &amp; Oda Karakteri</h2>
+          <div class="acc-split">
+            <div>
+              <div id="acc-cosmetic-slots" class="acc-slots"></div>
+              <small id="acc-cosmetic-note" class="settings-note"></small>
+            </div>
+            <aside class="acc-card" data-cosmetic-card aria-label="Canlı profil kartı önizlemesi">
+              <div class="acc-card-banner"></div>
+              <div class="acc-card-effect" aria-hidden="true"></div>
+              <div class="acc-card-body">
+                <span class="acc-card-avatar"><img id="acc-card-avatar-img" alt="" hidden><b id="acc-card-avatar-initial">B</b><i class="acc-card-frame" aria-hidden="true"></i></span>
+                <p class="acc-card-plate"><span id="acc-card-name">—</span></p>
+                <p id="acc-card-handle" class="profile-preview-handle">@kullanici</p>
+                <p class="acc-equipped-title">Şu an takılı</p>
+                <ul id="acc-equipped-list" class="acc-equipped"></ul>
+              </div>
+            </aside>
+          </div>
+
+          <h3 class="acc-heading">3D Oda Karakteri</h3>
+          <div class="acc-split">
+            <div>
+              <div id="acc-look-controls" class="acc-look"></div>
+              <small id="acc-look-note" class="settings-note">Değişiklikler 3D odadaki avatarına anında uygulanır.</small>
+            </div>
+            <aside class="acc-figure-wrap" aria-label="Karakter önizlemesi">
+              <svg id="acc-figure" class="acc-figure" viewBox="0 0 120 220" role="img" aria-label="Karakter önizlemesi">
+                <ellipse cx="60" cy="212" rx="34" ry="5" class="acc-fig-shadow"/>
+                <rect x="40" y="168" width="16" height="36" rx="7" class="acc-fig-bottom"/>
+                <rect x="64" y="168" width="16" height="36" rx="7" class="acc-fig-bottom"/>
+                <ellipse cx="47" cy="205" rx="11" ry="6" class="acc-fig-shoes"/>
+                <ellipse cx="73" cy="205" rx="11" ry="6" class="acc-fig-shoes"/>
+                <rect x="36" y="150" width="48" height="26" rx="10" class="acc-fig-bottom"/>
+                <rect x="22" y="92" width="14" height="54" rx="7" class="acc-fig-top"/>
+                <rect x="84" y="92" width="14" height="54" rx="7" class="acc-fig-top"/>
+                <circle cx="29" cy="148" r="7" class="acc-fig-face"/>
+                <circle cx="91" cy="148" r="7" class="acc-fig-face"/>
+                <rect x="32" y="86" width="56" height="72" rx="18" class="acc-fig-top"/>
+                <rect x="54" y="74" width="12" height="14" rx="4" class="acc-fig-face"/>
+                <ellipse cx="60" cy="52" rx="27" ry="29" class="acc-fig-face"/>
+                <path d="M33 50 C33 20 87 20 87 50 C80 36 40 36 33 50 Z" class="acc-fig-hair"/>
+                <rect x="45" y="44" width="10" height="2.5" rx="1" class="acc-fig-hair"/>
+                <rect x="65" y="44" width="10" height="2.5" rx="1" class="acc-fig-hair"/>
+                <circle cx="50" cy="53" r="3" fill="#1d1b22"/>
+                <circle cx="70" cy="53" r="3" fill="#1d1b22"/>
+                <rect x="54" y="66" width="12" height="2.5" rx="1" fill="#b46b5e"/>
+                <g class="acc-fig-glasses" data-model="round"><circle cx="50" cy="53" r="7" fill="none" stroke="#111" stroke-width="2"/><circle cx="70" cy="53" r="7" fill="none" stroke="#111" stroke-width="2"/><path d="M57 53h6" stroke="#111" stroke-width="2"/></g>
+                <g class="acc-fig-glasses" data-model="shades"><rect x="40" y="47" width="17" height="11" rx="3" fill="#0b0b10"/><rect x="63" y="47" width="17" height="11" rx="3" fill="#0b0b10"/><path d="M36 49h48" stroke="#111" stroke-width="2"/></g>
+                <g class="acc-fig-glasses" data-model="visor"><rect x="36" y="46" width="48" height="12" rx="6" fill="#38bdf8" opacity="0.85"/></g>
+                <g class="acc-fig-hat" data-model="cap"><path d="M32 40 C32 14 88 14 88 40 Z" fill="#da373c"/><rect x="56" y="36" width="40" height="6" rx="3" fill="#b32a2f"/></g>
+                <g class="acc-fig-hat" data-model="beanie"><path d="M31 44 C31 10 89 10 89 44 Z" fill="#3b82f6"/><rect x="31" y="38" width="58" height="8" rx="4" fill="#2563eb"/><circle cx="60" cy="14" r="6" fill="#f8f6f2"/></g>
+                <g class="acc-fig-hat" data-model="crown"><path d="M38 34 L38 16 L48 26 L60 10 L72 26 L82 16 L82 34 Z" fill="#f2c94c" stroke="#c9a23f" stroke-width="1.5"/></g>
+              </svg>
+            </aside>
+          </div>
+        </section>
+
+        <section class="settings-pane" data-settings-pane="referral" role="tabpanel" hidden>
+          <h2>Referans</h2>
+          <div class="settings-field">Kişisel davet bağlantın
+            <div class="acc-inline">
+              <input id="acc-ref-link" readonly aria-label="Davet bağlantısı">
+              <button id="acc-ref-copy" type="button" class="settings-button">Kopyala</button>
+            </div>
+            <small id="acc-ref-note" class="settings-note">Bu bağlantıyla kaydolan ve en az bir kez giriş yapan herkes geçerli referans sayılır.</small>
+          </div>
+          <div class="acc-counters">
+            <div class="acc-counter is-pending"><strong id="acc-ref-pending">0</strong><span>Beklemede</span></div>
+            <div class="acc-counter is-valid"><strong id="acc-ref-valid">0</strong><span>Geçerli</span></div>
+            <div class="acc-counter is-rejected"><strong id="acc-ref-rejected">0</strong><span>Reddedildi</span></div>
+          </div>
+          <h3 class="acc-heading">Ödül kademeleri</h3>
+          <ul id="acc-ref-tiers" class="acc-tiers"></ul>
+          <h3 class="acc-heading">Davet ettiklerin</h3>
+          <ul id="acc-ref-people" class="acc-list settings-card"></ul>
+        </section>
+
         <section class="settings-pane" data-settings-pane="privacy" role="tabpanel" hidden>
-          <h2>Veri ve Gizlilik</h2>
+          <h2>Gizlilik</h2>
+          <div class="settings-field">Profil görünürlüğü
+            <div class="acc-radio-list" role="radiogroup" aria-label="Profil görünürlüğü">
+              <label class="acc-radio"><input type="radio" name="acc-visibility" value="public"><span><strong>Herkese açık</strong><small>Profil kartını herkes görebilir.</small></span></label>
+              <label class="acc-radio"><input type="radio" name="acc-visibility" value="communities"><span><strong>Ortak topluluklar</strong><small>Yalnız aynı toplulukta olduğun kişiler.</small></span></label>
+              <label class="acc-radio"><input type="radio" name="acc-visibility" value="friends"><span><strong>Arkadaşlar</strong><small>Yalnız arkadaş listendekiler.</small></span></label>
+              <label class="acc-radio"><input type="radio" name="acc-visibility" value="private"><span><strong>Sadece ben</strong><small>Profil ayrıntıların gizli kalır.</small></span></label>
+            </div>
+          </div>
+          <label class="settings-switch"><input id="acc-friend-requests" type="checkbox"> <span>Arkadaşlık isteklerine izin ver</span></label>
+          <label class="settings-switch"><input id="acc-direct-messages" type="checkbox"> <span>Arkadaşlardan direkt mesajlara izin ver</span></label>
+          <label class="settings-field" for="acc-calls">Gelen arama tercihi
+            <select id="acc-calls">
+              <option value="everyone">Herkes arayabilir</option>
+              <option value="friends">Yalnız arkadaşlar</option>
+              <option value="nobody">Kimse arayamaz</option>
+            </select>
+          </label>
+          <small id="acc-privacy-note" class="settings-note"></small>
+          <h3 class="acc-heading">Verilerin</h3>
           <div class="settings-card settings-card-text">
-            <p><strong>Sunucuda saklanan:</strong> görünen ad, unvan, profil fotoğrafı, sohbet geçmişi ve ekip kaydı — BCD TECHNOLOGIES komuta merkezi veritabanında tutulur.</p>
+            <p><strong>Sunucuda saklanan:</strong> görünen ad, unvan, profil fotoğrafı, süsler, oda karakteri, gizlilik tercihleri, bağlantılar, sohbet geçmişi ve ekip kaydı.</p>
             <p><strong>Yalnız bu tarayıcıda saklanan:</strong> ses/görüntü cihaz tercihleri, vurgu rengi, mesaj yoğunluğu, yazı tipi ölçeği, banner/hakkımda metni ve bildirim tercihleri.</p>
           </div>
-          <button id="privacy-clear-local" class="settings-button is-ghost" type="button">Bu tarayıcıdaki yerel tercihleri temizle</button>
+          <div class="acc-form-actions is-left">
+            <a id="acc-export" class="settings-button" href="/api/account/export" download>Verilerimi dışa aktar (JSON)</a>
+            <button id="privacy-clear-local" class="settings-button is-ghost" type="button">Bu tarayıcıdaki yerel tercihleri temizle</button>
+          </div>
           <p id="privacy-clear-note" class="settings-note"></p>
+        </section>
+
+        <section class="settings-pane" data-settings-pane="connections" role="tabpanel" hidden>
+          <h2>Bağlantılar</h2>
+          <p class="settings-note">Hesaplarını bağla; profil kartında görünsün. Sahiplik henüz otomatik doğrulanmadığı için bağlantılar "doğrulanmamış" olarak işaretlenir.</p>
+          <ul id="acc-connections" class="acc-connections"></ul>
+          <label class="settings-switch"><input id="acc-show-connections" type="checkbox"> <span>Bağlı hesapları profil kartımda göster</span></label>
+          <small id="acc-connections-note" class="settings-note"></small>
         </section>
 
         <section class="settings-pane" data-settings-pane="media" role="tabpanel" hidden>
@@ -2868,7 +3041,8 @@
   <script src="/games.js?v=20261128-11"></script>
   <script src="/social.js?v=20261127-7"></script>
   <script src="/settings.js?v=20261128-2"></script>
-  <script type="module" src="/office.js?v=20261128-14"></script>
+  <script src="/account.js?v=20261128-2"></script>
+  <script type="module" src="/office.js?v=20261128-16"></script>
   <script src="/app.js?v=20261128-3"></script>
 </body>
 </html>

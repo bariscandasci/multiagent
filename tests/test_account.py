@@ -1,0 +1,233 @@
+"""Kullanıcı Ayarları: süsler, oda karakteri, referans, hesap güvenliği, gizlilik, bağlantılar."""
+
+from fastapi.testclient import TestClient
+
+from api.account import totp_now
+from api.app import create_app
+from api.presence import reset_hub
+from memory.session import Orchestrator
+from tests.test_communities import _founder, _lock
+
+
+def _register(app, username, ref=""):
+    client = TestClient(app)
+    client.__enter__()
+    response = client.post("/api/auth/register", json={
+        "invite_code": "BCD-2026", "name": username.title(), "title": "Ekip", "username": username,
+        "password": "uzun-sifre-1", "ref": ref,
+    })
+    assert response.status_code == 200, response.text
+    return client
+
+
+def _login(app, username, password="uzun-sifre-1", otp=""):
+    client = TestClient(app)
+    client.__enter__()
+    response = client.post("/api/auth/login", json={"username": username, "password": password, "otp": otp})
+    return client, response
+
+
+def _close(*clients):
+    for client in clients:
+        client.__exit__(None, None, None)
+
+
+def test_referrals_unlock_cosmetics(monkeypatch):
+    _lock(monkeypatch)
+    app = create_app(Orchestrator())
+    ada = _register(app, "ada")
+    deniz = _register(app, "deniz", ref="ada")
+    ece = _register(app, "ece", ref="ada")
+    try:
+        view = ada.get("/api/account").json()
+        assert view["referral"]["counts"] == {"pending": 2, "valid": 0, "rejected": 0}
+        assert view["referral"]["tiers"][0] == {"goal": 1, "slot": "frame", "reward": "Elçi Çerçevesi", "progress": 0, "done": False}
+        assert ada.patch("/api/account/cosmetics", json={"frame": "elci"}).status_code == 403
+        assert ada.patch("/api/account/cosmetics", json={"frame": "kayip"}).status_code == 422
+        equipped = ada.patch("/api/account/cosmetics", json={"frame": "sakura", "plate": "neon-altin", "effect": "gece-taci"})
+        assert equipped.json()["equipped"] == {"frame": "sakura", "plate": "neon-altin", "effect": "gece-taci"}
+
+        relog, response = _login(app, "deniz")
+        assert response.status_code == 200
+        founder = _founder(app)
+        assert founder.post("/api/auth/users/ece/disable").status_code == 200
+        view = ada.get("/api/account").json()
+        assert view["referral"]["counts"] == {"pending": 0, "valid": 1, "rejected": 1}
+        assert view["referral"]["tiers"][0]["done"] and not view["referral"]["tiers"][1]["done"]
+        assert ada.patch("/api/account/cosmetics", json={"frame": "elci"}).status_code == 200
+        assert ada.patch("/api/account/cosmetics", json={"plate": "elci"}).status_code == 403
+        me = ada.get("/api/auth/me").json()
+        assert me["cosmetics"]["frame"] == "elci"
+        link = ada.get("/api/account/referral-link").json()["link"]
+        assert "giris?ref=ada" in link and "davet=BCD-2026" in link
+        _close(relog, founder)
+    finally:
+        _close(ada, deniz, ece)
+
+
+def test_appearance_reaches_3d_peers_live(monkeypatch):
+    _lock(monkeypatch)
+    reset_hub()
+    app = create_app(Orchestrator())
+    ada, deniz = _register(app, "ada"), _register(app, "deniz")
+    try:
+        assert ada.patch("/api/account/appearance", json={"top": "red"}).status_code == 422
+        assert ada.patch("/api/account/appearance", json={"hat": "taç"}).status_code == 422
+        with ada.websocket_connect("/ws/office") as mine, deniz.websocket_connect("/ws/office") as theirs:
+            mine.send_json({"type": "hello", "name": "Ada", "title": "Ekip"})
+            welcome = mine.receive_json()
+            assert welcome["self"]["appearance"]["hat"] == "none"
+            theirs.send_json({"type": "hello", "name": "Deniz", "title": "Ekip"})
+            theirs.receive_json()
+            saved = ada.patch("/api/account/appearance", json={"top": "#FF0000", "hat": "crown", "glasses": "shades"}).json()
+            assert saved["appearance"]["top"] == "#ff0000"
+            for _ in range(10):
+                event = theirs.receive_json()
+                if event.get("type") == "peer" and event["peer"]["appearance"].get("hat") == "crown":
+                    break
+            else:
+                raise AssertionError("karakter güncellemesi diğer kişiye ulaşmadı")
+            assert event["peer"]["appearance"]["glasses"] == "shades"
+        assert ada.get("/api/auth/me").json()["appearance"]["top"] == "#ff0000"
+    finally:
+        _close(ada, deniz)
+
+
+def test_email_password_and_sessions(monkeypatch):
+    _lock(monkeypatch)
+    app = create_app(Orchestrator())
+    first = _register(app, "ada")
+    second, response = _login(app, "ada")
+    try:
+        assert first.put("/api/account/email", json={"email": "yanlis"}).status_code == 422
+        masked = first.put("/api/account/email", json={"email": "ada@ornek.com"}).json()
+        assert masked == {"masked": "a••@o••••.com", "set": True, "verified": False}
+        assert first.put("/api/account/email", json={"email": "yeni@ornek.com", "password": "hatali"}).status_code == 403
+        assert first.get("/api/account/email").json()["email"] == "ada@ornek.com"
+
+        sessions = first.get("/api/account").json()["security"]["sessions"]
+        assert len(sessions) == 2 and sum(item["current"] for item in sessions) == 1
+        assert first.post("/api/account/password", json={"current": "hatali", "new": "yeni-sifre-12"}).status_code == 403
+        assert first.post("/api/account/password", json={"current": "uzun-sifre-1", "new": "kisa"}).status_code == 422
+        assert first.post("/api/account/password", json={"current": "uzun-sifre-1", "new": "yeni-sifre-12"}).status_code == 200
+        assert second.get("/api/account").status_code == 401, "diğer oturum parola değişince kapanır"
+        assert first.get("/api/account").status_code == 200
+        assert _login(app, "ada")[1].status_code == 401
+        third, response = _login(app, "ada", "yeni-sifre-12")
+        assert response.status_code == 200
+        current = [item for item in third.get("/api/account").json()["security"]["sessions"] if item["current"]][0]
+        other = [item for item in third.get("/api/account").json()["security"]["sessions"] if not item["current"]][0]
+        assert third.delete(f"/api/account/sessions/{other['id']}").status_code == 200
+        assert first.get("/api/account").status_code == 401
+        assert third.post("/api/auth/logout").status_code == 200
+        assert all(item["id"] != current["id"] for item in _login(app, "ada", "yeni-sifre-12")[0].get("/api/account").json()["security"]["sessions"])
+        _close(third)
+    finally:
+        _close(first, second)
+
+
+def test_two_factor_login(monkeypatch):
+    _lock(monkeypatch)
+    app = create_app(Orchestrator())
+    ada = _register(app, "ada")
+    try:
+        assert ada.post("/api/account/2fa/enable", json={"code": "123456"}).status_code == 409
+        secret = ada.post("/api/account/2fa/setup").json()["secret"]
+        assert ada.post("/api/account/2fa/enable", json={"code": "000000"}).status_code == 422
+        assert ada.post("/api/account/2fa/enable", json={"code": totp_now(secret)}).status_code == 200
+        assert ada.get("/api/account").json()["security"]["totp_enabled"] is True
+
+        _, response = _login(app, "ada")
+        assert response.status_code == 428
+        _, response = _login(app, "ada", otp="111111")
+        assert response.status_code == 401
+        client, response = _login(app, "ada", otp=totp_now(secret))
+        assert response.status_code == 200
+        basic = TestClient(app).get("/api/account", auth=("ada", "uzun-sifre-1"))
+        assert basic.status_code == 401, "Basic Auth 2FA'yı atlatamaz"
+
+        assert ada.post("/api/account/2fa/disable", json={"code": totp_now(secret)}).status_code == 200
+        assert _login(app, "ada")[1].status_code == 200
+        _close(client)
+    finally:
+        _close(ada)
+
+
+def test_username_change_cascades(monkeypatch):
+    _lock(monkeypatch)
+    app = create_app(Orchestrator())
+    ada, deniz = _register(app, "ada"), _register(app, "deniz")
+    try:
+        club = ada.post("/api/communities", json={"name": "Tasarım Kulübü"}).json()
+        code = ada.get(f"/api/communities/{club['id']}").json()["invite_code"]
+        assert deniz.post("/api/communities/join", json={"invite_code": code}).status_code == 200
+        assert deniz.post("/api/social/requests", json={"username": "ada"}).status_code == 200
+        assert ada.post("/api/social/requests/deniz/accept").status_code == 200
+        assert deniz.post("/api/social/dm/ada", json={"text": "selam"}).status_code == 200
+
+        assert ada.post("/api/account/username", json={"username": "deniz", "password": "uzun-sifre-1"}).status_code == 409
+        assert ada.post("/api/account/username", json={"username": "ada.yeni", "password": "hatali"}).status_code == 403
+        renamed = ada.post("/api/account/username", json={"username": "ada.yeni", "password": "uzun-sifre-1"})
+        assert renamed.status_code == 200
+        assert ada.get("/api/auth/me").json()["username"] == "ada.yeni"
+        assert ada.get(f"/api/communities/{club['id']}").json()["role"]["id"] == "owner"
+        assert [item["username"] for item in deniz.get("/api/social").json()["friends"]] == ["ada.yeni"]
+        assert deniz.get("/api/social/dm/ada.yeni").json()["messages"][0]["text"] == "selam"
+        assert ada.post("/api/account/username", json={"username": "ada.uc", "password": "uzun-sifre-1"}).status_code == 429
+        assert _login(app, "ada")[1].status_code == 401
+        assert _login(app, "ada.yeni")[1].status_code == 200
+    finally:
+        _close(ada, deniz)
+
+
+def test_privacy_connections_export_and_danger_zone(monkeypatch):
+    _lock(monkeypatch)
+    app = create_app(Orchestrator())
+    ada, deniz = _register(app, "ada"), _register(app, "deniz")
+    try:
+        assert ada.patch("/api/account/privacy", json={"visibility": "herkes"}).status_code == 422
+        saved = ada.patch("/api/account/privacy", json={"visibility": "friends", "friend_requests": False, "calls": "nobody"}).json()
+        assert saved["privacy"] == {"visibility": "friends", "friend_requests": False, "direct_messages": True, "calls": "nobody"}
+        assert deniz.post("/api/social/requests", json={"username": "ada"}).status_code == 403
+        ada.patch("/api/account/privacy", json={"friend_requests": True, "direct_messages": False})
+        assert deniz.post("/api/social/requests", json={"username": "ada"}).status_code == 200
+        assert ada.post("/api/social/requests/deniz/accept").status_code == 200
+        assert deniz.post("/api/social/dm/ada", json={"text": "selam"}).status_code == 403
+
+        assert ada.put("/api/account/connections/myspace", json={"handle": "ada"}).status_code == 404
+        assert ada.put("/api/account/connections/github", json={"handle": "a b"}).status_code == 422
+        rows = ada.put("/api/account/connections/github", json={"handle": "@ada-dev"}).json()["connections"]
+        assert rows == [{**rows[0], "provider": "github", "handle": "ada-dev", "url": "https://github.com/ada-dev", "verified": False}]
+        assert ada.get("/api/auth/me").json()["connections"][0]["handle"] == "ada-dev"
+        ada.patch("/api/account/connections", json={"show": False})
+        assert ada.get("/api/auth/me").json()["connections"] == []
+        assert ada.delete("/api/account/connections/github").json()["connections"] == []
+
+        exported = ada.get("/api/account/export")
+        assert exported.status_code == 200 and "attachment" in exported.headers["content-disposition"]
+        data = exported.json()
+        assert data["username"] == "ada" and "password_hash" not in data["account"] and "sessions" not in data["account"]
+
+        assert ada.post("/api/account/delete", json={"password": "uzun-sifre-1", "confirm": "yanlis"}).status_code == 422
+        assert deniz.post("/api/account/disable", json={"password": "hatali"}).status_code == 403
+        assert deniz.post("/api/account/disable", json={"password": "uzun-sifre-1"}).status_code == 200
+        assert _login(app, "deniz")[1].status_code == 403
+        assert ada.post("/api/account/delete", json={"password": "uzun-sifre-1", "confirm": "ada"}).status_code == 200
+        assert _login(app, "ada")[1].status_code == 401
+    finally:
+        _close(ada, deniz)
+
+
+def test_founder_credentials_stay_env_managed(monkeypatch):
+    _lock(monkeypatch)
+    app = create_app(Orchestrator())
+    founder = _founder(app)
+    try:
+        view = founder.get("/api/account").json()
+        assert view["managed_by_env"] is True
+        assert founder.post("/api/account/password", json={"current": "gizli-sifre", "new": "yeni-sifre-12"}).status_code == 403
+        assert founder.post("/api/account/username", json={"username": "baska", "password": "gizli-sifre"}).status_code == 403
+        assert founder.post("/api/account/delete", json={"password": "gizli-sifre", "confirm": "kurucu"}).status_code == 403
+        assert founder.patch("/api/account/cosmetics", json={"frame": "neon-altin"}).status_code == 200
+    finally:
+        _close(founder)

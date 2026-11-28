@@ -106,6 +106,7 @@ const screenToCamera = new THREE.Vector3();
 const screenQuat = new THREE.Quaternion();
 let floor;
 let founder;
+let pendingLook = window.officeAppearance || null;
 let ripple;
 let travel = null;
 let pose = "stand";
@@ -347,7 +348,87 @@ function makeAvatar(options = {}) {
   root.userData.arms = shoulders;
   root.userData.legs = thighs;
   root.userData.cloth = mats.cloth;
+  root.userData.mats = mats;
   return root;
+}
+
+// ---- Oda karakteri (Ayarlar > Profil Süsleri & Oda Karakteri) ----
+// Yalnız renk ve şapka/gözlük modeli; kamera, oda ve oyun sistemleri etkilenmez.
+const LOOK_DEFAULT = { face: "#f0c2a0", hair: "#1f1610", top: "#2563eb", bottom: "#262a36", shoes: "#17120e", hat: "none", glasses: "none" };
+
+function lookIsDefault(look) {
+  return Object.keys(LOOK_DEFAULT).every((key) => String(look[key] || LOOK_DEFAULT[key]).toLowerCase() === LOOK_DEFAULT[key]);
+}
+
+function buildAccessory(kind, model) {
+  const group = new THREE.Group();
+  if (kind === "hat") {
+    if (model === "cap") {
+      const mat = standard(0xda373c, { roughness: 0.6 });
+      blob(group, 0.156, mat, 0, 0.075, -0.004, 1.02, 0.62, 1.04, 22);
+      addMesh(group, new THREE.BoxGeometry(0.2, 0.014, 0.12), mat, 0, 0.07, 0.15, false);
+    } else if (model === "beanie") {
+      const mat = standard(0x3b82f6, { roughness: 0.92 });
+      blob(group, 0.158, mat, 0, 0.085, -0.01, 1.03, 0.74, 1.05, 22);
+      blob(group, 0.035, standard(0xf8f6f2, { roughness: 0.95 }), 0, 0.205, -0.01, 1, 1, 1, 12);
+    } else if (model === "crown") {
+      const mat = standard(0xf2c94c, { roughness: 0.28, metalness: 0.8, emissive: 0xf2c94c, emissiveIntensity: 0.18 });
+      addMesh(group, new THREE.CylinderGeometry(0.11, 0.115, 0.05, 20, 1, true), mat, 0, 0.15, -0.01, false);
+      for (let i = 0; i < 5; i += 1) {
+        const angle = (i / 5) * Math.PI * 2;
+        const spike = addMesh(group, new THREE.ConeGeometry(0.022, 0.06, 8), mat, Math.sin(angle) * 0.105, 0.2, Math.cos(angle) * 0.105 - 0.01, false);
+        spike.rotation.y = angle;
+      }
+    }
+  } else if (kind === "glasses") {
+    const frame = standard(0x111111, { roughness: 0.3, metalness: 0.4 });
+    if (model === "round") {
+      [-1, 1].forEach((side) => {
+        addMesh(group, new THREE.TorusGeometry(0.03, 0.006, 8, 20), frame, side * 0.052, 0.018, 0.146, false);
+      });
+      addMesh(group, new THREE.BoxGeometry(0.035, 0.006, 0.006), frame, 0, 0.022, 0.148, false);
+    } else if (model === "shades") {
+      const lens = standard(0x0b0b10, { roughness: 0.08, metalness: 0.6 });
+      [-1, 1].forEach((side) => {
+        addMesh(group, new THREE.BoxGeometry(0.065, 0.035, 0.008), lens, side * 0.052, 0.018, 0.148, false);
+      });
+      addMesh(group, new THREE.BoxGeometry(0.2, 0.008, 0.008), frame, 0, 0.034, 0.149, false);
+    } else if (model === "visor") {
+      const lens = standard(0x38bdf8, { roughness: 0.1, metalness: 0.3, emissive: 0x38bdf8, emissiveIntensity: 0.45, transparent: true, opacity: 0.85 });
+      const visor = addMesh(group, new THREE.CylinderGeometry(0.152, 0.152, 0.045, 24, 1, true, -1.1, 2.2), lens, 0, 0.02, 0, false);
+      visor.rotation.y = 0;
+    }
+  }
+  return group;
+}
+
+function applyAppearance(root, look) {
+  if (!root || !root.userData.mats || !look || typeof look !== "object") return;
+  const key = JSON.stringify(look);
+  if (root.userData.lookKey === key) return;
+  const first = root.userData.lookKey === undefined;
+  root.userData.lookKey = key;
+  // Hiç özelleştirilmemiş karakter odadaki özgün rengini (kurucu takımı, ziyaretçi paleti) korur.
+  if (first && lookIsDefault(look)) return;
+  const mats = root.userData.mats;
+  const paint = (material, value) => { if (material && /^#[0-9a-f]{6}$/i.test(value || "")) material.color.set(value); };
+  paint(mats.skin, look.face);
+  paint(mats.hair, look.hair);
+  paint(mats.brow, look.hair);
+  paint(mats.cloth, look.top);
+  paint(mats.pants, look.bottom);
+  paint(mats.shoe, look.shoes);
+  const head = root.userData.avatar && root.userData.avatar.head;
+  if (!head) return;
+  ["hat", "glasses"].forEach((kind) => {
+    const slot = "look_" + kind;
+    if (root.userData[slot]) head.remove(root.userData[slot]);
+    root.userData[slot] = null;
+    if (look[kind] && look[kind] !== "none") {
+      root.userData[slot] = buildAccessory(kind, look[kind]);
+      head.add(root.userData[slot]);
+    }
+  });
 }
 
 // mode: "idle" | "walk" | "sit" | "type" | "greet". Kök grubun y konumuna dokunmaz; oturmayı kalça yüksekliği taşır.
@@ -3604,6 +3685,7 @@ window.addEventListener("keydown", (event) => {
 
 function buildFounder() {
   founder = makeFounder();
+  if (pendingLook || window.officeAppearance) applyAppearance(founder, pendingLook || window.officeAppearance);
   const spot = freeSpawn(selfSpawnKey());
   founder.position.set(spot.x, 0, spot.z);
   founder.rotation.y = Math.PI;
@@ -4988,6 +5070,10 @@ window.syncOfficePeers = (peers) => {
   // Oda kapalıyken avatarlar çizilmez; oda açılınca döngü son listeyi uygular.
   if (scene && loopRunning) renderRemotes();
 };
+window.setOfficeAppearance = (look) => {
+  pendingLook = look || null;
+  if (founder) applyAppearance(founder, pendingLook);
+};
 window.setOfficeIdentity = (name, title) => {
   window.officeIdentity = Object.assign({}, window.officeIdentity, {
     name: String(name || "Barış").trim() || "Barış",
@@ -5016,6 +5102,7 @@ window.placeOfficeSelf = (peer) => {
     placedOnce = true;
   }
   if (peer.name) window.setOfficeIdentity(peer.name, peer.title || "");
+  if (peer.appearance) window.setOfficeAppearance(peer.appearance);
 };
 window.syncOfficeDevices = (state) => {
   localMuted = Boolean(state && state.muted);
@@ -5154,10 +5241,12 @@ function ensureRemote(peer) {
   if (entry) {
     setBadgeName(entry.badge, peer.name + (peer.title ? " (" + peer.title + ")" : ""));
     entry.badge.classList.toggle("is-speaking", Boolean(peer.speaking));
+    applyAppearance(entry.group, peer.appearance);
     return entry;
   }
   const group = makeAvatar({ cloth: REMOTE_COLORS[(peer.id || "").length % REMOTE_COLORS.length] });
   group.userData.kind = "remote";
+  applyAppearance(group, peer.appearance);
   group.userData.phase = ((peer.id || "").length % 7) * 0.9;
   group.position.set(peer.x || 0, 0, peer.z || 3);
   group.rotation.y = Number(peer.yaw) || Math.PI;

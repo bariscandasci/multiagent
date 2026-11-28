@@ -381,6 +381,18 @@ def save_message(item: dict[str, Any]) -> None:
         )
 
 
+def rename_author(old: str, new: str) -> None:
+    """Kullanıcı adı değişince ofis mesajlarının sahibi (silme yetkisi) yeni ada geçer."""
+    pool = _pg()
+    if pool is not None:
+        with pool.connection() as conn:
+            conn.execute("UPDATE office_messages SET author_user = %s WHERE lower(author_user) = lower(%s)", (new, old))
+        return
+    init_db()
+    with connect() as conn:
+        conn.execute("UPDATE messages SET author_user = ? WHERE lower(author_user) = lower(?)", (new, old))
+
+
 def delete_message(channel: str, mid: str) -> None:
     if not channel or not mid:
         return

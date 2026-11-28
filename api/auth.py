@@ -120,6 +120,10 @@ def founder_profile() -> dict[str, str]:
     }
 
 
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
 def _fold_name(value: str) -> str:
     return value.casefold()
 
@@ -200,7 +204,19 @@ def _public(account: dict) -> dict:
     }
 
 
-def register_user(invite_code: str, name: str, title: str, username: str, password: str) -> dict:
+def _referrer(ref: str) -> str:
+    """Davet bağlantısındaki ?ref= kullanıcı adı; geçerli bir hesap değilse boş."""
+    wanted = str(ref or "").strip()
+    if not wanted or not USER_RE.fullmatch(wanted):
+        return ""
+    creds = admin_credentials()
+    if creds and _fold_name(wanted) == _fold_name(creds[0]):
+        return creds[0]
+    user = find_user(wanted)
+    return str(user.get("username")) if user and not user.get("disabled") else ""
+
+
+def register_user(invite_code: str, name: str, title: str, username: str, password: str, ref: str = "") -> dict:
     if not _same(str(invite_code or "").strip(), current_invite_code()):
         raise AuthError(403, "Davet kodu hatalı.")
     cleaned = str(username or "").strip()
@@ -220,17 +236,22 @@ def register_user(invite_code: str, name: str, title: str, username: str, passwo
                 raise AuthError(409, "Bu kullanıcı adı alınmış.")
         if len(store["users"]) >= 200:
             raise AuthError(403, "Ekip listesi dolu.")
-        store["users"].append(
-            {
-                "username": cleaned,
-                "name": person,
-                "title": job,
-                "password_hash": hash_password(password),
-                "role": "employee",
-                "disabled": False,
-                "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            }
-        )
+        record = {
+            "username": cleaned,
+            "name": person,
+            "title": job,
+            "password_hash": hash_password(password),
+            "role": "employee",
+            "disabled": False,
+            "created_at": _now_iso(),
+        }
+        referrer = _referrer(ref)
+        if referrer and _fold_name(referrer) != _fold_name(cleaned):
+            record["referred_by"] = referrer
+            owner = account_record(store, {"username": referrer, "role": "founder" if creds and _fold_name(referrer) == _fold_name(creds[0]) else "employee"})
+            if owner is not None:
+                owner.setdefault("referrals", []).append({"username": cleaned, "at": record["created_at"]})
+        store["users"].append(record)
         _save(store)
     return {"username": cleaned, "name": person, "title": job, "role": "employee"}
 
@@ -265,7 +286,10 @@ def authenticate(username: str, password: str) -> dict | None:
     }
 
 
-def login_account(username: str, password: str) -> dict:
+OTP_REQUIRED = "İki adımlı doğrulama kodu gerekli."
+
+
+def login_account(username: str, password: str, otp: str = "") -> dict:
     given = str(username or "").strip()
     secret = password if isinstance(password, str) else ""
     user = find_user(given)
@@ -274,7 +298,40 @@ def login_account(username: str, password: str) -> dict:
     account = authenticate(given, secret)
     if account is None:
         raise AuthError(401, "Kullanıcı adı veya şifre hatalı.")
+    from api.account import totp_secret, verify_totp
+
+    shared = totp_secret(account)
+    if shared:
+        if not str(otp or "").strip():
+            raise AuthError(428, OTP_REQUIRED)
+        if not verify_totp(shared, otp):
+            raise AuthError(401, "Doğrulama kodu hatalı.")
+    _touch_login(account)
     return account
+
+
+def account_record(store: dict, account: dict) -> dict | None:
+    """Hesabın değiştirilebilir kaydı: kurucu (ve giriş kapalıyken yerel kurucu) için store["founder"]."""
+    if account.get("role") == "founder":
+        founder = store.get("founder")
+        if not isinstance(founder, dict):
+            founder = {"name": FOUNDER_NAME, "title": FOUNDER_TITLE}
+            store["founder"] = founder
+        return founder
+    wanted = _fold_name(str(account.get("username") or ""))
+    for user in store["users"]:
+        if isinstance(user, dict) and _fold_name(str(user.get("username") or "")) == wanted:
+            return user
+    return None
+
+
+def _touch_login(account: dict) -> None:
+    with json_lock(USERS_PATH):
+        store = load_store()
+        record = account_record(store, account)
+        if record is not None:
+            record["last_login"] = _now_iso()
+            _save(store)
 
 
 def _session_key() -> bytes:
@@ -285,12 +342,37 @@ def _session_key() -> bytes:
     return hashlib.sha256(b"bcd-session:" + secret.encode("utf-8")).digest()
 
 
-def issue_token(account: dict) -> str:
+MAX_SESSIONS = 10
+
+
+def _register_session(account: dict, agent: str, ip: str) -> str:
+    """Oturumu hesap kaydına yazar; Hesap > Güvenlik'te listelenir ve tek tek kapatılabilir."""
+    sid = secrets.token_hex(8)
+    with json_lock(USERS_PATH):
+        store = load_store()
+        record = account_record(store, account)
+        if record is None:
+            return ""
+        sessions = [item for item in (record.get("sessions") or []) if isinstance(item, dict) and item.get("id")]
+        sessions.append({"id": sid, "created_at": _now_iso(), "agent": str(agent or "")[:160], "ip": str(ip or "")[:64]})
+        record["sessions"] = sessions[-MAX_SESSIONS:]
+        _save(store)
+    return sid
+
+
+def _session_alive(record: dict | None, sid: str) -> bool:
+    return bool(record) and any(isinstance(item, dict) and item.get("id") == sid for item in record.get("sessions") or [])
+
+
+def issue_token(account: dict, agent: str = "", ip: str = "") -> str:
     payload = {
         "u": account["username"],
         "r": account["role"],
         "exp": int(time.time()) + MAX_AGE,
     }
+    sid = _register_session(account, agent, ip)
+    if sid:
+        payload["s"] = sid
     body = base64.urlsafe_b64encode(json.dumps(payload, separators=(",", ":")).encode()).decode().rstrip("=")
     signature = hmac.new(_session_key(), body.encode("ascii"), hashlib.sha256).hexdigest()
     return f"{body}.{signature}"
@@ -335,9 +417,13 @@ def account_from_token(token: str) -> dict | None:
         return None
     username = str(payload.get("u") or "")
     role = str(payload.get("r") or "")
+    sid = str(payload.get("s") or "")
     creds = admin_credentials()
     if role == "founder":
         if creds is None or not _same(username, creds[0]):
+            return None
+        # Oturum kimliği olmayan eski çerezler kabul edilir; kimlikliler kapatılabilir.
+        if sid and not _session_alive(load_store().get("founder"), sid):
             return None
         profile = founder_profile()
         return {
@@ -347,11 +433,14 @@ def account_from_token(token: str) -> dict | None:
             "role": "founder",
             "avatar": profile["avatar"],
             "style": profile.get("style") or clean_style(None),
+            "sid": sid,
         }
     if role != "employee":
         return None
     user = find_user(username)
     if not user or user.get("disabled"):
+        return None
+    if sid and not _session_alive(user, sid):
         return None
     return {
         "username": str(user.get("username") or username),
@@ -360,6 +449,7 @@ def account_from_token(token: str) -> dict | None:
         "role": "employee",
         "avatar": clean_avatar(user.get("avatar")),
         "style": clean_style(user.get("style")),
+        "sid": sid,
     }
 
 
@@ -388,7 +478,14 @@ def identity_from_scope(scope) -> dict | None:
     username, password = _basic_pair(scope)
     if not username:
         return None
-    return authenticate(username, password)
+    account = authenticate(username, password)
+    if account is not None:
+        from api.account import totp_secret
+
+        # Basic Auth her istekte yalnız parola taşır; 2FA açık hesap bu yolla giremez.
+        if totp_secret(account):
+            return None
+    return account
 
 
 LOCAL_USERNAME = "yerel"

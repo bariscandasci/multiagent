@@ -1,0 +1,731 @@
+"""Kullanıcı Ayarları: profil süsleri, 3D oda karakteri, referans, hesap güvenliği, gizlilik, bağlantılar.
+
+Veriler hesap kaydının ek alanlarında durur (JSON dosyası ya da Postgres `app_users.extra`);
+kurucu için `store["founder"]`. Kurucu parolası ve kullanıcı adı ortam değişkenindedir
+(ADMIN_USERNAME / ADMIN_PASSWORD); bu yüzden bu ikisi buradan değiştirilemez.
+"""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import hmac
+import json
+import re
+import secrets
+import struct
+import time
+from datetime import datetime, timedelta, timezone
+from typing import Any
+
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import JSONResponse, Response
+from pydantic import BaseModel, Field
+
+from api.auth import (
+    COOKIE,
+    MAX_AGE,
+    USER_RE,
+    USERS_PATH,
+    AuthError,
+    _fold_name,
+    _now_iso,
+    _save,
+    account_record,
+    admin_credentials,
+    effective_account,
+    hash_password,
+    issue_token,
+    load_store,
+    verify_password,
+)
+from tools.json_store import json_lock
+
+router = APIRouter(prefix="/api/account", tags=["hesap"])
+
+# ---- Katalog ----
+COSMETIC_SLOTS = ("frame", "plate", "effect")
+COSMETICS: dict[str, list[dict[str, Any]]] = {
+    "frame": [
+        {"id": "none", "name": "Yok"},
+        {"id": "gece-taci", "name": "Gece Tacı"},
+        {"id": "sakura", "name": "Sakura"},
+        {"id": "neon-altin", "name": "Neon Altın"},
+        {"id": "elci", "name": "Elçi Çerçevesi", "referrals": 1},
+    ],
+    "plate": [
+        {"id": "none", "name": "Yok"},
+        {"id": "gece-taci", "name": "Gece Tacı"},
+        {"id": "sakura", "name": "Sakura"},
+        {"id": "neon-altin", "name": "Neon Altın"},
+        {"id": "elci", "name": "Elçi Plakası", "referrals": 5},
+    ],
+    "effect": [
+        {"id": "none", "name": "Yok"},
+        {"id": "gece-taci", "name": "Yıldız Tozu"},
+        {"id": "sakura", "name": "Sakura Yaprakları"},
+        {"id": "neon-altin", "name": "Neon Parıltı"},
+        {"id": "elci", "name": "Elçi Aurası", "referrals": 10},
+    ],
+}
+REFERRAL_TIERS = (
+    {"goal": 1, "slot": "frame", "reward": "Elçi Çerçevesi"},
+    {"goal": 5, "slot": "plate", "reward": "Elçi Plakası"},
+    {"goal": 10, "slot": "effect", "reward": "Elçi Aurası"},
+)
+APPEARANCE_DEFAULT = {
+    "face": "#f0c2a0", "hair": "#1f1610", "top": "#2563eb", "bottom": "#262a36", "shoes": "#17120e",
+    "hat": "none", "glasses": "none",
+}
+APPEARANCE_COLORS = ("face", "hair", "top", "bottom", "shoes")
+APPEARANCE_MODELS = {"hat": ("none", "cap", "beanie", "crown"), "glasses": ("none", "round", "shades", "visor")}
+HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
+PRIVACY_DEFAULT = {"visibility": "communities", "friend_requests": True, "direct_messages": True, "calls": "friends"}
+VISIBILITY = ("public", "communities", "friends", "private")
+CALLS = ("everyone", "friends", "nobody")
+PROVIDERS = {
+    "github": {"name": "GitHub", "url": "https://github.com/{}"},
+    "steam": {"name": "Steam", "url": "https://steamcommunity.com/id/{}"},
+    "twitch": {"name": "Twitch", "url": "https://www.twitch.tv/{}"},
+    "kick": {"name": "Kick", "url": "https://kick.com/{}"},
+    "spotify": {"name": "Spotify", "url": "https://open.spotify.com/user/{}"},
+}
+HANDLE = re.compile(r"^[A-Za-z0-9._-]{2,40}$")
+EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,24}$")
+USERNAME_COOLDOWN = timedelta(days=30)
+TOTP_ISSUER = "BCD Technologies"
+
+
+# ---- Yardımcılar ----
+
+def _require(request: Request) -> dict:
+    account = effective_account(request.scope)
+    if account is None:
+        raise HTTPException(status_code=401, detail="Oturum yok.")
+    return account
+
+
+def _fail(status: int, detail: str):
+    raise HTTPException(status_code=status, detail=detail)
+
+
+def _edit(account: dict, change) -> Any:
+    """Hesap kaydını kilit altında okur, `change(record, store)` uygular ve kaydeder."""
+    with json_lock(USERS_PATH):
+        store = load_store()
+        record = account_record(store, account)
+        if record is None:
+            _fail(404, "Hesap bulunamadı.")
+        result = change(record, store)
+        _save(store)
+        return result
+
+
+def _record(account: dict) -> dict:
+    return account_record(load_store(), account) or {}
+
+
+def _is_employee(account: dict) -> bool:
+    return account.get("role") == "employee"
+
+
+def _check_password(account: dict, record: dict, password: str) -> None:
+    if _is_employee(account):
+        ok = verify_password(password or "", str(record.get("password_hash") or ""))
+    else:
+        creds = admin_credentials()
+        ok = bool(creds) and hmac.compare_digest(str(password or ""), creds[1])
+    if not ok:
+        _fail(403, "Parola hatalı.")
+
+
+# ---- 2FA (RFC 6238 TOTP, ek paket yok) ----
+
+def _hotp(secret: str, counter: int) -> str:
+    key = base64.b32decode(secret + "=" * (-len(secret) % 8), casefold=True)
+    digest = hmac.new(key, struct.pack(">Q", counter), hashlib.sha1).digest()
+    offset = digest[-1] & 0x0F
+    value = struct.unpack(">I", digest[offset:offset + 4])[0] & 0x7FFFFFFF
+    return f"{value % 1_000_000:06d}"
+
+
+def totp_now(secret: str, at: float | None = None) -> str:
+    return _hotp(secret, int((time.time() if at is None else at) // 30))
+
+
+def verify_totp(secret: str, code: object) -> bool:
+    text = re.sub(r"\s", "", str(code or ""))
+    if not re.fullmatch(r"\d{6}", text):
+        return False
+    step = int(time.time() // 30)
+    return any(hmac.compare_digest(_hotp(secret, step + drift), text) for drift in (-1, 0, 1))
+
+
+def totp_secret(account: dict) -> str:
+    """Girişte kod istenecekse etkin 2FA sırrı; değilse boş."""
+    totp = _record(account).get("totp") or {}
+    return str(totp.get("secret") or "") if totp.get("enabled") else ""
+
+
+# ---- Görünüm, süs, gizlilik okuyucuları (başka modüller de kullanır) ----
+
+def clean_appearance(value: object) -> dict:
+    raw = value if isinstance(value, dict) else {}
+    result = dict(APPEARANCE_DEFAULT)
+    for key in APPEARANCE_COLORS:
+        if HEX.fullmatch(str(raw.get(key) or "")):
+            result[key] = str(raw[key]).lower()
+    for key, options in APPEARANCE_MODELS.items():
+        if raw.get(key) in options:
+            result[key] = raw[key]
+    return result
+
+
+def _referral_rows(record: dict) -> list[dict]:
+    """Davet edilen kişiler ve durumları: beklemede / geçerli / reddedildi."""
+    users = {_fold_name(str(user.get("username") or "")): user for user in load_store()["users"] if isinstance(user, dict)}
+    rows = []
+    for item in record.get("referrals") or []:
+        if not isinstance(item, dict) or not item.get("username"):
+            continue
+        user = users.get(_fold_name(str(item["username"])))
+        if user is None or user.get("disabled"):
+            status = "rejected"
+        elif user.get("last_login"):
+            status = "valid"
+        else:
+            status = "pending"
+        rows.append({"username": item["username"], "name": (user or {}).get("name") or item["username"], "at": item.get("at") or "", "status": status})
+    return rows
+
+
+def _valid_referrals(record: dict) -> int:
+    return sum(1 for row in _referral_rows(record) if row["status"] == "valid")
+
+
+def _unlocked(record: dict, slot: str, item_id: str) -> bool:
+    item = next((entry for entry in COSMETICS[slot] if entry["id"] == item_id), None)
+    return item is not None and _valid_referrals(record) >= int(item.get("referrals") or 0)
+
+
+def _cosmetics(record: dict) -> dict:
+    raw = record.get("cosmetics") if isinstance(record.get("cosmetics"), dict) else {}
+    return {slot: raw.get(slot) if any(item["id"] == raw.get(slot) for item in COSMETICS[slot]) else "none" for slot in COSMETIC_SLOTS}
+
+
+def privacy_of(record: dict) -> dict:
+    raw = record.get("privacy") if isinstance(record.get("privacy"), dict) else {}
+    result = dict(PRIVACY_DEFAULT)
+    if raw.get("visibility") in VISIBILITY:
+        result["visibility"] = raw["visibility"]
+    if raw.get("calls") in CALLS:
+        result["calls"] = raw["calls"]
+    for key in ("friend_requests", "direct_messages"):
+        if isinstance(raw.get(key), bool):
+            result[key] = raw[key]
+    return result
+
+
+def allows(username: str, permission: str) -> bool:
+    """Gizlilik tercihi: arkadaşlık isteği ve doğrudan mesaj alınabilir mi (tools/social.py)."""
+    store = load_store()
+    creds = admin_credentials()
+    if creds and _fold_name(username) == _fold_name(creds[0]):
+        record = store.get("founder") or {}
+    else:
+        record = next((user for user in store["users"] if isinstance(user, dict) and _fold_name(str(user.get("username") or "")) == _fold_name(username)), {})
+    return bool(privacy_of(record).get(permission, True))
+
+
+def _connections(record: dict) -> list[dict]:
+    rows = []
+    for item in record.get("connections") or []:
+        provider = PROVIDERS.get(str((item or {}).get("provider") or ""))
+        if not provider:
+            continue
+        rows.append({
+            "provider": item["provider"], "name": provider["name"], "handle": item["handle"],
+            "url": provider["url"].format(item["handle"]), "verified": bool(item.get("verified")), "at": item.get("at") or "",
+        })
+    return rows
+
+
+def public_extras(account: dict) -> dict:
+    """/api/auth/me ve profil kartı için süsler, karakter ve (izin verilmişse) bağlantılar."""
+    record = _record(account)
+    show = record.get("show_connections", True) is not False
+    return {
+        "cosmetics": _cosmetics(record),
+        "appearance": clean_appearance(record.get("appearance")),
+        "connections": _connections(record) if show else [],
+    }
+
+
+def appearance_of(account: dict | None) -> dict:
+    return clean_appearance(_record(account).get("appearance")) if account else dict(APPEARANCE_DEFAULT)
+
+
+def _mask(email: str) -> str:
+    if not email:
+        return ""
+    local, _, domain = email.partition("@")
+    host, _, tld = domain.rpartition(".")
+    return (local[:1] + "•" * max(2, len(local) - 1)) + "@" + (host[:1] + "•" * max(2, len(host) - 1)) + "." + tld
+
+
+def end_session(account: dict | None) -> None:
+    """Çıkışta oturum kaydı listeden düşer."""
+    sid = str((account or {}).get("sid") or "")
+    if not sid:
+        return
+    _edit(account, lambda record, store: record.update(sessions=[item for item in record.get("sessions") or [] if item.get("id") != sid]))
+
+
+# ---- Görünüm (GET) ----
+
+def _view(account: dict) -> dict:
+    record = _record(account)
+    valid = _valid_referrals(record)
+    referrals = _referral_rows(record)
+    counts = {status: sum(1 for row in referrals if row["status"] == status) for status in ("pending", "valid", "rejected")}
+    changed = str(record.get("username_changed_at") or "")
+    next_change = ""
+    if changed:
+        try:
+            next_change = (datetime.fromisoformat(changed) + USERNAME_COOLDOWN).isoformat(timespec="seconds")
+        except ValueError:
+            next_change = ""
+    sid = str(account.get("sid") or "")
+    totp = record.get("totp") or {}
+    email = str(record.get("email") or "")
+    return {
+        "username": account["username"],
+        "role": account["role"],
+        "managed_by_env": not _is_employee(account),
+        "cosmetics": {
+            "equipped": _cosmetics(record),
+            "catalog": {slot: [{**item, "unlocked": valid >= int(item.get("referrals") or 0)} for item in items] for slot, items in COSMETICS.items()},
+        },
+        "appearance": clean_appearance(record.get("appearance")),
+        "appearance_options": {"models": {key: list(value) for key, value in APPEARANCE_MODELS.items()}},
+        "referral": {
+            "code": account["username"],
+            "counts": counts,
+            "tiers": [{**tier, "progress": min(valid, tier["goal"]), "done": valid >= tier["goal"]} for tier in REFERRAL_TIERS],
+            "people": referrals[-20:],
+        },
+        "email": {"masked": _mask(email), "set": bool(email), "verified": bool(record.get("email_verified"))},
+        "security": {
+            "totp_enabled": bool(totp.get("enabled")),
+            "sessions": [{**item, "current": item.get("id") == sid} for item in reversed(record.get("sessions") or []) if isinstance(item, dict)],
+            "username_next_change": next_change if next_change > _now_iso() else "",
+        },
+        "privacy": privacy_of(record),
+        "connections": _connections(record),
+        "show_connections": record.get("show_connections", True) is not False,
+        "providers": [{"id": key, "name": value["name"]} for key, value in PROVIDERS.items()],
+    }
+
+
+@router.get("")
+def read_account(request: Request) -> dict:
+    return _view(_require(request))
+
+
+# ---- Profil süsleri & oda karakteri ----
+
+class CosmeticsBody(BaseModel):
+    frame: str | None = Field(default=None, max_length=32)
+    plate: str | None = Field(default=None, max_length=32)
+    effect: str | None = Field(default=None, max_length=32)
+
+
+@router.patch("/cosmetics")
+def update_cosmetics(body: CosmeticsBody, request: Request) -> dict:
+    account = _require(request)
+
+    def change(record, store):
+        equipped = _cosmetics(record)
+        for slot in COSMETIC_SLOTS:
+            wanted = getattr(body, slot)
+            if wanted is None:
+                continue
+            if not any(item["id"] == wanted for item in COSMETICS[slot]):
+                _fail(422, "Geçersiz süs.")
+            if not _unlocked(record, slot, wanted):
+                _fail(403, "Bu süs henüz kilitli; Referans ödüllerinden açılır.")
+            equipped[slot] = wanted
+        record["cosmetics"] = equipped
+        return equipped
+
+    return {"equipped": _edit(account, change)}
+
+
+class AppearanceBody(BaseModel):
+    face: str | None = None
+    hair: str | None = None
+    top: str | None = None
+    bottom: str | None = None
+    shoes: str | None = None
+    hat: str | None = None
+    glasses: str | None = None
+
+
+@router.patch("/appearance")
+async def update_appearance(body: AppearanceBody, request: Request) -> dict:
+    account = _require(request)
+    wanted = {key: value for key, value in body.model_dump().items() if value is not None}
+    for key, value in wanted.items():
+        if key in APPEARANCE_COLORS and not HEX.fullmatch(value):
+            _fail(422, "Renk #rrggbb biçiminde olmalı.")
+        if key in APPEARANCE_MODELS and value not in APPEARANCE_MODELS[key]:
+            _fail(422, "Geçersiz model.")
+
+    def change(record, store):
+        record["appearance"] = clean_appearance({**clean_appearance(record.get("appearance")), **wanted})
+        return record["appearance"]
+
+    appearance = _edit(account, change)
+    from api.presence import get_hub
+
+    await get_hub().update_appearance(account["username"], appearance)
+    return {"appearance": appearance}
+
+
+# ---- Hesap: oturum açma ayrıntıları ----
+
+class EmailBody(BaseModel):
+    email: str = Field(min_length=0, max_length=120)
+    password: str = Field(default="", max_length=128)
+
+
+@router.get("/email")
+def reveal_email(request: Request) -> dict:
+    return {"email": str(_record(_require(request)).get("email") or "")}
+
+
+@router.put("/email")
+def update_email(body: EmailBody, request: Request) -> dict:
+    account = _require(request)
+    email = body.email.strip()
+    if email and not EMAIL.fullmatch(email):
+        _fail(422, "Geçerli bir e-posta adresi yazın.")
+
+    def change(record, store):
+        if record.get("email"):
+            _check_password(account, record, body.password)
+        record["email"] = email
+        record["email_verified"] = False
+
+    _edit(account, change)
+    return {"masked": _mask(email), "set": bool(email), "verified": False}
+
+
+class PasswordBody(BaseModel):
+    current: str = Field(min_length=1, max_length=128)
+    new: str = Field(min_length=1, max_length=128)
+
+
+@router.post("/password")
+def change_password(body: PasswordBody, request: Request) -> dict:
+    account = _require(request)
+    if not _is_employee(account):
+        _fail(403, "Kurucu parolası sunucu ortamındaki ADMIN_PASSWORD ile yönetilir.")
+    if len(body.new) < 8:
+        _fail(422, "Yeni parola en az 8 karakter olmalı.")
+    sid = str(account.get("sid") or "")
+
+    def change(record, store):
+        _check_password(account, record, body.current)
+        record["password_hash"] = hash_password(body.new)
+        # Parola değişince bu cihaz dışındaki oturumlar kapanır.
+        record["sessions"] = [item for item in record.get("sessions") or [] if item.get("id") == sid]
+
+    _edit(account, change)
+    return {"changed": True}
+
+
+class UsernameBody(BaseModel):
+    username: str = Field(min_length=1, max_length=32)
+    password: str = Field(min_length=1, max_length=128)
+
+
+@router.post("/username")
+async def change_username(body: UsernameBody, request: Request) -> JSONResponse:
+    account = _require(request)
+    if not _is_employee(account):
+        _fail(403, "Kurucu kullanıcı adı sunucu ortamındaki ADMIN_USERNAME ile yönetilir.")
+    new = body.username.strip()
+    old = account["username"]
+    if not USER_RE.fullmatch(new):
+        _fail(422, "Kullanıcı adı 3-32 karakter olmalı; harf, rakam, nokta, alt çizgi veya tire içerebilir.")
+    creds = admin_credentials()
+    if (creds and _fold_name(new) == _fold_name(creds[0])) or _fold_name(new) == "yerel":
+        _fail(409, "Bu kullanıcı adı alınmış.")
+    if new == old:
+        _fail(422, "Yeni kullanıcı adı eskisiyle aynı.")
+
+    def change(record, store):
+        _check_password(account, record, body.password)
+        changed = str(record.get("username_changed_at") or "")
+        if changed:
+            try:
+                if datetime.fromisoformat(changed) + USERNAME_COOLDOWN > datetime.now(timezone.utc):
+                    _fail(429, "Kullanıcı adı 30 günde bir değiştirilebilir.")
+            except ValueError:
+                pass
+        for user in store["users"]:
+            if isinstance(user, dict) and user is not record and _fold_name(str(user.get("username") or "")) == _fold_name(new):
+                _fail(409, "Bu kullanıcı adı alınmış.")
+        record["username"] = new
+        record["username_changed_at"] = _now_iso()
+        # Bu cihazın oturumu yeni kullanıcı adıyla yeniden verilir; diğerleri kapanır.
+        record["sessions"] = []
+        for user in store["users"]:
+            if isinstance(user, dict) and _fold_name(str(user.get("referred_by") or "")) == _fold_name(old):
+                user["referred_by"] = new
+            for item in user.get("referrals") or [] if isinstance(user, dict) else []:
+                if isinstance(item, dict) and _fold_name(str(item.get("username") or "")) == _fold_name(old):
+                    item["username"] = new
+        return record
+
+    _edit(account, change)
+    await _rename_everywhere(old, new)
+    renamed = {**account, "username": new}
+    response = JSONResponse({"username": new})
+    client = request.client.host if request.client else ""
+    response.set_cookie(COOKIE, issue_token(renamed, request.headers.get("user-agent", ""), client), max_age=MAX_AGE,
+                        httponly=True, samesite="lax", secure=request.url.scheme == "https", path="/")
+    return response
+
+
+async def _rename_everywhere(old: str, new: str) -> None:
+    """Kullanıcı adının anahtar olduğu her yer: topluluk üyelikleri, arkadaşlık/DM, ofis mesajları, açık oturum."""
+    from api.db import rename_author
+    from api.presence import get_hub
+    from tools.communities import rename_member
+    from tools.social import rename_user
+
+    rename_member(old, new)
+    rename_user(old, new)
+    rename_author(old, new)
+    await get_hub().rename_user(old, new)
+
+
+# ---- Hesap: güvenlik (2FA, oturumlar) ----
+
+class CodeBody(BaseModel):
+    code: str = Field(min_length=1, max_length=12)
+
+
+@router.post("/2fa/setup")
+def setup_totp(request: Request) -> dict:
+    account = _require(request)
+    secret = base64.b32encode(secrets.token_bytes(20)).decode("ascii").rstrip("=")
+
+    def change(record, store):
+        totp = dict(record.get("totp") or {})
+        if totp.get("enabled"):
+            _fail(409, "İki adımlı doğrulama zaten açık.")
+        totp["pending"] = secret
+        record["totp"] = totp
+
+    _edit(account, change)
+    label = f"{TOTP_ISSUER}:{account['username']}".replace(" ", "%20")
+    return {"secret": secret, "otpauth": f"otpauth://totp/{label}?secret={secret}&issuer={TOTP_ISSUER.replace(' ', '%20')}&digits=6&period=30"}
+
+
+@router.post("/2fa/enable")
+def enable_totp(body: CodeBody, request: Request) -> dict:
+    account = _require(request)
+
+    def change(record, store):
+        totp = dict(record.get("totp") or {})
+        pending = str(totp.get("pending") or "")
+        if not pending:
+            _fail(409, "Önce kurulumu başlatın.")
+        if not verify_totp(pending, body.code):
+            _fail(422, "Kod doğrulanamadı; uygulamadaki güncel 6 haneli kodu yazın.")
+        record["totp"] = {"enabled": True, "secret": pending, "enabled_at": _now_iso()}
+
+    _edit(account, change)
+    return {"totp_enabled": True}
+
+
+@router.post("/2fa/disable")
+def disable_totp(body: CodeBody, request: Request) -> dict:
+    account = _require(request)
+
+    def change(record, store):
+        totp = record.get("totp") or {}
+        if not totp.get("enabled"):
+            _fail(409, "İki adımlı doğrulama zaten kapalı.")
+        if not verify_totp(str(totp.get("secret") or ""), body.code):
+            _fail(422, "Kod doğrulanamadı.")
+        record["totp"] = {}
+
+    _edit(account, change)
+    return {"totp_enabled": False}
+
+
+@router.delete("/sessions/{session_id}")
+def revoke_session(session_id: str, request: Request) -> dict:
+    account = _require(request)
+    _edit(account, lambda record, store: record.update(sessions=[item for item in record.get("sessions") or [] if item.get("id") != session_id]))
+    return {"revoked": True}
+
+
+@router.post("/sessions/revoke-others")
+def revoke_other_sessions(request: Request) -> dict:
+    account = _require(request)
+    sid = str(account.get("sid") or "")
+    _edit(account, lambda record, store: record.update(sessions=[item for item in record.get("sessions") or [] if item.get("id") == sid]))
+    return {"revoked": True}
+
+
+# ---- Hesap: tehlike bölgesi ----
+
+class DangerBody(BaseModel):
+    password: str = Field(min_length=1, max_length=128)
+    confirm: str = Field(default="", max_length=32)
+
+
+async def _signed_out(account: dict) -> JSONResponse:
+    from api.presence import get_hub
+
+    await get_hub().kick(account["username"])
+    response = JSONResponse({"ok": True})
+    response.delete_cookie(COOKIE, path="/")
+    return response
+
+
+@router.post("/disable")
+async def disable_account(body: DangerBody, request: Request) -> JSONResponse:
+    account = _require(request)
+    if not _is_employee(account):
+        _fail(403, "Kurucu hesabı devre dışı bırakılamaz.")
+
+    def change(record, store):
+        _check_password(account, record, body.password)
+        record["disabled"] = True
+        record["sessions"] = []
+
+    _edit(account, change)
+    return await _signed_out(account)
+
+
+@router.post("/delete")
+async def delete_account(body: DangerBody, request: Request) -> JSONResponse:
+    account = _require(request)
+    if not _is_employee(account):
+        _fail(403, "Kurucu hesabı silinemez.")
+    if _fold_name(body.confirm) != _fold_name(account["username"]):
+        _fail(422, "Onay için kullanıcı adınızı yazın.")
+
+    def change(record, store):
+        _check_password(account, record, body.password)
+        store["users"] = [user for user in store["users"] if user is not record]
+
+    _edit(account, change)
+    return await _signed_out(account)
+
+
+# ---- Gizlilik ----
+
+class PrivacyBody(BaseModel):
+    visibility: str | None = None
+    friend_requests: bool | None = None
+    direct_messages: bool | None = None
+    calls: str | None = None
+
+
+@router.patch("/privacy")
+def update_privacy(body: PrivacyBody, request: Request) -> dict:
+    account = _require(request)
+    if body.visibility is not None and body.visibility not in VISIBILITY:
+        _fail(422, "Geçersiz görünürlük.")
+    if body.calls is not None and body.calls not in CALLS:
+        _fail(422, "Geçersiz arama tercihi.")
+
+    def change(record, store):
+        merged = {**privacy_of(record), **{key: value for key, value in body.model_dump().items() if value is not None}}
+        record["privacy"] = merged
+        return merged
+
+    return {"privacy": _edit(account, change)}
+
+
+@router.get("/export")
+def export_data(request: Request) -> Response:
+    account = _require(request)
+    record = _record(account)
+    hidden = {"password_hash", "totp", "sessions"}
+    from tools import communities, social
+
+    payload = {
+        "exported_at": _now_iso(),
+        "account": {key: value for key, value in record.items() if key not in hidden},
+        "username": account["username"],
+        "role": account["role"],
+        "security": {"totp_enabled": bool((record.get("totp") or {}).get("enabled")), "sessions": len(record.get("sessions") or [])},
+        "communities": [{"id": item["id"], "name": item["name"], "role": (item.get("role") or {}).get("name")} for item in communities.list_for(account)],
+        "friends": social.overview(account["username"]),
+    }
+    body = json.dumps(payload, ensure_ascii=False, indent=2, default=str)
+    name = f"bcd-veri-{account['username']}.json"
+    return Response(body, media_type="application/json", headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+# ---- Bağlantılar ----
+
+class ConnectionBody(BaseModel):
+    handle: str = Field(min_length=1, max_length=60)
+
+
+@router.put("/connections/{provider}")
+def connect_account(provider: str, body: ConnectionBody, request: Request) -> dict:
+    account = _require(request)
+    if provider not in PROVIDERS:
+        _fail(404, "Bilinmeyen hizmet.")
+    handle = body.handle.strip().lstrip("@")
+    if not HANDLE.fullmatch(handle):
+        _fail(422, "Hesap adı 2-40 karakter olmalı (harf, rakam, . _ -).")
+
+    def change(record, store):
+        rows = [item for item in record.get("connections") or [] if isinstance(item, dict) and item.get("provider") != provider]
+        # OAuth anahtarı olmadan sahiplik kanıtlanamaz; bağlantı "doğrulanmamış" görünür.
+        rows.append({"provider": provider, "handle": handle, "verified": False, "at": _now_iso()})
+        record["connections"] = rows
+
+    _edit(account, change)
+    return {"connections": _connections(_record(account))}
+
+
+@router.delete("/connections/{provider}")
+def disconnect_account(provider: str, request: Request) -> dict:
+    account = _require(request)
+    _edit(account, lambda record, store: record.update(connections=[item for item in record.get("connections") or [] if isinstance(item, dict) and item.get("provider") != provider]))
+    return {"connections": _connections(_record(account))}
+
+
+class ShowBody(BaseModel):
+    show: bool
+
+
+@router.patch("/connections")
+def show_connections(body: ShowBody, request: Request) -> dict:
+    account = _require(request)
+    _edit(account, lambda record, store: record.update(show_connections=body.show))
+    return {"show_connections": body.show}
+
+
+def _referral_link(request: Request, account: dict) -> str:
+    return f"{request.base_url}giris?ref={account['username']}"
+
+
+@router.get("/referral-link")
+def referral_link(request: Request) -> dict:
+    account = _require(request)
+    from api.auth import current_invite_code
+
+    return {"link": _referral_link(request, account) + "&davet=" + current_invite_code()}

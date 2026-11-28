@@ -63,6 +63,10 @@
       <input id="login-username" name="username" autocomplete="username" required>
       <label for="login-password">Şifre</label>
       <input id="login-password" name="password" type="password" autocomplete="current-password" required>
+      <div id="login-otp-wrap" class="hidden">
+        <label for="login-otp">İki adımlı doğrulama kodu</label>
+        <input id="login-otp" name="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="8" pattern="[0-9 ]*">
+      </div>
       <button class="submit" type="submit">Giriş yap</button>
     </form>
     <form id="join-panel" class="hidden">
@@ -110,6 +114,14 @@
         note.textContent = "Sunucuya ulaşılamadı.";
         return;
       }
+      if (response.status === 428) {
+        const wrap = document.getElementById("login-otp-wrap");
+        wrap.classList.remove("hidden");
+        document.getElementById("login-otp").required = true;
+        document.getElementById("login-otp").focus();
+        note.textContent = "Doğrulama uygulamanızdaki 6 haneli kodu girin.";
+        return;
+      }
       if (!response.ok) {
         let detail = "Giriş tamamlanamadı.";
         try {
@@ -126,7 +138,8 @@
       event.preventDefault();
       submit("/api/auth/login", {
         username: document.getElementById("login-username").value.trim(),
-        password: document.getElementById("login-password").value
+        password: document.getElementById("login-password").value,
+        otp: document.getElementById("login-otp").value.replace(/\s+/g, "")
       });
     });
     joinPanel.addEventListener("submit", (event) => {
@@ -136,9 +149,19 @@
         name: document.getElementById("join-name").value.trim(),
         title: document.getElementById("join-title").value.trim(),
         username: document.getElementById("join-username").value.trim(),
-        password: document.getElementById("join-password").value
+        password: document.getElementById("join-password").value,
+        ref: referrer
       });
     });
+    // Referans bağlantısı: /giris?ref=<kullanıcı>&davet=<kod> → katılım sekmesi açılır, kod doldurulur.
+    const params = new URLSearchParams(location.search);
+    const referrer = (params.get("ref") || "").trim().slice(0, 32);
+    const inviteFromLink = (params.get("davet") || "").trim();
+    if (inviteFromLink) document.getElementById("join-invite").value = inviteFromLink;
+    if (referrer || inviteFromLink) {
+      selectTab(false);
+      if (referrer) note.textContent = "@" + referrer + " sizi davet etti.";
+    }
     fetch("/api/auth/me", { credentials: "same-origin" })
       .then((response) => (response.ok ? response.json() : null))
       .then((me) => {

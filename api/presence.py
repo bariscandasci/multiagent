@@ -422,6 +422,7 @@ class PresenceHub:
             "office": str(peer.get("office") or DEFAULT_OFFICE),
             "avatar": str(peer.get("avatar") or ""),
             "style": dict(peer.get("style") or {}),
+            "appearance": dict(peer.get("appearance") or {}),
         }
 
     def media_view(self, office: str | None = None) -> dict[str, Any]:
@@ -1059,6 +1060,37 @@ class PresenceHub:
         for event in moved:
             await self.broadcast(event)
 
+    def _peers_of(self, username: str) -> list[str]:
+        """Bir hesabın odadaki kişileri. Giriş kapalıyken (yerel kurucu) hesapsız kişiler."""
+        from api.auth import LOCAL_USERNAME
+
+        wanted = str(username or "").casefold()
+        local = wanted == LOCAL_USERNAME.casefold()
+        return [peer_id for peer_id, peer in self.peers.items()
+                if str(peer.get("user_id") or "").casefold() == wanted or (local and not peer.get("user_id"))]
+
+    async def update_appearance(self, username: str, appearance: dict[str, Any]) -> None:
+        """Oda Karakteri değişince 3D sahnedeki avatar herkes için anında güncellenir."""
+        for peer_id in self._peers_of(username):
+            self.peers[peer_id]["appearance"] = dict(appearance)
+            await self.broadcast({"type": "peer", "peer": self.peer_view(peer_id)})
+
+    async def rename_user(self, old: str, new: str) -> None:
+        """Kullanıcı adı değişince açık oturum ve hafızadaki mesaj sahipliği yeni ada geçer."""
+        was = str(old or "").casefold()
+        for peer_id in self._peers_of(old):
+            peer = self.peers[peer_id]
+            peer["user_id"] = new
+            if peer.get("user_key"):
+                self.user_peer.pop(peer["user_key"], None)
+                peer["user_key"] = new.casefold()
+                self.user_peer[peer["user_key"]] = peer_id
+            await self.broadcast({"type": "peer", "peer": self.peer_view(peer_id)})
+        for rows in self.channels.values():
+            for row in rows:
+                if str(row.get("user") or "").casefold() == was:
+                    row["user"] = new
+
     async def kick(self, username: str) -> None:
         """Hesabı kapanan kişinin açık sekmelerini odadan düşürür."""
         peer_id = self.user_peer.get(str(username or "").casefold(), "")
@@ -1143,6 +1175,11 @@ async def serve_office(websocket: WebSocket) -> None:
             hub.peers[peer_id]["role"] = str(account.get("role") or "")
             hub.peers[peer_id]["avatar"] = str(account.get("avatar") or "")
             hub.peers[peer_id]["style"] = clean_style(account.get("style"))
+        if peer_id in hub.peers:
+            from api.account import appearance_of
+            from api.auth import effective_account
+
+            hub.peers[peer_id]["appearance"] = appearance_of(effective_account(websocket.scope))
         await websocket.send_json(hub.welcome(peer_id))
         if created:
             await hub.broadcast({"type": "peer", "peer": hub.peer_view(peer_id)}, skip=peer_id)
