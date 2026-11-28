@@ -77,6 +77,10 @@ SPAWN_POINTS = (
     (8.2, -5.2),
 )
 MAX_PEERS = 12
+# İstemci her 3 sn'de bir "ping" gönderir. Bu kadar süre hiç mesaj gelmeyen bağlantı ölü sayılır
+# (uygulama görev yöneticisinden kapatıldı, ağ koptu...). Arka plandaki sekmelerin zamanlayıcıları
+# dakikada bire kadar seyrekleşebildiği için süre bunun üstünde tutulur.
+STALE_AFTER = 90.0
 MAX_MESSAGES = 100
 
 
@@ -267,6 +271,7 @@ class PresenceHub:
         self.sockets: dict[str, WebSocket] = {}
         self.conn_peer: dict[str, str] = {}
         self.peer_conns: dict[str, list[str]] = {}
+        self.last_seen: dict[str, float] = {}
         self.user_peer: dict[str, str] = {}
         self.channels: dict[str, list[dict[str, Any]]] = {name: [] for name in CHANNELS}
         # Her topluluğun kendi 3D ofisi ve ofis ekranı vardır. `_office`, o an işlenen olayın ofisidir.
@@ -378,6 +383,7 @@ class PresenceHub:
         self.sockets.clear()
         self.conn_peer.clear()
         self.peer_conns.clear()
+        self.last_seen.clear()
         self.user_peer.clear()
         self.channels = {name: [] for name in CHANNELS}
         self._office = DEFAULT_OFFICE
@@ -489,7 +495,30 @@ class PresenceHub:
             self.user_peer[user_key] = peer_id
         return peer_id, conn_id, True
 
+    def touch(self, conn_id: str) -> None:
+        self.last_seen[conn_id] = time.monotonic()
+
+    def stale_conns(self, now: float | None = None) -> list[str]:
+        moment = time.monotonic() if now is None else now
+        return [conn_id for conn_id in list(self.sockets) if moment - self.last_seen.get(conn_id, moment) > STALE_AFTER]
+
+    async def sweep(self) -> None:
+        """Ölü bağlantıları bırakır: kişi odadan / sesli kanaldan düşer, herkes 'peer-left' alır."""
+        stale = self.stale_conns()
+        if not stale:
+            return
+        sockets = [self.sockets.get(conn_id) for conn_id in stale]
+        await self._drop(stale)
+        for socket in sockets:
+            if socket is None:
+                continue
+            try:
+                await socket.close(code=1001)
+            except Exception:
+                continue
+
     def attach(self, conn_id: str, peer_id: str, websocket: WebSocket) -> None:
+        self.touch(conn_id)
         self.sockets[conn_id] = websocket
         self.conn_peer[conn_id] = peer_id
         conns = self.peer_conns.setdefault(peer_id, [])
@@ -500,6 +529,7 @@ class PresenceHub:
         """Soketi bırakır. Son soket kopunca kişi de odadan çıkar."""
         peer_id = self.conn_peer.pop(conn_id, "")
         self.sockets.pop(conn_id, None)
+        self.last_seen.pop(conn_id, None)
         if not peer_id or peer_id not in self.peers:
             return "", False, False
         conns = self.peer_conns.get(peer_id, [])
@@ -1055,6 +1085,31 @@ def reset_hub() -> None:
     _hub.reset()
 
 
+_sweeper: dict[str, Any] = {"task": None}
+
+
+def _ensure_sweeper(hub: PresenceHub) -> None:
+    """Ölü bağlantı temizleyicisini (bir kez) başlatır."""
+    import asyncio
+
+    task = _sweeper.get("task")
+    if task is not None and not task.done():
+        return
+
+    async def loop() -> None:
+        while True:
+            await asyncio.sleep(15)
+            try:
+                await get_hub().sweep()
+            except Exception:
+                logging.getLogger(__name__).exception("Ölü bağlantı temizliği başarısız")
+
+    try:
+        _sweeper["task"] = asyncio.get_running_loop().create_task(loop())
+    except RuntimeError:
+        _sweeper["task"] = None
+
+
 async def serve_office(websocket: WebSocket) -> None:
     await websocket.accept()
     hub = get_hub()
@@ -1071,6 +1126,7 @@ async def serve_office(websocket: WebSocket) -> None:
             await websocket.close(code=1008)
             return
         hub.attach(conn_id, peer_id, websocket)
+        _ensure_sweeper(hub)
         if account and peer_id in hub.peers:
             hub.peers[peer_id]["role"] = str(account.get("role") or "")
             hub.peers[peer_id]["avatar"] = str(account.get("avatar") or "")
@@ -1079,6 +1135,7 @@ async def serve_office(websocket: WebSocket) -> None:
             await hub.broadcast({"type": "peer", "peer": hub.peer_view(peer_id)}, skip=peer_id)
         while True:
             message = await websocket.receive_json()
+            hub.touch(conn_id)
             if isinstance(message, dict) and message.get("type") == "music":
                 # YouTube çözümlemesi saniyeler sürer; kişinin diğer olaylarını bekletmez.
                 from api.music_bot import handle_command, spawn

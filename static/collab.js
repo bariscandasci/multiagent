@@ -285,10 +285,14 @@
       selfId = "";
       lastVoiceState = "";
       Array.from(pendingSends.keys()).forEach((nonce) => markFailed(nonce));
-      Array.from(pcs.keys()).forEach((id) => closePeer(id));
+      resetVoiceLinks();
       peers.clear();
       publishPeers();
       note("Bağlantı koptu. Yeniden denenecek.");
+      if (!connectionLost) {
+        connectionLost = true;
+        toast("Sunucu bağlantısı koptu; yeniden bağlanılıyor…", "warn");
+      }
       scheduleReconnect();
     });
   }
@@ -542,6 +546,56 @@
     return true;
   };
 
+  // ---- Sağ altta koyu temalı bildirim (bağlantı kopması, izin reddi, beklenmeyen hata) ----
+  let connectionLost = false;
+  function toast(text, kind) {
+    let box = document.getElementById("app-toasts");
+    if (!box) {
+      box = document.createElement("div");
+      box.id = "app-toasts";
+      box.className = "app-toasts";
+      box.setAttribute("role", "status");
+      box.setAttribute("aria-live", "polite");
+      document.body.append(box);
+    }
+    // Aynı mesaj üst üste yığılmaz.
+    if (Array.from(box.children).some((node) => node.dataset.text === text)) return;
+    const item = document.createElement("div");
+    item.className = "app-toast" + (kind ? " is-" + kind : "");
+    item.dataset.text = text;
+    item.textContent = text;
+    box.append(item);
+    while (box.children.length > 3) box.firstChild.remove();
+    window.setTimeout(() => item.classList.add("is-out"), 4500);
+    window.setTimeout(() => item.remove(), 5000);
+  }
+  window.bcdToast = toast;
+
+  // Uygulama / sekme kapanırken sesli kanaldan temiz çıkılır: sunucuya "sesli kanalda değilim" gider,
+  // bağlantılar ve mikrofon kapanır. Böylece kişi odada "asılı" kalmaz; tekrar açınca temiz başlar.
+  window.addEventListener("pagehide", () => {
+    if (!voiceOn) return;
+    try {
+      if (socket && socket.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify({ type: "voice", voice: false, channel: "", muted: false, deaf: false, speaking: false, camera: false }));
+      }
+    } catch (error) { /* kapanıyor */ }
+    resetVoiceLinks();
+    if (localStream) localStream.getTracks().forEach((track) => track.stop());
+  });
+
+  // Beklenmeyen bir hata uygulamayı sessizce kilitlemesin: kullanıcı bilgilendirilir (dakikada en çok bir kez).
+  let lastCrashToast = 0;
+  function reportCrash(error) {
+    const text = String((error && (error.message || error.reason || error)) || "");
+    if (/ResizeObserver|Script error|AbortError|NotAllowedError: play\(\)/.test(text)) return;
+    if (Date.now() - lastCrashToast < 60000) return;
+    lastCrashToast = Date.now();
+    toast("Beklenmeyen bir hata oluştu; sayfa çalışmaya devam ediyor.", "error");
+  }
+  window.addEventListener("error", (event) => reportCrash(event.error || event.message));
+  window.addEventListener("unhandledrejection", (event) => reportCrash(event.reason));
+
   function onEvent(payload) {
     if (payload.type === "music_state" || payload.type === "music_notice") {
       musicBridge(payload);
@@ -549,6 +603,10 @@
     }
     if (payload.type === "welcome") {
       window.setTimeout(() => musicBridge(payload), 0);
+      if (connectionLost) {
+        connectionLost = false;
+        toast(voiceOn ? "Bağlantı yeniden kuruldu; sesli kanala tekrar bağlanılıyor." : "Bağlantı yeniden kuruldu.", "ok");
+      }
       selfId = payload.self && payload.self.id;
       if (payload.self && payload.self.userId) {
         accountUser = payload.self.userId;
@@ -685,7 +743,7 @@
         voiceChannel = back.channel;
         voiceLabel = back.label;
         lastVoiceState = "";
-        Array.from(pcs.keys()).forEach((id) => closePeer(id));
+        resetVoiceLinks();
         sendVoiceState();
         peers.forEach((peer) => maybeOffer(peer));
         paintStageTitle();
@@ -2575,7 +2633,7 @@
       // Başka bir sesli kanala geçiş: eski odadaki bağlantılar kapanır.
       voiceRevert = { channel: voiceChannel, label: voiceLabel };
       window.setTimeout(() => { voiceRevert = null; }, 4000);
-      Array.from(pcs.keys()).forEach((id) => closePeer(id));
+      resetVoiceLinks();
       voiceChannel = wanted;
       voiceLabel = wantedLabel;
       lastVoiceState = "";
@@ -2605,6 +2663,7 @@
       applyMicState();
     } catch (error) {
       note("Mikrofon izni verilmedi.");
+      toast(error && error.name === "NotFoundError" ? "Mikrofon bulunamadı; bir mikrofon bağlayıp tekrar deneyin." : "Mikrofon izni verilmedi; tarayıcı / sistem ayarlarından izin verin.", "error");
       if (window.showView) window.showView("voice");
       return;
     }
@@ -2636,7 +2695,7 @@
       localStream.getTracks().forEach((track) => track.stop());
       localStream = null;
     }
-    Array.from(pcs.keys()).forEach((id) => closePeer(id));
+    resetVoiceLinks();
     const button = document.getElementById("room-join");
     if (button) button.setAttribute("aria-pressed", "false");
     paintDevices();
@@ -2723,9 +2782,40 @@
   function paintCameraButtons(on) {
     ["voice-camera", "stage-camera", "meet-camera"].forEach((id) => {
       const button = document.getElementById(id);
-      if (button) button.classList.toggle("is-on", on);
+      if (!button) return;
+      button.classList.toggle("is-on", on);
+      const label = on ? "Kamerayı Kapat" : "Kamerayı Aç";
+      button.setAttribute("aria-label", label);
+      button.setAttribute("aria-pressed", on ? "true" : "false");
+      if (button.dataset.tip) button.dataset.tip = label;
     });
   }
+
+  // Ekran paylaşımı butonu: paylaşım sürüyorsa etkin görünür ("Paylaşımı Durdur").
+  function paintShareButtons() {
+    const on = Boolean(shareStream && shareStream.getVideoTracks().some((track) => track.readyState === "live"));
+    ["stage-share", "meet-share"].forEach((id) => {
+      const button = document.getElementById(id);
+      if (!button || button.classList.contains("is-on") === on) return;
+      button.classList.toggle("is-on", on);
+      const label = on ? "Paylaşımı Durdur" : "Ekran Paylaş";
+      button.setAttribute("aria-label", label);
+      button.setAttribute("aria-pressed", on ? "true" : "false");
+      if (button.dataset.tip) button.dataset.tip = label;
+    });
+  }
+  window.setInterval(paintShareButtons, 1000);
+  // Paylaşım sürerken butona basmak paylaşımı durdurur (yeni bir seçim penceresi açmaz).
+  ["stage-share", "meet-share"].forEach((id) => {
+    const button = document.getElementById(id);
+    if (!button) return;
+    button.addEventListener("click", (event) => {
+      if (!button.classList.contains("is-on")) return;
+      event.stopImmediatePropagation();
+      stopOwnMedia("Ekran paylaşımı durduruldu.");
+      paintShareButtons();
+    });
+  });
 
   function paintLegacyPreview() {
     // Sesli kanalda değilken kamera önizlemesi sahnenin tamamında gösterilir.
@@ -2813,6 +2903,7 @@
       video = await navigator.mediaDevices.getUserMedia({ video: window.bcdMediaPrefs ? window.bcdMediaPrefs.video() : true, audio: false });
     } catch (error) {
       note("Kamera izni verilmedi.");
+      toast(error && error.name === "NotFoundError" ? "Kamera bulunamadı." : "Kamera izni verilmedi; tarayıcı / sistem ayarlarından izin verin.", "error");
       return;
     }
     cameraTrack = video.getVideoTracks()[0];
@@ -2859,6 +2950,15 @@
     if (existing) return existing;
     const pc = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] });
     pcs.set(id, pc);
+    // Bağlantı koparsa (ağ değişimi, uyku) eski bağlantı atılır ve temiz bir bağlantı yeniden kurulur.
+    pc.addEventListener("connectionstatechange", () => {
+      if (pc.connectionState !== "failed" || pcs.get(id) !== pc) return;
+      closePeer(id);
+      window.setTimeout(() => {
+        const peer = peers.get(id);
+        if (peer && inMyVoiceRoom(id)) maybeOffer(peer);
+      }, 1200);
+    });
     applyMicState();
     if (localStream) localStream.getTracks().forEach((track) => pc.addTrack(track, localStream));
     if (shareStream) {
@@ -2937,6 +3037,15 @@
     }
     const pc = await ensurePc(from);
     if (data.sdp) {
+      // Eşzamanlı teklif (iki taraf aynı anda kamera / paylaşım açtı): "kibar" taraf (kimliği büyük olan)
+      // kendi teklifini geri alıp karşınınkini kabul eder, diğeri gelen teklifi yok sayar. Böylece
+      // müzakere kilitlenip ses kesilmez.
+      const collision = data.sdp.type === "offer" && pc.signalingState !== "stable";
+      if (collision) {
+        const polite = Boolean(selfId) && selfId > from;
+        if (!polite) return;
+        try { await pc.setLocalDescription({ type: "rollback" }); } catch (error) { /* geri alınacak teklif yok */ }
+      }
       try {
         await pc.setRemoteDescription(data.sdp);
       } catch (error) {
@@ -2968,6 +3077,29 @@
       try { await pc.addIceCandidate(data.candidate); } catch (error) { /* aday geçersiz */ }
     }
   }
+
+  // Bütün ses / görüntü bağlantılarını ve uzak <audio> öğelerini eksiksiz kapatır (oda çıkışı,
+  // oda değişimi, yeniden bağlanma). Yeni girişte her şey temiz başlar.
+  function resetVoiceLinks() {
+    Array.from(pcs.keys()).forEach((id) => closePeer(id));
+    iceQueues.clear();
+    document.querySelectorAll("audio[id^='voice-']").forEach((node) => {
+      node.srcObject = null;
+      node.remove();
+    });
+  }
+
+  // Düzenli bakım: odada olmayan biriyle kalmış bağlantıyı ve bağlantısı kalmamış <audio> öğesini
+  // (çift ses / yankı kaynağı) temizler.
+  window.setInterval(() => {
+    pcs.forEach((pc, id) => { if (!inMyVoiceRoom(id)) closePeer(id); });
+    document.querySelectorAll("audio[id^='voice-']").forEach((node) => {
+      if (!pcs.has(node.id.slice("voice-".length))) {
+        node.srcObject = null;
+        node.remove();
+      }
+    });
+  }, 5000);
 
   function closePeer(id) {
     if (window.bcdChatShare && pcs.has(id)) window.bcdChatShare.voiceShareEnded(id);

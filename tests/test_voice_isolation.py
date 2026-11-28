@@ -49,3 +49,20 @@ def test_signals_stay_inside_the_voice_room():
             c.send_json({"type": "voice", "voice": True, "channel": "room"}); _until(c, "peer")
             a.send_json({"type": "signal", "to": ece, "data": {"candidate": {"candidate": "y"}}})
             assert _until(c, "signal")["data"]["candidate"]["candidate"] == "y"
+
+
+def test_silent_connections_are_marked_stale():
+    from api.presence import STALE_AFTER, get_hub
+
+    with TestClient(create_app(Orchestrator())) as client:
+        with client.websocket_connect("/ws/office") as a:
+            a.send_json({"type": "hello", "name": "Ada"}); a.receive_json()
+            hub = get_hub()
+            conn_id = next(iter(hub.sockets))
+            assert hub.stale_conns() == []
+            # Uygulama zorla kapatıldı: hiç mesaj gelmiyor -> bağlantı ölü sayılır
+            hub.last_seen[conn_id] -= STALE_AFTER + 1
+            assert hub.stale_conns() == [conn_id]
+            # Her mesaj (3 sn'lik ping dahil) bağlantıyı canlı tutar
+            a.send_json({"type": "ping"}); a.receive_json()
+            assert hub.stale_conns() == []

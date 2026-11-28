@@ -2120,7 +2120,10 @@ async function startScreenShare() {
     if (typeof window.onOfficeShare === "function") window.onOfficeShare(stream);
     announceMedia({ mode: "share", youtubeId: "" });
   } catch (error) {
-    screenNote(shareFailure(error));
+    const reason = shareFailure(error);
+    screenNote(reason);
+    // Seçim iptali dışındaki hatalar (izin, güvenli bağlantı) sağ altta da bildirilir.
+    if (!(error && error.name === "AbortError") && window.bcdToast) window.bcdToast(reason, "error");
   }
 }
 

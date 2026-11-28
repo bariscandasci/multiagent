@@ -255,7 +255,7 @@
       .iso-bob, .iso-arm, .iso-screen, .role-dot { animation: none !important; }
     }
   </style>
-  <link rel="stylesheet" href="/style.css?v=20261128-7">
+  <link rel="stylesheet" href="/style.css?v=20261128-8">
 </head>
 <body data-mode="team" class="members-off">
   <!-- Açılış perdesi: uygulama hazır olunca kaybolur (settings.js). -->
@@ -295,7 +295,6 @@
           <div id="pane-team">
             <button id="goal-level" class="goal" type="button"><span>Hedef: Seviye 1</span><span class="goal-bar" aria-hidden="true"><span></span></span></button>
             <button id="week-rank" class="nav-btn goal-link" type="button">Sıralama · Bu hafta</button>
-            <button id="nav-members" class="nav-btn" type="button">Üyeler</button>
             <div id="community-channels" class="community-channels" hidden></div>
             <div id="default-channels">
             <p class="side-kicker">Metin Kanalları <button class="channel-add" type="button" data-channel-kind="text" aria-label="Metin kanalı ekle">+</button></p>
@@ -699,7 +698,6 @@
             <div class="stage-tools">
               <button type="button" aria-label="Bildirimler"><i data-lucide="bell" class="h-4 w-4"></i></button>
               <button type="button" aria-label="Sabitle"><i data-lucide="pin" class="h-4 w-4"></i></button>
-              <button id="stage-members" type="button" aria-label="Üye listesi"><i data-lucide="users" class="h-4 w-4"></i></button>
               <p class="sr-only">Genel Toplantı Odası</p>
             </div>
           </header>
@@ -725,12 +723,12 @@
               <i data-lucide="message-circle" class="h-5 w-5"></i>
             </button>
             <div id="stage-pill" class="stage-pill">
-              <button id="stage-camera" class="dock-btn" type="button" aria-label="Kamerayı aç" data-tip="Kamera"><i data-lucide="video" class="h-[18px] w-[18px]"></i></button>
-              <button id="stage-share" class="dock-btn" type="button" aria-label="Ekranınızı paylaşın" data-tip="Ekran paylaş"><i data-lucide="monitor-up" class="h-[18px] w-[18px]"></i></button>
-              <button id="stage-3d" class="dock-btn" type="button" aria-label="3D odaya geç" data-tip="3D oda"><i data-lucide="box" class="h-[18px] w-[18px]"></i></button>
-              <button id="stage-watch-full" class="dock-btn" type="button" aria-label="Yayını tam ekran izle" data-tip="Tam ekran izle" hidden><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button>
+              <button id="stage-camera" class="dock-btn" type="button" aria-label="Kamerayı Aç" data-tip="Kamerayı Aç"><i data-lucide="video" class="h-[18px] w-[18px]"></i></button>
+              <button id="stage-share" class="dock-btn" type="button" aria-label="Ekran Paylaş" data-tip="Ekran Paylaş"><i data-lucide="monitor-up" class="h-[18px] w-[18px]"></i></button>
+              <button id="stage-3d" class="dock-btn" type="button" aria-label="3D Odaya Geç" data-tip="3D Odaya Geç"><i data-lucide="box" class="h-[18px] w-[18px]"></i></button>
+              <button id="stage-watch-full" class="dock-btn" type="button" aria-label="Yayını tam ekran izle" data-tip="Tam Ekran İzle" hidden><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button>
               <span class="dock-sep" aria-hidden="true"></span>
-              <button id="stage-leave" class="dock-btn hangup" type="button" aria-label="Görüşmeyi sonlandır" data-tip="Ayrıl"><i data-lucide="phone-off" class="h-[18px] w-[18px]"></i></button>
+              <button id="stage-leave" class="dock-btn hangup" type="button" aria-label="Bağlantıyı Kes" data-tip="Bağlantıyı Kes"><i data-lucide="phone-off" class="h-[18px] w-[18px]"></i></button>
             </div>
             <div class="stage-zoom">
               <button id="stage-expand" type="button" aria-label="Sahneyi genişlet"><i data-lucide="maximize-2" class="h-4 w-4"></i></button>
@@ -743,10 +741,13 @@
           <header class="stage-bar">
             <h2 id="channel-title" class="text-base font-semibold text-white"># genel</h2>
             <div class="stage-tools">
-              <button type="button" aria-label="Bildirimler"><i data-lucide="bell" class="h-4 w-4"></i></button>
-              <button type="button" aria-label="Sabitle"><i data-lucide="pin" class="h-4 w-4"></i></button>
-              <button id="member-toggle" type="button" aria-label="Üye listesi"><i data-lucide="users" class="h-4 w-4"></i></button>
+              <button class="tool-bell" type="button" aria-label="Bildirimler"><i data-lucide="bell" class="h-4 w-4"></i></button>
+              <button class="tool-pin" type="button" aria-label="Sabitle"><i data-lucide="pin" class="h-4 w-4"></i></button>
+              <!-- Üye panelini açıp kapatan tek buton (panel açıkken etkin görünür). -->
+              <button id="member-toggle" type="button" aria-label="Üye listesini gizle" title="Üye listesi" aria-pressed="true"><i data-lucide="users" class="h-4 w-4"></i></button>
               <input id="message-search" type="search" placeholder="Mesajlarda ara" aria-label="Mesaj ara">
+              <!-- Sesli sahnenin yanındaki sohbet çekmecesini kapatır (yalnız çekmece modunda görünür). -->
+              <button id="chat-close" class="chat-close" type="button" aria-label="Sohbeti kapat" title="Sohbeti kapat"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
             </div>
           </header>
           <div class="channel-feed">
@@ -2155,9 +2156,19 @@
       showView("finance");
       document.getElementById("income-list").scrollIntoView({ block: "start" });
     });
-    document.getElementById("member-toggle").addEventListener("click", () => {
+    const memberToggle = document.getElementById("member-toggle");
+    function paintMemberToggle() {
+      const open = !document.body.classList.contains("members-off");
+      memberToggle.classList.toggle("is-active", open);
+      memberToggle.setAttribute("aria-pressed", open ? "true" : "false");
+      memberToggle.setAttribute("aria-label", open ? "Üye listesini gizle" : "Üye listesini göster");
+    }
+    memberToggle.addEventListener("click", () => {
       document.body.classList.toggle("members-off");
+      paintMemberToggle();
     });
+    paintMemberToggle();
+    document.getElementById("chat-close").addEventListener("click", () => document.body.classList.remove("chat-open"));
     document.getElementById("message-search").addEventListener("input", (event) => {
       const query = event.target.value.toLocaleLowerCase("tr");
       document.querySelectorAll("#channel-log .msg").forEach((row) => {
@@ -2186,8 +2197,6 @@
       if (window.joinVoice) window.joinVoice();
       else showView("voice");
     });
-    const stageMembers = document.getElementById("stage-members");
-    if (stageMembers) stageMembers.addEventListener("click", () => document.body.classList.toggle("members-off"));
     document.getElementById("nav-crm").addEventListener("click", () => showView("crm"));
     document.getElementById("nav-studio").addEventListener("click", () => showView("studio"));
     document.getElementById("nav-finance").addEventListener("click", () => showView("finance"));
@@ -2747,7 +2756,7 @@
       <ol id="music-queue-list" class="music-queue-list"></ol>
     </div>
   </div>
-  <script src="/collab.js?v=20261128-6"></script>
+  <script src="/collab.js?v=20261128-7"></script>
   <script src="/mentions.js?v=20261127-1"></script>
   <script src="/communities.js?v=20261128-2"></script>
   <script src="/channels.js?v=20261127-1"></script>
@@ -2755,7 +2764,7 @@
   <script src="/music.js?v=20261128-2"></script>
   <script src="/social.js?v=20261127-7"></script>
   <script src="/settings.js?v=20261128-1"></script>
-  <script type="module" src="/office.js?v=20261128-2"></script>
-  <script src="/app.js?v=20261128-2"></script>
+  <script type="module" src="/office.js?v=20261128-3"></script>
+  <script src="/app.js?v=20261128-3"></script>
 </body>
 </html>
