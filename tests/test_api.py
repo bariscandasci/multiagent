@@ -59,8 +59,8 @@ def test_office_scene_script_is_served():
     assert "peer.userId" in response.text
     assert "getDisplayMedia" in response.text
     assert "VideoTexture" in response.text
-    assert "https://www.youtube.com/embed/" in response.text
-    assert "autoplay=1&mute=1&rel=0" in response.text
+    assert "https://www.youtube-nocookie.com/embed/" in response.text
+    assert "\"autoplay=1\"" in response.text and "\"mute=1\"" in response.text
     assert "function showWallYoutube" in response.text
     assert "function setWallMedia" in response.text
     assert 'action: "screen_media"' in response.text
@@ -149,8 +149,8 @@ def test_virtual_office_tab_is_on_the_home_page():
     assert "Kamerayı Sıfırla" in page
     assert "Sunum Ekranı" in page
     assert 'src="/sharepop.js?v=20261128-2"' in page
-    assert 'src="/office.js?v=20261128-25"' in page
-    assert 'src="/minigames.js?v=20261128-2"' in page
+    assert 'src="/office.js?v=20261129-02"' in page
+    assert 'src="/minigames.js?v=20261128-3"' in page
     assert 'src="/bots.js?v=20261128-1"' in page
     assert "YÖNETİM" in page
     assert "FİNANS &amp; MUHASEBE" in page

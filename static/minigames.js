@@ -71,14 +71,16 @@
   }
 
   // ---- Menü ----
-  function drawMenu() {
+  function drawMenu(view) {
+    const sel = view ? view.selected : selected;
+    const bests = view ? view.bests : GAMES.map((item) => best(item.id));
     panel(L, "rgba(212,175,55,0.14)");
     panel(R, "rgba(34,211,238,0.12)");
     text("BCD OS", L.x + 80, 80, 54, GOLD, "left", 900);
     text("Oyun Odası terminali", L.x + 80, 128, 26, "#8b8f9a", "left", 500);
     GAMES.forEach((item, index) => {
       const y = 210 + index * 100;
-      const on = index === selected;
+      const on = index === sel;
       ctx.fillStyle = on ? "rgba(212,175,55,0.16)" : "rgba(255,255,255,0.04)";
       ctx.fillRect(L.x + 60, y - 40, L.w - 120, 80);
       if (on) {
@@ -86,12 +88,12 @@
         ctx.fillRect(L.x + 60, y - 40, 8, 80);
       }
       text((index + 1) + "  " + item.name, L.x + 96, y, 40, on ? "#fff" : "#c7c9d1", "left", 800);
-      text("Rekor " + best(item.id), L.x + L.w - 90, y, 26, on ? CYAN : "#6b7080", "right", 700);
+      text("Rekor " + (bests[index] || 0), L.x + L.w - 90, y, 26, on ? CYAN : "#6b7080", "right", 700);
     });
-    const item = GAMES[selected];
+    const item = GAMES[sel] || GAMES[0];
     text(item.name, R.x + 70, 110, 56, "#fff", "left", 900);
     text(item.desc, R.x + 70, 175, 30, "#b5bac1", "left", 500);
-    text("En yüksek skor: " + best(item.id), R.x + 70, 240, 32, CYAN, "left", 700);
+    text("En yüksek skor: " + (bests[sel] || 0), R.x + 70, 240, 32, CYAN, "left", 700);
     help(["↑ / ↓ seç · Enter ya da 1-3 başlat", "ESC: bilgisayarı kapat"]);
   }
 
@@ -112,18 +114,19 @@
     state = "game";
   }
 
-  function drawOver() {
+  function drawOver(g) {
     ctx.fillStyle = "rgba(4,5,9,0.78)";
     ctx.fillRect(L.x, L.y, L.w, L.h);
     text("OYUN BİTTİ", L.x + L.w / 2, 170, 64, "#fff", "center", 900);
-    text(String(game.score), L.x + L.w / 2, 270, 96, GOLD, "center", 900);
-    text(game.record ? "Yeni rekor!" : "Rekor: " + best(game.id), L.x + L.w / 2, 350, 32, CYAN, "center", 700);
+    text(String(g.score), L.x + L.w / 2, 270, 96, GOLD, "center", 900);
+    text(g.record ? "Yeni rekor!" : "Rekor: " + g.best, L.x + L.w / 2, 350, 32, CYAN, "center", 700);
     text("Enter: Tekrar Oyna   ·   M: Oyun Seçimine Dön", L.x + L.w / 2, 450, 28, "#c7c9d1", "center", 600);
   }
 
   function finish() {
     game.over = true;
     game.record = saveBest(game.id, game.score);
+    game.best = best(game.id);
   }
 
   // ---- Tetris ----
@@ -138,12 +141,48 @@
   };
   const COLORS = { I: CYAN, O: "#facc15", T: PURPLE, S: "#4ade80", Z: "#f87171", J: "#60a5fa", L: GOLD };
 
+  const T_COLS = 10;
+  const T_ROWS = 20;
+  const T_CELL = 26;
+  function tetrisCollides(board, p, dx, dy, shape) {
+    return (shape || p.shape).some((row, y) => row.some((v, x) => {
+      if (!v) return false;
+      const nx = p.x + x + dx;
+      const ny = p.y + y + dy;
+      return nx < 0 || nx >= T_COLS || ny >= T_ROWS || (ny >= 0 && board[ny][nx]);
+    }));
+  }
+  function drawTetris(g) {
+    const ox = L.x + (L.w - T_COLS * T_CELL) / 2;
+    const oy = L.y + (L.h - T_ROWS * T_CELL) / 2;
+    panel(L, "rgba(168,85,247,0.12)");
+    ctx.fillStyle = "#0b0d12";
+    ctx.fillRect(ox, oy, T_COLS * T_CELL, T_ROWS * T_CELL);
+    ctx.strokeStyle = "rgba(255,255,255,0.05)";
+    ctx.strokeRect(ox, oy, T_COLS * T_CELL, T_ROWS * T_CELL);
+    g.board.forEach((row, y) => row.forEach((type, x) => { if (type) block(ox + x * T_CELL, oy + y * T_CELL, T_CELL, COLORS[type]); }));
+    const piece = g.piece;
+    if (!g.over && piece) {
+      let ghost = 0;
+      while (!tetrisCollides(g.board, piece, 0, ghost + 1)) ghost += 1;
+      ctx.globalAlpha = 0.22;
+      piece.shape.forEach((row, y) => row.forEach((v, x) => { if (v) block(ox + (piece.x + x) * T_CELL, oy + (piece.y + y + ghost) * T_CELL, T_CELL, COLORS[piece.type]); }));
+      ctx.globalAlpha = 1;
+      piece.shape.forEach((row, y) => row.forEach((v, x) => { if (v && piece.y + y >= 0) block(ox + (piece.x + x) * T_CELL, oy + (piece.y + y) * T_CELL, T_CELL, COLORS[piece.type]); }));
+    }
+    if (g.paused) text("DURAKLATILDI  (P)", L.x + L.w / 2, L.h / 2, 44, "#fff", "center", 900);
+    panel(R, "rgba(168,85,247,0.14)");
+    text("TETRIS", R.x + 70, 70, 46, PURPLE, "left", 900);
+    stats([["Skor", g.score], ["Satır", g.lines], ["Seviye", g.level], ["Rekor", g.best, CYAN]], 150);
+    text("Sonraki", R.x + 640, 150, 28, "#8b8f9a", "left", 600);
+    const shape = SHAPES[g.upcoming] || [];
+    shape.forEach((row, y) => row.forEach((v, x) => { if (v) block(R.x + 640 + x * 34, 190 + y * 34, 34, COLORS[g.upcoming]); }));
+    help(["← → hareket · ↑/W döndür · ↓ yumuşak düşür", "Boşluk hızlı düşür · P duraklat · ESC kapat"]);
+  }
+
   function tetris() {
-    const COLS = 10;
-    const ROWS = 20;
-    const CELL = 26;
-    const ox = L.x + (L.w - COLS * CELL) / 2;
-    const oy = L.y + (L.h - ROWS * CELL) / 2;
+    const COLS = T_COLS;
+    const ROWS = T_ROWS;
     const board = Array.from({ length: ROWS }, () => Array(COLS).fill(""));
     let bag = [];
     const next7 = () => {
@@ -154,21 +193,14 @@
       const shape = SHAPES[type].map((row) => row.slice());
       return { type, shape, x: Math.floor((COLS - shape[0].length) / 2), y: type === "I" ? -1 : 0 };
     };
-    const g = { score: 0, over: false, paused: false };
-    let piece = spawn(next7());
-    let upcoming = next7();
-    let lines = 0;
-    let level = 1;
+    // Oyun durumu tek nesnede (g): izleyicilere aynen yayınlanır ve aynı çizimle çizilir.
+    const g = { score: 0, over: false, paused: false, board, piece: spawn(next7()), upcoming: next7(), lines: 0, level: 1, best: best("tetris") };
     let acc = 0;
-    const collides = (p, dx, dy, shape) => (shape || p.shape).some((row, y) => row.some((v, x) => {
-      if (!v) return false;
-      const nx = p.x + x + dx;
-      const ny = p.y + y + dy;
-      return nx < 0 || nx >= COLS || ny >= ROWS || (ny >= 0 && board[ny][nx]);
-    }));
+    const collides = (p, dx, dy, shape) => tetrisCollides(board, p, dx, dy, shape);
     const rotate = (shape) => shape[0].map((_, x) => shape.map((row) => row[x]).reverse());
-    const interval = () => Math.max(80, 900 * Math.pow(0.82, level - 1));
+    const interval = () => Math.max(80, 900 * Math.pow(0.82, g.level - 1));
     function lock() {
+      const piece = g.piece;
       piece.shape.forEach((row, y) => row.forEach((v, x) => {
         if (v && piece.y + y >= 0) board[piece.y + y][piece.x + x] = piece.type;
       }));
@@ -182,52 +214,29 @@
         }
       }
       if (cleared) {
-        g.score += [0, 100, 300, 500, 800][cleared] * level;
-        lines += cleared;
-        level = Math.floor(lines / 10) + 1;
+        g.score += [0, 100, 300, 500, 800][cleared] * g.level;
+        g.lines += cleared;
+        g.level = Math.floor(g.lines / 10) + 1;
       }
-      piece = spawn(upcoming);
-      upcoming = next7();
+      g.piece = spawn(g.upcoming);
+      g.upcoming = next7();
       acc = 0;
-      if (collides(piece, 0, 0)) finish();
+      if (collides(g.piece, 0, 0)) finish();
     }
     g.update = (dt) => {
       if (g.paused) return;
       acc += dt;
       if (acc >= interval()) {
         acc = 0;
-        if (!collides(piece, 0, 1)) piece.y += 1;
+        if (!collides(g.piece, 0, 1)) g.piece.y += 1;
         else lock();
       }
-    };
-    g.draw = () => {
-      panel(L, "rgba(168,85,247,0.12)");
-      ctx.fillStyle = "#0b0d12";
-      ctx.fillRect(ox, oy, COLS * CELL, ROWS * CELL);
-      ctx.strokeStyle = "rgba(255,255,255,0.05)";
-      ctx.strokeRect(ox, oy, COLS * CELL, ROWS * CELL);
-      board.forEach((row, y) => row.forEach((type, x) => { if (type) block(ox + x * CELL, oy + y * CELL, CELL, COLORS[type]); }));
-      if (!g.over) {
-        let ghost = 0;
-        while (!collides(piece, 0, ghost + 1)) ghost += 1;
-        ctx.globalAlpha = 0.22;
-        piece.shape.forEach((row, y) => row.forEach((v, x) => { if (v) block(ox + (piece.x + x) * CELL, oy + (piece.y + y + ghost) * CELL, CELL, COLORS[piece.type]); }));
-        ctx.globalAlpha = 1;
-        piece.shape.forEach((row, y) => row.forEach((v, x) => { if (v && piece.y + y >= 0) block(ox + (piece.x + x) * CELL, oy + (piece.y + y) * CELL, CELL, COLORS[piece.type]); }));
-      }
-      if (g.paused) text("DURAKLATILDI  (P)", L.x + L.w / 2, L.h / 2, 44, "#fff", "center", 900);
-      panel(R, "rgba(168,85,247,0.14)");
-      text("TETRIS", R.x + 70, 70, 46, PURPLE, "left", 900);
-      stats([["Skor", g.score], ["Satır", lines], ["Seviye", level], ["Rekor", best("tetris"), CYAN]], 150);
-      text("Sonraki", R.x + 640, 150, 28, "#8b8f9a", "left", 600);
-      const shape = SHAPES[upcoming];
-      shape.forEach((row, y) => row.forEach((v, x) => { if (v) block(R.x + 640 + x * 34, 190 + y * 34, 34, COLORS[upcoming]); }));
-      help(["← → hareket · ↑/W döndür · ↓ yumuşak düşür", "Boşluk hızlı düşür · P duraklat · ESC kapat"]);
     };
     g.key = (event) => {
       const k = event.key.toLowerCase();
       if (k === "p") { g.paused = !g.paused; return true; }
       if (g.paused) return false;
+      const piece = g.piece;
       if (k === "arrowleft" || k === "a") { if (!collides(piece, -1, 0)) piece.x -= 1; return true; }
       if (k === "arrowright" || k === "d") { if (!collides(piece, 1, 0)) piece.x += 1; return true; }
       if (k === "arrowdown" || k === "s") {
@@ -255,38 +264,63 @@
   }
 
   // ---- Yılan ----
+  const S_COLS = 30;
+  const S_ROWS = 16;
+  const S_CELL = 32;
+  function drawSnake(g) {
+    const ox = L.x + (L.w - S_COLS * S_CELL) / 2;
+    const oy = L.y + (L.h - S_ROWS * S_CELL) / 2;
+    panel(L, "rgba(212,175,55,0.1)");
+    ctx.fillStyle = "#0b0d12";
+    ctx.fillRect(ox, oy, S_COLS * S_CELL, S_ROWS * S_CELL);
+    ctx.strokeStyle = "rgba(212,175,55,0.06)";
+    for (let i = 1; i < S_COLS; i += 1) { ctx.beginPath(); ctx.moveTo(ox + i * S_CELL, oy); ctx.lineTo(ox + i * S_CELL, oy + S_ROWS * S_CELL); ctx.stroke(); }
+    for (let i = 1; i < S_ROWS; i += 1) { ctx.beginPath(); ctx.moveTo(ox, oy + i * S_CELL); ctx.lineTo(ox + S_COLS * S_CELL, oy + i * S_CELL); ctx.stroke(); }
+    ctx.shadowColor = CYAN;
+    ctx.shadowBlur = 18;
+    ctx.fillStyle = CYAN;
+    ctx.beginPath();
+    ctx.arc(ox + g.food.x * S_CELL + S_CELL / 2, oy + g.food.y * S_CELL + S_CELL / 2, S_CELL * 0.32, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowColor = GOLD;
+    g.body.forEach((part, index) => {
+      ctx.shadowBlur = index ? 8 : 20;
+      ctx.fillStyle = index ? "rgba(212,175,55," + Math.max(0.45, 1 - index * 0.03) + ")" : "#ffe08a";
+      ctx.fillRect(ox + part.x * S_CELL + 3, oy + part.y * S_CELL + 3, S_CELL - 6, S_CELL - 6);
+    });
+    ctx.shadowBlur = 0;
+    panel(R, "rgba(212,175,55,0.14)");
+    text("YILAN", R.x + 70, 70, 46, GOLD, "left", 900);
+    stats([["Skor", g.score], ["Uzunluk", g.body.length], ["Rekor", g.best, CYAN]], 150);
+    help(["Yön tuşları / WASD ile yönlendir", "ESC kapat"]);
+  }
+
   function snake() {
-    const COLS = 30;
-    const ROWS = 16;
-    const CELL = 32;
-    const ox = L.x + (L.w - COLS * CELL) / 2;
-    const oy = L.y + (L.h - ROWS * CELL) / 2;
-    const g = { score: 0, over: false };
-    let body = [{ x: 12, y: 8 }, { x: 11, y: 8 }, { x: 10, y: 8 }];
+    const g = { score: 0, over: false, body: [{ x: 12, y: 8 }, { x: 11, y: 8 }, { x: 10, y: 8 }], food: null, best: best("snake") };
     let dir = { x: 1, y: 0 };
     const queue = [];
     let acc = 0;
     const place = () => {
       let spot;
-      do spot = { x: Math.floor(Math.random() * COLS), y: Math.floor(Math.random() * ROWS) };
-      while (body.some((part) => part.x === spot.x && part.y === spot.y));
+      do spot = { x: Math.floor(Math.random() * S_COLS), y: Math.floor(Math.random() * S_ROWS) };
+      while (g.body.some((part) => part.x === spot.x && part.y === spot.y));
       return spot;
     };
-    let food = place();
+    g.food = place();
     const step = () => Math.max(60, 125 - Math.floor(g.score / 5) * 5);
     function tick() {
       if (queue.length) dir = queue.shift();
-      const head = { x: body[0].x + dir.x, y: body[0].y + dir.y };
-      if (head.x < 0 || head.y < 0 || head.x >= COLS || head.y >= ROWS || body.some((part) => part.x === head.x && part.y === head.y)) {
+      const head = { x: g.body[0].x + dir.x, y: g.body[0].y + dir.y };
+      if (head.x < 0 || head.y < 0 || head.x >= S_COLS || head.y >= S_ROWS || g.body.some((part) => part.x === head.x && part.y === head.y)) {
         finish();
         return;
       }
-      body.unshift(head);
-      if (head.x === food.x && head.y === food.y) {
+      g.body.unshift(head);
+      if (head.x === g.food.x && head.y === g.food.y) {
         g.score += 1;
-        food = place();
+        g.food = place();
       } else {
-        body.pop();
+        g.body.pop();
       }
     }
     g.update = (dt) => {
@@ -295,31 +329,6 @@
         acc -= step();
         tick();
       }
-    };
-    g.draw = () => {
-      panel(L, "rgba(212,175,55,0.1)");
-      ctx.fillStyle = "#0b0d12";
-      ctx.fillRect(ox, oy, COLS * CELL, ROWS * CELL);
-      ctx.strokeStyle = "rgba(212,175,55,0.06)";
-      for (let i = 1; i < COLS; i += 1) { ctx.beginPath(); ctx.moveTo(ox + i * CELL, oy); ctx.lineTo(ox + i * CELL, oy + ROWS * CELL); ctx.stroke(); }
-      for (let i = 1; i < ROWS; i += 1) { ctx.beginPath(); ctx.moveTo(ox, oy + i * CELL); ctx.lineTo(ox + COLS * CELL, oy + i * CELL); ctx.stroke(); }
-      ctx.shadowColor = CYAN;
-      ctx.shadowBlur = 18;
-      ctx.fillStyle = CYAN;
-      ctx.beginPath();
-      ctx.arc(ox + food.x * CELL + CELL / 2, oy + food.y * CELL + CELL / 2, CELL * 0.32, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.shadowColor = GOLD;
-      body.forEach((part, index) => {
-        ctx.shadowBlur = index ? 8 : 20;
-        ctx.fillStyle = index ? "rgba(212,175,55," + Math.max(0.45, 1 - index * 0.03) + ")" : "#ffe08a";
-        ctx.fillRect(ox + part.x * CELL + 3, oy + part.y * CELL + 3, CELL - 6, CELL - 6);
-      });
-      ctx.shadowBlur = 0;
-      panel(R, "rgba(212,175,55,0.14)");
-      text("YILAN", R.x + 70, 70, 46, GOLD, "left", 900);
-      stats([["Skor", g.score], ["Uzunluk", body.length], ["Rekor", best("snake"), CYAN]], 150);
-      help(["Yön tuşları / WASD ile yönlendir", "ESC kapat"]);
     };
     g.key = (event) => {
       const map = { arrowup: [0, -1], w: [0, -1], arrowdown: [0, 1], s: [0, 1], arrowleft: [-1, 0], a: [-1, 0], arrowright: [1, 0], d: [1, 0] };
@@ -334,124 +343,122 @@
   }
 
   // ---- Neon Breakout ----
-  function breakout() {
-    const ROW_COLORS = [PURPLE, "#ec4899", "#f97316", GOLD, "#4ade80", CYAN, "#60a5fa", "#c084fc"];
-    const COLS = 12;
-    const BW = 72;
-    const BH = 24;
-    const GAP = 8;
-    const left = L.x + (L.w - (COLS * BW + (COLS - 1) * GAP)) / 2;
-    const g = { score: 0, over: false };
-    let lives = 3;
-    let level = 1;
-    let bricks = [];
-    const paddle = { x: L.x + L.w / 2, w: 150, y: L.h - 44 };
-    const ball = { x: 0, y: 0, vx: 0, vy: 0, r: 9, stuck: true };
-    function layout() {
-      bricks = [];
-      const rows = Math.min(8, 4 + level);
-      for (let r = 0; r < rows; r += 1) {
-        for (let c = 0; c < COLS; c += 1) {
-          // Üst sıralar ileri bölümlerde iki vuruşta kırılır.
-          bricks.push({ x: left + c * (BW + GAP), y: 60 + r * (BH + GAP), hp: level > 1 && r < level - 1 ? 2 : 1, color: ROW_COLORS[r % ROW_COLORS.length], value: (rows - r) * 10 });
-        }
+  const ROW_COLORS = [PURPLE, "#ec4899", "#f97316", GOLD, "#4ade80", CYAN, "#60a5fa", "#c084fc"];
+  const B_COLS = 12;
+  const BW = 72;
+  const BH = 24;
+  const GAP = 8;
+  const B_LEFT = L.x + (L.w - (B_COLS * BW + (B_COLS - 1) * GAP)) / 2;
+  const brickX = (index) => B_LEFT + (index % B_COLS) * (BW + GAP);
+  const brickY = (index) => 60 + Math.floor(index / B_COLS) * (BH + GAP);
+  const PADDLE_W = 150;
+  const PADDLE_Y = L.h - 44;
+  const BALL_R = 9;
+
+  function drawBreakout(g) {
+    panel(L, "rgba(34,211,238,0.1)");
+    g.hp.forEach((hp, index) => {
+      if (hp <= 0) return;
+      const color = ROW_COLORS[Math.floor(index / B_COLS) % ROW_COLORS.length];
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 12;
+      ctx.fillStyle = color;
+      ctx.globalAlpha = hp > 1 ? 1 : 0.85;
+      ctx.fillRect(brickX(index), brickY(index), BW, BH);
+      if (hp > 1) {
+        ctx.strokeStyle = "#fff";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(brickX(index) + 3, brickY(index) + 3, BW - 6, BH - 6);
       }
-      reset();
-    }
-    function reset() {
-      ball.stuck = true;
-      ball.vx = 0;
-      ball.vy = 0;
+    });
+    ctx.globalAlpha = 1;
+    ctx.shadowColor = GOLD;
+    ctx.shadowBlur = 18;
+    ctx.fillStyle = GOLD;
+    ctx.fillRect(g.px - PADDLE_W / 2, PADDLE_Y, PADDLE_W, 14);
+    ctx.shadowColor = "#fff";
+    ctx.fillStyle = "#fff8dc";
+    ctx.beginPath();
+    ctx.arc(g.bx, g.by, BALL_R, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    if (g.stuck && !g.over) text("Boşluk: topu fırlat", L.x + L.w / 2, L.h / 2 + 60, 34, "#c7c9d1", "center", 700);
+    panel(R, "rgba(34,211,238,0.14)");
+    text("NEON BREAKOUT", R.x + 70, 70, 46, CYAN, "left", 900);
+    stats([["Skor", g.score], ["Bölüm", g.level], ["Can", "●".repeat(Math.max(0, g.lives)) || "-", "#f87171"], ["Rekor", g.best, CYAN]], 150);
+    help(["A / D ya da ← → raketi kaydır", "Boşluk fırlat · ESC kapat"]);
+  }
+
+  function breakout() {
+    const g = { score: 0, over: false, lives: 3, level: 1, hp: [], px: L.x + L.w / 2, bx: 0, by: 0, stuck: true, best: best("breakout") };
+    const ball = { vx: 0, vy: 0 };
+    function layout() {
+      const rows = Math.min(8, 4 + g.level);
+      g.hp = [];
+      for (let r = 0; r < rows; r += 1) {
+        // Üst sıralar ileri bölümlerde iki vuruşta kırılır.
+        for (let c = 0; c < B_COLS; c += 1) g.hp.push(g.level > 1 && r < g.level - 1 ? 2 : 1);
+      }
+      g.stuck = true;
     }
     function launch() {
-      if (!ball.stuck) return;
-      const speed = 420 + level * 45;
-      const angle = (Math.random() * 0.8 - 0.4);
+      if (!g.stuck) return;
+      const speed = 420 + g.level * 45;
+      const angle = Math.random() * 0.8 - 0.4;
       ball.vx = Math.sin(angle) * speed;
       ball.vy = -Math.cos(angle) * speed;
-      ball.stuck = false;
+      g.stuck = false;
     }
     g.update = (dt) => {
       const s = dt / 1000;
       const move = 720 * s;
-      if (held.has("arrowleft") || held.has("a")) paddle.x -= move;
-      if (held.has("arrowright") || held.has("d")) paddle.x += move;
-      paddle.x = Math.max(L.x + paddle.w / 2 + 10, Math.min(L.x + L.w - paddle.w / 2 - 10, paddle.x));
-      if (ball.stuck) {
-        ball.x = paddle.x;
-        ball.y = paddle.y - ball.r - 2;
+      if (held.has("arrowleft") || held.has("a")) g.px -= move;
+      if (held.has("arrowright") || held.has("d")) g.px += move;
+      g.px = Math.max(L.x + PADDLE_W / 2 + 10, Math.min(L.x + L.w - PADDLE_W / 2 - 10, g.px));
+      if (g.stuck) {
+        g.bx = g.px;
+        g.by = PADDLE_Y - BALL_R - 2;
         return;
       }
-      // Alt adımlar: hızlı topta tuğlaların içinden geçmesin.
+      const rows = g.hp.length / B_COLS;
       const steps = Math.ceil(Math.hypot(ball.vx, ball.vy) * s / 6);
       for (let i = 0; i < steps; i += 1) {
-        ball.x += ball.vx * s / steps;
-        ball.y += ball.vy * s / steps;
-        if (ball.x < L.x + ball.r) { ball.x = L.x + ball.r; ball.vx = Math.abs(ball.vx); }
-        if (ball.x > L.x + L.w - ball.r) { ball.x = L.x + L.w - ball.r; ball.vx = -Math.abs(ball.vx); }
-        if (ball.y < ball.r) { ball.y = ball.r; ball.vy = Math.abs(ball.vy); }
-        if (ball.vy > 0 && ball.y + ball.r >= paddle.y && ball.y + ball.r <= paddle.y + 16 && Math.abs(ball.x - paddle.x) <= paddle.w / 2 + ball.r) {
-          // Rakette çarpma noktasına göre açı.
-          const hit = (ball.x - paddle.x) / (paddle.w / 2);
+        g.bx += ball.vx * s / steps;
+        g.by += ball.vy * s / steps;
+        if (g.bx < L.x + BALL_R) { g.bx = L.x + BALL_R; ball.vx = Math.abs(ball.vx); }
+        if (g.bx > L.x + L.w - BALL_R) { g.bx = L.x + L.w - BALL_R; ball.vx = -Math.abs(ball.vx); }
+        if (g.by < BALL_R) { g.by = BALL_R; ball.vy = Math.abs(ball.vy); }
+        if (ball.vy > 0 && g.by + BALL_R >= PADDLE_Y && g.by + BALL_R <= PADDLE_Y + 16 && Math.abs(g.bx - g.px) <= PADDLE_W / 2 + BALL_R) {
+          const hit = (g.bx - g.px) / (PADDLE_W / 2);
           const speed = Math.hypot(ball.vx, ball.vy) * 1.01;
           ball.vx = Math.sin(hit * 1.05) * speed;
           ball.vy = -Math.abs(Math.cos(hit * 1.05) * speed);
-          ball.y = paddle.y - ball.r;
+          g.by = PADDLE_Y - BALL_R;
         }
-        const brick = bricks.find((b) => b.hp > 0 && ball.x + ball.r > b.x && ball.x - ball.r < b.x + BW && ball.y + ball.r > b.y && ball.y - ball.r < b.y + BH);
-        if (brick) {
-          const overlapX = Math.min(ball.x + ball.r - brick.x, brick.x + BW - (ball.x - ball.r));
-          const overlapY = Math.min(ball.y + ball.r - brick.y, brick.y + BH - (ball.y - ball.r));
+        const index = g.hp.findIndex((hp, n) => hp > 0 && g.bx + BALL_R > brickX(n) && g.bx - BALL_R < brickX(n) + BW && g.by + BALL_R > brickY(n) && g.by - BALL_R < brickY(n) + BH);
+        if (index >= 0) {
+          const x = brickX(index);
+          const y = brickY(index);
+          const overlapX = Math.min(g.bx + BALL_R - x, x + BW - (g.bx - BALL_R));
+          const overlapY = Math.min(g.by + BALL_R - y, y + BH - (g.by - BALL_R));
           if (overlapX < overlapY) ball.vx = -ball.vx;
           else ball.vy = -ball.vy;
-          brick.hp -= 1;
-          if (brick.hp <= 0) g.score += brick.value;
+          g.hp[index] -= 1;
+          if (g.hp[index] <= 0) g.score += (rows - Math.floor(index / B_COLS)) * 10;
           break;
         }
-        if (ball.y > L.h + 20) {
-          lives -= 1;
-          if (lives <= 0) { finish(); return; }
-          reset();
+        if (g.by > L.h + 20) {
+          g.lives -= 1;
+          if (g.lives <= 0) { finish(); return; }
+          g.stuck = true;
           return;
         }
       }
-      if (!bricks.some((b) => b.hp > 0)) {
-        level += 1;
+      if (!g.hp.some((hp) => hp > 0)) {
+        g.level += 1;
         g.score += 250;
         layout();
       }
-    };
-    g.draw = () => {
-      panel(L, "rgba(34,211,238,0.1)");
-      bricks.forEach((b) => {
-        if (b.hp <= 0) return;
-        ctx.shadowColor = b.color;
-        ctx.shadowBlur = 12;
-        ctx.fillStyle = b.color;
-        ctx.globalAlpha = b.hp > 1 ? 1 : 0.85;
-        ctx.fillRect(b.x, b.y, BW, BH);
-        if (b.hp > 1) {
-          ctx.strokeStyle = "#fff";
-          ctx.lineWidth = 2;
-          ctx.strokeRect(b.x + 3, b.y + 3, BW - 6, BH - 6);
-        }
-      });
-      ctx.globalAlpha = 1;
-      ctx.shadowColor = GOLD;
-      ctx.shadowBlur = 18;
-      ctx.fillStyle = GOLD;
-      ctx.fillRect(paddle.x - paddle.w / 2, paddle.y, paddle.w, 14);
-      ctx.shadowColor = "#fff";
-      ctx.fillStyle = "#fff8dc";
-      ctx.beginPath();
-      ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.shadowBlur = 0;
-      if (ball.stuck && !g.over) text("Boşluk: topu fırlat", L.x + L.w / 2, L.h / 2 + 60, 34, "#c7c9d1", "center", 700);
-      panel(R, "rgba(34,211,238,0.14)");
-      text("NEON BREAKOUT", R.x + 70, 70, 46, CYAN, "left", 900);
-      stats([["Skor", g.score], ["Bölüm", level], ["Can", "●".repeat(Math.max(0, lives)) || "-", "#f87171"], ["Rekor", best("breakout"), CYAN]], 150);
-      help(["A / D ya da ← → raketi kaydır", "Boşluk fırlat · ESC kapat"]);
     };
     g.key = (event) => {
       const k = event.key.toLowerCase();
@@ -462,20 +469,39 @@
     return g;
   }
 
+  const DRAW = { tetris: drawTetris, snake: drawSnake, breakout: drawBreakout };
+  // Yayına giden alanlar (fonksiyonlar ve iç sayaçlar hariç).
+  const SNAP = {
+    tetris: ["score", "over", "paused", "board", "piece", "upcoming", "lines", "level", "best", "record"],
+    snake: ["score", "over", "body", "food", "best", "record"],
+    breakout: ["score", "over", "lives", "level", "hp", "px", "bx", "by", "stuck", "best", "record"],
+  };
+
+  function render(view) {
+    if (!view || view.screen === "menu") drawMenu(view && view.screen === "menu" ? view : null);
+    else if (DRAW[view.game] && view.state) {
+      DRAW[view.game](view.state);
+      if (view.state.over) drawOver(view.state);
+    }
+  }
+
+  // Şu anki ekranın yayınlanabilir hâli (izleyiciler aynı çizimle çizer).
+  function snapshot() {
+    if (state === "menu" || !game) return { screen: "menu", selected, bests: GAMES.map((item) => best(item.id)) };
+    const out = {};
+    SNAP[game.id].forEach((key) => { out[key] = game[key]; });
+    return { screen: "game", game: game.id, state: out };
+  }
+
   // ---- Döngü ----
   function frame(now) {
     raf = requestAnimationFrame(frame);
     const dt = Math.min(250, now - (last || now));
     last = now;
     if (state === "game" && game && !game.over) game.update(dt);
-    if (state === "menu") drawMenu();
-    else if (game) {
-      game.draw();
-      if (game.over) drawOver();
-    }
+    render(state === "menu" || !game ? null : { screen: "game", game: game.id, state: game });
     if (typeof options.onFrame === "function") options.onFrame();
   }
-
   function open(opts) {
     options = opts || {};
     canvas = options.canvas;
@@ -533,5 +559,19 @@
   }, true);
   window.addEventListener("blur", () => held.clear());
 
-  window.bcdMiniGames = { open, close, isOpen: () => Boolean(window.bcdMiniGameOpen), size: { width: W, height: H } };
+  // İzleyici: başka birinin oyununu verilen canvas'a çizer (oyunu çalıştırmaz).
+  function renderRemote(target, view) {
+    if (!target) return;
+    if (target.width !== W) target.width = W;
+    if (target.height !== H) target.height = H;
+    const own = ctx;
+    ctx = target.getContext("2d");
+    try {
+      render(view);
+    } finally {
+      ctx = own;
+    }
+  }
+
+  window.bcdMiniGames = { open, close, snapshot, renderRemote, isOpen: () => Boolean(window.bcdMiniGameOpen), size: { width: W, height: H } };
 })();
