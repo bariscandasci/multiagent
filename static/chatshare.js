@@ -97,8 +97,11 @@
   function source() {
     if (mine) return { kind: "mine", stream: mine.stream, name: "Ekranınızı", channel: mine.channel };
     if (watching) return { kind: "watch", stream: watching.stream, name: watching.name, channel: watching.channel };
+    // Sesli kanaldaki paylaşım yalnız sesli oda sahnesinin dışındayken (metin kanalı / başka sunucu)
+    // mini önizleme olarak gösterilir; sahnede zaten ortada göründüğü için ikinci kez gösterilmez.
     const voice = window.bcdVoiceState ? window.bcdVoiceState() : null;
-    if (voice && voice.on) {
+    const view = document.body.dataset.view || "";
+    if (voice && voice.on && view !== "voice" && view !== "office") {
       for (const [id, stream] of voiceShares) {
         if (stream.getVideoTracks().some((track) => track.readyState === "live")) {
           return { kind: "voice", stream, name: (window.bcdPeerName && window.bcdPeerName(id)) || "Biri", channel: "" };
@@ -148,6 +151,7 @@
     panel.dataset.mode = mode;
     panel.dataset.kind = src.kind;
     const who = src.kind === "mine" ? "Ekranınızı paylaşıyorsunuz" : src.name + " ekranını paylaşıyor";
+    stage.title = src.kind === "voice" ? "Sesli odaya dönmek için tıklayın" : "";
     const where = src.kind === "voice" ? " · sesli kanal" : mode === "mini" && src.channel ? " · #" + label(src.channel) : "";
     panel.querySelector(".cs-who").textContent = who + where;
     panel.querySelector(".cs-bar-text").textContent = who + where;
@@ -417,8 +421,15 @@
 
   // ---- Kontroller ----
   button.addEventListener("click", () => { startShare(); });
+  // Görünüm değişince (sesli sahne <-> metin kanalı) önizleme kuralı yeniden uygulanır.
+  new MutationObserver(() => render()).observe(document.body, { attributes: true, attributeFilter: ["data-view"] });
   panel.addEventListener("click", (event) => {
     const act = event.target.closest("[data-cs]");
+    // Sesli kanal yayınının önizlemesine tıklayınca sesli oda sahnesine dönülür.
+    if (!act && panel.dataset.kind === "voice" && event.target.closest(".cs-stage") && window.bcdGoToVoice) {
+      window.bcdGoToVoice();
+      return;
+    }
     if (!act) return;
     const name = act.dataset.cs;
     if (name === "stop") stopShare("Ekran paylaşımı durduruldu.");
