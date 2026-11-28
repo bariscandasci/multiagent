@@ -684,7 +684,13 @@ class PresenceHub:
             self.peers[peer_id]["activity"] = activity
             return {"type": "peer", "peer": self.peer_view(peer_id)}
         if kind == "ping":
-            return {"type": "screen_sync", "office_screen_state": self.media_view(), "_direct": True}
+            # İstemci t zaman damgasını geri alır; RTT = now - t.
+            return {
+                "type": "screen_sync",
+                "t": payload.get("t"),
+                "office_screen_state": self.media_view(),
+                "_direct": True,
+            }
         if kind == "game":
             from api.table_games import get_table_games
 

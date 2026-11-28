@@ -110,6 +110,9 @@ def test_home_is_the_command_center():
     assert 'navigator.serviceWorker.register("/sw.js")' in response.text
     assert 'src="/ui.js' in response.text
     assert "window.confirm(" not in response.text
+    assert 'id="voice-ping"' in response.text
+    assert 'id="voice-activity"' not in response.text
+    assert "Sesli sohbet bağlandı" in response.text
     assert "BCD Ofis" in response.text
     assert ">Gönder</button>" in response.text
     assert "Enter: Gönder • Shift+Enter: Yeni satır" in response.text

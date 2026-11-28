@@ -421,14 +421,16 @@
           </section>
           <div id="voice-strip" class="voice-strip voice-card hidden">
             <div class="voice-card-top">
-              <span class="voice-signal" aria-hidden="true"><i data-lucide="wifi" class="h-4 w-4"></i></span>
+              <div class="voice-signal-wrap" id="voice-signal-wrap" title="Bağlantı kalitesi">
+                <span class="voice-ping" id="voice-ping" aria-live="polite">— ms</span>
+                <span class="voice-signal" id="voice-signal" aria-hidden="true"><i data-lucide="wifi" class="h-4 w-4"></i></span>
+              </div>
               <div id="voice-strip-go" class="voice-strip-go" role="button" tabindex="0" title="Sesli odaya dön" aria-label="Sesli odaya dön">
-                <strong>Sesli sohbette</strong>
+                <strong>Sesli sohbet bağlandı</strong>
                 <span id="voice-strip-label">Genel / BCD TECHNOLOGIES</span>
               </div>
               <div class="voice-icons">
                 <button id="sound-open" type="button" aria-label="Ses ayarları" title="Ses ayarları"><i data-lucide="sliders-horizontal" class="h-4 w-4"></i></button>
-                <button id="voice-activity" type="button" aria-label="Ses aktivitesi" title="Ses aktivitesi"><i data-lucide="activity" class="h-4 w-4"></i></button>
                 <button id="voice-speaker" class="sr-only" type="button" aria-label="Hoparlör">Hoparlör</button>
                 <button id="room-leave" type="button" aria-label="Görüşmeyi Sonlandır" title="Görüşmeyi Sonlandır"><i data-lucide="phone-off" class="h-4 w-4"></i></button>
               </div>

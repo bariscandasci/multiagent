@@ -52,6 +52,66 @@
   let localMediaAt = 0;
   let roomMedia = null;
   let activityTick = 0;
+  let lastWsRtt = null;
+  let lastRtcRtt = null;
+  let latencyTimer = 0;
+
+  function latencyQuality(ms) {
+    if (ms == null || !Number.isFinite(ms)) return "unknown";
+    if (ms < 60) return "good";
+    if (ms <= 150) return "ok";
+    return "bad";
+  }
+
+  function paintLatency() {
+    const wrap = document.getElementById("voice-signal-wrap");
+    const ping = document.getElementById("voice-ping");
+    if (!wrap || !ping) return;
+    const preferred = voiceOn && lastRtcRtt != null ? lastRtcRtt : lastWsRtt;
+    const quality = latencyQuality(preferred);
+    wrap.classList.toggle("is-good", quality === "good");
+    wrap.classList.toggle("is-ok", quality === "ok");
+    wrap.classList.toggle("is-bad", quality === "bad");
+    if (preferred == null) {
+      ping.textContent = "— ms";
+      wrap.title = "Bağlantı kalitesi ölçülüyor…";
+      return;
+    }
+    const ms = Math.max(0, Math.round(preferred));
+    ping.textContent = ms + " ms";
+    const parts = [];
+    if (lastWsRtt != null) parts.push("Sunucu " + Math.round(lastWsRtt) + " ms");
+    if (lastRtcRtt != null) parts.push("Ses (WebRTC) " + Math.round(lastRtcRtt) + " ms");
+    const label = quality === "good" ? "İyi" : quality === "ok" ? "Orta" : "Yüksek gecikme";
+    wrap.title = "Bağlantı: " + label + " · " + parts.join(" · ");
+  }
+
+  async function sampleRtcRtt() {
+    if (!voiceOn || !pcs.size) {
+      lastRtcRtt = null;
+      return null;
+    }
+    let best = null;
+    for (const pc of pcs.values()) {
+      if (!pc || pc.connectionState === "closed" || pc.connectionState === "failed") continue;
+      try {
+        const stats = await pc.getStats();
+        stats.forEach((report) => {
+          let seconds = null;
+          if (report.type === "candidate-pair" && report.state === "succeeded" && report.currentRoundTripTime != null) {
+            seconds = Number(report.currentRoundTripTime);
+          } else if (report.type === "remote-inbound-rtp" && report.roundTripTime != null) {
+            seconds = Number(report.roundTripTime);
+          }
+          if (seconds == null || !Number.isFinite(seconds)) return;
+          const ms = Math.round(seconds * 1000);
+          if (best == null || ms < best) best = ms;
+        });
+      } catch (_) { /* stats desteklenmiyor */ }
+    }
+    lastRtcRtt = best;
+    return best;
+  }
 
   function applyRoomMedia(payload) {
     if (!payload) return;
@@ -864,6 +924,13 @@
       return;
     }
     if (payload.type === "screen_sync") {
+      if (payload.t != null) {
+        const sent = Number(payload.t);
+        if (Number.isFinite(sent)) {
+          lastWsRtt = Math.max(0, Date.now() - sent);
+          paintLatency();
+        }
+      }
       if (typeof window.officeSyncScreen === "function") window.officeSyncScreen(payload.office_screen_state);
       else absorbScreen(payload.office_screen_state);
       return;
@@ -1781,6 +1848,14 @@
       const list = window.bcdCommunities && window.bcdCommunities.list ? window.bcdCommunities.list() : [];
       const community = list.find((item) => item.id === owner);
       where.textContent = voiceLabel + " / " + ((community && community.name) || "BCD TECHNOLOGIES");
+    }
+    if (voiceOn) {
+      paintLatency();
+      sampleRtcRtt().then(() => paintLatency());
+    } else {
+      lastRtcRtt = null;
+      const signal = document.getElementById("voice-signal");
+      if (signal) signal.classList.remove("is-live");
     }
   }
 
@@ -3726,8 +3801,8 @@
       if (next !== speaking) {
         speaking = next;
         window.officeSpeaking = next;
-        const activity = document.getElementById("voice-activity");
-        if (activity) activity.classList.toggle("is-live", next);
+        const signal = document.getElementById("voice-signal");
+        if (signal) signal.classList.toggle("is-live", next);
         if (window.paintOfficeBadge) window.paintOfficeBadge();
         sendVoiceState();
         paintRoster();
@@ -3751,14 +3826,24 @@
   window.publishOfficeScreen = publishScreen;
   window.setInterval(() => {
     if (socket && socket.readyState === WebSocket.OPEN) {
-      send({ type: "ping" });
+      send({ type: "ping", t: Date.now() });
+      sampleRtcRtt().then(() => paintLatency());
       return;
     }
+    lastWsRtt = null;
+    lastRtcRtt = null;
+    paintLatency();
     fetch(screenUrl(), { credentials: "same-origin" })
       .then((response) => (response.ok ? response.json() : null))
       .then((body) => { if (body) absorbScreen(body.office_screen_state); })
       .catch(() => {});
   }, 3000);
+  if (!latencyTimer) {
+    latencyTimer = window.setInterval(() => {
+      if (!voiceOn) return;
+      sampleRtcRtt().then(() => paintLatency());
+    }, 4000);
+  }
   window.onOfficeShare = (stream) => { attachShare(stream); };
   window.openChannel = openChannel;
   window.paintChannelNav = paintChannelNav;

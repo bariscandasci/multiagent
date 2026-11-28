@@ -32,6 +32,8 @@ def test_channel_page_and_script_are_served():
     assert "Genel Toplantı Odası" in page.text
     assert ">3D Oda</button>" in page.text
     assert 'src="/collab.js?v=20261128-17"' in page.text
+    assert 'id="voice-ping"' in page.text
+    assert 'id="voice-activity"' not in page.text
     assert 'src="/bots.js?v=20261128-1"' in page.text
     assert 'id="view-bots"' in page.text
     assert 'id="nav-bots"' in page.text
@@ -284,9 +286,10 @@ def test_two_users_and_http_fallback_deliver_screen_media():
                 assert delivered["mode"] == "youtube"
                 assert delivered["video_id"] == "jNQXAC9IVRw"
                 assert delivered["url"] == "https://www.youtube.com/watch?v=jNQXAC9IVRw"
-                first.send_json({"type": "ping"})
+                first.send_json({"type": "ping", "t": 12345})
                 sync = first.receive_json()
                 assert sync["type"] == "screen_sync"
+                assert sync.get("t") == 12345
                 assert sync["office_screen_state"]["video_id"] == "jNQXAC9IVRw"
                 posted = http.post("/api/office/screen", json={
                     "type": "screen_media",

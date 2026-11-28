@@ -22,9 +22,24 @@ body.room-live[data-mode="team"]:not(.members-off) .shell {
 .goal-link, #nav-members { color: #b5bac1; }
 .voice-strip.voice-card { display: block; margin: 0.45rem; padding: 0.65rem 0.6rem 0.55rem; border-radius: 14px; background: #121316; color: #dbdee1; }
 .voice-card-top { display: flex; align-items: center; gap: 0.45rem; }
+.voice-signal-wrap {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 0.08rem; min-width: 2.1rem; flex: none; cursor: default;
+}
+.voice-ping {
+  display: block; font-size: 0.58rem; font-weight: 700; line-height: 1;
+  letter-spacing: 0.01em; color: #23a55a; white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.voice-signal-wrap.is-good .voice-ping,
+.voice-signal-wrap.is-good .voice-signal { color: #23a55a; }
+.voice-signal-wrap.is-ok .voice-ping,
+.voice-signal-wrap.is-ok .voice-signal { color: #faa61a; }
+.voice-signal-wrap.is-bad .voice-ping,
+.voice-signal-wrap.is-bad .voice-signal { color: #f23f43; }
 .voice-signal { color: #23a55a; display: grid; place-items: center; }
+.voice-signal.is-live { filter: drop-shadow(0 0 4px rgba(35, 165, 90, 0.75)); }
 .voice-card-top strong { display: block; color: #23a55a; font-size: 0.84rem; }
-.voice-card-top span { display: block; color: #23a55a; font-size: 0.72rem; }
+.voice-card-top .voice-strip-go span { display: block; color: #23a55a; font-size: 0.72rem; }
 .voice-card-top .voice-icons { margin-left: auto; }
 .voice-actions { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.35rem; margin-top: 0.55rem; }
 .voice-actions button, #room-3d, #room-share, #voice-camera, #sound-open {
@@ -347,8 +362,8 @@ body.room-live .meet-bar .meet-sit, body.room-live .meet-bar .meet-exit { width:
 
 /* Sol alt ses ve profil paneli */
 .voice-card-top { min-width: 0; }
-.voice-card-top > div:not(.voice-icons) { flex: 1; min-width: 0; }
-.voice-card-top > div:not(.voice-icons) span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.voice-card-top > .voice-strip-go { flex: 1; min-width: 0; }
+.voice-card-top > .voice-strip-go span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .voice-icons { display: flex; align-items: center; gap: 0.25rem; flex-shrink: 0; }
 .voice-icons button {
   display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; line-height: 0;
@@ -883,8 +898,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 /* ---- Sol alt ses kartı: kenar çubuğuna tam sığar, hiçbir ikon kesilmez ---- */
 .voice-strip.voice-card { overflow: hidden; max-width: calc(100% - 0.9rem); box-sizing: border-box; }
 .voice-card-top { display: flex; align-items: center; gap: 0.35rem; min-width: 0; width: 100%; }
-.voice-card-top > div:not(.voice-icons) { flex: 1 1 auto; min-width: 0; }
-.voice-card-top > div:not(.voice-icons) strong, .voice-card-top > div:not(.voice-icons) span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.voice-card-top > .voice-strip-go { flex: 1 1 auto; min-width: 0; }
+.voice-card-top > .voice-strip-go strong, .voice-card-top > .voice-strip-go span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .voice-card-top .voice-icons { flex: none; margin-left: 0; gap: 0.15rem; }
 .voice-card-top .voice-icons button, .voice-card-top #sound-open {
   width: 28px; height: 28px; flex: none; padding: 0; border-radius: 8px; background: transparent; color: #b5bac1;
