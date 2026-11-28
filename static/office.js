@@ -1577,7 +1577,9 @@ function syncGamePlay(state, slotId) {
     selectedTileId: keepTile || null,
   };
   if (state.phase !== "play") return;
-  if (state.kind === "okey" || state.kind === "okey101") buildOkeyPlay(group, state);
+  // Klasik Okey 2D DOM masasında oynanır; 3D mesh etkileşimi yok.
+  if (state.kind === "okey") return;
+  if (state.kind === "okey101") buildOkeyPlay(group, state);
   else if (state.kind === "pisti") buildPistiPlay(group, state);
   else if (state.kind === "tavla") buildTavlaPlay(group, state);
 }

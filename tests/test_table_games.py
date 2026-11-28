@@ -175,6 +175,45 @@ def test_classic_okey_rack_and_auto_arrange():
     assert len(filled) == len(table["hands"][human])
 
 
+def test_classic_okey_starts_at_20_and_penalty():
+    games, table, human = _start_okey("okey", bots=3)
+    assert all(table["scores"][p["id"]] == 20 for p in table["players"] if p)
+    winner = human
+    # Normal per bitişi (çift değil): 3+3+4+4 = 14
+    melds = [
+        {"id": "a1", "c": "K", "v": 1, "joker": False},
+        {"id": "a2", "c": "K", "v": 2, "joker": False},
+        {"id": "a3", "c": "K", "v": 3, "joker": False},
+        {"id": "b1", "c": "M", "v": 5, "joker": False},
+        {"id": "b2", "c": "S", "v": 5, "joker": False},
+        {"id": "b3", "c": "L", "v": 5, "joker": False},
+        {"id": "c1", "c": "L", "v": 7, "joker": False},
+        {"id": "c2", "c": "L", "v": 8, "joker": False},
+        {"id": "c3", "c": "L", "v": 9, "joker": False},
+        {"id": "c4", "c": "L", "v": 10, "joker": False},
+        {"id": "d1", "c": "S", "v": 10, "joker": False},
+        {"id": "d2", "c": "S", "v": 11, "joker": False},
+        {"id": "d3", "c": "S", "v": 12, "joker": False},
+        {"id": "d4", "c": "S", "v": 13, "joker": False},
+    ]
+    discard = {"id": "dx", "c": "M", "v": 11, "joker": False}
+    assert len(melds) == 14
+    assert _hand_can_finish_okey(melds, table["secret"]["okey"])
+    table["hands"][winner] = melds + [discard]
+    table["public"]["turn_phase"] = "discard"
+    table["turn"] = next(i for i, p in enumerate(table["players"]) if p and p["id"] == winner)
+    event = games.handle(winner, _peer("Ali"), {"action": "move", "table_id": "okey", "step": "finish", "tile_id": "dx"})
+    assert not event.get("error")
+    assert table["phase"] == "ended"
+    for p in table["players"]:
+        if not p:
+            continue
+        if p["id"] == winner:
+            assert table["scores"][p["id"]] == 20
+        else:
+            assert table["scores"][p["id"]] == 18  # normal bitiş: -2
+
+
 def test_okey101_deal_counts():
     games, table, human = _start_okey("okey101", bots=3)
     counts = sorted(len(table["hands"][p["id"]]) for p in table["players"] if p)

@@ -548,7 +548,10 @@ class TableGames:
             "hand_counts": {seat["id"]: len(table["hands"][seat["id"]]) for seat in self._filled(table)},
         }
         table["turn"] = starter
-        table["scores"] = {seat["id"]: 0 for seat in self._filled(table)}
+        # Klasik Okey: herkes 20 puanla başlar
+        start = 20 if table["kind"] == "okey" else 0
+        table["scores"] = {seat["id"]: start for seat in self._filled(table)}
+        table["secret"]["indicator_shown"] = {seat["id"]: False for seat in self._filled(table)}
 
     def _deal_pisti(self, table: dict[str, Any]) -> None:
         deck = _card_deck()
@@ -673,6 +676,32 @@ class TableGames:
             table["hands"][peer_id] = arranged
             if table["kind"] == "okey":
                 secret.setdefault("racks", {})[peer_id] = rack
+            table["updated_at"] = _now()
+            return {"type": "game", "action": "move", "table_id": table["id"], "state": self.public_state(table["id"], peer_id)}
+
+        if step == "show_indicator":
+            if table["kind"] != "okey":
+                return {"type": "game", "error": "Yalnız klasik Okey.", "_direct": True}
+            ind = secret.get("indicator") or pub.get("indicator")
+            if not ind:
+                return {"type": "game", "error": "Gösterge yok.", "_direct": True}
+            if secret.setdefault("indicator_shown", {}).get(peer_id):
+                return {"type": "game", "error": "Gösterge zaten gösterildi.", "_direct": True}
+            twin = next(
+                (
+                    t
+                    for t in hand
+                    if (not t.get("joker"))
+                    and t.get("c") == ind.get("c")
+                    and t.get("v") == ind.get("v")
+                ),
+                None,
+            )
+            if not twin:
+                return {"type": "game", "error": "Elde gösterge çifti yok.", "_direct": True}
+            secret["indicator_shown"][peer_id] = True
+            table["scores"][peer_id] = table["scores"].get(peer_id, 20) + 1
+            table["log"].append((table["players"][seat]["name"] if seat >= 0 else "Oyuncu") + " gösterge gösterdi (+1).")
             table["updated_at"] = _now()
             return {"type": "game", "action": "move", "table_id": table["id"], "state": self.public_state(table["id"], peer_id)}
 
@@ -985,7 +1014,19 @@ class TableGames:
                 table["scores"][pid] = table["scores"].get(pid, 0) + pen
             table["scores"][winner_id] = table["scores"].get(winner_id, 0)
         else:
-            table["scores"][winner_id] = table["scores"].get(winner_id, 0) + bonus
+            # 20 puan sistemi: normal 2, okey veya çift 4, ikisi birden 8
+            if pairs and okey_discard:
+                penalty = 8
+            elif pairs or okey_discard:
+                penalty = 4
+            else:
+                penalty = 2
+            for seat in self._filled(table):
+                pid = seat["id"]
+                if pid == winner_id:
+                    continue
+                table["scores"][pid] = table["scores"].get(pid, 20) - penalty
+            table["log"].append("Rakiplerden " + str(penalty) + " puan düşüldü.")
 
     def _move_pisti(self, table: dict[str, Any], peer_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         hand = table["hands"].setdefault(peer_id, [])

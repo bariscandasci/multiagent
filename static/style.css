@@ -1580,9 +1580,126 @@ body.chat-open[data-view="office"] #view-channels #message-search { width: 130px
 #game-root input,
 #game-root label,
 #game-root .game-setup,
-#game-root .game-setup-card {
+#game-root .game-setup-card,
+#game-root .okey-board,
+#game-root .okey-tile,
+#game-root .okey-well,
+#game-root .okey-stock,
+#game-root .okey-finish-zone,
+#game-root .okey-discard-zone,
+#game-root .okey-left-take {
   pointer-events: auto;
 }
+
+/* ---- 2D Klasik Okey Masası ---- */
+.okey-board {
+  position: absolute; inset: 0; z-index: 48; display: grid; place-items: center;
+  padding: 0.75rem; background: rgba(6, 10, 8, 0.35); backdrop-filter: blur(2px);
+}
+.okey-board.hidden { display: none !important; }
+.okey-felt {
+  position: relative; width: min(980px, 96vw); height: min(640px, calc(100vh - 5.5rem));
+  border-radius: 28px; padding: 0.85rem;
+  background:
+    radial-gradient(120% 90% at 50% 40%, #1f7a4a 0%, #0f5132 55%, #0a3d26 100%);
+  border: 3px solid #c9a227;
+  box-shadow: 0 24px 60px rgba(0,0,0,0.55), inset 0 0 80px rgba(0,0,0,0.25);
+}
+.okey-seat {
+  position: absolute; display: flex; align-items: center; gap: 0.45rem;
+  padding: 0.35rem 0.55rem; border-radius: 14px;
+  background: rgba(8, 20, 14, 0.72); color: #f3ffe9; border: 1px solid rgba(255,255,255,0.08);
+}
+.okey-seat.is-turn {
+  box-shadow: 0 0 0 2px #f0c14b, 0 0 18px rgba(34, 197, 94, 0.65);
+}
+.okey-seat-top { top: 0.7rem; left: 50%; transform: translateX(-50%); }
+.okey-seat-left { left: 0.7rem; top: 38%; }
+.okey-seat-right { right: 0.7rem; top: 38%; flex-direction: row-reverse; }
+.okey-avatar {
+  width: 2.1rem; height: 2.1rem; border-radius: 50%; display: grid; place-items: center;
+  background: linear-gradient(145deg, #334155, #0f172a); font-weight: 800;
+}
+.okey-seat-meta { display: flex; flex-direction: column; gap: 0.1rem; font-size: 0.78rem; }
+.okey-seat-meta strong { font-size: 0.9rem; }
+.okey-discard-slot {
+  width: 2.4rem; height: 3.2rem; border-radius: 0.45rem;
+  background: rgba(0,0,0,0.2); border: 1px dashed rgba(255,255,255,0.2);
+}
+.okey-discard-slot .okey-tile { width: 100%; height: 100%; }
+.okey-center {
+  position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%);
+  display: flex; align-items: center; gap: 0.85rem;
+}
+.okey-stock {
+  width: 4.2rem; height: 5.4rem; border-radius: 0.55rem; border: 0; cursor: pointer;
+  background: linear-gradient(160deg, #1e3a8a, #0f172a); color: #e2e8f0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.2rem;
+  box-shadow: 0 10px 22px rgba(0,0,0,0.35);
+}
+.okey-stock em { font-style: normal; font-size: 0.7rem; opacity: 0.8; }
+.okey-stock strong { font-size: 1.2rem; }
+.okey-indicator { width: 2.6rem; height: 3.5rem; }
+.okey-finish-zone {
+  min-width: 4.2rem; height: 3.5rem; border-radius: 0.55rem; display: grid; place-items: center;
+  border: 2px dashed #f0c14b; color: #fde68a; font-weight: 800; font-size: 0.78rem;
+  background: rgba(120, 53, 15, 0.35);
+}
+.okey-self {
+  position: absolute; left: 0.75rem; right: 0.75rem; bottom: 0.55rem;
+  display: flex; flex-direction: column; gap: 0.4rem;
+}
+.okey-self-meta {
+  display: flex; align-items: center; gap: 0.65rem; color: #ecfdf5; font-size: 0.82rem;
+}
+.okey-discard-zone {
+  align-self: flex-end; margin-bottom: -0.2rem; padding: 0.35rem 0.85rem; border-radius: 10px;
+  border: 1px dashed #86efac; color: #bbf7d0; font-weight: 700; font-size: 0.75rem;
+  background: rgba(6, 40, 24, 0.55);
+}
+.okey-rack {
+  display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); grid-template-rows: repeat(2, 3.35rem);
+  gap: 0.22rem; padding: 0.55rem 0.6rem; border-radius: 14px;
+  background:
+    linear-gradient(180deg, rgba(90, 55, 30, 0.95), rgba(48, 28, 14, 0.98)),
+    repeating-linear-gradient(90deg, rgba(255,255,255,0.03) 0 2px, transparent 2px 8px);
+  border: 2px solid #5b3a1e; box-shadow: inset 0 1px 0 rgba(255,255,255,0.12), 0 12px 28px rgba(0,0,0,0.35);
+}
+.okey-well {
+  border-radius: 0.4rem; background: rgba(0,0,0,0.18);
+  border: 1px solid rgba(255,255,255,0.06); position: relative;
+}
+.okey-tile {
+  position: absolute; inset: 0.08rem; border-radius: 0.4rem; cursor: grab;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: linear-gradient(180deg, #fffaf0, #e8dcc4); box-shadow: 0 2px 6px rgba(0,0,0,0.25);
+  user-select: none; touch-action: none;
+}
+.okey-tile.is-dragging { opacity: 0.35; }
+.okey-tile b { font-size: 1.05rem; line-height: 1; font-weight: 800; }
+.okey-tile em { font-style: normal; font-size: 0.7rem; margin-top: 0.1rem; }
+.okey-tile.is-red b, .okey-tile.is-red em { color: #c62828; }
+.okey-tile.is-blue b, .okey-tile.is-blue em { color: #1565c0; }
+.okey-tile.is-black b, .okey-tile.is-black em { color: #111; }
+.okey-tile.is-orange b, .okey-tile.is-orange em { color: #e65100; }
+.okey-tile.is-joker b, .okey-tile.is-joker em { color: #6a1b9a; }
+.okey-star {
+  position: absolute; top: 0.12rem; right: 0.14rem; width: 0.85rem; height: 0.85rem;
+  border-radius: 50%; background: #d4af37; color: #1a1208; font-style: normal;
+  font-size: 0.55rem; display: grid; place-items: center; font-weight: 800;
+}
+.okey-toolbar { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.okey-toolbar button {
+  border: 0; border-radius: 10px; padding: 0.45rem 0.75rem; cursor: pointer; font-weight: 800;
+  background: rgba(15, 23, 42, 0.88); color: #f8fafc; border: 1px solid rgba(212,175,55,0.35);
+}
+.okey-toolbar #okey-btn-finish { background: linear-gradient(180deg, #16a34a, #166534); border-color: transparent; }
+.okey-drag-ghost {
+  position: fixed; z-index: 120; width: 2.5rem; height: 3.3rem; pointer-events: none;
+  transform: translate(-50%, -60%); filter: drop-shadow(0 12px 18px rgba(0,0,0,0.45));
+}
+.okey-drag-ghost.hidden { display: none !important; }
+.okey-drag-ghost .okey-tile { position: relative; inset: 0; width: 100%; height: 100%; }
 .game-join-bar {
   position: absolute; right: 1rem; bottom: 5.2rem; z-index: 45; display: flex; align-items: center; gap: 0.55rem;
   padding: 0.55rem 0.75rem; border-radius: 14px; background: linear-gradient(145deg, rgba(42,26,16,0.96), rgba(20,14,10,0.96));
