@@ -335,6 +335,17 @@
       paintFull();
     });
     document.addEventListener("fullscreenchange", paintFull);
+    // Sesli sahneden çıkılınca (3D oda, metin kanalı, başka topluluk) sahne tam ekranı ve
+    // uygulama içi tam sahne modu kapanır: kenar çubukları ve "Sesli sohbette" paneli geri gelir.
+    new MutationObserver(() => {
+      if (document.body.dataset.view === "voice") return;
+      const fullEl = document.fullscreenElement;
+      if (fullEl && fullEl.closest && fullEl.closest("#view-voice")) document.exitFullscreen().catch(() => {});
+      if (document.body.classList.contains("stage-full")) {
+        document.body.classList.remove("stage-full");
+        paintFull();
+      }
+    }).observe(document.body, { attributes: true, attributeFilter: ["data-view"] });
     document.addEventListener("keydown", (event) => {
       if (event.key === "Escape" && document.body.classList.contains("stage-full")) {
         document.body.classList.remove("stage-full");
