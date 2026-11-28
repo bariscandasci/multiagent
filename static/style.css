@@ -1443,6 +1443,69 @@ a.msg-embed-title:hover { text-decoration: underline; }
 .voice-strip-go:focus-visible { outline: 2px solid #23a55a; outline-offset: 2px; border-radius: 6px; }
 .voice-card-top .voice-icons { cursor: default; }
 
+/* ---- Sesli oda: Daha fazla seçenek (layout) popover ---- */
+.stage-more-wrap { position: relative; display: flex; align-items: center; }
+.stage-layout-pop {
+  position: absolute; left: 50%; bottom: calc(100% + 12px); transform: translateX(-50%);
+  z-index: 50; width: min(17.5rem, 78vw); padding: 0.4rem;
+  border-radius: 12px; background: #1e1f22; color: #dbdee1;
+  border: 1px solid rgba(255,255,255,0.06);
+  box-shadow: 0 16px 40px rgba(0,0,0,0.55), 0 0 0 1px rgba(0,0,0,0.25);
+}
+.stage-layout-pop[hidden] { display: none !important; }
+.stage-layout-item {
+  position: relative; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
+  margin: 0; padding: 0.55rem 0.65rem; border-radius: 8px; cursor: pointer;
+  font-size: 0.84rem; color: #dbdee1; user-select: none;
+}
+.stage-layout-item:hover { background: rgba(255,255,255,0.05); color: #fff; }
+.stage-layout-item input {
+  position: absolute; opacity: 0; width: 0; height: 0; pointer-events: none;
+}
+.stage-layout-check {
+  flex: none; width: 18px; height: 18px; border-radius: 4px;
+  border: 1.5px solid rgba(255,255,255,0.22); background: transparent;
+  display: grid; place-items: center;
+}
+.stage-layout-check::before {
+  content: ""; width: 10px; height: 6px; border-left: 2px solid #fff; border-bottom: 2px solid #fff;
+  transform: rotate(-45deg) translate(0, -1px); opacity: 0;
+}
+.stage-layout-item input:checked + .stage-layout-check {
+  background: #5865f2; border-color: #5865f2;
+}
+.stage-layout-item input:checked + .stage-layout-check::before { opacity: 1; }
+.stage-layout-sep {
+  margin: 0.35rem 0.45rem; border: 0; border-top: 1px solid rgba(255,255,255,0.08);
+}
+.stage-layout-settings {
+  width: 100%; display: flex; align-items: center; gap: 0.55rem;
+  margin: 0; padding: 0.55rem 0.65rem; border: 0; border-radius: 8px;
+  background: transparent; color: #dbdee1; font: inherit; font-size: 0.84rem; cursor: pointer; text-align: left;
+}
+.stage-layout-settings:hover { background: rgba(255,255,255,0.05); color: #fff; }
+.stage-layout-settings svg { flex: none; opacity: 0.9; }
+#stage-more[aria-expanded="true"] { background: #2d303a; color: #fff; }
+
+/* Spotlight / Odak düzeni */
+.stage-card.is-spotlight .stage-grid {
+  display: flex !important; flex-direction: column; gap: 0.55rem; padding: 0.65rem;
+  align-content: stretch; justify-content: stretch;
+}
+.stage-card.is-spotlight .stage-grid .voice-tile.is-focus {
+  flex: 1 1 auto; min-height: 0; width: 100%; max-height: none; aspect-ratio: auto;
+}
+.stage-card.is-spotlight .stage-spot-strip {
+  flex: none; display: flex; gap: 0.45rem; min-height: 96px; max-height: 120px; overflow-x: auto;
+}
+.stage-card.is-spotlight .stage-spot-strip .voice-tile {
+  flex: 0 0 min(28%, 180px); width: min(28%, 180px); aspect-ratio: 16 / 9; max-height: 120px;
+}
+.stage-card.hide-self-share #stage-share-video,
+.stage-card.hide-self-share .stage-share-label { display: none !important; }
+.stage-card.hide-self-share.has-share .stage-grid { display: grid; pointer-events: auto; }
+.stage-card.hide-self-share.has-share.is-spotlight .stage-grid { display: flex !important; }
+
 /* ---- Sesli oda: dengeli, ekrana sığan katılımcı kartları ---- */
 .stage-card.has-grid .stage-grid {
   align-content: center; justify-content: center; grid-auto-rows: auto; grid-template-rows: none;

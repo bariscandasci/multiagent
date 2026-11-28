@@ -31,13 +31,18 @@ def test_channel_page_and_script_are_served():
     assert 'id="nav-projeler"' in page.text
     assert "Genel Toplantı Odası" in page.text
     assert ">3D Oda</button>" in page.text
-    assert 'src="/collab.js?v=20261128-22"' in page.text
+    assert 'src="/collab.js?v=20261128-23"' in page.text
     assert 'id="dm-call-panel"' in page.text
     assert 'id="dm-call-hangup"' in page.text
+    assert 'id="stage-more"' in page.text
+    assert 'id="stage-layout-pop"' in page.text
+    assert 'data-stage-pref="grid"' in page.text
     assert 'id="voice-ping"' in page.text
     assert 'id="voice-activity"' not in page.text
     assert "showVoiceSurface" in script.text
     assert "paintDmCallPanel" in script.text
+    assert "STAGE_PREFS_KEY" in script.text
+    assert "filterStageList" in script.text
     assert 'src="/bots.js?v=20261128-1"' in page.text
     assert 'id="view-bots"' in page.text
     assert 'id="nav-bots"' in page.text

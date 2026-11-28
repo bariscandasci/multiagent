@@ -1591,6 +1591,48 @@
     }));
   }
 
+  const STAGE_PREFS_KEY = "bcd-stage-layout";
+  const STAGE_PREF_DEFAULTS = {
+    grid: true,
+    showSelfCam: true,
+    showSelfShare: false,
+    showAudioOnly: true,
+    prioritizeSpeakers: false,
+  };
+  function loadStagePrefs() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(STAGE_PREFS_KEY) || "{}");
+      return Object.assign({}, STAGE_PREF_DEFAULTS, raw && typeof raw === "object" ? raw : {});
+    } catch (error) {
+      return Object.assign({}, STAGE_PREF_DEFAULTS);
+    }
+  }
+  let stagePrefs = loadStagePrefs();
+  function saveStagePrefs() {
+    try { localStorage.setItem(STAGE_PREFS_KEY, JSON.stringify(stagePrefs)); } catch (error) { /* kapalı */ }
+  }
+  function selfShareLive() {
+    return Boolean(shareStream && shareStream.getVideoTracks().some((track) => track.readyState === "live"));
+  }
+  function filterStageList(list) {
+    let rows = (list || []).slice();
+    if (!stagePrefs.showSelfCam) rows = rows.filter((person) => !person.self);
+    if (!stagePrefs.showAudioOnly) {
+      const keep = rows.filter((person) => liveVideo(person));
+      if (keep.length) rows = keep;
+    }
+    if (stagePrefs.prioritizeSpeakers) {
+      rows.sort((a, b) => Number(Boolean(b.speaking)) - Number(Boolean(a.speaking)));
+    }
+    return rows;
+  }
+  function pickSpotlightFocus(rows, media) {
+    if (media && (document.getElementById("stage-share-video") || document.getElementById("stage-youtube"))) {
+      return null; // odak medya / paylaşım ekranı
+    }
+    return rows.find((person) => person.speaking) || rows.find((person) => liveVideo(person)) || rows[0] || null;
+  }
+
   function paintStage(list) {
     const card = document.getElementById("stage-card");
     if (!card) return;
@@ -1601,15 +1643,37 @@
       grid.className = "stage-grid";
       card.appendChild(grid);
     }
-    const media = card.classList.contains("has-media") || card.classList.contains("has-share");
+    const sharingSelf = selfShareLive();
+    card.classList.toggle("hide-self-share", sharingSelf && !stagePrefs.showSelfShare);
+    const media = card.classList.contains("has-media") || (card.classList.contains("has-share") && !(sharingSelf && !stagePrefs.showSelfShare));
+    const rows = filterStageList(list);
     const cams = list.filter(liveVideo);
+    const spotlight = !stagePrefs.grid;
+    card.classList.toggle("is-spotlight", spotlight && rows.length > 0);
     // Medya açıkken kamera görüntüleri şeritte; ızgaradaki kartlar (gizli) görüntüsüz çizilir.
-    grid.replaceChildren(...list.map((person) => participantTile(media ? Object.assign({}, person, { video: null }) : person)));
-    grid.dataset.count = String(Math.min(list.length, 10));
-    card.classList.toggle("has-grid", list.length > 0);
+    const tileOf = (person) => participantTile(media ? Object.assign({}, person, { video: null }) : person);
+    if (spotlight && rows.length) {
+      const focus = pickSpotlightFocus(rows, media);
+      grid.replaceChildren();
+      if (focus) {
+        const focusTile = tileOf(focus);
+        focusTile.classList.add("is-focus");
+        grid.append(focusTile);
+      }
+      const strip = document.createElement("div");
+      strip.className = "stage-spot-strip";
+      rows.filter((person) => !focus || person.key !== focus.key).forEach((person) => strip.append(tileOf(person)));
+      if (strip.childNodes.length) grid.append(strip);
+      grid.dataset.count = "1";
+    } else {
+      grid.replaceChildren(...rows.map(tileOf));
+      grid.dataset.count = String(Math.min(rows.length, 10));
+    }
+    card.classList.toggle("has-grid", rows.length > 0 || (sharingSelf && stagePrefs.showSelfShare));
     paintCamStrip(card, cams, media);
   }
   window.bcdRepaintStage = () => paintStage(voiceParticipants());
+  window.bcdStagePrefs = () => Object.assign({}, stagePrefs);
 
   // Her sesli kanalın altında yalnız o kanaldakiler: avatar, ad, mikrofon / kulaklık durumu.
   // Varsayılan sunucunun ve tüm toplulukların sesli kanalları aynı satırı kullanır.
@@ -3770,6 +3834,7 @@
       stream.getTracks().forEach((track) => track.stop());
       if (window.officeStopMyShare) window.officeStopMyShare();
       stopped = true;
+      paintStage(voiceParticipants());
     }
     if (stopped && reason) note(reason);
   }
@@ -4063,6 +4128,7 @@
   async function attachShare(stream) {
     shareStream = stream;
     const video = stream && stream.getVideoTracks()[0];
+    paintStage(voiceParticipants());
     if (!video) return;
     for (const id of peers.keys()) {
       // Yayın yalnız aynı sesli kanaldakilere gider; sesli kanalda olmayan kimse almaz.
@@ -4451,6 +4517,57 @@
   document.getElementById("room-leave").addEventListener("click", (event) => {
     event.stopPropagation();
     leaveVoice();
+  });
+
+  // Sesli oda "Daha fazla seçenek" (ızgara / spotlight tercihleri).
+  function syncStagePrefUi() {
+    document.querySelectorAll("[data-stage-pref]").forEach((input) => {
+      const key = input.getAttribute("data-stage-pref");
+      if (key && key in stagePrefs) input.checked = Boolean(stagePrefs[key]);
+    });
+  }
+  function setStageLayoutOpen(open) {
+    const pop = document.getElementById("stage-layout-pop");
+    const btn = document.getElementById("stage-more");
+    if (!pop || !btn) return;
+    pop.hidden = !open;
+    btn.setAttribute("aria-expanded", open ? "true" : "false");
+  }
+  syncStagePrefUi();
+  const stageMore = document.getElementById("stage-more");
+  if (stageMore) {
+    stageMore.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const pop = document.getElementById("stage-layout-pop");
+      setStageLayoutOpen(Boolean(pop && pop.hidden));
+    });
+  }
+  document.querySelectorAll("[data-stage-pref]").forEach((input) => {
+    input.addEventListener("change", () => {
+      const key = input.getAttribute("data-stage-pref");
+      if (!key || !(key in stagePrefs)) return;
+      stagePrefs[key] = Boolean(input.checked);
+      saveStagePrefs();
+      paintStage(voiceParticipants());
+    });
+  });
+  const stageLayoutSettings = document.getElementById("stage-layout-settings");
+  if (stageLayoutSettings) {
+    stageLayoutSettings.addEventListener("click", (event) => {
+      event.stopPropagation();
+      setStageLayoutOpen(false);
+      const sound = document.getElementById("sound-open");
+      if (sound) sound.click();
+    });
+  }
+  document.addEventListener("pointerdown", (event) => {
+    const pop = document.getElementById("stage-layout-pop");
+    if (!pop || pop.hidden) return;
+    if (event.target.closest("#stage-layout-pop, #stage-more")) return;
+    setStageLayoutOpen(false);
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") setStageLayoutOpen(false);
   });
 
   // DM sohbet içi arama paneli: mevcut ses/kamera/ekran butonlarını tetikler.
