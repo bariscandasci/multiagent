@@ -31,7 +31,7 @@ def test_channel_page_and_script_are_served():
     assert 'id="nav-projeler"' in page.text
     assert "Genel Toplantı Odası" in page.text
     assert ">3D Oda</button>" in page.text
-    assert 'src="/collab.js?v=20261128-23"' in page.text
+    assert 'src="/collab.js?v=20261129-02"' in page.text
     assert 'id="dm-call-panel"' in page.text
     assert 'id="dm-call-hangup"' in page.text
     assert 'id="stage-more"' in page.text

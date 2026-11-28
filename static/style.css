@@ -3441,7 +3441,8 @@ body.stage-focus .stage-card.has-cams .stage-watch-corner { right: 12px; bottom:
   .settings-pane:not([hidden]) { animation: bcd-fade-in 150ms ease-out both; }
 
   /* 4. Sunucu / DM / görünüm geçişi: kanal listesi ve orta alan hafif fade + kayma. */
-  .bcd-swap { animation: bcd-swap-in 150ms ease-out both; }
+  /* "backwards": bittikten sonra transform kalmaz; yoksa içerideki sabit (fixed) bar bu kapsayıcıya göre konumlanır. */
+  .bcd-swap { animation: bcd-swap-in 150ms ease-out backwards; }
   .nav-btn::before { transition: transform 180ms var(--bcd-spring), opacity 180ms ease-out; }
   .voice-roster li.is-enter { animation: bcd-row-in 180ms var(--bcd-spring) both; }
 }
@@ -3456,3 +3457,9 @@ button.action-pill-item:hover { background: rgba(212,175,55,0.14); }
 .action-pill-item kbd { min-width: 22px; height: 22px; padding: 0 5px; display: inline-grid; place-items: center; border-radius: 6px; background: #d4af37; color: #1a1406; font: 700 0.72rem/1 ui-monospace, monospace; }
 /* Monitör odak modunda yürüyüş / kamera ipuçları gizlenir. */
 body.is-monitor-mode #camera-hud, body.is-monitor-mode .office-return, body.is-monitor-mode .look-veil, body.is-monitor-mode #room-chat { display: none !important; }
+
+/* 3D oda alt kontrol barı: ekranın altına sabit, sahne alanının tam ortasında ve kenardan
+   ferah (pencere / görev çubuğu tarafından kesilmez). Aksiyon rozeti hemen üstünde. */
+/* Ortalama "translate" ile: transform'u değiştiren giriş animasyonları ortalamayı bozmasın. */
+body.room-live .meet-bar { position: fixed; left: var(--office-cx, 50%); bottom: 1.4rem; transform: none; translate: -50% 0; z-index: 30; margin: 0; }
+body.room-live .action-pill { position: fixed; left: var(--office-cx, 50%); bottom: calc(1.4rem + 76px); transform: none; translate: -50% 0; }

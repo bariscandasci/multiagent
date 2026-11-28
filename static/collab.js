@@ -904,6 +904,10 @@
       onChannelRemoved(payload.channel);
       return;
     }
+    if (payload.type === "pc_game") {
+      if (payload.id !== selfId && window.officePcGame) window.officePcGame(payload);
+      return;
+    }
     if (payload.type === "pose") {
       if (!payload.id || payload.id === selfId || !peers.has(payload.id)) return;
       peers.set(payload.id, Object.assign(peers.get(payload.id), payload));
@@ -4261,6 +4265,8 @@
     if (roomMedia) applyRoomMedia(roomMedia);
   };
   window.onOfficePose = (pose) => send(Object.assign({ type: "pose" }, pose));
+  // Oyun Odası bilgisayarı: oynanan mini oyunun canlı karesi aynı odadakilere gider.
+  window.onOfficePcGame = (frame) => send(Object.assign({ type: "pc_game" }, frame));
   window.onOfficeControl = (payload) => {
     if (socket && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(payload));
   };

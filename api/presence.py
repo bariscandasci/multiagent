@@ -227,7 +227,8 @@ def _clamp(value: Any, bounds: tuple[float, float], fallback: float) -> float:
 
 DEFAULT_OFFICE = "bcd"
 WELCOME_MESSAGES = 50
-OFFICE_EVENTS = {"pose", "screen_media", "screen_sync", "media"}
+OFFICE_EVENTS = {"pose", "screen_media", "screen_sync", "media", "pc_game"}
+PC_GAME_MAX = 16000  # bir oyun karesinin en büyük JSON boyutu (bayt)
 
 
 def _community_key(channel: str) -> bool:
@@ -703,6 +704,17 @@ class PresenceHub:
                 peer["room_id"] = room
                 peer["scene"] = room
             return {"type": "pose", **self._motion(peer_id)}
+        if kind == "pc_game":
+            # Oyun Odası bilgisayarında oynanan mini oyunun canlı karesi: yalnız aynı ofise gider,
+            # sunucuda saklanmaz. view None ise masa bekleme ekranına döner.
+            desk = payload.get("desk")
+            view = payload.get("view")
+            if not isinstance(desk, int) or not 0 <= desk < 16:
+                return None
+            if view is not None:
+                if not isinstance(view, dict) or len(json.dumps(view, separators=(",", ":"))) > PC_GAME_MAX:
+                    return None
+            return {"type": "pc_game", "id": peer_id, "desk": desk, "scene": _scene(payload.get("scene")), "view": view}
         if kind == "voice":
             peer = self.peers[peer_id]
             wanted = bool(payload.get("voice"))

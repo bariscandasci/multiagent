@@ -325,9 +325,7 @@ function lathe(parent, points, material, y, depthScale) {
 
 // createRoundedBox tabanı yüksekliğin yarısından başlar; avatar parçaları için merkezli sürüm.
 function centeredBox(w, h, d, radius, bevel) {
-  const geometry = createRoundedBox(w, h, d, radius, bevel);
-  geometry.translate(0, -h, 0);
-  return geometry;
+  return createRoundedBox(w, h, d, radius, bevel);
 }
 
 function shade(hex, amount) {
@@ -1156,6 +1154,8 @@ function clearGameRoom() {
     indexSeats();
   }
   Object.keys(gameTableMeta).forEach((key) => { delete gameTableMeta[key]; });
+  pcGroups.length = 0;
+  spectated.forEach((entry, desk) => stopSpectate(desk));
   if (window.bcdGameOffer) window.bcdGameOffer("");
 }
 
@@ -1193,8 +1193,8 @@ function buildGameTable(def) {
   [[-0.9, -0.9], [0.9, -0.9], [-0.9, 0.9], [0.9, 0.9]].forEach(([lx, lz]) => {
     addMesh(group, new THREE.CylinderGeometry(0.08, 0.11, 0.7, 14), wood, lx, 0.35, lz);
   });
-  addMesh(group, createRoundedBox(2.35, 0.14, 2.35, 0.16, 3), wood, 0, 0.74, 0);
-  const felt = addMesh(group, createRoundedBox(1.95, 0.04, 1.95, 0.12, 2), cloth, 0, 0.84, 0, false);
+  addMesh(group, createRaisedBox(2.35, 0.14, 2.35, 0.16, 3), wood, 0, 0.74, 0);
+  const felt = addMesh(group, createRaisedBox(1.95, 0.04, 1.95, 0.12, 2), cloth, 0, 0.84, 0, false);
   felt.userData.kind = "game-table";
   felt.userData.gameSlot = def.id;
   felt.userData.gameLabel = def.label;
@@ -1269,6 +1269,9 @@ function makeControllerTable(parent, x, z) {
   blockFrom(group, { game: true });
 }
 
+// Oyun odası bilgisayar masaları (masa sırası = yayın kimliği).
+const pcGroups = [];
+
 function makeGamingSetup(parent, x, accent) {
   // Arka duvara yaslı geniş masa; oyuncu duvara (−z) bakar.
   const group = new THREE.Group();
@@ -1310,6 +1313,8 @@ function makeGamingSetup(parent, x, accent) {
   group.userData.kind = "pc";
   group.userData.pcSeat = seat;
   group.userData.faces = faces;
+  pcGroups.push(group);
+  return group;
 }
 
 function makeGamingChair(parent, x, z, yaw, accent) {
@@ -1325,11 +1330,15 @@ function makeGamingChair(parent, x, z, yaw, accent) {
   }
   addMesh(group, new THREE.CylinderGeometry(0.03, 0.035, 0.34, 10), dark, 0, 0.24, 0, false);
   addMesh(group, createRoundedBox(0.52, 0.1, 0.5, 0.05, 2), dark, 0, 0.44, 0);
-  // Sırt alt kenarı oturağın arka kenarına değer (oturak üstü 0.49).
-  addMesh(group, createRoundedBox(0.5, 0.74, 0.1, 0.05, 2), dark, 0, 0.84, -0.22);
-  addMesh(group, new THREE.BoxGeometry(0.16, 0.64, 0.02), trim, 0, 0.86, -0.165, false);
-  addMesh(group, createRoundedBox(0.3, 0.12, 0.08, 0.04, 2), trim, 0, 1.12, -0.16, false);
-  [-1, 1].forEach((side) => addMesh(group, createRoundedBox(0.06, 0.04, 0.3, 0.015, 1), dark, side * 0.27, 0.66, 0, false));
+  // Sırt yastığı oturağın hemen üstünden (0.49) başlar, kolçakların arasında kalır; renkli
+  // omurga şeridi sırtın önünde ve sırttan kısa.
+  addMesh(group, createRoundedBox(0.48, 0.6, 0.1, 0.05, 2), dark, 0, 0.8, -0.22);
+  addMesh(group, new THREE.BoxGeometry(0.14, 0.44, 0.02), trim, 0, 0.8, -0.165, false);
+  addMesh(group, createRoundedBox(0.28, 0.1, 0.08, 0.04, 2), trim, 0, 1.05, -0.17, false);
+  [-1, 1].forEach((side) => {
+    addMesh(group, new THREE.BoxGeometry(0.04, 0.16, 0.04), dark, side * 0.27, 0.57, -0.02, false);
+    addMesh(group, createRoundedBox(0.06, 0.04, 0.3, 0.015, 1), dark, side * 0.27, 0.66, 0, false);
+  });
   parent.add(group);
   return group;
 }
@@ -1464,7 +1473,7 @@ function buildGameRoom() {
   makeControllerTable(gameRoomGroup, -7.3, 0);
   // Arka duvar: oyuncu istasyonları (L masa, çift monitör, RGB kasa, oyuncu koltuğu)
   const rgb = [0xa855f7, 0x22d3ee, LOUNGE_GOLD, 0xa855f7];
-  GAMING_SETUPS.forEach((x, index) => makeGamingSetup(gameRoomGroup, x, rgb[index]));
+  GAMING_SETUPS.forEach((x, index) => { makeGamingSetup(gameRoomGroup, x, rgb[index]).userData.desk = index; });
   // Ön duvar: konsol rafı ve iki arcade makinesi
   makeConsoleShelf(gameRoomGroup, 2.2, 8.55);
   makeArcade(gameRoomGroup, -7.6, 8.35, 0x22d3ee);
@@ -1587,11 +1596,24 @@ function applyOfficeTheme(name) {
       founder.position.set(spot.x, 0, spot.z);
     }
     previousSafePosition = null;
-    if (camMode === "third") {
+    // Kamera ve bakış açıları yeni konuma göre anında yeniden kurulur (eski odadan kalan
+    // geçiş / odak / serbest kamera konumu taşınmaz).
+    glide = null;
+    camBlend = null;
+    if (camMode === "free" || camMode === "monitor" || camMode === "table") setCameraMode("third", { instant: true });
+    if (controls) controls.enabled = false;
+    if (camMode === "first") {
+      camYaw = founder.rotation.y;
+      camPitch = 0;
+    } else {
+      camMode = "third";
+      followFounder = true;
+      camYaw = founder.rotation.y + Math.PI;
+      camPitch = 0.28;
       thirdGoal = behindFounder();
-      camBlend = camera ? { fromPos: camera.position.clone(), fromQuat: camera.quaternion.clone(), t: 0 } : null;
     }
-    if (camMode === "free") freePos.copy(camera.position);
+    finishCameraBlend();
+    paintCameraHud();
   }
   clearForeignRemotes();
   poseStamp = 0;
@@ -1863,13 +1885,22 @@ function createRoundedBox(w, h, d, radius = 0.06, bevel = 2) {
     curveSegments: 6,
   });
   geom.rotateX(-Math.PI / 2);
-  geom.translate(0, h / 2, 0);
+  // Kutu verilen y'de ortalanır (taban = y - h/2). Önceden taban y + h/2'deydi: uzun parçalar
+  // (koltuk sırtları, tezgâhlar) kendi yüksekliği kadar havada duruyordu.
+  geom.translate(0, -h / 2, 0);
   geom.computeVertexNormals();
   return geom;
 }
 
+// Oyun masası ve taşları eski yerleşime göre ayarlı: onlar için tabanı y + h/2'de kalan sürüm.
+function createRaisedBox(w, h, d, radius, bevel) {
+  const geom = createRoundedBox(w, h, d, radius, bevel);
+  geom.translate(0, h, 0);
+  return geom;
+}
+
 function makeBeveledBox(w, h, d, mat, radius = 0.05, bevel = 2) {
-  const mesh = new THREE.Mesh(createRoundedBox(w, h, d, radius, bevel), mat);
+  const mesh = new THREE.Mesh(createRaisedBox(w, h, d, radius, bevel), mat);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   return mesh;
@@ -2633,7 +2664,7 @@ function makeSwivelChair(parent, x, z, yaw, color) {
   addMesh(group, new THREE.CylinderGeometry(0.03, 0.035, 0.34, 12), dark, 0, 0.24, 0);
   addMesh(group, createRoundedBox(0.5, 0.08, 0.48, 0.04, 2), fabric, 0, 0.44, 0);
   // Sırt dayama oturağın arka kenarına oturur (arada boşluk yok): alt kenar = oturak üstü (0.48).
-  addMesh(group, createRoundedBox(0.48, 0.5, 0.07, 0.04, 2), fabric, 0, 0.72, -0.215);
+  addMesh(group, createRoundedBox(0.48, 0.46, 0.07, 0.04, 2), fabric, 0, 0.71, -0.215);
   [-1, 1].forEach((side) => {
     addMesh(group, new THREE.BoxGeometry(0.04, 0.2, 0.04), dark, side * 0.25, 0.56, -0.02);
     addMesh(group, createRoundedBox(0.06, 0.03, 0.3, 0.012, 1), dark, side * 0.25, 0.67, 0.0);
@@ -3027,6 +3058,21 @@ function resize() {
   renderer.setSize(width, height, false);
   labels.setSize(width, height);
   if (css3d) css3d.setSize(width, height);
+  paintBarCenter();
+}
+
+// Alt kontrol barı ve aksiyon rozeti sahnenin ortasına hizalanır (ekrana sabit konum).
+let barCenter = "";
+function paintBarCenter() {
+  const host = document.getElementById("office-floor");
+  if (!host) return;
+  const rect = host.getBoundingClientRect();
+  if (!rect.width) return;
+  const z = window.bcdUiZoom ? window.bcdUiZoom() : 1;
+  const value = ((rect.left + rect.width / 2) / z).toFixed(0) + "px";
+  if (value === barCenter) return;
+  barCenter = value;
+  document.body.style.setProperty("--office-cx", value);
 }
 
 function animateCamera(position, target) {
@@ -3363,9 +3409,19 @@ function openComputer() {
   camMode = "monitor";
   camBlend = { fromPos: camera.position.clone(), fromQuat: camera.quaternion.clone(), t: 0 };
   document.body.classList.add("is-monitor-mode");
+  let sentAt = 0;
+  const desk = group.userData.desk;
   window.bcdMiniGames.open({
     canvas: monitorCanvas,
-    onFrame: () => { textures.forEach((tex) => { tex.needsUpdate = true; }); },
+    onFrame: () => {
+      textures.forEach((tex) => { tex.needsUpdate = true; });
+      // Odadakilere canlı yayın: ~16 kare/sn, yalnız bu masanın kimliğiyle.
+      const now = performance.now();
+      if (now - sentAt >= 60 && typeof window.onOfficePcGame === "function") {
+        sentAt = now;
+        window.onOfficePcGame({ desk, scene: currentScene(), view: window.bcdMiniGames.snapshot() });
+      }
+    },
     onClose: closeMonitor,
     onStand: () => { standUp(); paintActionPill(); },
   });
@@ -3376,6 +3432,7 @@ function openComputer() {
 function closeMonitor() {
   const job = monitor;
   monitor = null;
+  if (job && typeof window.onOfficePcGame === "function") window.onOfficePcGame({ desk: job.group.userData.desk, scene: currentScene(), view: null });
   document.body.classList.remove("is-monitor-mode");
   if (founder) founder.visible = true;
   if (job && job.seat) job.seat.visible = true;
@@ -3395,6 +3452,57 @@ function closeMonitor() {
   paintCameraHud();
   paintActionPill();
 }
+
+// ---- Başkasının oyununu izleme: masadaki monitörler yayını kendi dokusunda çizer ----
+const spectated = new Map(); // masa -> { canvas, textures, originals, faces, peer, at }
+function stopSpectate(desk) {
+  const entry = spectated.get(desk);
+  if (!entry) return;
+  spectated.delete(desk);
+  entry.faces.forEach((face, index) => {
+    if (face.material && face.material.dispose) face.material.dispose();
+    face.material = entry.originals[index];
+  });
+  entry.textures.forEach((tex) => tex.dispose());
+}
+function spectate(payload) {
+  const desk = Number(payload && payload.desk);
+  const group = pcGroups.find((item) => item.userData.desk === desk);
+  if (!group || !window.bcdMiniGames) return;
+  // Kendi oynadığımız masa ya da farklı sahne: çizilmez.
+  if ((monitor && monitor.group === group) || (payload.scene || "default") !== currentScene()) return;
+  if (!payload.view) {
+    stopSpectate(desk);
+    return;
+  }
+  let entry = spectated.get(desk);
+  if (!entry) {
+    const canvas = document.createElement("canvas");
+    const base = new THREE.CanvasTexture(canvas);
+    base.colorSpace = THREE.SRGBColorSpace;
+    const faces = group.userData.faces;
+    const textures = faces.map((face, index) => {
+      const tex = base.clone();
+      tex.repeat.set(0.5, 1);
+      tex.offset.set(index * 0.5, 0);
+      return tex;
+    });
+    const originals = faces.map((face) => face.material);
+    faces.forEach((face, index) => { face.material = new THREE.MeshBasicMaterial({ map: textures[index], toneMapped: false }); });
+    entry = { canvas, textures, originals, faces };
+    spectated.set(desk, entry);
+  }
+  entry.peer = payload.id;
+  entry.at = performance.now();
+  window.bcdMiniGames.renderRemote(entry.canvas, payload.view);
+  entry.textures.forEach((tex) => { tex.needsUpdate = true; });
+}
+window.officePcGame = spectate;
+// Yayın kesilirse (oyuncu ayrıldı / bağlantı koptu) monitör 3 sn sonra bekleme ekranına döner.
+window.setInterval(() => {
+  const now = performance.now();
+  spectated.forEach((entry, desk) => { if (now - entry.at > 3000) stopSpectate(desk); });
+}, 1000);
 
 // ---- Bağlamsal aksiyon rozeti: aynı anda tek ipucu (öncelik sırasıyla) ----
 let actionPill = null;
@@ -3552,6 +3660,7 @@ function finishTravel() {
 
 function poseFounder(time, moving) {
   paintActionPill();
+  paintBarCenter();
   founder.position.y = 0;
   animateAvatar(founder, pose === "sit" ? "sit" : moving ? "walk" : "idle", time);
 }
