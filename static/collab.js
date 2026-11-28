@@ -907,7 +907,7 @@
       }
       return;
     }
-    if (payload.type === "dm" || payload.type === "social" || payload.type === "dm_update") {
+    if (payload.type === "dm" || payload.type === "social" || payload.type === "dm_update" || payload.type === "dm_delete" || payload.type === "dm_typing" || payload.type === "dm_call") {
       window.dispatchEvent(new CustomEvent("bcd:social", { detail: payload }));
       return;
     }

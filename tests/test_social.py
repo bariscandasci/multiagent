@@ -52,3 +52,37 @@ def test_friend_requests_and_direct_messages(monkeypatch):
 def test_social_needs_a_real_account():
     with TestClient(create_app(Orchestrator())) as client:
         assert client.get("/api/social").status_code == 401
+
+
+def test_dm_reply_edit_react_delete_and_preview(monkeypatch):
+    _lock(monkeypatch)
+    app = create_app(Orchestrator())
+    ada, deniz = _person(app, "ada"), _person(app, "deniz")
+    try:
+        ada.post("/api/social/requests", json={"username": "deniz"})
+        deniz.post("/api/social/requests/ada/accept")
+        first = deniz.post("/api/social/dm/ada", json={"text": "selam"}).json()
+        reply = ada.post("/api/social/dm/deniz", json={"text": "merhaba", "reply_to": first["mid"]}).json()
+        assert reply["reply_to"] == first["mid"]
+        # Son mesaj önizlemesi listede
+        friend = ada.get("/api/social").json()["friends"][0]
+        assert friend["last"]["text"] == "merhaba" and friend["status"] == "offline"
+        # Yalnız gönderen düzenler / siler
+        assert deniz.patch("/api/social/dm/ada/" + reply["mid"], json={"text": "x"}).status_code == 403
+        edited = ada.patch("/api/social/dm/deniz/" + reply["mid"], json={"text": "merhaba!"}).json()
+        assert edited["text"] == "merhaba!" and edited["edited_at"]
+        # Tepki aç / kapat
+        on = deniz.post("/api/social/dm/ada/" + reply["mid"] + "/reactions", json={"emoji": "👍"}).json()
+        assert on["reactions"] == {"👍": ["deniz"]}
+        off = deniz.post("/api/social/dm/ada/" + reply["mid"] + "/reactions", json={"emoji": "👍"}).json()
+        assert not off.get("reactions")
+        history = deniz.get("/api/social/dm/ada").json()["messages"]
+        assert [(row["text"], bool(row.get("edited_at")), row.get("reply_to", "")) for row in history] == [("selam", False, ""), ("merhaba!", True, first["mid"])]
+        assert deniz.delete("/api/social/dm/ada/" + reply["mid"]).status_code == 403
+        assert ada.delete("/api/social/dm/deniz/" + reply["mid"]).status_code == 200
+        assert [row["text"] for row in deniz.get("/api/social/dm/ada").json()["messages"]] == ["selam"]
+        assert ada.post("/api/social/dm/deniz/typing").status_code == 200
+        assert ada.post("/api/social/dm/deniz/call", json={"video": True}).json() == {"channel": "dm:ada|deniz"}
+    finally:
+        for client in (ada, deniz):
+            client.__exit__(None, None, None)

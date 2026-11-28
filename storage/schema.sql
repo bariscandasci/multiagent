@@ -284,6 +284,7 @@ create table if not exists direct_messages (
 create index if not exists direct_messages_pair on direct_messages (pair, id);
 alter table direct_messages add column if not exists reactions jsonb not null default '{}'::jsonb;
 alter table direct_messages add column if not exists edited_at text not null default '';
+alter table direct_messages add column if not exists reply_to text not null default '';
 
 -- Performans: sık kullanılan sorgular için indeksler.
 -- documents: alanlar ve dizinler "key like 'ws/<id>/...%'" ile önekle aranır.
