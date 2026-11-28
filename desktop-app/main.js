@@ -9,7 +9,7 @@ const execFileAsync = promisify(execFile);
 const SERVER_URL = (process.env.BCD_SERVER_URL || process.env.NEXT_PUBLIC_SERVER_URL || "").trim().replace(/\/+$/, "");
 // Varsayılan: 7/24 açık bulut sunucusu (Railway).
 const DEFAULT_SERVER_URL = "https://web-production-a8fb4588.up.railway.app";
-const START_URL = process.env.BCD_OFFICE_URL || (SERVER_URL || DEFAULT_SERVER_URL) + "/giris";
+const START_URL = process.env.BCD_OFFICE_URL || (SERVER_URL || DEFAULT_SERVER_URL) + "/app";
 // Masaüstü kabuğunun güncellemeleri (latest.yml + kurulum dosyası) bu adresten okunur.
 // Varsayılan: ofis sunucusunun /updates/ yolu. Başka bir sunucu için BCD_UPDATE_URL tanımlanabilir.
 const UPDATE_URL = process.env.BCD_UPDATE_URL || new URL("/updates/", START_URL).toString();

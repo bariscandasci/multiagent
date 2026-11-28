@@ -582,12 +582,8 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
         return PlainTextResponse(ROBOTS_TXT, media_type="text/plain")
 
     @app.get("/", include_in_schema=False)
-    def home(request: Request) -> FileResponse:
-        # Oturum açıksa uygulama; değilse renkli tanıtım & indirme sayfası.
-        from api.auth import identity_from_scope
-
-        if identity_from_scope(request.scope) is not None:
-            return FileResponse(INDEX, headers={"Cache-Control": "no-cache"})
+    def home() -> FileResponse:
+        # Ana adres her zaman tanıtım & indirme vitrini; uygulama /app'tedir.
         return FileResponse(LANDING, media_type="text/html", headers={"Cache-Control": "no-cache"})
 
     @app.get("/app", include_in_schema=False)

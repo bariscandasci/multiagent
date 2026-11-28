@@ -45,7 +45,7 @@ def test_login_page_and_install_files_stay_public(monkeypatch, tmp_path):
     assert body["display"] == "standalone"
     assert body["orientation"] == "portrait-primary"
     assert "standalone" in body["display_override"]
-    assert body["start_url"] == "/"
+    assert body["start_url"] == "/app"
     assert body["scope"] == "/"
     assert body["theme_color"] == "#1e1f22"
     assert worker.status_code == 200
@@ -131,13 +131,17 @@ def test_session_cookie_opens_the_page_and_the_office_socket(monkeypatch):
             },
         )
         token = created.cookies.get("bcd_session")
-        page = client.get("/")
+        landing = client.get("/")
+        page = client.get("/app")
         me = client.get("/api/auth/me")
         directory = client.get("/api/auth/directory")
         with client.websocket_connect("/ws/office", headers={"cookie": f"bcd_session={token}"}) as socket:
             socket.send_json({"type": "hello", "name": "Deniz Yılmaz", "title": "Tasarım"})
             welcome = socket.receive_json()
     assert token
+    assert landing.status_code == 200
+    assert "Herkes aynı odada." in landing.text
+    assert "Tarayıcıda Aç" not in landing.text
     assert page.status_code == 200
     assert page.headers.get("location") is None
     assert "AI Command Center" in page.text or "BCD Ofis" in page.text

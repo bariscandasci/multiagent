@@ -1,5 +1,5 @@
 /* BCD Ofis Progressive Web App service worker */
-const CACHE = "bcd-ofis-shell-v3";
+const CACHE = "bcd-ofis-shell-v4";
 const PRECACHE = [
   "/manifest.json",
   "/icon-192.png",

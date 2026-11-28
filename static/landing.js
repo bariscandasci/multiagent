@@ -33,6 +33,7 @@
   }
 
   document.getElementById("hero-mobile-install")?.addEventListener("click", mobileInstallFlow);
+  document.getElementById("cta-mobile-install")?.addEventListener("click", mobileInstallFlow);
   document.getElementById("dl-android")?.addEventListener("click", async () => {
     const installed = await installPwa();
     if (!installed) show("android-modal", true);

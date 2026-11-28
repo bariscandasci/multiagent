@@ -76,6 +76,8 @@ def test_landing_page_for_guests():
     assert "Herkes aynı odada." in response.text
     assert 'href="/download/windows"' in response.text
     assert "Windows için İndir" in response.text
+    assert "Mobil Uygulama" in response.text
+    assert "Tarayıcıda Aç" not in response.text
     assert 'href="/manifest.json"' in response.text
     assert 'navigator.serviceWorker.register("/sw.js")' in response.text
     assert 'href="/landing.css"' in response.text
