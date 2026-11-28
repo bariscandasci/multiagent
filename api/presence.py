@@ -241,6 +241,13 @@ class PresenceHub:
 
         if channel == "room":
             return True
+        if channel.startswith("dm:"):
+            # Doğrudan mesaj araması: "dm:<a>|<b>" yalnız bu iki arkadaşa açıktır.
+            from tools.social import are_friends
+
+            users = channel[3:].split("|")
+            me = str((self.peers.get(peer_id) or {}).get("user_id") or "").casefold()
+            return len(users) == 2 and me in users and are_friends(users[0], users[1])
         if _community_key(channel) and not self.may_use(peer_id, channel):
             return False
         return channel_kind(channel) == "voice"
@@ -1081,6 +1088,17 @@ class PresenceHub:
             await self.broadcast({"type": "peer-left", "id": peer_id})
             if owned_media:
                 await self.broadcast(_board_event(), audience=self.in_office(owned_media))
+
+    def user_statuses(self) -> dict[str, str]:
+        """Hesap -> çevrimiçi durumu (online / idle / busy); görünmez kişi çevrimdışı görünür."""
+        out: dict[str, str] = {}
+        for peer in self.peers.values():
+            user = str(peer.get("user_id") or "").casefold()
+            if not user:
+                continue
+            status = str(peer.get("status") or "online")
+            out[user] = "offline" if status == "invisible" else ("busy" if status == "meeting" else status)
+        return out
 
     def online_usernames(self) -> set[str]:
         return {str(peer.get("user_id") or "").casefold() for peer in self.peers.values() if peer.get("user_id")}

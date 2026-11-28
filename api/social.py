@@ -19,6 +19,7 @@ class RequestBody(BaseModel):
 class MessageBody(BaseModel):
     text: str = Field(min_length=1, max_length=social.MAX_TEXT)
     nonce: str = Field(default="", max_length=32)
+    reply_to: str = Field(default="", max_length=32)
 
 
 def _user(request: Request) -> str:
@@ -44,7 +45,8 @@ def _hub():
 
 @router.get("")
 async def overview(request: Request) -> dict:
-    return await _call(social.overview, _user(request), _hub().online_usernames())
+    hub = _hub()
+    return await _call(social.overview, _user(request), hub.online_usernames(), hub.user_statuses())
 
 
 @router.post("/requests")
@@ -84,7 +86,7 @@ async def history(username: str, request: Request, before: int = 0) -> dict:
 @router.post("/dm/{username}")
 async def send(username: str, body: MessageBody, request: Request) -> dict:
     me = _user(request)
-    item = await _call(social.send, me, username, body.text, body.nonce)
+    item = await _call(social.send, me, username, body.text, body.nonce, body.reply_to)
     # Gerçek zamanlı: yalnız iki tarafın açık sekmelerine gider.
     await _hub().notify_users([username, me], {"type": "dm", "message": item})
     return item
@@ -126,3 +128,34 @@ async def react_dm(username: str, mid: str, body: ReactBody, request: Request) -
     item = await _call(social.react, me, username, mid, body.emoji)
     await _hub().notify_users([username, me], {"type": "dm_update", "message": item})
     return item
+
+
+@router.delete("/dm/{username}/{mid}")
+async def delete_dm(username: str, mid: str, request: Request) -> dict:
+    me = _user(request)
+    item = await _call(social.delete, me, username, mid)
+    await _hub().notify_users([username, me], {"type": "dm_delete", "message": item})
+    return {"ok": True}
+
+
+@router.post("/dm/{username}/typing")
+async def typing(username: str, request: Request) -> dict:
+    """"Yazıyor..." göstergesi: yalnız karşı tarafa gider, kayıt tutulmaz."""
+    me = _user(request)
+    if await run_in_threadpool(social.are_friends, me, username):
+        await _hub().notify_users([username], {"type": "dm_typing", "from": me.casefold()})
+    return {"ok": True}
+
+
+class CallBody(BaseModel):
+    video: bool = False
+
+
+@router.post("/dm/{username}/call")
+async def call(username: str, body: CallBody, request: Request) -> dict:
+    """Arama daveti: karşı tarafa bildirim gider; görüşme "dm:<a>|<b>" sesli kanalında olur."""
+    me = _user(request)
+    if not await run_in_threadpool(social.are_friends, me, username):
+        raise HTTPException(status_code=403, detail="Yalnız arkadaşlarınızı arayabilirsiniz.")
+    await _hub().notify_users([username], {"type": "dm_call", "from": me.casefold(), "video": body.video})
+    return {"channel": "dm:" + "|".join(sorted((me.casefold(), username.casefold())))}

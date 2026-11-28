@@ -78,6 +78,8 @@ def _sqlite():
         conn.execute("ALTER TABLE direct_messages ADD COLUMN reactions TEXT NOT NULL DEFAULT '{}'")
     if "edited_at" not in columns:
         conn.execute("ALTER TABLE direct_messages ADD COLUMN edited_at TEXT NOT NULL DEFAULT ''")
+    if "reply_to" not in columns:
+        conn.execute("ALTER TABLE direct_messages ADD COLUMN reply_to TEXT NOT NULL DEFAULT ''")
     return conn
 
 
@@ -87,13 +89,16 @@ def _directory() -> dict[str, dict]:
     return {_key(person["username"]): person for person in list_directory() if person.get("username")}
 
 
-def _person(people: dict[str, dict], username: str, online: set[str]) -> dict:
+def _person(people: dict[str, dict], username: str, online: set[str], statuses: dict[str, str] | None = None) -> dict:
     person = people.get(_key(username)) or {}
+    status = (statuses or {}).get(_key(username)) or ("online" if _key(username) in online else "offline")
     return {
         "username": str(person.get("username") or username),
         "name": str(person.get("name") or username),
         "title": str(person.get("title") or ""),
+        "avatar": str(person.get("avatar") or ""),
         "online": _key(username) in online,
+        "status": status,
     }
 
 
@@ -147,24 +152,29 @@ def _write(sql_pg: str, sql_lite: str, args: tuple, lite_args: tuple | None = No
 # ---- arkadaşlık ----
 
 
-def overview(user: str, online: set[str] | None = None) -> dict:
-    """Arkadaşlar, gelen ve giden istekler."""
+def overview(user: str, online: set[str] | None = None, statuses: dict[str, str] | None = None) -> dict:
+    """Arkadaşlar (son mesaj önizlemesiyle), gelen ve giden istekler."""
     me = _key(user)
     online = {_key(name) for name in (online or set())}
+    statuses = {_key(name): value for name, value in (statuses or {}).items()}
     people = _directory()
     friends, incoming, outgoing = [], [], []
     for row in _rows_for(me):
         other = row["user_b"] if row["user_a"] == me else row["user_a"]
         if other not in people:
             continue  # silinmiş veya kapatılmış hesap
-        view = _person(people, other, online)
+        view = _person(people, other, online, statuses)
         if row["status"] == "accepted":
             friends.append(view)
         elif _key(row["requester"]) == me:
             outgoing.append(view)
         else:
             incoming.append(view)
-    friends.sort(key=lambda item: (not item["online"], item["name"].casefold()))
+    last = _last_messages(me)
+    for view in friends:
+        view["last"] = last.get(_key(view["username"]))
+    # Son yazışılan üstte; mesajlaşılmamışlar çevrimiçi olanlar önde, ada göre.
+    friends.sort(key=lambda item: (-(item["last"] or {}).get("id", 0), not item["online"], item["name"].casefold()))
     blocked = [_person(people, name, online) for name in blocked_by(me) if name in people]
     return {"friends": friends, "incoming": incoming, "outgoing": outgoing, "blocked": blocked}
 
@@ -338,7 +348,7 @@ def messages(user: str, target: str, before: int = 0) -> list[dict]:
     if pool is not None:
         with pool.connection() as conn:
             rows = conn.execute(
-                "select id, sender, recipient, text, mid, at, reactions, edited_at from direct_messages where pair = %s and (%s = 0 or id < %s) "
+                "select id, sender, recipient, text, mid, at, reactions, edited_at, reply_to from direct_messages where pair = %s and (%s = 0 or id < %s) "
                 "order by id desc limit %s",
                 (pair, before, before, PAGE),
             ).fetchall()
@@ -348,7 +358,7 @@ def messages(user: str, target: str, before: int = 0) -> list[dict]:
     else:
         with _sqlite() as conn:
             rows = conn.execute(
-                "SELECT id, sender, recipient, text, mid, at, reactions, edited_at FROM direct_messages WHERE pair = ? AND (? = 0 OR id < ?) "
+                "SELECT id, sender, recipient, text, mid, at, reactions, edited_at, reply_to FROM direct_messages WHERE pair = ? AND (? = 0 OR id < ?) "
                 "ORDER BY id DESC LIMIT ?",
                 (pair, before, before, PAGE),
             ).fetchall()
@@ -371,11 +381,13 @@ def _clean_extras(row: dict) -> None:
         row.pop("reactions")
     if not row.get("edited_at"):
         row.pop("edited_at", None)
+    if not row.get("reply_to"):
+        row.pop("reply_to", None)
 
 
 def _dm_row(pair: str, mid: str) -> dict | None:
     pool = _pg()
-    sql = "select id, sender, recipient, text, mid, at, reactions, edited_at from direct_messages where pair = {m} and mid = {m}"
+    sql = "select id, sender, recipient, text, mid, at, reactions, edited_at, reply_to from direct_messages where pair = {m} and mid = {m}"
     if pool is not None:
         with pool.connection() as conn:
             row = conn.execute(sql.format(m="%s"), (pair, mid)).fetchone()
@@ -414,6 +426,39 @@ def edit(user: str, target: str, mid: str, text: str) -> dict:
     return row
 
 
+def delete(user: str, target: str, mid: str) -> dict:
+    """Yalnız gönderen kendi özel mesajını siler (iki taraftan da kalkar)."""
+    pair = _require_friend(user, target)
+    row = _dm_row(pair, mid)
+    if row is None:
+        raise SocialError(404, "Mesaj bulunamadı.")
+    if _key(row["sender"]) != _key(user):
+        raise SocialError(403, "Yalnız kendi mesajını silebilirsin.")
+    _write("delete from direct_messages where pair = %s and mid = %s", "DELETE FROM direct_messages WHERE pair = ? AND mid = ?", (pair, mid))
+    return row
+
+
+def _last_messages(me: str) -> dict[str, dict]:
+    """Her arkadaşla son mesaj: liste önizlemesi için (gönderen, kısa metin, saat, id)."""
+    pool = _pg()
+    if pool is not None:
+        with pool.connection() as conn:
+            rows = [dict(row) for row in conn.execute(
+                "select distinct on (pair) pair, id, sender, recipient, text, at from direct_messages "
+                "where sender = %s or recipient = %s order by pair, id desc", (me, me)).fetchall()]
+    else:
+        with _sqlite() as conn:
+            rows = [dict(row) for row in conn.execute(
+                "SELECT pair, id, sender, recipient, text, at FROM direct_messages WHERE id IN ("
+                "SELECT MAX(id) FROM direct_messages WHERE sender = ? OR recipient = ? GROUP BY pair)", (me, me)).fetchall()]
+    out = {}
+    for row in rows:
+        other = row["recipient"] if row["sender"] == me else row["sender"]
+        at = row["at"].isoformat(timespec="seconds") if hasattr(row["at"], "isoformat") else str(row["at"])
+        out[other] = {"id": row["id"], "sender": row["sender"], "text": str(row["text"])[:140], "at": at}
+    return out
+
+
 def react(user: str, target: str, mid: str, emoji: str) -> dict:
     """Özel mesajda tepki aç/kapa."""
     pair = _require_friend(user, target)
@@ -447,7 +492,7 @@ def react(user: str, target: str, mid: str, emoji: str) -> dict:
     return row
 
 
-def send(user: str, target: str, text: str, nonce: str = "") -> dict:
+def send(user: str, target: str, text: str, nonce: str = "", reply_to: str = "") -> dict:
     pair = _require_friend(user, target)
     if is_blocked(user, target):
         raise SocialError(403, "Bu kişiyle aranızda engelleme var.")
@@ -460,20 +505,23 @@ def send(user: str, target: str, text: str, nonce: str = "") -> dict:
         raise SocialError(422, "Mesaj boş olamaz.")
     if len(body) > MAX_TEXT:
         raise SocialError(422, f"Mesaj en fazla {MAX_TEXT} karakter olabilir.")
+    reply = str(reply_to or "")[:32]
     item = {"sender": _key(user), "recipient": _key(target), "text": body, "mid": secrets.token_hex(8), "at": _now()}
+    if reply:
+        item["reply_to"] = reply
     pool = _pg()
     if pool is not None:
         with pool.connection() as conn:
             row = conn.execute(
-                "insert into direct_messages (pair, sender, recipient, text, mid, at) values (%s, %s, %s, %s, %s, %s) returning id",
-                (pair, item["sender"], item["recipient"], body, item["mid"], item["at"]),
+                "insert into direct_messages (pair, sender, recipient, text, mid, at, reply_to) values (%s, %s, %s, %s, %s, %s, %s) returning id",
+                (pair, item["sender"], item["recipient"], body, item["mid"], item["at"], reply),
             ).fetchone()
         item["id"] = row["id"]
     else:
         with _sqlite() as conn:
             cursor = conn.execute(
-                "INSERT INTO direct_messages (pair, sender, recipient, text, mid, at) VALUES (?, ?, ?, ?, ?, ?)",
-                (pair, item["sender"], item["recipient"], body, item["mid"], item["at"]),
+                "INSERT INTO direct_messages (pair, sender, recipient, text, mid, at, reply_to) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (pair, item["sender"], item["recipient"], body, item["mid"], item["at"], reply),
             )
             item["id"] = cursor.lastrowid
     if nonce:

@@ -255,7 +255,7 @@
       .iso-bob, .iso-arm, .iso-screen, .role-dot { animation: none !important; }
     }
   </style>
-  <link rel="stylesheet" href="/style.css?v=20261128-30">
+  <link rel="stylesheet" href="/style.css?v=20261128-31">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Comic+Neue:wght@700&family=Orbitron:wght@700&family=Pacifico&family=Permanent+Marker&family=Press+Start+2P&family=Roboto+Mono:wght@700&family=UnifrakturCook:wght@700&display=swap">
 </head>
 <body data-mode="team" class="members-off">
@@ -365,7 +365,11 @@
               <ul id="friend-outgoing" class="friend-list"></ul>
             </div>
             <p class="side-kicker">Doğrudan mesajlar</p>
-            <ul id="friend-list" class="friend-list"></ul>
+            <label class="dm-find">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              <input id="dm-search" type="search" placeholder="Sohbetlerde ara" aria-label="Sohbetlerde ara" autocomplete="off">
+            </label>
+            <ul id="friend-list" class="friend-list dm-list"></ul>
           </div>
           <div id="pane-command" class="hidden">
             <p class="side-kicker">Yönetim &amp; Planlama</p>
@@ -857,18 +861,63 @@
         </section>
 
         <section id="view-dm" class="hidden dm-stage">
-          <header class="stage-bar">
-            <h2 id="dm-title" class="font-semibold text-white">Doğrudan mesajlar</h2>
-          </header>
-          <div id="dm-empty" class="dm-empty">
-            <p class="text-lg font-semibold text-white">Arkadaşlarınla özel konuş</p>
-            <p class="text-sm text-zinc-400">Soldan kullanıcı adıyla arkadaş ekle, istek kabul edilince listeden seçip yazışmaya başla.</p>
+          <div class="dm-main">
+            <header class="dm-bar">
+              <div class="dm-who">
+                <span id="dm-bar-avatar" class="avatar dm-bar-avatar" hidden></span>
+                <div class="dm-who-text">
+                  <h2 id="dm-title">Doğrudan mesajlar</h2>
+                  <span id="dm-sub" class="dm-sub"></span>
+                </div>
+              </div>
+              <div id="dm-actions" class="dm-actions" hidden>
+                <button id="dm-call" class="dm-icon-btn" type="button" title="Sesli Ara" aria-label="Sesli Ara"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg></button>
+                <button id="dm-video" class="dm-icon-btn" type="button" title="Görüntülü Ara" aria-label="Görüntülü Ara"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 13 5.2 3.5a.5.5 0 0 0 .8-.4V7.9a.5.5 0 0 0-.8-.4L16 11"/><rect x="2" y="6" width="14" height="12" rx="2"/></svg></button>
+                <button id="dm-find-toggle" class="dm-icon-btn" type="button" title="Mesajlarda Ara" aria-label="Mesajlarda Ara" aria-pressed="false"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
+                <button id="dm-profile-toggle" class="dm-icon-btn" type="button" title="Kullanıcı Profilini Gizle / Göster" aria-label="Kullanıcı Profilini Gizle / Göster" aria-pressed="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></button>
+              </div>
+            </header>
+            <div id="dm-findbar" class="dm-findbar" hidden>
+              <input id="dm-find" type="search" placeholder="Bu sohbette ara" aria-label="Bu sohbette ara" autocomplete="off">
+              <span id="dm-find-count" class="dm-find-count"></span>
+            </div>
+            <div id="dm-empty" class="dm-empty">
+              <p class="text-lg font-semibold text-white">Arkadaşlarınla özel konuş</p>
+              <p class="text-sm text-zinc-400">Soldan kullanıcı adıyla arkadaş ekle, istek kabul edilince listeden seçip yazışmaya başla.</p>
+            </div>
+            <div id="dm-log" class="dm-log" hidden></div>
+            <div id="dm-typing" class="dm-typing" hidden><span class="dm-typing-dots"><i></i><i></i><i></i></span><span id="dm-typing-text"></span></div>
+            <div id="dm-reply" class="dm-reply" hidden>
+              <span>Yanıtlanıyor: <b id="dm-reply-who"></b> <em id="dm-reply-text"></em></span>
+              <button id="dm-reply-cancel" type="button" aria-label="Yanıtı iptal et">×</button>
+            </div>
+            <form id="dm-form" class="dm-composer" hidden>
+              <button id="dm-attach" class="dm-icon-btn dm-attach" type="button" title="Dosya / Görsel Ekle" aria-label="Dosya / Görsel Ekle">+</button>
+              <input id="dm-file" type="file" hidden>
+              <input id="dm-text" maxlength="2000" placeholder="Mesaj yaz" aria-label="Özel mesaj" autocomplete="off">
+              <button id="dm-emoji" class="dm-icon-btn" type="button" title="Emoji" aria-label="Emoji seç" aria-expanded="false">😊</button>
+              <button class="dm-send" type="submit" title="Gönder" aria-label="Gönder"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/></svg></button>
+              <div id="dm-emoji-pop" class="dm-emoji-pop" hidden></div>
+            </form>
           </div>
-          <div id="dm-log" class="dm-log channel-log" hidden></div>
-          <form id="dm-form" class="composer" hidden>
-            <input id="dm-text" maxlength="2000" placeholder="Mesaj yaz" aria-label="Özel mesaj" autocomplete="off">
-            <button type="submit">Gönder</button>
-          </form>
+          <aside id="dm-profile" class="dm-profile" hidden aria-label="Kullanıcı profili">
+            <div class="dm-profile-banner"></div>
+            <span id="dm-profile-avatar" class="avatar dm-profile-avatar"></span>
+            <div class="dm-profile-body">
+              <strong id="dm-profile-name"></strong>
+              <span id="dm-profile-tag" class="dm-profile-tag"></span>
+              <span id="dm-profile-status" class="dm-profile-status"></span>
+              <section id="dm-profile-about-box" class="dm-profile-section" hidden>
+                <p class="dm-profile-kicker">Hakkında</p>
+                <p id="dm-profile-about" class="dm-profile-about"></p>
+              </section>
+              <section class="dm-profile-section">
+                <p class="dm-profile-kicker">Ortak Sunucular</p>
+                <ul id="dm-profile-servers" class="dm-profile-servers"></ul>
+              </section>
+              <button id="dm-profile-call" class="dm-profile-call" type="button">Sesli Arama Başlat</button>
+            </div>
+          </aside>
         </section>
 
         <section id="view-bots" class="hidden bots-stage" aria-label="Bot Sistemi">
@@ -3264,7 +3313,7 @@
   <script src="/ui.js?v=20261128-1"></script>
   <script src="/sounds.js?v=20261128-1"></script>
   <script src="/chatflow.js?v=20261128-1"></script>
-  <script src="/collab.js?v=20261128-17"></script>
+  <script src="/collab.js?v=20261128-18"></script>
   <script src="/mobile.js?v=20261128-1"></script>
   <script src="/mentions.js?v=20261127-1"></script>
   <script src="/communities.js?v=20261128-7"></script>
@@ -3272,7 +3321,7 @@
   <script src="/chatshare.js?v=20261128-4"></script>
   <script src="/music.js?v=20261128-2"></script>
   <script src="/games.js?v=20261128-12"></script>
-  <script src="/social.js?v=20261128-4"></script>
+  <script src="/social.js?v=20261128-5"></script>
   <script src="/sharepop.js?v=20261128-2"></script>
   <script src="/peercard.js?v=20261128-3"></script>
   <script src="/settings.js?v=20261128-3"></script>
