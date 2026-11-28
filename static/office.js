@@ -1146,10 +1146,10 @@ function makeLoungeChair(parent, x, z, yaw, cushionHex = "#2dd4bf") {
   group.rotation.y = yaw;
   // Pofuduk oturma + sırt + kolçaklar (yuvarlatılmış)
   addMesh(group, createRoundedBox(0.68, 0.14, 0.62, 0.09, 3), pad, 0, 0.48, 0.02);
-  addMesh(group, createRoundedBox(0.66, 0.5, 0.16, 0.07, 3), pad, 0, 0.82, -0.26);
+  addMesh(group, createRoundedBox(0.66, 0.5, 0.16, 0.07, 3), pad, 0, 0.78, -0.24);
   addMesh(group, createRoundedBox(0.12, 0.26, 0.52, 0.05, 2), pad, -0.3, 0.62, 0.02);
   addMesh(group, createRoundedBox(0.12, 0.26, 0.52, 0.05, 2), pad, 0.3, 0.62, 0.02);
-  addMesh(group, createRoundedBox(0.48, 0.1, 0.16, 0.05, 2), pad, 0, 0.98, -0.18, false);
+  addMesh(group, createRoundedBox(0.48, 0.1, 0.16, 0.05, 2), pad, 0, 0.94, -0.18, false);
   // Konik ahşap ayaklar
   [[-0.26, -0.24], [0.26, -0.24], [-0.26, 0.24], [0.26, 0.24]].forEach(([lx, lz]) => {
     addMesh(group, new THREE.CylinderGeometry(0.028, 0.045, 0.44, 12), frame, lx, 0.22, lz);
@@ -1258,11 +1258,13 @@ function makeGamingSetup(parent, x, accent) {
   addMesh(group, new THREE.BoxGeometry(1.8, 0.015, 0.015), glow, 0, 0.72, 0.4, false);
   // Çift monitör (oyuncuya, +z'ye dönük)
   const bezel = standard(0x0b0b10, { roughness: 0.4 });
+  const faces = [];
   [-0.36, 0.36].forEach((mx, index) => {
     const screen = addMesh(group, new THREE.BoxGeometry(0.66, 0.38, 0.03), bezel, mx, 1.12, -0.18);
     screen.rotation.y = index ? -0.18 : 0.18;
     const face = addMesh(group, new THREE.PlaneGeometry(0.62, 0.34), new THREE.MeshBasicMaterial({ color: index ? 0x1e3a8a : 0x312e81, toneMapped: false }), mx, 1.12, -0.16, false);
     face.rotation.y = screen.rotation.y;
+    faces.push(face);
     addMesh(group, new THREE.CylinderGeometry(0.015, 0.015, 0.28, 8), bezel, mx, 0.9, -0.2, false);
   });
   addMesh(group, createRoundedBox(0.46, 0.02, 0.15, 0.01, 1), bezel, -0.1, 0.785, 0.12, false);
@@ -1282,8 +1284,10 @@ function makeGamingSetup(parent, x, accent) {
   const seat = markSeat(chair);
   seat.userData.gameRoom = true;
   seat.userData.pc = true;
+  seat.userData.pcGroup = group;
   group.userData.kind = "pc";
   group.userData.pcSeat = seat;
+  group.userData.faces = faces;
 }
 
 function makeGamingChair(parent, x, z, yaw, accent) {
@@ -1299,9 +1303,10 @@ function makeGamingChair(parent, x, z, yaw, accent) {
   }
   addMesh(group, new THREE.CylinderGeometry(0.03, 0.035, 0.34, 10), dark, 0, 0.24, 0, false);
   addMesh(group, createRoundedBox(0.52, 0.1, 0.5, 0.05, 2), dark, 0, 0.44, 0);
-  addMesh(group, createRoundedBox(0.5, 0.78, 0.1, 0.05, 2), dark, 0, 0.88, -0.25);
-  addMesh(group, new THREE.BoxGeometry(0.16, 0.7, 0.02), trim, 0, 0.9, -0.195, false);
-  addMesh(group, createRoundedBox(0.3, 0.12, 0.08, 0.04, 2), trim, 0, 1.2, -0.19, false);
+  // Sırt alt kenarı oturağın arka kenarına değer (oturak üstü 0.49).
+  addMesh(group, createRoundedBox(0.5, 0.74, 0.1, 0.05, 2), dark, 0, 0.84, -0.22);
+  addMesh(group, new THREE.BoxGeometry(0.16, 0.64, 0.02), trim, 0, 0.86, -0.165, false);
+  addMesh(group, createRoundedBox(0.3, 0.12, 0.08, 0.04, 2), trim, 0, 1.12, -0.16, false);
   [-1, 1].forEach((side) => addMesh(group, createRoundedBox(0.06, 0.04, 0.3, 0.015, 1), dark, side * 0.27, 0.66, 0, false));
   parent.add(group);
   return group;
@@ -1519,7 +1524,33 @@ function setGameRoomAgentsHidden(hidden) {
 }
 
 function applyOfficeTheme(name) {
+  // Oda değişimi temiz başlar: bilgisayar / oyun masası kapanır, oturma ve yürüme yarıda
+  // kalmaz, basılı tuşlar ve fare kilidi sıfırlanır.
+  if (window.bcdMiniGameOpen && window.bcdMiniGames) window.bcdMiniGames.close(false);
+  if (tableCamActive) leaveGameTable({ silent: true });
+  travel = null;
+  if (pose === "sit") {
+    releaseOwnSeat();
+    pose = "stand";
+  }
+  resetHeldKeys();
+  if (typeof releaseLook === "function") releaseLook();
   applySceneTheme(name);
+  // Çarpışma listesi yeni odanın objeleriyle kuruldu; karakter bir eşyanın içinde kaldıysa
+  // yeni odanın boş bir başlangıç noktasına alınır, kamera karakterin arkasına oturur.
+  if (founder) {
+    founder.position.y = 0;
+    if (hitsBlock(founder.position.x, founder.position.z)) {
+      const spot = freeSpawn(selfSpawnKey());
+      founder.position.set(spot.x, 0, spot.z);
+    }
+    previousSafePosition = null;
+    if (camMode === "third") {
+      thirdGoal = behindFounder();
+      camBlend = camera ? { fromPos: camera.position.clone(), fromQuat: camera.quaternion.clone(), t: 0 } : null;
+    }
+    if (camMode === "free") freePos.copy(camera.position);
+  }
   // Sahne değişti: diğer sahnedeki avatarlar hemen kalkar, yeni sahne herkese yayınlanır.
   if (scene) renderRemotes();
   poseStamp = 0;
@@ -2557,7 +2588,8 @@ function makeSwivelChair(parent, x, z, yaw, color) {
   }
   addMesh(group, new THREE.CylinderGeometry(0.03, 0.035, 0.34, 12), dark, 0, 0.24, 0);
   addMesh(group, createRoundedBox(0.5, 0.08, 0.48, 0.04, 2), fabric, 0, 0.44, 0);
-  addMesh(group, createRoundedBox(0.48, 0.5, 0.07, 0.04, 2), fabric, 0, 0.78, -0.23);
+  // Sırt dayama oturağın arka kenarına oturur (arada boşluk yok): alt kenar = oturak üstü (0.48).
+  addMesh(group, createRoundedBox(0.48, 0.5, 0.07, 0.04, 2), fabric, 0, 0.72, -0.215);
   [-1, 1].forEach((side) => {
     addMesh(group, new THREE.BoxGeometry(0.04, 0.2, 0.04), dark, side * 0.25, 0.56, -0.02);
     addMesh(group, createRoundedBox(0.06, 0.03, 0.3, 0.012, 1), dark, side * 0.25, 0.67, 0.0);
@@ -3249,31 +3281,128 @@ function ownPcSeat() {
   return seat && seat.userData.pc ? seat : null;
 }
 
+// Mini oyun masadaki çift monitörde oynanır: oyun canvas'ı iki monitöre doku olarak bölünür
+// (sol yarı sol monitör, sağ yarı sağ monitör), kamera yumuşakça monitörlere odaklanır.
+let monitor = null; // { group, faces, originals, textures, prevMode }
+const monitorCanvas = document.createElement("canvas");
+
 function openComputer() {
-  if (!window.bcdMiniGames || window.bcdMiniGameOpen) return;
+  const seat = ownPcSeat();
+  if (!seat || !window.bcdMiniGames || window.bcdMiniGameOpen || !camera) return;
+  const group = seat.userData.pcGroup;
+  const faces = (group && group.userData.faces) || [];
+  if (!faces.length) return;
   if (pointerLocked()) releaseLook();
   resetHeldKeys();
-  paintPcHint();
-  window.bcdMiniGames.open({
-    onClose: () => { resetHeldKeys(); paintPcHint(); },
-    onStand: () => { standUp(); paintPcHint(); },
+  travel = null;
+  const base = new THREE.CanvasTexture(monitorCanvas);
+  base.colorSpace = THREE.SRGBColorSpace;
+  const textures = faces.map((face, index) => {
+    const tex = base.clone();
+    tex.repeat.set(0.5, 1);
+    tex.offset.set(index * 0.5, 0);
+    return tex;
   });
-  paintPcHint();
+  const originals = faces.map((face) => face.material);
+  faces.forEach((face, index) => { face.material = new THREE.MeshBasicMaterial({ map: textures[index], toneMapped: false }); });
+  const position = group.localToWorld(new THREE.Vector3(0, 1.38, 1.3));
+  const target = group.localToWorld(new THREE.Vector3(0, 1.12, -0.17));
+  monitor = { group, faces, originals, textures, prevMode: camMode === "monitor" ? "third" : camMode, position, target };
+  glide = null;
+  followFounder = false;
+  if (controls) controls.enabled = false;
+  setFounderFirstPerson(true);
+  // Kamera karakterin başının arkasında; gövde görüşü kapatmasın diye karakter gizlenir.
+  if (founder) founder.visible = false;
+  seat.visible = false; // koltuk sırtı da kameranın önünde kalır
+  monitor.seat = seat;
+  camMode = "monitor";
+  camBlend = { fromPos: camera.position.clone(), fromQuat: camera.quaternion.clone(), t: 0 };
+  document.body.classList.add("is-monitor-mode");
+  window.bcdMiniGames.open({
+    canvas: monitorCanvas,
+    onFrame: () => { textures.forEach((tex) => { tex.needsUpdate = true; }); },
+    onClose: closeMonitor,
+    onStand: () => { standUp(); paintActionPill(); },
+  });
+  paintCameraHud();
+  paintActionPill();
 }
 
-let pcHint = null;
-function paintPcHint() {
-  const show = pose === "sit" && Boolean(ownPcSeat()) && !window.bcdMiniGameOpen && officeVisible();
-  if (!pcHint && !show) return;
-  if (!pcHint) {
-    pcHint = document.createElement("button");
-    pcHint.type = "button";
-    pcHint.className = "pc-hint";
-    pcHint.innerHTML = "Bilgisayarı Kullan / Mini Oyun Oyna <kbd>E</kbd>";
-    pcHint.addEventListener("click", openComputer);
-    (document.getElementById("office-floor") || document.body).appendChild(pcHint);
+function closeMonitor() {
+  const job = monitor;
+  monitor = null;
+  document.body.classList.remove("is-monitor-mode");
+  if (founder) founder.visible = true;
+  if (job && job.seat) job.seat.visible = true;
+  resetHeldKeys();
+  if (job) {
+    job.faces.forEach((face, index) => {
+      if (face.material && face.material.dispose) face.material.dispose();
+      face.material = job.originals[index];
+    });
+    job.textures.forEach((tex) => tex.dispose());
+    // Kamera eski görüş moduna yumuşakça döner.
+    if (camMode === "monitor") {
+      camMode = "monitor-exit";
+      setCameraMode(job.prevMode && job.prevMode !== "table" ? job.prevMode : "third");
+    }
   }
-  pcHint.hidden = !show;
+  paintCameraHud();
+  paintActionPill();
+}
+
+// ---- Bağlamsal aksiyon rozeti: aynı anda tek ipucu (öncelik sırasıyla) ----
+let actionPill = null;
+let actionKey = "";
+function nearSeat() {
+  if (!founder || pose === "sit" || !SEAT_POSITIONS.length) return null;
+  let found = null;
+  SEAT_POSITIONS.forEach((seat) => {
+    if (seat.occupiedBy && seat.occupiedBy !== "self") return;
+    if (Math.hypot(seat.x - founder.position.x, seat.z - founder.position.z) < 1.6) found = seat;
+  });
+  return found;
+}
+function actionState() {
+  if (!officeVisible() || tableCamActive || camMode === "free") return "";
+  if (window.bcdMiniGameOpen) return "monitor";
+  if (pose === "sit" && ownPcSeat()) return "pc";
+  if (pose === "sit") return "sit";
+  if (nearSeat()) return "near";
+  return "";
+}
+function paintActionPill() {
+  const state = actionState();
+  if (state === actionKey && (actionPill || !state)) return;
+  actionKey = state;
+  if (!actionPill) {
+    actionPill = document.createElement("div");
+    actionPill.className = "action-pill";
+    actionPill.setAttribute("role", "status");
+    (document.getElementById("office-floor") || document.body).appendChild(actionPill);
+  }
+  actionPill.hidden = !state;
+  if (!state) return;
+  const chip = (key, label, handler) => {
+    const node = document.createElement(handler ? "button" : "span");
+    node.className = "action-pill-item";
+    if (handler) {
+      node.type = "button";
+      node.addEventListener("click", handler);
+    }
+    const kbd = document.createElement("kbd");
+    kbd.textContent = key;
+    node.append(kbd, document.createTextNode(" " + label));
+    return node;
+  };
+  const items = {
+    monitor: [chip("ESC", "Kapat", () => window.bcdMiniGames && window.bcdMiniGames.close(false)), chip("⏏", "Kalk", () => window.bcdMiniGames && window.bcdMiniGames.close(true))],
+    pc: [chip("E", "Bilgisayarı Kullan", openComputer), chip("WASD", "Kalk")],
+    sit: [chip("E", "Kalk", () => toggleSit())],
+    near: [chip("E", "Otur", () => toggleSit())],
+  }[state];
+  actionPill.replaceChildren(...items);
 }
 
 function toggleSit() {
@@ -3377,13 +3506,8 @@ function finishTravel() {
   pose = "stand";
 }
 
-let pcHintState = "";
 function poseFounder(time, moving) {
-  const hintState = pose + "|" + ownSeatId + "|" + Boolean(window.bcdMiniGameOpen);
-  if (hintState !== pcHintState) {
-    pcHintState = hintState;
-    paintPcHint();
-  }
+  paintActionPill();
   founder.position.y = 0;
   animateAvatar(founder, pose === "sit" ? "sit" : moving ? "walk" : "idle", time);
 }
@@ -3623,7 +3747,7 @@ function forceThirdCamera() {
 }
 
 function cycleCameraMode() {
-  if (tableCamActive || camMode === "table") return;
+  if (tableCamActive || camMode === "table" || camMode === "monitor") return;
   const idx = CAMERA_CYCLE.indexOf(camMode);
   const next = CAMERA_CYCLE[(idx < 0 ? 0 : idx + 1) % CAMERA_CYCLE.length];
   setCameraMode(next);
@@ -3640,6 +3764,12 @@ function toggleFreeCam() {
 }
 
 function cameraGoal(outPos, outQuat) {
+  if (camMode === "monitor" && monitor) {
+    outPos.copy(monitor.position);
+    rigMatrix.lookAt(monitor.position, monitor.target, camera.up);
+    outQuat.setFromRotationMatrix(rigMatrix);
+    return;
+  }
   if (camMode === "table" && tableCam) {
     const zoom = Math.min(1.35, Math.max(0.72, tableCam.zoom || 1));
     const base = tableCam.basePos || tableCam.position;
@@ -3669,6 +3799,12 @@ function cameraGoal(outPos, outQuat) {
 function finishCameraBlend() {
   camBlend = null;
   if (camMode === "table") return;
+  if (camMode === "monitor") {
+    cameraGoal(rigPos, rigQuat);
+    camera.position.copy(rigPos);
+    camera.quaternion.copy(rigQuat);
+    return;
+  }
   if (camMode === "first" || camMode === "free") {
     cameraGoal(rigPos, rigQuat);
     camera.position.copy(rigPos);
@@ -5610,7 +5746,7 @@ function frame(now) {
   updateFounder(time, reduced, dt);
   stepRemotes(time, reduced, dt);
   lastFrame = now;
-  if (camMode === "third" || camMode === "free" || camMode === "first" || camMode === "table" || camBlend) {
+  if (camMode === "third" || camMode === "free" || camMode === "first" || camMode === "table" || camMode === "monitor" || camBlend) {
     updateCameraRig(dt, reduced);
   } else if (controls) {
     clampCameraTarget();
@@ -5648,7 +5784,7 @@ function pinLabels() {
     const bubble = el.querySelector(".avatar-bubble");
     // Sahneden kaldırılmış (ör. ajanları kapalı topluluk) masanın etiketi gösterilmez.
     const detached = item.object3d !== founder && !isInScene(item.object3d);
-    if (detached || labelPoint.z > 1 || (group === founder && camMode === "first")) {
+    if (detached || labelPoint.z > 1 || (group === founder && (camMode === "first" || camMode === "monitor"))) {
       el.style.display = "none";
       if (bubble) bubble.style.display = "none";
       return;
