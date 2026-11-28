@@ -178,18 +178,23 @@ def test_classic_okey_rack_and_auto_arrange():
 def test_okey_timeout_draws_then_discards():
     games = reset_table_games(0.0)
     kind = "okey"
-    games.handle("h1", _peer("A"), {"action": "join", "table_id": kind})
+    games.handle("h1", _peer("A"), {"action": "join", "table_id": kind, "turn_seconds": 15})
     games.handle("h2", _peer("B"), {"action": "join", "table_id": kind})
-    games.handle("h1", _peer("A"), {"action": "start", "table_id": kind})
+    games.handle("h1", _peer("A"), {"action": "start", "table_id": kind, "turn_seconds": 15})
     table = games.tables[kind]
+    assert table["turn_seconds"] == 15
+    assert table["public"]["turn_deadline"] > 0
+    assert table["public"]["deal_seq"] >= 1
     # Starter discard fazında — timeout gereksiz taşı atsın
     starter = table["players"][table["turn"]]["id"]
     assert table["public"]["turn_phase"] == "discard"
     before = len(table["hands"][starter])
+    prev_deadline = table["turn_deadline"]
     event = games.handle(starter, _peer("X"), {"action": "timeout", "table_id": kind})
     assert not event.get("error")
     assert len(table["hands"][starter]) == before - 1
     assert table["public"]["turn_phase"] == "draw"
+    assert table["turn_deadline"] >= prev_deadline  # yeni tur için yenilendi
     # Sıradaki oyuncu draw fazında timeout: çek + at
     current = table["players"][table["turn"]]["id"]
     before2 = len(table["hands"][current])
@@ -198,6 +203,56 @@ def test_okey_timeout_draws_then_discards():
     # çek(+1) sonra at(-1) → aynı uzunluk; sıra ilerlemiş olmalı
     assert len(table["hands"][current]) == before2
     assert table["players"][table["turn"]]["id"] != current
+
+
+def test_okey_enforce_deadline_auto_plays():
+    games = reset_table_games(0.0)
+    kind = "okey"
+    games.handle("h1", _peer("A"), {"action": "join", "table_id": kind})
+    games.handle("h2", _peer("B"), {"action": "join", "table_id": kind})
+    games.handle("h1", _peer("A"), {"action": "start", "table_id": kind, "turn_seconds": 30})
+    table = games.tables[kind]
+    starter = table["players"][table["turn"]]["id"]
+    import time as _time
+    table["turn_deadline"] = _time.time() - 1  # süre dolmuş
+    table["public"]["turn_deadline"] = table["turn_deadline"]
+    before_turn = table["turn"]
+    # state isteği süresi dolmuş turu otomatik oynatır
+    event = games.handle(starter, _peer("A"), {"action": "state", "table_id": kind})
+    assert event and event.get("state")
+    assert table["turn"] != before_turn or table["phase"] == "ended"
+    assert table["turn_deadline"] > _time.time() - 1
+
+
+def test_okey_finish_without_tile_id_finds_discard():
+    games, table, human = _start_okey("okey", bots=3)
+    okey = {"c": "K", "v": 13}
+    table["secret"]["okey"] = okey
+    table["public"]["okey"] = okey
+    raw = [
+        {"id": "a1", "c": "K", "v": 1, "joker": False},
+        {"id": "a2", "c": "K", "v": 2, "joker": False},
+        {"id": "a3", "c": "K", "v": 3, "joker": False},
+        {"id": "b1", "c": "M", "v": 5, "joker": False},
+        {"id": "b2", "c": "S", "v": 5, "joker": False},
+        {"id": "b3", "c": "L", "v": 5, "joker": False},
+        {"id": "c1", "c": "L", "v": 7, "joker": False},
+        {"id": "c2", "c": "L", "v": 8, "joker": False},
+        {"id": "c3", "c": "L", "v": 9, "joker": False},
+        {"id": "c4", "c": "L", "v": 10, "joker": False},
+        {"id": "d1", "c": "S", "v": 10, "joker": False},
+        {"id": "d2", "c": "S", "v": 11, "joker": False},
+        {"id": "d3", "c": "S", "v": 12, "joker": False},
+        {"id": "d4", "c": "S", "v": 13, "joker": False},
+    ]
+    melds = [_normalize_tile(t, okey) for t in raw]
+    discard = _normalize_tile({"id": "dx", "c": "M", "v": 2, "joker": False}, okey)
+    table["hands"][human] = melds + [discard]
+    table["public"]["turn_phase"] = "discard"
+    table["turn"] = next(i for i, p in enumerate(table["players"]) if p and p["id"] == human)
+    event = games.handle(human, _peer("Ali"), {"action": "move", "table_id": "okey", "step": "finish"})
+    assert not event.get("error")
+    assert table["phase"] == "ended"
 
 
 def test_classic_okey_starts_at_20_and_penalty():

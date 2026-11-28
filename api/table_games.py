@@ -56,6 +56,9 @@ def _blank_table(table_id: str) -> dict[str, Any]:
         "secret": {},
         "scores": {},
         "log": [],
+        "turn_seconds": 30,
+        "turn_deadline": 0.0,
+        "deal_seq": 0,
     }
 
 
@@ -359,15 +362,36 @@ class TableGames:
             return {"type": "game", "error": "Masa bulunamadı.", "_direct": True}
         action = str(payload.get("action") or "")
         table = self.tables[table_id]
+        # Her istekte süresi dolmuş turu otomatik oynat — 0 sn'de kilitlenmesin
+        if action in {"state", "move", "timeout", "start"} and table["phase"] == "play":
+            enforced = self._enforce_deadline(table)
+            if enforced and action == "timeout":
+                # İstemci timeout istedi; süre zaten işlendiyse güncel state dön
+                if table["phase"] == "play":
+                    self._bots_play(table)
+                enforced["state"] = self.public_state(table_id, peer_id)
+                return enforced
         if action == "state":
             return {"type": "game", "action": "state", "table_id": table_id, "state": self.public_state(table_id, peer_id), "_direct": True}
         if action == "join":
+            secs = payload.get("turn_seconds") or payload.get("timer")
+            if secs is not None:
+                try:
+                    table["turn_seconds"] = max(5, min(120, int(secs)))
+                except (TypeError, ValueError):
+                    pass
             return self._join(table, peer_id, peer, int(payload.get("seat", -1)))
         if action == "leave":
             return self._leave(table, peer_id)
         if action == "add_bot":
             return self._add_bot(table)
         if action == "start":
+            secs = payload.get("turn_seconds") or payload.get("timer")
+            if secs is not None:
+                try:
+                    table["turn_seconds"] = max(5, min(120, int(secs)))
+                except (TypeError, ValueError):
+                    pass
             return self._start(table, peer_id)
         if action == "move":
             event = self._move(table, peer_id, payload)
@@ -494,6 +518,30 @@ class TableGames:
             return None
         return table["players"][index]
 
+    def _arm_deadline(self, table: dict[str, Any]) -> None:
+        secs = int(table.get("turn_seconds") or 30)
+        table["turn_seconds"] = secs
+        table["turn_deadline"] = _now() + secs
+        pub = table.setdefault("public", {})
+        pub["turn_deadline"] = table["turn_deadline"]
+        pub["turn_seconds"] = secs
+        pub["deal_seq"] = int(table.get("deal_seq") or 0)
+
+    def _enforce_deadline(self, table: dict[str, Any]) -> dict[str, Any] | None:
+        """Süre dolduysa mevcut oyuncu için otomatik hamle yapıp yeni deadline ata."""
+        if table["phase"] != "play" or table["kind"] not in {"okey", "okey101"}:
+            return None
+        deadline = float(table.get("turn_deadline") or 0)
+        if deadline <= 0 or _now() < deadline:
+            return None
+        current = self._current_player(table)
+        if not current:
+            return None
+        event = self._timeout_okey(table, current["id"])
+        if event and not event.get("error") and table["phase"] == "play":
+            self._bots_play(table)
+        return event
+
     def _advance(self, table: dict[str, Any]) -> None:
         seats = self._filled_indices(table)
         if not seats:
@@ -502,6 +550,7 @@ class TableGames:
         pos = seats.index(current) if current in seats else 0
         # Saat yönünün tersi: bir önceki indeks (azalan)
         table["turn"] = seats[(pos - 1) % len(seats)]
+        self._arm_deadline(table)
 
     def _prev_index(self, table: dict[str, Any]) -> int:
         """Sol komşu = bir önceki turda oynayan (advance sonrası current'ın saati yönünde komşusu)."""
@@ -554,10 +603,12 @@ class TableGames:
             "hand_counts": {seat["id"]: len(table["hands"][seat["id"]]) for seat in self._filled(table)},
         }
         table["turn"] = starter
+        table["deal_seq"] = int(table.get("deal_seq") or 0) + 1
         # Klasik Okey: herkes 20 puanla başlar
         start = 20 if table["kind"] == "okey" else 0
         table["scores"] = {seat["id"]: start for seat in self._filled(table)}
         table["secret"]["indicator_shown"] = {seat["id"]: False for seat in self._filled(table)}
+        self._arm_deadline(table)
 
     def _deal_pisti(self, table: dict[str, Any]) -> None:
         deck = _card_deck()
@@ -629,6 +680,9 @@ class TableGames:
         pub = table["public"]
         pub["stock_left"] = len(table["secret"].get("stock") or [])
         pub["hand_counts"] = {seat["id"]: len(table["hands"].get(seat["id"], [])) for seat in self._filled(table)}
+        pub["turn_deadline"] = float(table.get("turn_deadline") or 0)
+        pub["turn_seconds"] = int(table.get("turn_seconds") or 30)
+        pub["deal_seq"] = int(table.get("deal_seq") or 0)
         opens = []
         for seat in self._filled(table):
             melds = table["secret"]["opened"].get(seat["id"]) or []
@@ -711,7 +765,7 @@ class TableGames:
             table["updated_at"] = _now()
             return {"type": "game", "action": "move", "table_id": table["id"], "state": self.public_state(table["id"], peer_id)}
 
-        if step == "draw_stock":
+        if step in {"draw_stock", "draw_deck"}:
             if turn_phase != "draw":
                 return {"type": "game", "error": "Şimdi taş çekme sırası değil.", "_direct": True}
             stock = secret["stock"]
@@ -838,34 +892,51 @@ class TableGames:
         if step == "finish":
             # Oyuncu bitirdiğini iddia eder (discard sonrası veya çekmeden 15. taşla)
             if table["kind"] == "okey":
-                check_hand = hand
-                if turn_phase == "discard":
-                    # 15 taş varken bitirme: son atılacak taş hariç 14'ü per olmalı — tile_id ile at
+                if turn_phase == "discard" and len(hand) >= 15:
                     tile_id = str(payload.get("tile_id") or "")
-                    if tile_id:
-                        match = next((t for t in hand if t["id"] == tile_id), None)
-                        if not match:
-                            return {"type": "game", "error": "Taş elde yok.", "_direct": True}
-                        check_hand = [t for t in hand if t["id"] != tile_id]
-                        if not _hand_can_finish_okey(check_hand, okey):
-                            return {"type": "game", "error": "Geçerli perler yok — taş elinde kaldı.", "_direct": True}
-                        hand.remove(match)
-                        if table["kind"] == "okey":
-                            rack = secret.setdefault("racks", {}).setdefault(peer_id, _pack_rack(hand + [match], 28))
-                            _remove_tile_from_rack(rack, match["id"])
-                            secret["finish_pairs"] = _hand_is_pairs_finish(check_hand, okey)
-                            secret["finish_okey_discard"] = bool(match.get("is_okey") or match.get("joker") or _is_real_okey(match, okey))
-                        pub.setdefault("discards", {}).setdefault(str(seat), []).append(match)
-                        self._finish_okey(table, peer_id)
-                        self._sync_okey_public(table)
-                        table["updated_at"] = _now()
-                        return {"type": "game", "action": "move", "table_id": table["id"], "state": self.public_state(table["id"], peer_id)}
-                if _hand_can_finish_okey(check_hand, okey):
+                    match = next((t for t in hand if t["id"] == tile_id), None) if tile_id else None
+                    if not match:
+                        # tile_id yoksa: atılınca 14'ü bitiren taşı bul
+                        for cand in list(hand):
+                            remain = [t for t in hand if t["id"] != cand["id"]]
+                            if _hand_can_finish_okey(remain, okey):
+                                match = cand
+                                break
+                    if not match:
+                        return {
+                            "type": "game",
+                            "error": "Bitiremezsiniz: 15 taştan birini atınca kalan 14 geçerli per / 7 çift olmalı.",
+                            "_direct": True,
+                        }
+                    check_hand = [t for t in hand if t["id"] != match["id"]]
+                    if not _hand_can_finish_okey(check_hand, okey):
+                        return {
+                            "type": "game",
+                            "error": "Geçersiz el: kalan taşlar 3'lü/4'lü seri-grup veya 7 çift değil (12-13-1 seri geçerli).",
+                            "_direct": True,
+                        }
+                    hand.remove(match)
+                    rack = secret.setdefault("racks", {}).setdefault(peer_id, _pack_rack(hand + [match], 28))
+                    _remove_tile_from_rack(rack, match["id"])
+                    secret["finish_pairs"] = _hand_is_pairs_finish(check_hand, okey)
+                    secret["finish_okey_discard"] = bool(
+                        match.get("is_okey") or match.get("joker") or _is_real_okey(match, okey)
+                    )
+                    pub.setdefault("discards", {}).setdefault(str(seat), []).append(match)
                     self._finish_okey(table, peer_id)
                     self._sync_okey_public(table)
                     table["updated_at"] = _now()
                     return {"type": "game", "action": "move", "table_id": table["id"], "state": self.public_state(table["id"], peer_id)}
-                return {"type": "game", "error": "Geçerli perler yok.", "_direct": True}
+                if _hand_can_finish_okey(hand, okey):
+                    self._finish_okey(table, peer_id)
+                    self._sync_okey_public(table)
+                    table["updated_at"] = _now()
+                    return {"type": "game", "action": "move", "table_id": table["id"], "state": self.public_state(table["id"], peer_id)}
+                return {
+                    "type": "game",
+                    "error": "Geçersiz el: önce taş çekin; 14 taş geçerli per veya 7 çift olmalı.",
+                    "_direct": True,
+                }
             # 101
             if not secret["has_opened"].get(peer_id):
                 return {"type": "game", "error": "Önce el açın.", "_direct": True}

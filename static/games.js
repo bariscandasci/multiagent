@@ -137,8 +137,9 @@
 
   /** @type {(object|null)[]} istemci yuva hafızası — sunucu dizilimi bozmaz */
   let rackSlots = Array(28).fill(null);
-  let rackDealKey = "";
+  let rackDealSeq = -1;
   let drag = null;
+  let paintPending = false;
   let indicatorShown = false;
 
   const COLOR_CLASS = { K: "is-red", M: "is-blue", S: "is-black", L: "is-orange", J: "is-joker" };
@@ -252,20 +253,23 @@
   function syncRackFromHand(state, forceDeal) {
     const hand = state.hand || [];
     const handIds = new Set(hand.map((t) => t.id));
-    const dealKey = (state.updated_at || "") + ":" + hand.map((t) => t.id).sort().join(",") + ":" + (hand.length <= 15 ? "d" : "x");
-    if (forceDeal || !rackDealKey || state.phase !== "play") {
+    const dealSeq = Number((state.public && state.public.deal_seq) || state.deal_seq || 0);
+    const newHand = state.phase === "play" && (forceDeal || rackDealSeq !== dealSeq || rackDealSeq < 0);
+    if (newHand) {
+      // Yalnızca el başında sunucu sırasıyla doldur — oyuncu dizilimini sonra koru
       rackSlots = Array(28).fill(null);
       hand.forEach((tile, i) => { if (i < 28) rackSlots[i] = tile; });
-      rackDealKey = dealKey;
+      rackDealSeq = dealSeq;
       indicatorShown = false;
       return;
     }
-    // Atılanları çıkar — yerleri koru
+    if (state.phase !== "play") return;
+    // Atılan taş: bulunduğu yuva null (diğerleri yerinde kalsın)
     for (let i = 0; i < 28; i += 1) {
       if (rackSlots[i] && !handIds.has(rackSlots[i].id)) rackSlots[i] = null;
     }
     const onRack = new Set(rackSlots.filter(Boolean).map((t) => t.id));
-    // Yeni çekilenleri ilk boş yuvaya
+    // Yeni çekilen taş: ilk boş yuva
     hand.forEach((tile) => {
       if (!onRack.has(tile.id)) {
         const idx = firstEmptySlot();
@@ -274,7 +278,6 @@
           onRack.add(tile.id);
         }
       } else {
-        // Güncel tile referansı (is_okey vs)
         for (let i = 0; i < 28; i += 1) {
           if (rackSlots[i] && rackSlots[i].id === tile.id) rackSlots[i] = tile;
         }
@@ -328,6 +331,21 @@
     if (span) span.textContent = count + " taş · " + score + "p";
   }
 
+  function updateTurnHint(state) {
+    if (!state || !okeyTurnHint) return;
+    const pub = state.public || {};
+    const myTurn = state.turn === state.you;
+    const phase = pub.turn_phase === "draw" ? "Taş çek" : (pub.turn_phase === "discard" ? "Taş at" : "");
+    let timerText = "";
+    if (turnDeadline) {
+      const left = Math.max(0, Math.ceil((turnDeadline - Date.now()) / 1000));
+      timerText = " · " + left + " sn";
+    }
+    okeyTurnHint.textContent = myTurn
+      ? (phase + timerText)
+      : ("Sıra: " + (((state.players || [])[state.turn] || {}).name || "—") + timerText);
+  }
+
   function paintOkeyBoard() {
     const state = states[activeTable];
     if (!state || state.kind !== "okey" || state.phase !== "play") {
@@ -335,6 +353,13 @@
       okeyBoard.classList.add("hidden");
       return;
     }
+    // Sürükleme sırasında DOM'u yeniden kurma — taşlar yerinde kalsın
+    if (drag) {
+      paintPending = true;
+      updateTurnHint(state);
+      return;
+    }
+    paintPending = false;
     okeyBoard.hidden = false;
     okeyBoard.classList.remove("hidden");
     showHud(false);
@@ -347,10 +372,12 @@
     const pub = state.public || {};
     const myTurn = state.turn === state.you;
     const canTakeLeft = myTurn && pub.turn_phase === "draw";
+    const canDiscard = myTurn && pub.turn_phase === "discard";
 
     paintSeatChip(okeyBoard.querySelector('[data-rel="top"]'), state, ring.top);
     paintSeatChip(okeyBoard.querySelector('[data-rel="left"]'), state, ring.left);
     paintSeatChip(okeyBoard.querySelector('[data-rel="right"]'), state, ring.right);
+    paintSeatChip(okeyBoard.querySelector('[data-rel="you"]'), state, state.you);
     paintDiscardPile(okeyDiscNW, state, ring.top, {});
     paintDiscardPile(okeyDiscNE, state, ring.right, {});
     paintDiscardPile(okeyDiscSW, state, ring.left, { takeable: canTakeLeft });
@@ -362,18 +389,14 @@
     okeySelfName.textContent = me ? me.name : "Sen";
     if (okeySelfAvatar) okeySelfAvatar.textContent = me ? (me.name || "?").slice(0, 1).toUpperCase() : "S";
     okeySelfScore.textContent = me && state.scores ? (state.scores[me.id] + " puan") : "";
-    const phase = pub.turn_phase === "draw" ? "Taş çek" : (pub.turn_phase === "discard" ? "Taş at" : "");
-    let timerText = "";
-    if (turnDeadline) {
-      const left = Math.max(0, Math.ceil((turnDeadline - Date.now()) / 1000));
-      timerText = " · " + left + " sn";
-    }
-    okeyTurnHint.textContent = myTurn
-      ? (phase + timerText)
-      : ("Sıra: " + (((state.players || [])[state.turn] || {}).name || "—") + timerText);
+    updateTurnHint(state);
     okeyBoard.classList.toggle("is-my-turn", myTurn);
     okeyBoard.dataset.phase = pub.turn_phase || "";
     okeyBoard.querySelector(".okey-corner-sw").classList.toggle("is-hot", canTakeLeft);
+    okeyBoard.querySelector(".okey-corner-se").classList.toggle("is-hot", canDiscard);
+    okeyDiscSW.disabled = !canTakeLeft;
+    okeyStock.classList.toggle("is-hot", myTurn && pub.turn_phase === "draw");
+    okeyStock.disabled = !(myTurn && pub.turn_phase === "draw");
 
     okeyRack.replaceChildren();
     for (let i = 0; i < 28; i += 1) {
@@ -387,7 +410,10 @@
         if (node) {
           node.dataset.slot = String(i);
           node.addEventListener("pointerdown", onTilePointerDown);
-          node.addEventListener("dblclick", () => discardTile(tile.id));
+          node.addEventListener("dblclick", (ev) => {
+            ev.preventDefault();
+            discardTile(tile.id);
+          });
         }
       }
       okeyRack.append(well);
@@ -450,7 +476,10 @@
     document.querySelectorAll(".okey-tile.is-dragging").forEach((n) => n.classList.remove("is-dragging"));
     const wasDrag = drag.moved;
     drag = null;
-    if (!wasDrag) return;
+    if (!wasDrag) {
+      if (paintPending) paintOkeyBoard();
+      return;
+    }
     if (target === "discard") {
       discardTile(tileId);
       return;
@@ -464,14 +493,23 @@
       const b = rackSlots[target];
       rackSlots[from] = b;
       rackSlots[target] = a;
-      paintOkeyBoard();
-    } else {
-      paintOkeyBoard();
     }
+    paintOkeyBoard();
   }
 
   function discardTile(tileId) {
+    const state = states[activeTable];
+    if (!state || state.turn !== state.you || (state.public || {}).turn_phase !== "discard") {
+      showFlash("Önce taş çekin, sonra atın.");
+      return;
+    }
     send({ type: "game", action: "move", table_id: activeTable, step: "discard", tile_id: tileId });
+  }
+
+  function requestFinish(tileId) {
+    const payload = { type: "game", action: "move", table_id: activeTable, step: "finish" };
+    if (tileId) payload.tile_id = tileId;
+    send(payload);
   }
 
   function placeGroupsOnRack(groups) {
@@ -656,33 +694,55 @@
     }
   }
 
+  function syncDeadlineFromState(state) {
+    const serverDl = state && state.public && Number(state.public.turn_deadline);
+    if (serverDl > 0) {
+      turnDeadline = serverDl * 1000;
+      if (state.public.turn_seconds) window.__bcdGameTimer = Number(state.public.turn_seconds);
+    } else if (!turnDeadline) {
+      turnDeadline = Date.now() + (Number(window.__bcdGameTimer) || setupTimer || 30) * 1000;
+    }
+  }
+
   function armTimer() {
     clearInterval(timerTick);
     timeoutSent = false;
-    turnDeadline = Date.now() + (Number(window.__bcdGameTimer) || setupTimer || 30) * 1000;
+    const state = states[activeTable];
+    syncDeadlineFromState(state);
+    if (!turnDeadline) {
+      turnDeadline = Date.now() + (Number(window.__bcdGameTimer) || setupTimer || 30) * 1000;
+    }
     timerTick = setInterval(() => {
-      const state = states[activeTable];
-      if (!state || state.phase !== "play") return;
-      paintHud();
-      if (
-        state.kind === "okey"
-        && state.turn === state.you
-        && !timeoutSent
-        && turnDeadline
-        && Date.now() >= turnDeadline
-      ) {
-        timeoutSent = true;
-        send({ type: "game", action: "timeout", table_id: activeTable });
+      const cur = states[activeTable];
+      if (!cur || cur.phase !== "play") return;
+      // Tam tahta boyama yapma — sadece süre metni (istaka sıfırlanmasın)
+      if (cur.kind === "okey") updateTurnHint(cur);
+      else paintHud();
+      if (cur.kind !== "okey" && cur.kind !== "okey101") return;
+      const myTurn = cur.turn === cur.you;
+      if (!myTurn) {
+        timeoutSent = false;
+        return;
+      }
+      if (turnDeadline && Date.now() >= turnDeadline) {
+        if (!timeoutSent) {
+          timeoutSent = true;
+          send({ type: "game", action: "timeout", table_id: activeTable });
+        } else {
+          // Sunucu cevap vermediyse state ile zorla süre kontrolü
+          send({ type: "game", action: "state", table_id: activeTable });
+        }
       }
     }, 400);
   }
 
   function beginPlay(tableId) {
     activeTable = tableId;
-    rackDealKey = "";
+    rackDealSeq = -1;
     rackSlots = Array(28).fill(null);
     hideJoinBar();
-    send({ type: "game", action: "join", table_id: tableId });
+    const secs = Number(window.__bcdGameTimer) || setupTimer || 30;
+    send({ type: "game", action: "join", table_id: tableId, turn_seconds: secs });
     send({ type: "game", action: "state", table_id: tableId });
     armTimer();
   }
@@ -691,7 +751,7 @@
     const opt = GAME_OPTS.find((item) => item.id === setupKind) || GAME_OPTS[0];
     const tableId = opt.id;
     activeTable = tableId;
-    rackDealKey = "";
+    rackDealSeq = -1;
     hideJoinBar();
     closeSetup();
     window.__bcdGameTimer = setupTimer;
@@ -706,7 +766,12 @@
       const need = Math.max(0, opt.players - 1);
       for (let i = 0; i < need; i += 1) send({ type: "game", action: "add_bot", table_id: tableId });
     }
-    setTimeout(() => send({ type: "game", action: "start", table_id: tableId }), 200);
+    setTimeout(() => send({
+      type: "game",
+      action: "start",
+      table_id: tableId,
+      turn_seconds: setupTimer,
+    }), 200);
   }
 
   function leavePlay() {
@@ -714,7 +779,7 @@
     showHud(false);
     okeyBoard.hidden = true;
     okeyBoard.classList.add("hidden");
-    rackDealKey = "";
+    rackDealSeq = -1;
     rackSlots = Array(28).fill(null);
     if (typeof window.bcdClearGamePlay === "function") window.bcdClearGamePlay();
     if (typeof window.bcdLeaveGameTable === "function") window.bcdLeaveGameTable();
@@ -723,20 +788,6 @@
     }
     activeTable = "";
     clearInterval(timerTick);
-  }
-
-  function onOkeyStateReset(prev, next) {
-    if (!prev || !next) return true;
-    if (prev.phase !== "play" && next.phase === "play") return true;
-    if (prev.phase === "ended" && next.phase === "play") return true;
-    const a = (prev.hand || []).map((t) => t.id).sort().join("|");
-    const b = (next.hand || []).map((t) => t.id).sort().join("|");
-    // Tamamen yeni el (ortak id yok veya uzunluk sıçraması)
-    const setA = new Set((prev.hand || []).map((t) => t.id));
-    const overlap = (next.hand || []).filter((t) => setA.has(t.id)).length;
-    if ((prev.hand || []).length && (next.hand || []).length && overlap === 0) return true;
-    if (a !== b && Math.abs((prev.hand || []).length - (next.hand || []).length) > 2 && overlap < 3) return true;
-    return false;
   }
 
   joinOpen.addEventListener("click", () => { if (offered) openSetup(offered, offeredLabel); });
@@ -753,21 +804,24 @@
 
   document.getElementById("okey-btn-series").addEventListener("click", () => localArrange("series"));
   document.getElementById("okey-btn-pairs").addEventListener("click", () => localArrange("pairs"));
-  document.getElementById("okey-btn-finish").addEventListener("click", () => {
-    send({ type: "game", action: "move", table_id: activeTable, step: "finish" });
-  });
+  document.getElementById("okey-btn-finish").addEventListener("click", () => requestFinish());
   document.getElementById("okey-btn-leave").addEventListener("click", leavePlay);
   document.getElementById("okey-btn-indicator").addEventListener("click", () => {
     send({ type: "game", action: "move", table_id: activeTable, step: "show_indicator" });
   });
-  okeyStock.addEventListener("click", () => {
+  okeyStock.addEventListener("click", (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
     send({ type: "game", action: "move", table_id: activeTable, step: "draw_stock" });
   });
-  okeyDiscSW.addEventListener("click", () => {
+  okeyDiscSW.addEventListener("click", (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
     send({ type: "game", action: "move", table_id: activeTable, step: "draw_discard" });
   });
-  okeyFinishZone.addEventListener("click", () => {
-    send({ type: "game", action: "move", table_id: activeTable, step: "finish" });
+  okeyFinishZone.addEventListener("click", (ev) => {
+    ev.preventDefault();
+    requestFinish();
   });
 
   window.addEventListener("pointermove", onPointerMove);
@@ -782,7 +836,7 @@
     showHud(false);
     okeyBoard.hidden = true;
     okeyBoard.classList.add("hidden");
-    rackDealKey = "";
+    rackDealSeq = -1;
     if (typeof window.bcdClearGamePlay === "function") window.bcdClearGamePlay();
     activeTable = "";
   };
@@ -791,15 +845,16 @@
     if (payload.state && payload.table_id) {
       const prev = states[payload.table_id];
       const prevTurn = prev && prev.turn;
-      if (payload.table_id === activeTable && payload.state.kind === "okey") {
-        if (onOkeyStateReset(prev, payload.state)) {
-          rackDealKey = "";
-          syncRackFromHand(payload.state, true);
-        }
-      }
+      const prevDeadline = prev && prev.public && prev.public.turn_deadline;
       states[payload.table_id] = payload.state;
       if (payload.table_id === activeTable) {
-        if (prevTurn !== payload.state.turn) armTimer();
+        // deal_seq değiştiyse syncRackFromHand el başı doldurur; aksi halde yerler korunur
+        syncDeadlineFromState(payload.state);
+        const dl = payload.state.public && payload.state.public.turn_deadline;
+        if (prevTurn !== payload.state.turn || prevDeadline !== dl) {
+          timeoutSent = false;
+          armTimer();
+        }
         paintHud();
         const joined = (payload.state.log || []).join(" ");
         if (payload.state.kind === "pisti" && /pişti|pisti|vale/i.test(joined) && joined !== lastPistiLog) {
@@ -814,7 +869,10 @@
     }
     if (payload.games) {
       states = Object.assign(states, payload.games);
-      if (activeTable && states[activeTable]) paintHud();
+      if (activeTable && states[activeTable]) {
+        syncDeadlineFromState(states[activeTable]);
+        paintHud();
+      }
     }
     if (payload.error) showFlash(payload.error);
   };
