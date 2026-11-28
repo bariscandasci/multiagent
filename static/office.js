@@ -2796,20 +2796,18 @@ const CAMERA_LABELS = { third: "Takip Kamerası", first: "1. Şahıs", free: "Se
 const CAMERA_CYCLE = ["third", "first", "free"];
 let camMode = "third";
 let charMode = "third";
+/** Tüm bakış modlarında ortak yaw/pitch (PointerLock + sürükleme). */
 let camYaw = 0;
-let camPitch = -0.05;
-let freeYaw = 0;
-let freePitch = -0.2;
+let camPitch = 0.28;
 const freePos = new THREE.Vector3();
 const freeHeld = { up: false, down: false };
 let camBlend = null;
 let savedOrbit = null;
 let thirdGoal = null;
-let followOrbitYaw = 0;
-let followOrbitPitch = 0;
 let followLookDragging = false;
 let lookGestureActive = false;
-const FOLLOW_LERP = 0.12;
+const FOLLOW_LERP = 0.14;
+const ORBIT_DIST = 3.85;
 const followFocus = new THREE.Vector3();
 const followDesired = new THREE.Vector3();
 const rigPos = new THREE.Vector3();
@@ -2837,20 +2835,20 @@ function eyePosition(out) {
 }
 
 function followCameraPose(outPos, outTarget) {
-  // offset (0, 2.35, 3.6) lokal arkada; odak = avatar + forward*2.5 + (0,1.1,0)
-  const yaw = founder.rotation.y + followOrbitYaw;
-  const sx = Math.sin(yaw);
-  const cz = Math.cos(yaw);
-  const hipY = pose === "sit" ? 0.55 : 0;
+  // Pivot: avatar başı üstü; camYaw/camPitch ile serbest orbit (snap-back yok)
+  const hipY = pose === "sit" ? 0.35 : 0;
   outTarget.set(
-    founder.position.x + sx * 2.5,
-    founder.position.y + hipY + 1.1,
-    founder.position.z + cz * 2.5,
+    founder.position.x,
+    founder.position.y + hipY + 1.5,
+    founder.position.z,
   );
+  const pitch = THREE.MathUtils.clamp(camPitch, -1.05, 1.15);
+  const cp = Math.cos(pitch);
+  const sp = Math.sin(pitch);
   outPos.set(
-    founder.position.x - sx * 3.6,
-    founder.position.y + hipY + 2.35 + followOrbitPitch * 1.15,
-    founder.position.z - cz * 3.6,
+    outTarget.x + Math.sin(camYaw) * cp * ORBIT_DIST,
+    outTarget.y + sp * ORBIT_DIST,
+    outTarget.z + Math.cos(camYaw) * cp * ORBIT_DIST,
   );
   return { position: outPos, target: outTarget };
 }
@@ -2878,21 +2876,29 @@ function setCameraMode(next, options = {}) {
   const prev = camMode;
   if (prev === "third") savedOrbit = { position: camera.position.clone(), target: controls.target.clone() };
   if (next === "first") {
+    // Orbit azimutundan bakış yönüne: karakter yüzü
     camYaw = founder.rotation.y;
-    camPitch = -0.05;
+    camPitch = THREE.MathUtils.clamp(camPitch * 0.35, -0.35, 0.2);
     charMode = "first";
   }
   if (next === "third") {
     charMode = "third";
-    // Oyuncunun bıraktığı orbit açılarını koru; moda geçişte sıfırlama yok
+    // Bakıştan arkaya orbit: kamera karakterin arkasında başlasın (mevcut yaw korunur mümkünse)
+    if (prev === "first") camYaw = founder.rotation.y + Math.PI;
+    else if (prev === "free") {
+      /* camYaw zaten bakış azimutu — orbit için aynı */
+    } else if (prev !== "third") {
+      camYaw = founder.rotation.y + Math.PI;
+      camPitch = 0.28;
+    }
     thirdGoal = behindFounder();
     followFounder = true;
   }
   if (next === "free") {
     const dir = camera.getWorldDirection(new THREE.Vector3());
     freePos.copy(camera.position);
-    freeYaw = Math.atan2(dir.x, dir.z);
-    freePitch = Math.asin(THREE.MathUtils.clamp(dir.y, -1, 1));
+    camYaw = Math.atan2(dir.x, dir.z);
+    camPitch = Math.asin(THREE.MathUtils.clamp(dir.y, -1, 1));
     freeHeld.up = false;
     freeHeld.down = false;
     followFounder = false;
@@ -2902,7 +2908,8 @@ function setCameraMode(next, options = {}) {
   camMode = next;
   controls.enabled = false;
   setFounderFirstPerson(next === "first" || next === "table");
-  if (next !== "first") releaseLook();
+  // Bakış modları arasında PointerLock sürsün; yalnız masa / çıkışta bırak
+  if (next === "table") releaseLook();
   camBlend = options.instant ? null : { fromPos: camera.position.clone(), fromQuat: camera.quaternion.clone(), t: 0 };
   if (!camBlend) finishCameraBlend();
   paintCameraHud();
@@ -2956,7 +2963,7 @@ function cameraGoal(outPos, outQuat) {
   }
   if (camMode === "free") {
     outPos.copy(freePos);
-    lookQuaternion(freeYaw, freePitch, outQuat);
+    lookQuaternion(camYaw, camPitch, outQuat);
     return;
   }
   followCameraPose(followDesired, followFocus);
@@ -2986,8 +2993,13 @@ function finishCameraBlend() {
 
 function moveFreeCam(dt) {
   const speed = 4.2 * controlSettings.moveSpeed * dt;
-  const forward = new THREE.Vector3(Math.sin(freeYaw) * Math.cos(freePitch), Math.sin(freePitch), Math.cos(freeYaw) * Math.cos(freePitch));
-  const right = new THREE.Vector3(-Math.cos(freeYaw), 0, Math.sin(freeYaw));
+  const pitch = THREE.MathUtils.clamp(camPitch, -1.45, 1.45);
+  const forward = new THREE.Vector3(
+    Math.sin(camYaw) * Math.cos(pitch),
+    Math.sin(pitch),
+    Math.cos(camYaw) * Math.cos(pitch),
+  );
+  const right = new THREE.Vector3(-Math.cos(camYaw), 0, Math.sin(camYaw));
   const wish = new THREE.Vector3();
   if (held.f) wish.add(forward);
   if (held.b) wish.sub(forward);
@@ -3017,18 +3029,14 @@ function updateCameraRig(dt, reduced) {
     return;
   }
   if (camMode === "third" && founder && !glide) {
-    // Snap-back yok: yalnız W ile ileri giderken yumuşak arkaya hizala
-    if (held.f && !followLookDragging) {
-      followOrbitYaw = THREE.MathUtils.damp(followOrbitYaw, 0, 2.4, dt);
-      followOrbitPitch = THREE.MathUtils.damp(followOrbitPitch, 0, 2.4, dt);
-    }
+    // Fare bırakılınca / yürürken zorla arkaya dönme yok — camYaw/camPitch kalır
     followCameraPose(followDesired, followFocus);
     const blend = reduced ? 1 : FOLLOW_LERP;
     camera.position.lerp(followDesired, blend);
     controls.target.lerp(followFocus, blend);
     rigMatrix.lookAt(camera.position, controls.target, camera.up);
     rigQuat.setFromRotationMatrix(rigMatrix);
-    camera.quaternion.slerp(rigQuat, reduced ? 1 : 0.18);
+    camera.quaternion.slerp(rigQuat, reduced ? 1 : 0.2);
     clampCameraInside();
     return;
   }
@@ -3094,12 +3102,11 @@ function paintCameraHud() {
     hint("V", "Takip / 1. Şahıs / Serbest"),
     hint("Sol/Sağ Tık", "Etrafa bak"),
   ];
-  if (camMode === "first") {
-    rows.push(pointerLocked() ? hint("Fare", "Etrafa bak") : hint("Tıkla", "Fareyi kilitle"));
+  if (lookModeActive()) {
+    rows.push(pointerLocked() ? hint("Fare", "Serbest bakış") : hint("L", "Fareyi kilitle"));
     if (pointerLocked()) rows.push(hint("ESC", "İmleci serbest bırak"));
   }
-  if (camMode === "free") rows.push(hint("WASD", "Uç"), hint("Q / E", "Alçal / Yüksel"), hint("Sürükle", "Bak"));
-  if (camMode === "third") rows.push(hint("W", "Kamerayı arkaya hizala"));
+  if (camMode === "free") rows.push(hint("WASD", "Baktığın yöne uç"), hint("Q / E", "Alçal / Yüksel"));
   if (camMode === "table") {
     hud.replaceChildren();
     paintLookVeil();
@@ -3134,18 +3141,14 @@ function saveControlSettings() {
 loadControlSettings();
 
 function applyLook(dx, dy, scale) {
+  if (camMode === "table") return;
   const sens = controlSettings.sensitivity * scale;
   const vertical = (controlSettings.invertY ? -dy : dy) * 0.86;
-  if (camMode === "first") {
-    camYaw -= dx * sens;
-    camPitch = THREE.MathUtils.clamp(camPitch - vertical * sens, -1.2, 1.2);
-  } else if (camMode === "free") {
-    freeYaw -= dx * sens;
-    freePitch = THREE.MathUtils.clamp(freePitch - vertical * sens, -1.45, 1.45);
-  } else if (camMode === "third") {
-    followOrbitYaw -= dx * sens * 1.15;
-    followOrbitPitch = THREE.MathUtils.clamp(followOrbitPitch - vertical * sens * 0.9, -0.55, 0.65);
-  }
+  // Ortak serbest bakış: Takip / 1. Şahıs / Serbest
+  camYaw -= dx * sens;
+  const pitchMax = camMode === "free" ? 1.45 : (camMode === "third" ? 1.15 : 1.2);
+  const pitchMin = camMode === "third" ? -1.05 : -1.2;
+  camPitch = THREE.MathUtils.clamp(camPitch - vertical * sens, pitchMin, pitchMax);
 }
 
 // ---- Birinci şahıs: imleç kilidi ----
@@ -3165,18 +3168,20 @@ function settingsOpen() {
 
 // İmleç kilidi kullanıcı etkileşimi ister. V tuşu çoğu tarayıcıda yeterlidir; ESC'den hemen
 // sonra ya da masaüstü kabuğunda reddedilirse tuvalin ortasında "tıkla ve kilitle" katmanı çıkar.
+function lookModeActive() {
+  return camMode === "first" || camMode === "third" || camMode === "free";
+}
+
 function requestLook() {
-  if (!officeCanvas || camMode !== "first" || settingsOpen() || pointerLocked() || !officeVisible()) return;
+  if (!officeCanvas || !lookModeActive() || settingsOpen() || pointerLocked() || !officeVisible() || tableCamActive) return;
   if (!officeCanvas.requestPointerLock) {
     paintLookVeil(true);
     return;
   }
   const fail = () => paintLookVeil(true);
-  // Kilit isteği sürerken tetikleyici yanıp sönmesin.
   lookPendingUntil = Date.now() + 1200;
   window.setTimeout(() => paintLookVeil(), 1250);
   try {
-    // unadjustedMovement: fare ivmesi olmadan ham hareket; desteklenmezse düz isteğe düşülür.
     const result = officeCanvas.requestPointerLock({ unadjustedMovement: true });
     if (result && typeof result.catch === "function") {
       result.catch(() => {
@@ -3197,6 +3202,7 @@ function requestLook() {
 function paintLookVeil(failed) {
   if (failed !== undefined) lookFailed = Boolean(failed);
   if (!lookVeil) return;
+  // Tam ekran veil yalnız 1. şahısta (3. şahıs/serbest tıklamayı engellemesin); PointerLock tüm modlarda aktif
   const show = camMode === "first" && !pointerLocked() && officeVisible() && !settingsOpen() && Date.now() >= lookPendingUntil;
   lookVeil.hidden = !show;
   lookVeil.textContent = lookFailed ? "Fareyi kilitlemek için tekrar tıklayın" : "Etrafa bakmak için tıklayın";
@@ -3228,7 +3234,7 @@ function bindCameraInput(canvas) {
   });
   if (canvas.parentElement) canvas.parentElement.appendChild(lookVeil);
   canvas.addEventListener("contextmenu", (event) => {
-    if (officeVisible() && (camMode === "third" || camMode === "first")) event.preventDefault();
+    if (officeVisible() && lookModeActive()) event.preventDefault();
   });
   canvas.addEventListener("pointerdown", (event) => {
     if (event.button === 1) {
@@ -3236,13 +3242,10 @@ function bindCameraInput(canvas) {
       if (officeVisible()) cycleCameraMode();
       return;
     }
-    const canLookDrag = !tableCamActive && (camMode === "third" || camMode === "first" || camMode === "free");
+    const canLookDrag = !tableCamActive && lookModeActive();
     if ((event.button === 0 || event.button === 2) && canLookDrag) {
       if (event.button === 2) event.preventDefault();
-      // 1. şahısta sol tık: kilit yoksa sürükleyerek bak; kilit varsa pointerlock mouse alır
-      if (camMode === "first" && event.button === 0 && !pointerLocked() && !settingsOpen()) {
-        // kısa tık kilidi veil ile; sürükleme look olarak işlenir
-      }
+      if (pointerLocked()) return;
       followLookDragging = true;
       lookGestureActive = false;
       look = { x: event.clientX, y: event.clientY, follow: true, button: event.button };
@@ -3251,7 +3254,7 @@ function bindCameraInput(canvas) {
     }
   });
   document.addEventListener("mousemove", (event) => {
-    if (pointerLocked() && camMode === "first") applyLook(event.movementX || 0, event.movementY || 0, 0.0024);
+    if (pointerLocked() && lookModeActive()) applyLook(event.movementX || 0, event.movementY || 0, 0.0024);
   });
   document.addEventListener("pointerlockchange", () => {
     canvas.classList.toggle("is-look-locked", pointerLocked());
@@ -3290,6 +3293,11 @@ function bindCameraInput(canvas) {
     if (event.code === "KeyV" && !event.repeat) {
       event.preventDefault();
       cycleCameraMode();
+      return;
+    }
+    if ((event.code === "KeyL" || event.code === "KeyF") && !event.repeat && lookModeActive()) {
+      event.preventDefault();
+      requestLook();
       return;
     }
     if (event.code === "Escape" && settingsOpen()) {
@@ -4870,9 +4878,9 @@ async function bootOffice() {
   bindCameraInput(renderer.domElement);
   ensureCameraHud();
   followFounder = true;
-  followOrbitYaw = 0;
-  followOrbitPitch = 0;
   if (founder) {
+    camYaw = founder.rotation.y + Math.PI;
+    camPitch = 0.28;
     const start = behindFounder();
     camera.position.copy(start.position);
     controls.target.copy(start.target);
