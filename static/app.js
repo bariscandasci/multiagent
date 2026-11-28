@@ -135,12 +135,6 @@
     }
   });
 
-  const members = document.getElementById("nav-members");
-  if (members) {
-    members.addEventListener("click", () => {
-      document.body.classList.toggle("members-off");
-    });
-  }
 
   function openChannelModal(kind) {
     const modal = document.getElementById("channel-modal");
