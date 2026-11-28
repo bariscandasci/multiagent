@@ -270,10 +270,19 @@
       kick.type = "button";
       kick.setAttribute("aria-label", member.name + " üyesini topluluktan at");
       kick.addEventListener("click", async () => {
-        if (!window.confirm(member.name + " topluluktan atılsın mı?")) return;
+        const ok = await window.bcdConfirm({
+          title: "Üyeyi At",
+          message: member.name + " topluluktan atılsın mı?",
+          confirmText: "At",
+          cancelText: "İptal",
+          danger: true,
+          preview: "@" + member.username,
+        });
+        if (!ok) return;
         try {
           await api("/api/communities/" + state.active + "/members/" + encodeURIComponent(member.username), { method: "DELETE" });
           await refresh();
+          if (window.bcdToast) window.bcdToast({ type: "success", message: member.name + " topluluktan atıldı." });
         } catch (error) { toast(error.message); }
       });
       row.append(kick);
@@ -732,11 +741,19 @@
       const leave = el("button", "community-danger", "Topluluktan ayrıl");
       leave.type = "button";
       leave.addEventListener("click", async () => {
-        if (!window.confirm(detail.name + " topluluğundan ayrılmak istiyor musunuz?")) return;
+        const ok = await window.bcdConfirm({
+          title: "Topluluktan Ayrıl",
+          message: detail.name + " topluluğundan ayrılmak istiyor musunuz?",
+          confirmText: "Ayrıl",
+          cancelText: "İptal",
+          danger: true,
+        });
+        if (!ok) return;
         try {
           await api("/api/communities/" + state.active + "/members/me", { method: "DELETE" });
           closePanels();
           await select(DEFAULT_ID);
+          if (window.bcdToast) window.bcdToast({ type: "success", message: "Topluluktan ayrıldınız." });
         } catch (failure) { fail(failure); }
       });
       card.append(leave);

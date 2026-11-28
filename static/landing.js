@@ -43,7 +43,14 @@
   document.getElementById("android-close")?.addEventListener("click", () => show("android-modal", false));
   document.getElementById("android-install-now")?.addEventListener("click", async () => {
     const ok = await installPwa();
-    if (!ok) alert("Tarayıcı menüsünden «Uygulamayı yükle» veya «Ana ekrana ekle» seçeneğini kullan.");
+    if (!ok) {
+      if (window.bcdToast) {
+        window.bcdToast({
+          type: "info",
+          message: "Tarayıcı menüsünden «Uygulamayı yükle» veya «Ana ekrana ekle» seçeneğini kullan.",
+        });
+      }
+    }
     show("android-modal", false);
   });
 

@@ -102,8 +102,15 @@
           const unread = state.unread.get(person.username.toLocaleLowerCase("tr")) || 0;
           const row = personRow(person, [
             unread ? el("span", "friend-unread", String(unread)) : el("span"),
-            actionButton("✕", "Arkadaşlıktan çıkar", () => {
-              if (!window.confirm(person.name + " arkadaşlıktan çıkarılsın mı?")) return;
+            actionButton("✕", "Arkadaşlıktan çıkar", async () => {
+              const ok = await window.bcdConfirm({
+                title: "Arkadaşlıktan Çıkar",
+                message: person.name + " arkadaşlıktan çıkarılsın mı?",
+                confirmText: "Çıkar",
+                cancelText: "İptal",
+                danger: true,
+              });
+              if (!ok) return;
               act("/api/social/friends/" + encodeURIComponent(person.username), "DELETE", "Arkadaşlıktan çıkarıldı.");
             }, true),
           ]);

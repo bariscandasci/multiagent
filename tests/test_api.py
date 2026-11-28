@@ -86,6 +86,16 @@ def test_landing_page_for_guests():
     assert 'href="/manifest.json"' in response.text
     assert 'navigator.serviceWorker.register("/sw.js")' in response.text
     assert 'href="/landing.css"' in response.text
+    assert 'src="/ui.js"' in response.text
+
+
+def test_ui_helpers_are_public():
+    with _client() as client:
+        script = client.get("/ui.js")
+    assert script.status_code == 200
+    assert "bcdConfirm" in script.text
+    assert "bcdToast" in script.text
+    assert "da373c" in script.text
 
 
 def test_home_is_the_command_center():
@@ -98,6 +108,8 @@ def test_home_is_the_command_center():
     assert 'href="/download/windows"' in response.text
     assert "object-fit: cover" in response.text
     assert 'navigator.serviceWorker.register("/sw.js")' in response.text
+    assert 'src="/ui.js' in response.text
+    assert "window.confirm(" not in response.text
     assert "BCD Ofis" in response.text
     assert ">Gönder</button>" in response.text
     assert "Enter: Gönder • Shift+Enter: Yeni satır" in response.text

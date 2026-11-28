@@ -141,14 +141,26 @@
     if (data.relation === "none") row.append(button("Arkadaş Ekle", "", act("/api/social/requests", "POST", "Arkadaşlık isteği gönderildi.", { username: data.username })));
     else if (data.relation === "incoming") row.append(button("İsteği Kabul Et", "", act("/api/social/requests/" + user + "/accept", "POST", "Artık arkadaşsınız.")));
     else if (data.relation === "outgoing") row.append(button("İsteği Geri Çek", "is-ghost", act("/api/social/requests/" + user, "DELETE", "İstek geri çekildi.")));
-    else if (friend) row.append(button("Arkadaşlıktan Çıkar", "is-ghost", () => {
-      if (window.confirm(data.name + " arkadaşlıktan çıkarılsın mı?")) act("/api/social/friends/" + user, "DELETE", "Arkadaşlıktan çıkarıldı.")();
+    else if (friend) row.append(button("Arkadaşlıktan Çıkar", "is-ghost", async () => {
+      const ok = await window.bcdConfirm({
+        title: "Arkadaşlıktan Çıkar",
+        message: data.name + " arkadaşlıktan çıkarılsın mı?",
+        confirmText: "Çıkar",
+        cancelText: "İptal",
+        danger: true,
+      });
+      if (ok) act("/api/social/friends/" + user, "DELETE", "Arkadaşlıktan çıkarıldı.")();
     }));
     if (data.relation === "blocked") row.append(button("Engeli Kaldır", "is-ghost", act("/api/social/blocks/" + user, "DELETE", "Engel kaldırıldı.")));
-    else row.append(button("Engelle", "is-danger-ghost", () => {
-      if (window.confirm(data.name + " engellensin mi? Arkadaşlığınız silinir; istek ve mesaj gönderemezsiniz.")) {
-        act("/api/social/blocks", "POST", "Kullanıcı engellendi.", { username: data.username })();
-      }
+    else row.append(button("Engelle", "is-danger-ghost", async () => {
+      const ok = await window.bcdConfirm({
+        title: "Engelle",
+        message: data.name + " engellensin mi? Arkadaşlığınız silinir; istek ve mesaj gönderemezsiniz.",
+        confirmText: "Engelle",
+        cancelText: "İptal",
+        danger: true,
+      });
+      if (ok) act("/api/social/blocks", "POST", "Kullanıcı engellendi.", { username: data.username })();
     }));
     return row;
   }

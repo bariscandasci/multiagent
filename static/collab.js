@@ -1733,9 +1733,17 @@
       .catch(() => teamNote("Hesap güncellenemedi."));
   }
 
-  function removeUser(user) {
+  async function removeUser(user) {
     const label = user.name || user.username;
-    if (!window.confirm(label + " hesabı silinsin mi?")) return;
+    const ok = await window.bcdConfirm({
+      title: "Hesabı Sil",
+      message: label + " hesabı kalıcı olarak silinsin mi? Bu işlem geri alınamaz.",
+      confirmText: "Sil",
+      cancelText: "İptal",
+      danger: true,
+      preview: "@" + (user.username || label),
+    });
+    if (!ok) return;
     fetch("/api/auth/users/" + encodeURIComponent(user.username), {
       method: "DELETE",
       credentials: "same-origin"
@@ -1743,13 +1751,18 @@
       .then((response) => {
         if (!response.ok) {
           teamNote("Hesap silinemedi.");
+          if (window.bcdToast) window.bcdToast({ type: "error", message: "Hesap silinemedi." });
           return;
         }
         teamNote("Hesap silindi.");
+        if (window.bcdToast) window.bcdToast({ type: "success", message: "Hesap silindi." });
         refreshTeam();
         refreshDirectory();
       })
-      .catch(() => teamNote("Hesap silinemedi."));
+      .catch(() => {
+        teamNote("Hesap silinemedi.");
+        if (window.bcdToast) window.bcdToast({ type: "error", message: "Hesap silinemedi." });
+      });
   }
 
   function paintVoiceStrip() {
@@ -2657,8 +2670,16 @@
       remove.title = "Mesajı sil";
       remove.setAttribute("aria-label", "Mesajı sil");
       remove.textContent = "🗑";
-      remove.addEventListener("click", () => {
-        if (!window.confirm("Bu mesaj silinsin mi?")) return;
+      remove.addEventListener("click", async () => {
+        const ok = await window.bcdConfirm({
+          title: "Mesajı Sil",
+          message: "Bu mesajı kalıcı olarak silmek istediğine emin misin? Bu işlem geri alınamaz.",
+          confirmText: "Sil",
+          cancelText: "İptal",
+          danger: true,
+          preview: item.text || "",
+        });
+        if (!ok) return;
         send({ type: "delete_message", channel: item.channel || channel, mid: item.mid });
       });
       row.append(remove);

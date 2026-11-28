@@ -84,6 +84,7 @@ PUBLIC_PATHS = {
     "/landing",
     "/landing.css",
     "/landing.js",
+    "/ui.js",
     "/giris",
     "/manifest.json",
     "/sw.js",
@@ -601,6 +602,10 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     @app.get("/landing.js", include_in_schema=False)
     def landing_js() -> FileResponse:
         return FileResponse(ROOT / "static" / "landing.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
+    @app.get("/ui.js", include_in_schema=False)
+    def ui_script() -> FileResponse:
+        return FileResponse(ROOT / "static" / "ui.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
 
     @app.get("/mobile.js", include_in_schema=False)
     def mobile_script() -> FileResponse:
