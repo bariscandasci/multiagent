@@ -1774,6 +1774,26 @@ body.chat-open[data-view="office"] #view-channels #message-search { width: 130px
 .okey-tile[data-color="L"] .okey-tile-val, .okey-tile[data-color="L"] .okey-tile-mark { color: #e65100; }
 .okey-tile[data-color="J"] .okey-tile-val { color: #6a1b9a; font-size: 1.2rem; }
 .okey-tile.is-okey { outline: 2px solid #d4af37; }
+.okey-tile.is-selected { outline: 2px solid #22d3ee; transform: translateY(-4px); }
+.okey-actions {
+  position: absolute; left: 50%; top: 0.55rem; transform: translateX(-50%);
+  display: flex; flex-wrap: wrap; gap: 0.35rem; justify-content: center; z-index: 4;
+}
+.okey-actions button {
+  border: 0; border-radius: 10px; padding: 0.4rem 0.65rem; cursor: pointer; font-weight: 700;
+  background: rgba(0,0,0,0.45); color: #e8f5e9;
+}
+.okey-actions .okey-finish { background: linear-gradient(180deg, #16a34a, #166534); }
+.okey-phase-tag {
+  align-self: center; padding: 0.3rem 0.55rem; border-radius: 999px; font-size: 0.72rem;
+  background: rgba(212,175,55,0.2); color: #fde68a;
+}
+.okey-stock:disabled, .okey-discard-pile:disabled { opacity: 0.45; cursor: not-allowed; }
+.bg-bear {
+  margin-left: 0.6rem; border: 0; border-radius: 10px; padding: 0.4rem 0.7rem; cursor: pointer; font-weight: 800;
+  background: linear-gradient(180deg, #d4af37, #8a6414); color: #1a1208;
+}
+.bg-bar-rail.is-playable { box-shadow: 0 0 0 2px rgba(80, 200, 120, 0.8); }
 
 /* Pişti */
 .pisti-table {

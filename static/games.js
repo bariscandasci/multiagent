@@ -248,10 +248,21 @@
     else if (state.kind === "pisti") paintPisti(state);
     else paintTavla(state);
     const joined = (state.log || []).join(" ");
-    if (state.kind === "pisti" && /pişti|pisti/i.test(joined) && joined !== lastPistiLog) {
+    if (state.kind === "pisti" && /pişti|pisti|vale/i.test(joined) && joined !== lastPistiLog) {
       lastPistiLog = joined;
-      showFlash("PİŞTİ! +10");
+      const cap = (state.public || {}).last_capture;
+      if (cap === "jack_pisti" || /vale/i.test(joined)) showFlash("VALE PİŞTİ! +20");
+      else showFlash("PİŞTİ! +10");
     }
+  }
+
+  function leftSeatIndex(state) {
+    const seats = [];
+    (state.players || []).forEach((seat, index) => { if (seat) seats.push(index); });
+    if (!seats.length) return 0;
+    const cur = seats.indexOf(state.turn);
+    const pos = cur >= 0 ? cur : 0;
+    return seats[(pos + 1) % seats.length];
   }
 
   function paintLobby(state) {
@@ -319,14 +330,17 @@
 
   function paintOkey(state) {
     const pub = state.public || {};
+    const discards = pub.discards || {};
+    const leftIdx = leftSeatIndex(state);
+    const leftPile = discards[String(leftIdx)] || [];
+    const leftTop = leftPile[leftPile.length - 1];
+    const turnPhase = pub.turn_phase || "draw";
+    const myTurn = state.turn === state.you;
     const table = document.createElement("div");
     table.className = "okey-table";
     const ring = seatRing(state);
-    const discard = pub.discard || [];
-    const lastDiscard = discard[discard.length - 1];
-    const prevRel = ring.length > 1 ? ring.length - 1 : 0;
 
-    ring.forEach((info, rel) => {
+    ring.forEach((info) => {
       if (info.isYou) return;
       const slot = document.createElement("div");
       slot.className = "okey-seat okey-seat-" + info.slot + (state.turn === info.seatIndex ? " is-turn" : "");
@@ -340,13 +354,12 @@
         '<div class="okey-closed-rack"></div>',
       ].join("");
       const rack = slot.querySelector(".okey-closed-rack");
-      const show = Math.min(counts, 14);
-      for (let i = 0; i < show; i += 1) rack.append(tileEl(null, { faceDown: true, small: true }));
+      for (let i = 0; i < Math.min(counts, 14); i += 1) rack.append(tileEl(null, { faceDown: true, small: true }));
       table.append(slot);
-
+      const pile = discards[String(info.seatIndex)] || [];
       const corner = document.createElement("div");
       corner.className = "okey-discard-slot okey-discard-" + info.slot;
-      if (rel === prevRel && lastDiscard) corner.append(tileEl(lastDiscard, { small: true }));
+      if (pile.length) corner.append(tileEl(pile[pile.length - 1], { small: true }));
       else corner.innerHTML = '<span class="okey-discard-empty">Atış</span>';
       table.append(corner);
     });
@@ -356,32 +369,64 @@
     const stock = document.createElement("button");
     stock.type = "button";
     stock.className = "okey-stock";
-    stock.innerHTML = '<span class="okey-stock-stack"></span><strong>' + (pub.stock_left || 0) + "</strong><em>Deste</em>";
+    stock.disabled = !(myTurn && turnPhase === "draw");
+    stock.innerHTML = '<span class="okey-stock-stack"></span><strong>' + (pub.stock_left || 0) + "</strong><em>Ortadan Çek</em>";
     stock.addEventListener("click", () => send({ type: "game", action: "move", table_id: activeTable, step: "draw_stock" }));
     const indicator = document.createElement("div");
     indicator.className = "okey-indicator";
     indicator.innerHTML = "<em>Gösterge</em>";
-    indicator.append(tileEl(pub.indicator));
+    if (pub.indicator) indicator.append(tileEl(pub.indicator));
     const discardBtn = document.createElement("button");
     discardBtn.type = "button";
     discardBtn.className = "okey-discard-pile";
-    discardBtn.innerHTML = "<em>Yerden</em>";
-    if (lastDiscard) discardBtn.append(tileEl(lastDiscard));
+    discardBtn.disabled = !(myTurn && turnPhase === "draw" && leftTop);
+    discardBtn.innerHTML = "<em>Soldan Al</em>";
+    if (leftTop) discardBtn.append(tileEl(leftTop));
     else discardBtn.innerHTML += '<span class="okey-discard-empty">Boş</span>';
-    discardBtn.disabled = !lastDiscard;
     discardBtn.addEventListener("click", () => send({ type: "game", action: "move", table_id: activeTable, step: "draw_discard" }));
     center.append(stock, indicator, discardBtn);
     table.append(center);
 
+    const actions = document.createElement("div");
+    actions.className = "okey-actions";
+    const autoBtn = document.createElement("button");
+    autoBtn.type = "button";
+    autoBtn.textContent = "Perleri Otomatik Diz";
+    autoBtn.addEventListener("click", () => send({ type: "game", action: "move", table_id: activeTable, step: "auto_arrange" }));
+    actions.append(autoBtn);
+    if (state.kind === "okey101") {
+      const openBtn = document.createElement("button");
+      openBtn.type = "button";
+      openBtn.textContent = "El Aç (101+)";
+      openBtn.addEventListener("click", () => send({ type: "game", action: "move", table_id: activeTable, step: "open" }));
+      actions.append(openBtn);
+    }
+    const finishBtn = document.createElement("button");
+    finishBtn.type = "button";
+    finishBtn.className = "okey-finish";
+    finishBtn.textContent = "El Aç / Bitir";
+    finishBtn.addEventListener("click", () => {
+      const selected = board.querySelector(".okey-tile.is-selected");
+      const payload = { type: "game", action: "move", table_id: activeTable, step: "finish" };
+      if (selected && selected.dataset.tileId) payload.tile_id = selected.dataset.tileId;
+      send(payload);
+    });
+    actions.append(finishBtn);
+    const phaseTag = document.createElement("span");
+    phaseTag.className = "okey-phase-tag";
+    phaseTag.textContent = myTurn ? (turnPhase === "draw" ? "Sıra sizde: taş çekin" : "Sıra sizde: taş atın") : "Rakip oynuyor";
+    actions.append(phaseTag);
+    table.append(actions);
+
     const youInfo = ring.find((item) => item.isYou);
     const youZone = document.createElement("div");
-    youZone.className = "okey-you" + (state.turn === (youInfo && youInfo.seatIndex) ? " is-turn" : "");
+    youZone.className = "okey-you" + (myTurn ? " is-turn" : "");
     const youHead = document.createElement("div");
     youHead.className = "okey-you-head";
-    youHead.innerHTML = '<span class="game-avatar">' + initial(youInfo && youInfo.seat) + "</span><strong>Sen</strong><em>Istaka</em>";
+    youHead.innerHTML = '<span class="game-avatar">' + initial(youInfo && youInfo.seat) + "</span><strong>Sen</strong><em>Istaka · " + (state.hand || []).length + " taş</em>";
     const discardDrop = document.createElement("div");
     discardDrop.className = "okey-throw-zone";
-    discardDrop.innerHTML = "<span>Taşı atmak için buraya bırakın veya çift tıklayın</span>";
+    discardDrop.innerHTML = "<span>Seçili taşı atmak için buraya bırakın / çift tıklayın</span>";
     discardDrop.addEventListener("dragover", (event) => event.preventDefault());
     discardDrop.addEventListener("drop", (event) => {
       event.preventDefault();
@@ -399,6 +444,10 @@
     const mid = Math.ceil(hand.length / 2);
     hand.forEach((tile, index) => {
       const el = tileEl(tile, { button: true, draggable: true });
+      el.addEventListener("click", () => {
+        board.querySelectorAll(".okey-tile.is-selected").forEach((node) => node.classList.remove("is-selected"));
+        el.classList.add("is-selected");
+      });
       el.addEventListener("dragstart", (event) => {
         event.dataTransfer.setData("text/tile", tile.id);
         el.classList.add("is-dragging");
@@ -422,18 +471,6 @@
       (index < mid ? row1 : row2).append(el);
     });
     rack.append(row1, row2);
-    rack.addEventListener("dragover", (event) => event.preventDefault());
-    rack.addEventListener("drop", (event) => {
-      event.preventDefault();
-      const moved = event.dataTransfer.getData("text/tile");
-      if (!moved) return;
-      const ids = hand.map((item) => item.id);
-      const from = ids.indexOf(moved);
-      if (from < 0) return;
-      ids.splice(from, 1);
-      ids.push(moved);
-      send({ type: "game", action: "move", table_id: activeTable, step: "arrange", order: ids });
-    });
     youZone.append(youHead, discardDrop, rack);
     table.append(youZone);
     board.append(table);
@@ -556,21 +593,24 @@
     if (!moves.length) return targets;
     if (bar > 0) {
       moves.forEach((die) => {
-        const entry = isWhite ? die - 1 : 24 - die;
+        const entry = isWhite ? (24 - die) : (die - 1);
         if (entry < 0 || entry > 23) return;
         const target = boardArr[entry];
-        if ((isWhite && target >= -1) || (!isWhite && target <= 1)) targets.add(entry);
+        if ((isWhite && target <= 1) || (!isWhite && target >= -1)) targets.add(entry);
       });
       return targets;
     }
     if (from == null || from < 0) return targets;
     const stack = boardArr[from] || 0;
-    if ((isWhite && stack <= 0) || (!isWhite && stack >= 0)) return targets;
+    if ((isWhite && stack >= 0) || (!isWhite && stack <= 0)) return targets;
     moves.forEach((die) => {
-      const to = isWhite ? from + die : from - die;
-      if (to < 0 || to > 23) return;
-      const target = boardArr[to];
-      if ((isWhite && target >= -1) || (!isWhite && target <= 1)) targets.add(to);
+      const to = isWhite ? from - die : from + die;
+      if (to >= 0 && to <= 23) {
+        const target = boardArr[to];
+        if ((isWhite && target <= 1) || (!isWhite && target >= -1)) targets.add(to);
+      } else {
+        targets.add(100);
+      }
     });
     return targets;
   }
@@ -619,12 +659,12 @@
       btn.className = "bg-point side-" + side + " tri-" + (index % 2 ? "dark" : "light");
       if (tavlaFrom === index) btn.classList.add("is-from");
       if (targets.has(index)) btn.classList.add("is-target");
-      const mine = (isWhite && count > 0) || (!isWhite && count < 0);
-      if (mine && (pub.moves_left || []).length) btn.classList.add("is-playable");
+      const mine = (isWhite && count < 0) || (!isWhite && count > 0);
+      if (mine && (pub.moves_left || []).length && !(pub.bar || {})[youId]) btn.classList.add("is-playable");
       const triangle = document.createElement("span");
       triangle.className = "bg-tri";
       btn.append(triangle);
-      if (count) btn.append(checkerStack(count, count > 0 ? "white" : "black"));
+      if (count) btn.append(checkerStack(count, count < 0 ? "white" : "black"));
       btn.addEventListener("click", () => {
         const barCount = (pub.bar || {})[youId] || 0;
         if (barCount > 0) {
@@ -667,6 +707,13 @@
     if (whiteBar) bar.append(checkerStack(whiteBar, "white"));
     if (blackBar) bar.append(checkerStack(blackBar, "black"));
     if (!whiteBar && !blackBar) bar.innerHTML = "<em>Bar</em>";
+    if ((pub.bar || {})[youId]) bar.classList.add("is-playable");
+    bar.addEventListener("click", () => {
+      if ((pub.bar || {})[youId]) {
+        tavlaFrom = -1;
+        paint();
+      }
+    });
     boardEl.append(bar);
 
     const homes = document.createElement("div");
@@ -674,6 +721,17 @@
     const offW = (pub.off || {})[pub.white] || 0;
     const offB = (pub.off || {})[pub.black] || 0;
     homes.innerHTML = "<span>Toplanan · Beyaz " + offW + " · Siyah " + offB + "</span>";
+    if (targets.has(100) && tavlaFrom != null && tavlaFrom >= 0) {
+      const bear = document.createElement("button");
+      bear.type = "button";
+      bear.className = "bg-bear";
+      bear.textContent = "Pul Topla";
+      bear.addEventListener("click", () => {
+        send({ type: "game", action: "move", table_id: activeTable, step: "play", from: tavlaFrom, to: 100 });
+        tavlaFrom = null;
+      });
+      homes.append(bear);
+    }
     wrap.append(boardEl, homes);
     board.append(wrap);
   }

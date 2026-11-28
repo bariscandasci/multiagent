@@ -1,0 +1,318 @@
+"""Okey / 101 / Pişti / Tavla kural motoru testleri."""
+
+from __future__ import annotations
+
+import api.table_games as tg
+from api.table_games import (
+    TableGames,
+    _hand_can_finish_okey,
+    _is_meld,
+    _is_run,
+    _is_set,
+    _normalize_tile,
+    reset_table_games,
+)
+
+
+def _peer(name: str = "P") -> dict:
+    return {"name": name, "avatar": ""}
+
+
+def _start_okey(kind: str = "okey", humans: int = 1, bots: int = 1) -> tuple[TableGames, dict, str]:
+    games = reset_table_games(bot_delay=0.0)
+    table = games.tables[kind]
+    human_id = "human-1"
+    games.handle(human_id, _peer("Ali"), {"action": "join", "table_id": kind})
+    for _ in range(bots):
+        games.handle(human_id, _peer("Ali"), {"action": "add_bot", "table_id": kind})
+    if humans > 1:
+        games.handle("human-2", _peer("Ayşe"), {"action": "join", "table_id": kind})
+    event = games.handle(human_id, _peer("Ali"), {"action": "start", "table_id": kind})
+    assert event and event.get("action") == "started"
+    return games, table, human_id
+
+
+def test_tile_deck_has_106():
+    deck = tg._tile_deck()
+    assert len(deck) == 106
+    assert sum(1 for t in deck if t.get("joker")) == 2
+
+
+def test_okey_indicator_next_value_wraps():
+    games, table, human = _start_okey("okey", bots=3)
+    ind = table["public"]["indicator"]
+    okey = table["public"]["okey"]
+    expect = 1 if ind["v"] == 13 else ind["v"] + 1
+    assert okey["c"] == ind["c"]
+    assert okey["v"] == expect
+    starter = table["players"][table["turn"]]
+    assert starter is not None
+    counts = [len(table["hands"][p["id"]]) for p in table["players"] if p]
+    assert 15 in counts
+    assert counts.count(14) == 3
+
+
+def test_okey_draw_required_before_discard():
+    games = reset_table_games(0.0)
+    kind = "okey"
+    games.handle("h1", _peer("A"), {"action": "join", "table_id": kind})
+    games.handle("h1", _peer("A"), {"action": "add_bot", "table_id": kind})
+    # İkinci insan ekle ki bot hemen oynamasın — turn human'da kalsın
+    games.handle("h2", _peer("B"), {"action": "join", "table_id": kind})
+    games.handle("h1", _peer("A"), {"action": "start", "table_id": kind})
+    table = games.tables[kind]
+    # Botlar doldurulmasın diye sadece 2 insan; sıra starter'da discard
+    starter = table["players"][table["turn"]]["id"]
+    if table["public"]["turn_phase"] == "discard":
+        err = games.handle(starter, _peer("X"), {"action": "move", "table_id": kind, "step": "draw_stock"})
+        assert err.get("error")
+        hand = table["hands"][starter]
+        ok = games.handle(starter, _peer("X"), {"action": "move", "table_id": kind, "step": "discard", "tile_id": hand[0]["id"]})
+        assert not ok.get("error")
+        assert table["public"]["turn_phase"] == "draw"
+
+
+def test_okey_cannot_discard_without_draw_when_in_draw_phase():
+    games = reset_table_games(0.0)
+    kind = "okey"
+    games.handle("h1", _peer("A"), {"action": "join", "table_id": kind})
+    games.handle("h2", _peer("B"), {"action": "join", "table_id": kind})
+    games.handle("h1", _peer("A"), {"action": "start", "table_id": kind})
+    table = games.tables[kind]
+    # Starter discard yapsın
+    starter = table["players"][table["turn"]]["id"]
+    if table["public"]["turn_phase"] == "discard":
+        games.handle(starter, _peer("A"), {"action": "move", "table_id": kind, "step": "discard", "tile_id": table["hands"][starter][0]["id"]})
+    current = table["players"][table["turn"]]["id"]
+    assert table["public"]["turn_phase"] == "draw"
+    hand = table["hands"][current]
+    err = games.handle(current, _peer("X"), {"action": "move", "table_id": kind, "step": "discard", "tile_id": hand[0]["id"]})
+    assert err.get("error")
+    ok = games.handle(current, _peer("X"), {"action": "move", "table_id": kind, "step": "draw_stock"})
+    assert not ok.get("error")
+    assert table["public"]["turn_phase"] == "discard"
+
+
+def test_run_12_13_1_valid_13_1_2_invalid():
+    okey = {"c": "K", "v": 5}
+    run_ok = [
+        _normalize_tile({"id": "a", "c": "M", "v": 12, "joker": False}, okey),
+        _normalize_tile({"id": "b", "c": "M", "v": 13, "joker": False}, okey),
+        _normalize_tile({"id": "c", "c": "M", "v": 1, "joker": False}, okey),
+    ]
+    assert _is_run(run_ok)
+    run_bad = [
+        _normalize_tile({"id": "a", "c": "M", "v": 13, "joker": False}, okey),
+        _normalize_tile({"id": "b", "c": "M", "v": 1, "joker": False}, okey),
+        _normalize_tile({"id": "c", "c": "M", "v": 2, "joker": False}, okey),
+    ]
+    assert not _is_run(run_bad)
+
+
+def test_set_and_joker_meld():
+    okey = {"c": "K", "v": 7}
+    group = [
+        _normalize_tile({"id": "1", "c": "K", "v": 4, "joker": False}, okey),
+        _normalize_tile({"id": "2", "c": "M", "v": 4, "joker": False}, okey),
+        _normalize_tile({"id": "J0", "c": "J", "v": 0, "joker": True}, okey),
+    ]
+    assert _is_set(group)
+    assert _is_meld(group)
+
+
+def test_hand_seven_pairs_and_finish():
+    okey = {"c": "S", "v": 3}
+    hand = []
+    for i, (c, v) in enumerate([("K", 1), ("K", 1), ("M", 2), ("M", 2), ("S", 4), ("S", 4), ("L", 5), ("L", 5), ("K", 6), ("K", 6), ("M", 8), ("M", 8), ("S", 9), ("S", 9)]):
+        hand.append({"id": f"{c}{v}-{i}", "c": c, "v": v, "joker": False})
+    assert _hand_can_finish_okey(hand, okey)
+
+
+def test_okey101_deal_counts():
+    games, table, human = _start_okey("okey101", bots=3)
+    counts = sorted(len(table["hands"][p["id"]]) for p in table["players"] if p)
+    assert counts == [21, 21, 21, 22]
+
+
+def test_pisti_capture_and_pisti_bonus():
+    games = reset_table_games(0.0)
+    kind = "pisti"
+    games.handle("h1", _peer("A"), {"action": "join", "table_id": kind})
+    games.handle("h2", _peer("B"), {"action": "join", "table_id": kind})
+    table = games.tables[kind]
+    # Elle kurulum
+    table["phase"] = "play"
+    table["players"][0] = {"id": "h1", "name": "A", "bot": False, "avatar": ""}
+    table["players"][1] = {"id": "h2", "name": "B", "bot": False, "avatar": ""}
+    table["turn"] = 0
+    table["hands"] = {
+        "h1": [{"id": "H5-0", "s": "H", "r": 5}],
+        "h2": [{"id": "S9-0", "s": "S", "r": 9}],
+    }
+    table["secret"] = {"stock": [], "taken": {"h1": [], "h2": []}, "pisti": {"h1": 0, "h2": 0}}
+    table["public"] = {
+        "floor": [{"id": "D5-0", "s": "D", "r": 5, "hidden": False}],
+        "stock_left": 0,
+        "hand_counts": {"h1": 1, "h2": 1},
+        "last_capture": "",
+    }
+    table["scores"] = {"h1": 0, "h2": 0}
+    event = games.handle("h1", _peer("A"), {"action": "move", "table_id": kind, "card_id": "H5-0"})
+    assert not event.get("error")
+    assert table["secret"]["pisti"]["h1"] == 10
+    assert "Pişti" in " ".join(table["log"])
+    assert table["public"]["floor"] == []
+
+
+def test_pisti_jack_pisti_bonus():
+    games = reset_table_games(0.0)
+    kind = "pisti"
+    table = games.tables[kind]
+    table["phase"] = "play"
+    table["players"] = [
+        {"id": "h1", "name": "A", "bot": False, "avatar": ""},
+        {"id": "h2", "name": "B", "bot": False, "avatar": ""},
+        None,
+        None,
+    ]
+    table["turn"] = 0
+    table["hands"] = {"h1": [{"id": "SJ-0", "s": "S", "r": 11}], "h2": [{"id": "H2-0", "s": "H", "r": 2}]}
+    table["secret"] = {"stock": [], "taken": {"h1": [], "h2": []}, "pisti": {"h1": 0, "h2": 0}}
+    table["public"] = {
+        "floor": [{"id": "C4-0", "s": "C", "r": 4, "hidden": False}],
+        "stock_left": 0,
+        "hand_counts": {"h1": 1, "h2": 1},
+        "last_capture": "",
+    }
+    table["scores"] = {"h1": 0, "h2": 0}
+    games.handle("h1", _peer("A"), {"action": "move", "table_id": kind, "card_id": "SJ-0"})
+    assert table["secret"]["pisti"]["h1"] == 20
+
+
+def test_tavla_starting_layout():
+    games = reset_table_games(0.0)
+    games.handle("h1", _peer("A"), {"action": "join", "table_id": "tavla"})
+    games.handle("h2", _peer("B"), {"action": "join", "table_id": "tavla"})
+    games.handle("h1", _peer("A"), {"action": "start", "table_id": "tavla"})
+    board = games.tables["tavla"]["public"]["board"]
+    assert board[0] == 2
+    assert board[5] == -5
+    assert board[7] == -3
+    assert board[11] == 5
+    assert board[12] == -5
+    assert board[16] == 3
+    assert board[18] == 5
+    assert board[23] == -2
+
+
+def test_tavla_blocked_by_closed_point():
+    games = reset_table_games(0.0)
+    games.handle("h1", _peer("A"), {"action": "join", "table_id": "tavla"})
+    games.handle("h2", _peer("B"), {"action": "join", "table_id": "tavla"})
+    games.handle("h1", _peer("A"), {"action": "start", "table_id": "tavla"})
+    table = games.tables["tavla"]
+    pub = table["public"]
+    white = pub["white"]
+    # Force dice and a blocked move: white from 23 trying to land on a closed black point
+    pub["dice"] = [1, 2]
+    pub["moves_left"] = [1, 2]
+    pub["turn_phase"] = "play"
+    table["turn"] = games._seat_of(table, white)
+    # Put 2 black on point 22 (index 21) — white from 23 with die 2 → 21
+    pub["board"][21] = 2
+    err = games.handle(white, _peer("A"), {"action": "move", "table_id": "tavla", "step": "play", "from": 23, "to": 21})
+    assert err.get("error")
+
+
+def test_tavla_hit_sends_to_bar():
+    games = reset_table_games(0.0)
+    games.handle("h1", _peer("A"), {"action": "join", "table_id": "tavla"})
+    games.handle("h2", _peer("B"), {"action": "join", "table_id": "tavla"})
+    games.handle("h1", _peer("A"), {"action": "start", "table_id": "tavla"})
+    table = games.tables["tavla"]
+    pub = table["public"]
+    white = pub["white"]
+    black = pub["black"]
+    table["turn"] = games._seat_of(table, white)
+    pub["dice"] = [1, 3]
+    pub["moves_left"] = [1]
+    pub["turn_phase"] = "play"
+    pub["board"] = [0] * 24
+    pub["board"][10] = -1  # white
+    pub["board"][9] = 1  # single black
+    ok = games.handle(white, _peer("A"), {"action": "move", "table_id": "tavla", "step": "play", "from": 10, "to": 9})
+    assert not ok.get("error")
+    assert pub["board"][9] == -1
+    assert pub["bar"][black] == 1
+
+
+def test_tavla_bar_entry_required():
+    games = reset_table_games(0.0)
+    games.handle("h1", _peer("A"), {"action": "join", "table_id": "tavla"})
+    games.handle("h2", _peer("B"), {"action": "join", "table_id": "tavla"})
+    games.handle("h1", _peer("A"), {"action": "start", "table_id": "tavla"})
+    table = games.tables["tavla"]
+    pub = table["public"]
+    white = pub["white"]
+    table["turn"] = games._seat_of(table, white)
+    pub["bar"][white] = 1
+    pub["board"] = [0] * 24
+    # Close all white entry points 18-23
+    for i in range(18, 24):
+        pub["board"][i] = 2
+    pub["dice"] = []
+    pub["moves_left"] = []
+    # Roll will auto-pass if no entry
+    # Force roll values by patching random
+    import random as _r
+
+    original = _r.randint
+    _r.randint = lambda a, b: 1
+    try:
+        games.handle(white, _peer("A"), {"action": "move", "table_id": "tavla", "step": "roll"})
+    finally:
+        _r.randint = original
+    assert pub["moves_left"] == []
+    assert table["turn"] != games._seat_of(table, white) or pub.get("turn_phase") == "roll"
+
+
+def test_bots_do_not_stall_okey():
+    games = reset_table_games(0.0)
+    games.handle("h1", _peer("A"), {"action": "join", "table_id": "okey"})
+    for _ in range(3):
+        games.handle("h1", _peer("A"), {"action": "add_bot", "table_id": "okey"})
+    games.handle("h1", _peer("A"), {"action": "start", "table_id": "okey"})
+    table = games.tables["okey"]
+    # After start bots may have played until human turn or ended
+    assert table["phase"] in {"play", "ended"}
+    if table["phase"] == "play":
+        current = table["players"][table["turn"]]
+        assert current and not current.get("bot")
+
+
+def test_pisti_scoring_rules():
+    games = reset_table_games(0.0)
+    table = games.tables["pisti"]
+    table["players"] = [
+        {"id": "h1", "name": "A", "bot": False, "avatar": ""},
+        {"id": "h2", "name": "B", "bot": False, "avatar": ""},
+        None,
+        None,
+    ]
+    table["secret"] = {
+        "stock": [],
+        "taken": {
+            "h1": [
+                {"s": "H", "r": 1},
+                {"s": "S", "r": 11},
+                {"s": "D", "r": 10},
+                {"s": "C", "r": 2},
+            ] + [{"s": "H", "r": 3} for _ in range(20)],
+            "h2": [{"s": "S", "r": 4} for _ in range(5)],
+        },
+        "pisti": {"h1": 10, "h2": 0},
+    }
+    table["scores"] = {"h1": 0, "h2": 0}
+    games._score_pisti(table)
+    # As1 + Vale1 + Karo10=3 + Sinek2=2 + pişti10 + most cards +3 = 20
+    assert table["scores"]["h1"] == 1 + 1 + 3 + 2 + 10 + 3

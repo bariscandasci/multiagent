@@ -1,7 +1,8 @@
-"""3D Oyun Odası: Okey, Okey 101, Pişti ve Tavla masa durumu."""
+"""3D Oyun Odası: Okey, 101 Okey, Pişti ve Tavla kural motoru."""
 
 from __future__ import annotations
 
+import itertools
 import random
 import time
 from typing import Any
@@ -13,16 +14,17 @@ TABLE_DEFS = {
     "tavla": {"kind": "tavla", "seats": 2, "label": "Tavla"},
 }
 
+COLORS = ["K", "M", "S", "L"]  # kırmızı, mavi, siyah, sarı
+
 
 def _now() -> float:
     return time.time()
 
 
 def _tile_deck() -> list[dict[str, Any]]:
-    colors = ["K", "M", "S", "L"]  # kırmızı, mavi, siyah, sarı
     deck: list[dict[str, Any]] = []
     for copy in range(2):
-        for color in colors:
+        for color in COLORS:
             for value in range(1, 14):
                 deck.append({"id": f"{color}{value}-{copy}", "c": color, "v": value, "joker": False})
     deck.append({"id": "J0", "c": "J", "v": 0, "joker": True})
@@ -33,8 +35,7 @@ def _tile_deck() -> list[dict[str, Any]]:
 
 def _card_deck() -> list[dict[str, Any]]:
     suits = ["S", "H", "D", "C"]
-    ranks = list(range(1, 14))
-    deck = [{"id": f"{suit}{rank}-{i}", "s": suit, "r": rank} for i, suit in enumerate(suits) for rank in ranks]
+    deck = [{"id": f"{suit}{rank}-{i}", "s": suit, "r": rank} for i, suit in enumerate(suits) for rank in range(1, 14)]
     random.shuffle(deck)
     return deck
 
@@ -58,9 +59,221 @@ def _blank_table(table_id: str) -> dict[str, Any]:
     }
 
 
+def _clone_tile(tile: dict[str, Any]) -> dict[str, Any]:
+    return dict(tile)
+
+
+def _tile_point(tile: dict[str, Any], okey: dict[str, Any] | None) -> int:
+    if tile.get("joker"):
+        return int((okey or {}).get("v") or 0)
+    if okey and tile.get("c") == okey.get("c") and tile.get("v") == okey.get("v"):
+        return 0  # gerçek okey açılışta 0 sayılır; elde kalırsa cezada ayrıca işlenir
+    return int(tile.get("v") or 0)
+
+
+def _is_real_okey(tile: dict[str, Any], okey: dict[str, Any]) -> bool:
+    return (not tile.get("joker")) and tile.get("c") == okey.get("c") and tile.get("v") == okey.get("v")
+
+
+def _normalize_tile(tile: dict[str, Any], okey: dict[str, Any]) -> dict[str, Any]:
+    """Sahte okey gerçek okey değerini taşır; gerçek okey joker gibi davranır."""
+    out = _clone_tile(tile)
+    if out.get("joker"):
+        out["c"] = okey["c"]
+        out["v"] = okey["v"]
+        out["wild"] = True
+        return out
+    if _is_real_okey(out, okey):
+        out["wild"] = True
+        return out
+    out["wild"] = False
+    return out
+
+
+def _hand_can_finish_okey(hand: list[dict[str, Any]], okey: dict[str, Any]) -> bool:
+    """14 taş (veya daha az kalan) geçerli perler veya 7 çift mi?"""
+    if len(hand) == 0:
+        return True
+    if len(hand) > 14:
+        return False
+    tiles = [_normalize_tile(t, okey) for t in hand]
+    if _can_partition_melds(tiles):
+        return True
+    if len(hand) == 14 and _is_seven_pairs(tiles):
+        return True
+    return False
+
+
+def _is_seven_pairs(tiles: list[dict[str, Any]]) -> bool:
+    if len(tiles) != 14:
+        return False
+    # Jokerler (wild) serbest eşleşir
+    normals = [t for t in tiles if not t.get("wild")]
+    wilds = len(tiles) - len(normals)
+    counts: dict[tuple[str, int], int] = {}
+    for t in normals:
+        key = (str(t["c"]), int(t["v"]))
+        counts[key] = counts.get(key, 0) + 1
+    odd = sum(1 for n in counts.values() if n % 2 == 1)
+    need = odd  # her tek sayıyı joker tamamlar
+    leftover = sum(n // 2 for n in counts.values())
+    pairs = leftover + (wilds - need) // 2 if wilds >= need else -1
+    return pairs == 7 and wilds >= need
+
+
+def _is_run(group: list[dict[str, Any]]) -> bool:
+    if len(group) < 3:
+        return False
+    colors = {t["c"] for t in group if not t.get("wild")}
+    if len(colors) > 1:
+        return False
+    color = next(iter(colors)) if colors else None
+    wilds = [t for t in group if t.get("wild")]
+    fixed = sorted([int(t["v"]) for t in group if not t.get("wild")])
+    if not fixed:
+        return len(wilds) >= 3
+    # 12-13-1 geçerli; 13-1-2 geçersiz. Wrap yalnızca 12,13,1 kombinasyonu.
+    if set(fixed) <= {12, 13, 1} and 1 in fixed and 13 in fixed:
+        if any(v not in {12, 13, 1} for v in fixed):
+            return False
+        return len(group) <= 3 + len(wilds) and len(group) >= 3
+    # Normal ardışık (joker boşluk doldurur)
+    if fixed[-1] - fixed[0] + 1 > len(group):
+        return False
+    # Yinelenen sayı olamaz (wild hariç)
+    if len(fixed) != len(set(fixed)):
+        return False
+    gaps = 0
+    for a, b in zip(fixed, fixed[1:]):
+        gaps += b - a - 1
+    return gaps <= len(wilds) and len(group) >= 3
+
+
+def _is_set(group: list[dict[str, Any]]) -> bool:
+    if len(group) not in {3, 4}:
+        return False
+    values = {int(t["v"]) for t in group if not t.get("wild")}
+    if len(values) > 1:
+        return False
+    colors = [t["c"] for t in group if not t.get("wild")]
+    if len(colors) != len(set(colors)):
+        return False
+    return True
+
+
+def _is_meld(group: list[dict[str, Any]]) -> bool:
+    return _is_set(group) or _is_run(group)
+
+
+def _can_partition_melds(tiles: list[dict[str, Any]]) -> bool:
+    n = len(tiles)
+    if n == 0:
+        return True
+    if n < 3:
+        return False
+    # Bitmask DP: küçük eller için (≤14)
+    order = list(range(n))
+    memo: dict[int, bool] = {}
+
+    def ok(mask: int) -> bool:
+        if mask in memo:
+            return memo[mask]
+        if mask == 0:
+            memo[mask] = True
+            return True
+        remaining = [i for i in order if mask & (1 << i)]
+        first = remaining[0]
+        # En az 3'lü gruplar dene
+        for size in (3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14):
+            if size > len(remaining):
+                break
+            for combo in itertools.combinations(remaining[1:], size - 1):
+                idxs = (first,) + combo
+                group = [tiles[i] for i in idxs]
+                if not _is_meld(group):
+                    continue
+                sub = mask
+                for i in idxs:
+                    sub &= ~(1 << i)
+                if ok(sub):
+                    memo[mask] = True
+                    return True
+        memo[mask] = False
+        return False
+
+    return ok((1 << n) - 1)
+
+
+def _meld_score(group: list[dict[str, Any]], okey: dict[str, Any]) -> int:
+    total = 0
+    for tile in group:
+        if tile.get("wild") and not tile.get("joker") and _is_real_okey(tile, okey):
+            # gerçek okey joker olarak kullanıldığında sayılmaz (0)
+            continue
+        if tile.get("joker") or tile.get("wild"):
+            # joker doldurduğu değer: grup set ise value, run ise slot
+            total += int(okey.get("v") or 0)
+        else:
+            total += int(tile.get("v") or 0)
+    return total
+
+
+def _find_opening(hand: list[dict[str, Any]], okey: dict[str, Any], min_score: int = 101, min_pairs: int = 5) -> list[list[dict[str, Any]]] | None:
+    """101 açılışı: seçilen perlerin skoru >= min_score veya en az min_pairs çift."""
+    tiles = [_normalize_tile(t, okey) for t in hand]
+    # Çift açılışı
+    normals = [t for t in tiles if not t.get("wild")]
+    wilds = [t for t in tiles if t.get("wild")]
+    by_key: dict[tuple[str, int], list[dict[str, Any]]] = {}
+    for t in normals:
+        by_key.setdefault((str(t["c"]), int(t["v"])), []).append(t)
+    pairs: list[list[dict[str, Any]]] = []
+    spare_wilds = list(wilds)
+    for key, group in by_key.items():
+        while len(group) >= 2:
+            pairs.append([group.pop(), group.pop()])
+        if len(group) == 1 and spare_wilds:
+            pairs.append([group.pop(), spare_wilds.pop()])
+    while len(spare_wilds) >= 2:
+        pairs.append([spare_wilds.pop(), spare_wilds.pop()])
+    if len(pairs) >= min_pairs:
+        return pairs[:min_pairs]
+
+    # Per kombinasyonları: el küçük olduğu için tüm 3-4'lü meld adaylarını toplayıp alt küme ara
+    n = len(tiles)
+    melds: list[tuple[tuple[int, ...], int]] = []
+    for size in (3, 4, 5, 6):
+        for combo in itertools.combinations(range(n), size):
+            group = [tiles[i] for i in combo]
+            if _is_meld(group):
+                melds.append((combo, _meld_score(group, okey)))
+    best: list[list[dict[str, Any]]] | None = None
+    best_score = -1
+    for r in range(1, min(6, len(melds)) + 1):
+        for chosen in itertools.combinations(melds, r):
+            used: set[int] = set()
+            conflict = False
+            score = 0
+            groups: list[list[dict[str, Any]]] = []
+            for combo, sc in chosen:
+                if used.intersection(combo):
+                    conflict = True
+                    break
+                used.update(combo)
+                score += sc
+                groups.append([tiles[i] for i in combo])
+            if conflict:
+                continue
+            if score >= min_score and score > best_score:
+                best_score = score
+                best = groups
+    return best
+
+
 class TableGames:
-    def __init__(self) -> None:
+    def __init__(self, bot_delay: float = 0.8) -> None:
         self.tables = {key: _blank_table(key) for key in TABLE_DEFS}
+        self.bot_delay = float(bot_delay)
 
     def snapshot(self) -> dict[str, Any]:
         return {key: self.public_state(key) for key in self.tables}
@@ -78,7 +291,7 @@ class TableGames:
             "updated_at": table["updated_at"],
             "public": dict(table.get("public") or {}),
             "scores": dict(table.get("scores") or {}),
-            "log": list(table.get("log") or [])[-8:],
+            "log": list(table.get("log") or [])[-10:],
         }
         if peer_id and peer_id in (table.get("hands") or {}):
             view["hand"] = list(table["hands"][peer_id])
@@ -105,7 +318,7 @@ class TableGames:
             return self._start(table, peer_id)
         if action == "move":
             event = self._move(table, peer_id, payload)
-            if event and table["phase"] == "play":
+            if event and not event.get("error") and table["phase"] == "play":
                 self._bots_play(table)
                 event["state"] = self.public_state(table_id, peer_id)
             return event
@@ -123,6 +336,12 @@ class TableGames:
             if seat and seat.get("id") == peer_id:
                 return index
         return -1
+
+    def _filled(self, table: dict[str, Any]) -> list[dict[str, Any]]:
+        return [seat for seat in table["players"] if seat]
+
+    def _filled_indices(self, table: dict[str, Any]) -> list[int]:
+        return [index for index, seat in enumerate(table["players"]) if seat]
 
     def _join(self, table: dict[str, Any], peer_id: str, peer: dict[str, Any], seat: int) -> dict[str, Any]:
         if self._seat_of(table, peer_id) >= 0:
@@ -184,18 +403,11 @@ class TableGames:
         table["turn"] = 0
         table["log"] = []
 
-    def _humans(self, table: dict[str, Any]) -> int:
-        return sum(1 for seat in table["players"] if seat and not seat.get("bot"))
-
-    def _filled(self, table: dict[str, Any]) -> list[dict[str, Any]]:
-        return [seat for seat in table["players"] if seat]
-
     def _start(self, table: dict[str, Any], peer_id: str) -> dict[str, Any]:
         if self._seat_of(table, peer_id) < 0:
             return {"type": "game", "error": "Önce masaya oturun.", "_direct": True}
         filled = self._filled(table)
-        need = 2 if table["kind"] in {"pisti", "tavla"} else 2
-        if len(filled) < need:
+        if len(filled) < 2:
             return {"type": "game", "error": "En az iki oyuncu gerekli (bot ekleyebilirsiniz).", "_direct": True}
         if table["kind"] in {"okey", "okey101"}:
             self._deal_okey(table)
@@ -209,38 +421,76 @@ class TableGames:
         self._bots_play(table)
         return {"type": "game", "action": "started", "table_id": table["id"], "state": self.public_state(table["id"], peer_id)}
 
+    def _current_index(self, table: dict[str, Any]) -> int:
+        seats = self._filled_indices(table)
+        if not seats:
+            return -1
+        if table["turn"] in seats:
+            return table["turn"]
+        return seats[0]
+
+    def _current_player(self, table: dict[str, Any]) -> dict[str, Any] | None:
+        index = self._current_index(table)
+        if index < 0:
+            return None
+        return table["players"][index]
+
+    def _advance(self, table: dict[str, Any]) -> None:
+        seats = self._filled_indices(table)
+        if not seats:
+            return
+        current = self._current_index(table)
+        pos = seats.index(current) if current in seats else 0
+        # Saat yönünün tersi: bir önceki indeks (azalan)
+        table["turn"] = seats[(pos - 1) % len(seats)]
+
+    def _prev_index(self, table: dict[str, Any]) -> int:
+        """Sol komşu = bir önceki turda oynayan (advance sonrası current'ın saati yönünde komşusu)."""
+        seats = self._filled_indices(table)
+        current = self._current_index(table)
+        pos = seats.index(current) if current in seats else 0
+        # Saat yönünün tersine gidildiği için "solundaki" = bir sonraki seat (pos+1)
+        return seats[(pos + 1) % len(seats)]
+
     def _deal_okey(self, table: dict[str, Any]) -> None:
         deck = _tile_deck()
         indicator = deck.pop()
         while indicator.get("joker"):
             deck.insert(0, indicator)
             indicator = deck.pop()
-        okey_value = 1 if indicator["v"] == 13 else indicator["v"] + 1
+        okey_value = 1 if indicator["v"] == 13 else int(indicator["v"]) + 1
         okey_color = indicator["c"]
+        okey = {"c": okey_color, "v": okey_value}
         for tile in deck:
             tile["is_okey"] = tile.get("joker") or (tile["c"] == okey_color and tile["v"] == okey_value)
-        hand_size = 21 if table["kind"] == "okey101" else 14
-        starter = 0
+        seats = self._filled_indices(table)
+        starter = seats[0]
+        base = 21 if table["kind"] == "okey101" else 14
         table["hands"] = {}
-        players = table["players"]
-        for index, seat in enumerate(players):
-            if not seat:
-                continue
-            count = hand_size + (1 if index == starter else 0)
-            if table["kind"] == "okey101":
-                count = 21 + (1 if index == starter else 0)
-            table["hands"][seat["id"]] = [deck.pop() for _ in range(count)]
-        table["secret"] = {"stock": deck, "okey": {"c": okey_color, "v": okey_value}, "indicator": indicator}
+        for index in seats:
+            count = base + (1 if index == starter else 0)
+            table["hands"][table["players"][index]["id"]] = [deck.pop() for _ in range(count)]
+        discards = {str(i): [] for i in range(table["seats"])}
+        table["secret"] = {
+            "stock": deck,
+            "okey": okey,
+            "indicator": indicator,
+            "opened": {seat["id"]: [] for seat in self._filled(table)},
+            "has_opened": {seat["id"]: False for seat in self._filled(table)},
+        }
+        # Starter 15/22 taşla başlar → discard aşamasında
+        turn_phase = "discard"
         table["public"] = {
             "indicator": indicator,
-            "okey": {"c": okey_color, "v": okey_value},
-            "discard": [],
+            "okey": okey,
+            "discards": discards,
             "stock_left": len(deck),
+            "turn_phase": turn_phase,
             "opens": [],
-            "hand_counts": {seat["id"]: len(table["hands"][seat["id"]]) for seat in players if seat},
+            "hand_counts": {seat["id"]: len(table["hands"][seat["id"]]) for seat in self._filled(table)},
         }
         table["turn"] = starter
-        table["secret"]["drew"] = False
+        table["scores"] = {seat["id"]: 0 for seat in self._filled(table)}
 
     def _deal_pisti(self, table: dict[str, Any]) -> None:
         deck = _card_deck()
@@ -249,34 +499,39 @@ class TableGames:
             card["hidden"] = True
         floor[-1]["hidden"] = False
         table["hands"] = {}
-        order = [index for index, seat in enumerate(table["players"]) if seat]
+        order = self._filled_indices(table)
         for index in order:
             seat = table["players"][index]
             table["hands"][seat["id"]] = [deck.pop() for _ in range(4)]
-        table["secret"] = {"stock": deck, "taken": {seat["id"]: [] for seat in self._filled(table)}, "pisti": {seat["id"]: 0 for seat in self._filled(table)}}
+        table["secret"] = {
+            "stock": deck,
+            "taken": {seat["id"]: [] for seat in self._filled(table)},
+            "pisti": {seat["id"]: 0 for seat in self._filled(table)},
+        }
         table["public"] = {
-            "floor": [{"id": card["id"], "s": card["s"], "r": card["r"], "hidden": card.get("hidden", False)} for card in floor],
+            "floor": [{"id": c["id"], "s": c["s"], "r": c["r"], "hidden": c.get("hidden", False)} for c in floor],
             "stock_left": len(deck),
             "hand_counts": {seat["id"]: 4 for seat in self._filled(table)},
+            "last_capture": "",
         }
         table["turn"] = order[0]
         table["scores"] = {seat["id"]: 0 for seat in self._filled(table)}
 
     def _deal_tavla(self, table: dict[str, Any]) -> None:
-        # 24 point board: index 0..23, bars, homes. Classic starting layout.
+        # Index 0 = hane 1 ... 23 = hane 24. Negatif = beyaz, pozitif = siyah.
         board = [0] * 24
-        board[0] = 2
-        board[11] = -5
-        board[16] = -3
-        board[18] = -5
-        board[23] = -2
-        board[12] = 5
-        board[7] = 3
-        board[5] = 5
+        board[0] = 2  # 1: +2 siyah
+        board[5] = -5  # 6: -5 beyaz
+        board[7] = -3  # 8: -3 beyaz
+        board[11] = 5  # 12: +5 siyah
+        board[12] = -5  # 13: -5 beyaz
+        board[16] = 3  # 17: +3 siyah
+        board[18] = 5  # 19: +5 siyah
+        board[23] = -2  # 24: -2 beyaz
         filled = self._filled(table)
         white = filled[0]["id"]
         black = filled[1]["id"] if len(filled) > 1 else filled[0]["id"]
-        table["secret"] = {"white": white, "black": black, "bar": {white: 0, black: 0}, "off": {white: 0, black: 0}}
+        table["secret"] = {"white": white, "black": black}
         table["public"] = {
             "board": board,
             "bar": {white: 0, black: 0},
@@ -285,26 +540,15 @@ class TableGames:
             "moves_left": [],
             "white": white,
             "black": black,
+            "turn_phase": "roll",
         }
         table["hands"] = {white: [], black: []}
-        table["turn"] = 0 if table["players"][0] and table["players"][0]["id"] == white else 1
+        table["turn"] = self._seat_of(table, white)
         table["scores"] = {white: 0, black: 0}
 
-    def _current_player(self, table: dict[str, Any]) -> dict[str, Any] | None:
-        seats = [seat for seat in table["players"] if seat]
-        if not seats:
-            return None
-        return seats[table["turn"] % len(seats)]
-
-    def _advance(self, table: dict[str, Any]) -> None:
-        seats = [index for index, seat in enumerate(table["players"]) if seat]
-        if not seats:
-            return
-        current = seats[table["turn"] % len(seats)] if table["turn"] in seats else seats[0]
-        pos = seats.index(current)
-        table["turn"] = seats[(pos + 1) % len(seats)]
-
     def _move(self, table: dict[str, Any], peer_id: str, payload: dict[str, Any]) -> dict[str, Any] | None:
+        if table["phase"] != "play":
+            return {"type": "game", "error": "El henüz başlamadı.", "_direct": True}
         current = self._current_player(table)
         if not current or current["id"] != peer_id:
             return {"type": "game", "error": "Sıra sizde değil.", "_direct": True}
@@ -314,44 +558,27 @@ class TableGames:
             return self._move_pisti(table, peer_id, payload)
         return self._move_tavla(table, peer_id, payload)
 
+    def _sync_okey_public(self, table: dict[str, Any]) -> None:
+        pub = table["public"]
+        pub["stock_left"] = len(table["secret"].get("stock") or [])
+        pub["hand_counts"] = {seat["id"]: len(table["hands"].get(seat["id"], [])) for seat in self._filled(table)}
+        opens = []
+        for seat in self._filled(table):
+            melds = table["secret"]["opened"].get(seat["id"]) or []
+            if melds:
+                opens.append({"player": seat["id"], "name": seat["name"], "melds": melds})
+        pub["opens"] = opens
+
     def _move_okey(self, table: dict[str, Any], peer_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         hand = table["hands"].setdefault(peer_id, [])
         step = str(payload.get("step") or "")
-        if step == "draw_stock":
-            if table["secret"].get("drew"):
-                return {"type": "game", "error": "Bu turda zaten çektiniz.", "_direct": True}
-            stock = table["secret"]["stock"]
-            if not stock:
-                return {"type": "game", "error": "Deste bitti.", "_direct": True}
-            hand.append(stock.pop())
-            table["secret"]["drew"] = True
-            table["public"]["stock_left"] = len(stock)
-        elif step == "draw_discard":
-            if table["secret"].get("drew"):
-                return {"type": "game", "error": "Bu turda zaten çektiniz.", "_direct": True}
-            discard = table["public"].get("discard") or []
-            if not discard:
-                return {"type": "game", "error": "Yerde taş yok.", "_direct": True}
-            hand.append(discard.pop())
-            table["secret"]["drew"] = True
-            table["public"]["discard"] = discard
-        elif step == "discard":
-            tile_id = str(payload.get("tile_id") or "")
-            match = next((tile for tile in hand if tile["id"] == tile_id), None)
-            if not match:
-                return {"type": "game", "error": "Taş elde yok.", "_direct": True}
-            if not table["secret"].get("drew") and len(hand) <= (21 if table["kind"] == "okey101" else 14):
-                return {"type": "game", "error": "Önce taş çekin.", "_direct": True}
-            hand.remove(match)
-            table["public"].setdefault("discard", []).append(match)
-            table["secret"]["drew"] = False
-            if self._okey_finished(hand):
-                table["phase"] = "ended"
-                table["scores"][peer_id] = table["scores"].get(peer_id, 0) + 1
-                table["log"].append((next(p["name"] for p in table["players"] if p and p["id"] == peer_id)) + " bitirdi!")
-            else:
-                self._advance(table)
-        elif step == "arrange":
+        pub = table["public"]
+        secret = table["secret"]
+        okey = secret["okey"]
+        turn_phase = pub.get("turn_phase") or "draw"
+        seat = self._seat_of(table, peer_id)
+
+        if step == "arrange":
             order = payload.get("order") or []
             by_id = {tile["id"]: tile for tile in hand}
             arranged = [by_id[item] for item in order if item in by_id]
@@ -359,14 +586,187 @@ class TableGames:
                 if tile["id"] not in order:
                     arranged.append(tile)
             table["hands"][peer_id] = arranged
-        else:
-            return {"type": "game", "error": "Geçersiz okey hamlesi.", "_direct": True}
-        table["public"]["hand_counts"] = {seat["id"]: len(table["hands"].get(seat["id"], [])) for seat in table["players"] if seat}
-        table["updated_at"] = _now()
-        return {"type": "game", "action": "move", "table_id": table["id"], "state": self.public_state(table["id"], peer_id)}
+            table["updated_at"] = _now()
+            return {"type": "game", "action": "move", "table_id": table["id"], "state": self.public_state(table["id"], peer_id)}
 
-    def _okey_finished(self, hand: list[dict[str, Any]]) -> bool:
-        return len(hand) <= 0
+        if step == "auto_arrange":
+            table["hands"][peer_id] = self._auto_arrange(hand, okey)
+            table["updated_at"] = _now()
+            return {"type": "game", "action": "move", "table_id": table["id"], "state": self.public_state(table["id"], peer_id)}
+
+        if step == "draw_stock":
+            if turn_phase != "draw":
+                return {"type": "game", "error": "Şimdi taş çekme sırası değil.", "_direct": True}
+            stock = secret["stock"]
+            if not stock:
+                return {"type": "game", "error": "Deste bitti.", "_direct": True}
+            hand.append(stock.pop())
+            pub["turn_phase"] = "discard"
+            self._sync_okey_public(table)
+            table["updated_at"] = _now()
+            return {"type": "game", "action": "move", "table_id": table["id"], "state": self.public_state(table["id"], peer_id)}
+
+        if step == "draw_discard":
+            if turn_phase != "draw":
+                return {"type": "game", "error": "Şimdi taş çekme sırası değil.", "_direct": True}
+            left = self._prev_index(table)
+            pile = pub.setdefault("discards", {}).setdefault(str(left), [])
+            if not pile:
+                return {"type": "game", "error": "Solda alınacak taş yok.", "_direct": True}
+            hand.append(pile.pop())
+            pub["turn_phase"] = "discard"
+            self._sync_okey_public(table)
+            table["updated_at"] = _now()
+            return {"type": "game", "action": "move", "table_id": table["id"], "state": self.public_state(table["id"], peer_id)}
+
+        if step == "open":
+            if table["kind"] != "okey101":
+                return {"type": "game", "error": "Açılış yalnız 101 Okey'de.", "_direct": True}
+            if secret["has_opened"].get(peer_id):
+                return {"type": "game", "error": "Zaten açtınız.", "_direct": True}
+            opening = _find_opening(hand, okey)
+            if not opening:
+                return {"type": "game", "error": "En az 101 puanlık per veya 5 çift gerekli.", "_direct": True}
+            used_ids = {t["id"] for g in opening for t in g}
+            # opening normalize id'leri kaybetmiş olabilir — orijinal elden eşle
+            take: list[dict[str, Any]] = []
+            remain = []
+            matched = set()
+            for tile in hand:
+                key = (tile.get("joker"), tile.get("c"), tile.get("v"), tile.get("id"))
+                # id bazlı: opening tiles may be normalized copies with same id
+                found = False
+                for group in opening:
+                    for nt in group:
+                        if nt.get("id") == tile["id"] and tile["id"] not in matched:
+                            take.append(tile)
+                            matched.add(tile["id"])
+                            found = True
+                            break
+                    if found:
+                        break
+                if not found:
+                    remain.append(tile)
+            if len(matched) < 3:
+                return {"type": "game", "error": "Geçerli açılış bulunamadı.", "_direct": True}
+            secret["opened"][peer_id] = opening
+            secret["has_opened"][peer_id] = True
+            table["hands"][peer_id] = remain
+            table["log"].append((table["players"][seat]["name"] if seat >= 0 else "Oyuncu") + " el açtı.")
+            self._sync_okey_public(table)
+            table["updated_at"] = _now()
+            return {"type": "game", "action": "move", "table_id": table["id"], "state": self.public_state(table["id"], peer_id)}
+
+        if step == "add_to_open":
+            if table["kind"] != "okey101" or not secret["has_opened"].get(peer_id):
+                return {"type": "game", "error": "Önce elinizi açmalısınız.", "_direct": True}
+            tile_id = str(payload.get("tile_id") or "")
+            meld_ref = payload.get("meld") or {}
+            owner = str(meld_ref.get("player") or "")
+            meld_index = int(meld_ref.get("index", -1))
+            tile = next((t for t in hand if t["id"] == tile_id), None)
+            if not tile or owner not in secret["opened"] or meld_index < 0:
+                return {"type": "game", "error": "Geçersiz işlek.", "_direct": True}
+            melds = secret["opened"][owner]
+            if meld_index >= len(melds):
+                return {"type": "game", "error": "Per bulunamadı.", "_direct": True}
+            trial = list(melds[meld_index]) + [_normalize_tile(tile, okey)]
+            if not _is_meld(trial):
+                return {"type": "game", "error": "Bu per'e eklenemez.", "_direct": True}
+            hand.remove(tile)
+            melds[meld_index] = trial
+            self._sync_okey_public(table)
+            table["updated_at"] = _now()
+            return {"type": "game", "action": "move", "table_id": table["id"], "state": self.public_state(table["id"], peer_id)}
+
+        if step == "discard":
+            if turn_phase != "discard":
+                return {"type": "game", "error": "Önce taş çekin.", "_direct": True}
+            tile_id = str(payload.get("tile_id") or "")
+            match = next((tile for tile in hand if tile["id"] == tile_id), None)
+            if not match:
+                return {"type": "game", "error": "Taş elde yok.", "_direct": True}
+            hand.remove(match)
+            pub.setdefault("discards", {}).setdefault(str(seat), []).append(match)
+            # Bitme kontrolü: elde kalan taşlar geçerli perler mi?
+            finish = False
+            if table["kind"] == "okey":
+                finish = _hand_can_finish_okey(hand, okey)
+            else:
+                # 101: açmış ve el boş veya kalanlar geçerli / işlenebilir — basit: el boş
+                finish = secret["has_opened"].get(peer_id) and (len(hand) == 0 or _hand_can_finish_okey(hand, okey))
+            if finish or (table["kind"] == "okey101" and secret["has_opened"].get(peer_id) and len(hand) == 0):
+                self._finish_okey(table, peer_id)
+            else:
+                self._advance(table)
+                pub["turn_phase"] = "draw"
+            self._sync_okey_public(table)
+            table["updated_at"] = _now()
+            return {"type": "game", "action": "move", "table_id": table["id"], "state": self.public_state(table["id"], peer_id)}
+
+        if step == "finish":
+            # Oyuncu bitirdiğini iddia eder (discard sonrası veya çekmeden 15. taşla)
+            if table["kind"] == "okey":
+                check_hand = hand
+                if turn_phase == "discard":
+                    # 15 taş varken bitirme: son atılacak taş hariç 14'ü per olmalı — tile_id ile at
+                    tile_id = str(payload.get("tile_id") or "")
+                    if tile_id:
+                        match = next((t for t in hand if t["id"] == tile_id), None)
+                        if not match:
+                            return {"type": "game", "error": "Taş elde yok.", "_direct": True}
+                        check_hand = [t for t in hand if t["id"] != tile_id]
+                        if not _hand_can_finish_okey(check_hand, okey):
+                            return {"type": "game", "error": "Geçerli perler yok.", "_direct": True}
+                        hand.remove(match)
+                        pub.setdefault("discards", {}).setdefault(str(seat), []).append(match)
+                        self._finish_okey(table, peer_id)
+                        self._sync_okey_public(table)
+                        table["updated_at"] = _now()
+                        return {"type": "game", "action": "move", "table_id": table["id"], "state": self.public_state(table["id"], peer_id)}
+                if _hand_can_finish_okey(check_hand, okey):
+                    self._finish_okey(table, peer_id)
+                    self._sync_okey_public(table)
+                    table["updated_at"] = _now()
+                    return {"type": "game", "action": "move", "table_id": table["id"], "state": self.public_state(table["id"], peer_id)}
+                return {"type": "game", "error": "Geçerli perler yok.", "_direct": True}
+            # 101
+            if not secret["has_opened"].get(peer_id):
+                return {"type": "game", "error": "Önce el açın.", "_direct": True}
+            if len(hand) > 0 and not _hand_can_finish_okey(hand, okey):
+                return {"type": "game", "error": "El bitmedi.", "_direct": True}
+            self._finish_okey(table, peer_id)
+            self._sync_okey_public(table)
+            table["updated_at"] = _now()
+            return {"type": "game", "action": "move", "table_id": table["id"], "state": self.public_state(table["id"], peer_id)}
+
+        return {"type": "game", "error": "Geçersiz okey hamlesi.", "_direct": True}
+
+    def _auto_arrange(self, hand: list[dict[str, Any]], okey: dict[str, Any]) -> list[dict[str, Any]]:
+        tiles = sorted(hand, key=lambda t: (0 if t.get("joker") or t.get("is_okey") else 1, t.get("c") or "", t.get("v") or 0))
+        return tiles
+
+    def _finish_okey(self, table: dict[str, Any], winner_id: str) -> None:
+        okey = table["secret"]["okey"]
+        table["phase"] = "ended"
+        name = next((p["name"] for p in table["players"] if p and p["id"] == winner_id), "Oyuncu")
+        table["log"].append(name + " bitirdi!")
+        if table["kind"] == "okey101":
+            for seat in self._filled(table):
+                pid = seat["id"]
+                if pid == winner_id:
+                    table["scores"][pid] = table["scores"].get(pid, 0)
+                    continue
+                pen = 0
+                for tile in table["hands"].get(pid, []):
+                    if tile.get("joker") or _is_real_okey(tile, okey):
+                        pen += 101
+                    else:
+                        pen += int(tile.get("v") or 0)
+                table["scores"][pid] = table["scores"].get(pid, 0) + pen
+            table["scores"][winner_id] = table["scores"].get(winner_id, 0)
+        else:
+            table["scores"][winner_id] = table["scores"].get(winner_id, 0) + 1
 
     def _move_pisti(self, table: dict[str, Any], peer_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         hand = table["hands"].setdefault(peer_id, [])
@@ -377,51 +777,103 @@ class TableGames:
         hand.remove(card)
         floor = table["public"].setdefault("floor", [])
         top = next((item for item in reversed(floor) if not item.get("hidden")), None)
+        visible_before = [item for item in floor if not item.get("hidden")]
         captured = False
         pisti = False
+        jack_pisti = False
         if top and (top["r"] == card["r"] or card["r"] == 11):
-            visible = [item for item in floor if not item.get("hidden")] + [card]
-            hidden = [item for item in floor if item.get("hidden")]
-            table["secret"]["taken"][peer_id].extend(hidden + visible)
-            if len([item for item in floor if not item.get("hidden")]) == 1:
-                pisti = True
-                bonus = 20 if card["r"] == 11 else 10
-                table["secret"]["pisti"][peer_id] = table["secret"]["pisti"].get(peer_id, 0) + bonus
+            taken = list(floor) + [card]
+            table["secret"]["taken"].setdefault(peer_id, []).extend(taken)
+            if len(visible_before) == 1:
+                if card["r"] == 11 and top["r"] != 11:
+                    # Vale ile tek kart alma: Vale pişti +20 (vale ile aynı vale alma da pişti)
+                    jack_pisti = True
+                    bonus = 20
+                elif card["r"] == top["r"]:
+                    pisti = True
+                    bonus = 20 if card["r"] == 11 else 10
+                else:
+                    bonus = 0
+                if bonus:
+                    table["secret"]["pisti"][peer_id] = table["secret"]["pisti"].get(peer_id, 0) + bonus
+                    table["log"].append("Pişti!" if bonus == 10 else "Vale Pişti!")
+                    table["public"]["last_capture"] = "jack_pisti" if bonus == 20 else "pisti"
             table["public"]["floor"] = []
             captured = True
         else:
+            card = dict(card)
             card["hidden"] = False
             floor.append(card)
             table["public"]["floor"] = floor
-        if not any(table["hands"].get(seat["id"]) for seat in table["players"] if seat):
+            table["public"]["last_capture"] = ""
+
+        # Kartlar bittiğinde yeniden dağıt veya bitir
+        if not any(table["hands"].get(seat["id"]) for seat in self._filled(table)):
             stock = table["secret"]["stock"]
-            if len(stock) >= 4 * len(self._filled(table)):
-                for seat in self._filled(table):
+            players = self._filled(table)
+            if len(stock) >= 4 * len(players):
+                for seat in players:
                     table["hands"][seat["id"]] = [stock.pop() for _ in range(4)]
                 table["public"]["stock_left"] = len(stock)
             else:
+                # Kalan yerdeki kartlar son alan oyuncuya
+                if floor and captured:
+                    pass
+                elif floor:
+                    last = table["public"].get("last_taker") or peer_id
+                    table["secret"]["taken"].setdefault(last, []).extend(floor)
+                    table["public"]["floor"] = []
                 self._score_pisti(table)
                 table["phase"] = "ended"
                 table["log"].append("El bitti.")
                 table["updated_at"] = _now()
                 return {"type": "game", "action": "move", "table_id": table["id"], "state": self.public_state(table["id"], peer_id)}
+
+        if captured:
+            table["public"]["last_taker"] = peer_id
         if not captured:
             self._advance(table)
-        table["public"]["hand_counts"] = {seat["id"]: len(table["hands"].get(seat["id"], [])) for seat in table["players"] if seat}
+        table["public"]["hand_counts"] = {seat["id"]: len(table["hands"].get(seat["id"], [])) for seat in self._filled(table)}
+        table["public"]["stock_left"] = len(table["secret"]["stock"])
         table["updated_at"] = _now()
-        if pisti:
-            table["log"].append("Pişti!")
         return {"type": "game", "action": "move", "table_id": table["id"], "state": self.public_state(table["id"], peer_id)}
 
     def _score_pisti(self, table: dict[str, Any]) -> None:
+        card_counts = {}
         for seat in self._filled(table):
             pid = seat["id"]
             cards = table["secret"]["taken"].get(pid, [])
             score = table["secret"]["pisti"].get(pid, 0)
-            score += sum(1 for card in cards if card["r"] == 1 or card["r"] == 11)
-            score += sum(2 for card in cards if card["s"] == "C" and card["r"] == 2)
-            score += sum(3 for card in cards if card["s"] == "D" and card["r"] == 10)
+            score += sum(1 for card in cards if card["r"] == 1)  # As
+            score += sum(1 for card in cards if card["r"] == 11)  # Vale
+            score += sum(3 for card in cards if card["s"] == "D" and card["r"] == 10)  # Karo 10
+            score += sum(2 for card in cards if card["s"] == "C" and card["r"] == 2)  # Sinek 2
             table["scores"][pid] = score
+            card_counts[pid] = len(cards)
+        if card_counts:
+            best = max(card_counts.values())
+            winners = [pid for pid, n in card_counts.items() if n == best]
+            if len(winners) == 1:
+                table["scores"][winners[0]] = table["scores"].get(winners[0], 0) + 3
+
+    def _tavla_home_range(self, is_white: bool) -> range:
+        return range(0, 6) if is_white else range(18, 24)
+
+    def _tavla_can_bear_off(self, board: list[int], is_white: bool) -> bool:
+        home = self._tavla_home_range(is_white)
+        for i, n in enumerate(board):
+            if is_white and n < 0 and i not in home:
+                return False
+            if (not is_white) and n > 0 and i not in home:
+                return False
+        return True
+
+    def _tavla_entry(self, is_white: bool, die: int) -> int:
+        # Beyaz 24→1: bar girişi rakip evi 19-24 → index 24-die
+        # Siyah 1→24: bar girişi 1-6 → index die-1
+        if is_white:
+            return 24 - die
+        return die - 1
 
     def _move_tavla(self, table: dict[str, Any], peer_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         step = str(payload.get("step") or "")
@@ -429,6 +881,10 @@ class TableGames:
         secret = table["secret"]
         white = secret["white"]
         is_white = peer_id == white
+        board = pub["board"]
+        bar = pub["bar"]
+        off = pub["off"]
+
         if step == "roll":
             if pub.get("moves_left"):
                 return {"type": "game", "error": "Önce hamleleri bitirin.", "_direct": True}
@@ -436,115 +892,258 @@ class TableGames:
             dice = [a, b] if a != b else [a, a, a, a]
             pub["dice"] = [a, b]
             pub["moves_left"] = dice[:]
+            pub["turn_phase"] = "play"
+            # Bar'dan giriş zorunlu; mümkün hamle yoksa tur geç
+            if bar.get(peer_id, 0) > 0:
+                entries = self._tavla_legal_from_bar(board, bar, peer_id, is_white, dice)
+                if not entries:
+                    pub["moves_left"] = []
+                    pub["dice"] = []
+                    pub["turn_phase"] = "roll"
+                    self._advance(table)
+                    table["log"].append("Bar'dan giriş yok, sıra geçti.")
             table["updated_at"] = _now()
             return {"type": "game", "action": "move", "table_id": table["id"], "state": self.public_state(table["id"], peer_id)}
+
         if step == "play":
-            frm = int(payload.get("from", -1))
-            to = int(payload.get("to", -1))
-            moves = pub.get("moves_left") or []
+            moves = list(pub.get("moves_left") or [])
             if not moves:
                 return {"type": "game", "error": "Önce zar atın.", "_direct": True}
-            distance = (to - frm) if is_white else (frm - to)
-            if distance not in moves and not (frm == -1):
-                # from bar
-                pass
-            board = pub["board"]
-            bar = pub["bar"]
+            frm = int(payload.get("from", -1))
+            to = int(payload.get("to", -1))
+
             if bar.get(peer_id, 0) > 0:
-                entry = (distance - 1) if is_white else (24 - distance)
-                if distance not in moves:
-                    return {"type": "game", "error": "Geçersiz zar.", "_direct": True}
+                # from = -1 bar
+                die = None
+                entry = to
+                for d in moves:
+                    if self._tavla_entry(is_white, d) == entry:
+                        die = d
+                        break
+                if die is None:
+                    return {"type": "game", "error": "Geçersiz giriş.", "_direct": True}
                 target = board[entry]
-                if (is_white and target < -1) or ((not is_white) and target > 1):
+                if (is_white and target > 1) or ((not is_white) and target < -1):
                     return {"type": "game", "error": "Giriş kapalı.", "_direct": True}
-                if is_white and target == -1:
-                    board[entry] = 1
-                    bar[secret["black"]] = bar.get(secret["black"], 0) + 1
-                elif (not is_white) and target == 1:
+                if is_white and target == 1:
                     board[entry] = -1
-                    bar[white] = bar.get(white, 0) + 1
-                else:
-                    board[entry] = board[entry] + (1 if is_white else -1)
-                bar[peer_id] -= 1
-                moves.remove(distance)
-            else:
-                if distance not in moves or frm < 0 or frm > 23 or to < 0 or to > 23:
-                    return {"type": "game", "error": "Geçersiz hamle.", "_direct": True}
-                stack = board[frm]
-                if (is_white and stack <= 0) or ((not is_white) and stack >= 0):
-                    return {"type": "game", "error": "O nokta size ait değil.", "_direct": True}
-                target = board[to]
-                if (is_white and target < -1) or ((not is_white) and target > 1):
-                    return {"type": "game", "error": "Hedef kapalı.", "_direct": True}
-                board[frm] = stack - (1 if is_white else -1)
-                if is_white and target == -1:
-                    board[to] = 1
                     bar[secret["black"]] = bar.get(secret["black"], 0) + 1
-                elif (not is_white) and target == 1:
-                    board[to] = -1
+                elif (not is_white) and target == -1:
+                    board[entry] = 1
                     bar[white] = bar.get(white, 0) + 1
                 else:
-                    board[to] = target + (1 if is_white else -1)
-                moves.remove(distance)
+                    board[entry] = board[entry] + (-1 if is_white else 1)
+                bar[peer_id] -= 1
+                moves.remove(die)
+            else:
+                # Bearing off: to == -1 or to == 24/-1 sentinel → use to= -2 for off? Use to=99 for off
+                if to >= 100 or to == -2:
+                    if not self._tavla_can_bear_off(board, is_white):
+                        return {"type": "game", "error": "Önce tüm pulları eve toplayın.", "_direct": True}
+                    stack = board[frm] if 0 <= frm <= 23 else 0
+                    if (is_white and stack >= 0) or ((not is_white) and stack <= 0):
+                        return {"type": "game", "error": "O nokta size ait değil.", "_direct": True}
+                    distance = (frm + 1) if is_white else (24 - frm)
+                    die = None
+                    if distance in moves:
+                        die = distance
+                    else:
+                        # Exact gerekmez: daha büyük zar ile en uzak pul
+                        larger = [d for d in moves if d > distance]
+                        if larger and self._is_farthest_home(board, frm, is_white):
+                            die = min(larger)
+                    if die is None:
+                        return {"type": "game", "error": "Geçersiz toplama.", "_direct": True}
+                    if is_white:
+                        board[frm] = stack + 1
+                    else:
+                        board[frm] = stack - 1
+                    off[peer_id] = off.get(peer_id, 0) + 1
+                    moves.remove(die)
+                else:
+                    if not (0 <= frm <= 23 and 0 <= to <= 23):
+                        return {"type": "game", "error": "Geçersiz hane.", "_direct": True}
+                    distance = (frm - to) if is_white else (to - frm)
+                    if distance not in moves:
+                        return {"type": "game", "error": "Geçersiz zar.", "_direct": True}
+                    stack = board[frm]
+                    if (is_white and stack >= 0) or ((not is_white) and stack <= 0):
+                        return {"type": "game", "error": "O nokta size ait değil.", "_direct": True}
+                    target = board[to]
+                    if (is_white and target > 1) or ((not is_white) and target < -1):
+                        return {"type": "game", "error": "Hedef kapalı.", "_direct": True}
+                    if is_white:
+                        board[frm] = stack + 1
+                        if target == 1:
+                            board[to] = -1
+                            bar[secret["black"]] = bar.get(secret["black"], 0) + 1
+                        else:
+                            board[to] = target - 1
+                    else:
+                        board[frm] = stack - 1
+                        if target == -1:
+                            board[to] = 1
+                            bar[white] = bar.get(white, 0) + 1
+                        else:
+                            board[to] = target + 1
+                    moves.remove(distance)
+
             pub["moves_left"] = moves
             pub["bar"] = bar
+            pub["off"] = off
+            pub["board"] = board
             if not moves:
-                self._advance(table)
                 pub["dice"] = []
-            if pub["off"].get(peer_id, 0) >= 15:
+                pub["turn_phase"] = "roll"
+                self._advance(table)
+            if off.get(peer_id, 0) >= 15:
                 table["phase"] = "ended"
-                table["log"].append("Mars / oyun bitti.")
+                table["log"].append("Oyun bitti.")
             table["updated_at"] = _now()
             return {"type": "game", "action": "move", "table_id": table["id"], "state": self.public_state(table["id"], peer_id)}
+
         return {"type": "game", "error": "Geçersiz tavla hamlesi.", "_direct": True}
+
+    def _is_farthest_home(self, board: list[int], frm: int, is_white: bool) -> bool:
+        home = list(self._tavla_home_range(is_white))
+        occupied = []
+        for i in home:
+            n = board[i]
+            if is_white and n < 0:
+                occupied.append(i)
+            if (not is_white) and n > 0:
+                occupied.append(i)
+        if not occupied:
+            return False
+        return frm == (max(occupied) if is_white else min(occupied))
+
+    def _tavla_legal_from_bar(self, board: list[int], bar: dict, peer_id: str, is_white: bool, moves: list[int]) -> list[int]:
+        legal = []
+        for d in moves:
+            entry = self._tavla_entry(is_white, d)
+            target = board[entry]
+            if (is_white and target <= 1) or ((not is_white) and target >= -1):
+                legal.append(entry)
+        return legal
+
+    def _tavla_legal_targets(self, table: dict[str, Any], peer_id: str, frm: int) -> list[int]:
+        pub = table["public"]
+        is_white = peer_id == pub["white"]
+        board = pub["board"]
+        bar = pub["bar"]
+        moves = pub.get("moves_left") or []
+        if not moves:
+            return []
+        if bar.get(peer_id, 0) > 0:
+            return self._tavla_legal_from_bar(board, bar, peer_id, is_white, moves)
+        targets = []
+        if frm < 0 or frm > 23:
+            return []
+        stack = board[frm]
+        if (is_white and stack >= 0) or ((not is_white) and stack <= 0):
+            return []
+        for d in moves:
+            to = frm - d if is_white else frm + d
+            if 0 <= to <= 23:
+                target = board[to]
+                if (is_white and target <= 1) or ((not is_white) and target >= -1):
+                    targets.append(to)
+            elif self._tavla_can_bear_off(board, is_white):
+                distance = (frm + 1) if is_white else (24 - frm)
+                if d == distance or (d > distance and self._is_farthest_home(board, frm, is_white)):
+                    targets.append(100)  # bear off sentinel
+        return targets
 
     def _bots_play(self, table: dict[str, Any]) -> None:
         guard = 0
-        while table["phase"] == "play" and guard < 24:
+        while table["phase"] == "play" and guard < 48:
             guard += 1
             current = self._current_player(table)
             if not current or not current.get("bot"):
                 return
+            if self.bot_delay > 0:
+                time.sleep(self.bot_delay)
             if table["kind"] in {"okey", "okey101"}:
-                hand = table["hands"].setdefault(current["id"], [])
-                if not table["secret"].get("drew"):
-                    self._move_okey(table, current["id"], {"step": "draw_stock"})
-                if hand:
-                    self._move_okey(table, current["id"], {"step": "discard", "tile_id": hand[-1]["id"]})
+                self._bot_okey(table, current["id"])
             elif table["kind"] == "pisti":
-                hand = table["hands"].get(current["id"]) or []
-                if not hand:
-                    return
-                self._move_pisti(table, current["id"], {"card_id": hand[0]["id"]})
+                self._bot_pisti(table, current["id"])
             else:
-                pub = table["public"]
-                if not pub.get("moves_left"):
-                    self._move_tavla(table, current["id"], {"step": "roll"})
-                moves = pub.get("moves_left") or []
-                if not moves:
-                    continue
-                # Bot: geçerli rastgele hamle bulamazsa turu geç.
-                board = pub["board"]
-                is_white = current["id"] == table["secret"]["white"]
-                played = False
-                for point in range(24):
-                    stack = board[point]
-                    if (is_white and stack > 0) or ((not is_white) and stack < 0):
-                        for die in list(moves):
-                            target = point + die if is_white else point - die
-                            if 0 <= target <= 23:
-                                before = list(moves)
-                                result = self._move_tavla(table, current["id"], {"step": "play", "from": point, "to": target})
-                                if result and not result.get("error"):
-                                    played = True
-                                    break
-                                pub["moves_left"] = before
-                        if played:
+                self._bot_tavla(table, current["id"])
+
+    def _bot_okey(self, table: dict[str, Any], peer_id: str) -> None:
+        pub = table["public"]
+        hand = table["hands"].setdefault(peer_id, [])
+        if pub.get("turn_phase") == "draw":
+            left = self._prev_index(table)
+            pile = pub.get("discards", {}).get(str(left)) or []
+            if pile:
+                self._move_okey(table, peer_id, {"step": "draw_discard"})
+            else:
+                self._move_okey(table, peer_id, {"step": "draw_stock"})
+        if table["phase"] != "play" or self._current_player(table) is None or self._current_player(table)["id"] != peer_id:
+            return
+        if table["kind"] == "okey101" and not table["secret"]["has_opened"].get(peer_id):
+            self._move_okey(table, peer_id, {"step": "open"})
+        if table["phase"] != "play":
+            return
+        if pub.get("turn_phase") == "discard" and hand:
+            # Bitirme dene
+            okey = table["secret"]["okey"]
+            for tile in list(hand):
+                remain = [t for t in hand if t["id"] != tile["id"]]
+                if table["kind"] == "okey" and _hand_can_finish_okey(remain, okey):
+                    self._move_okey(table, peer_id, {"step": "finish", "tile_id": tile["id"]})
+                    return
+            self._move_okey(table, peer_id, {"step": "discard", "tile_id": hand[-1]["id"]})
+
+    def _bot_pisti(self, table: dict[str, Any], peer_id: str) -> None:
+        hand = table["hands"].get(peer_id) or []
+        if not hand:
+            return
+        floor = table["public"].get("floor") or []
+        top = next((item for item in reversed(floor) if not item.get("hidden")), None)
+        choice = hand[0]
+        if top:
+            for card in hand:
+                if card["r"] == top["r"] or card["r"] == 11:
+                    choice = card
+                    break
+        self._move_pisti(table, peer_id, {"card_id": choice["id"]})
+
+    def _bot_tavla(self, table: dict[str, Any], peer_id: str) -> None:
+        pub = table["public"]
+        if not pub.get("moves_left"):
+            self._move_tavla(table, peer_id, {"step": "roll"})
+        moves = list(pub.get("moves_left") or [])
+        if not moves:
+            return
+        is_white = peer_id == pub["white"]
+        board = pub["board"]
+        bar = pub["bar"]
+        played = False
+        if bar.get(peer_id, 0) > 0:
+            for entry in self._tavla_legal_from_bar(board, bar, peer_id, is_white, moves):
+                result = self._move_tavla(table, peer_id, {"step": "play", "from": -1, "to": entry})
+                if result and not result.get("error"):
+                    played = True
+                    break
+        else:
+            points = range(24) if not is_white else range(23, -1, -1)
+            for point in points:
+                stack = board[point]
+                if (is_white and stack < 0) or ((not is_white) and stack > 0):
+                    for to in self._tavla_legal_targets(table, peer_id, point):
+                        result = self._move_tavla(table, peer_id, {"step": "play", "from": point, "to": to})
+                        if result and not result.get("error"):
+                            played = True
                             break
-                if not played:
-                    pub["moves_left"] = []
-                    pub["dice"] = []
-                    self._advance(table)
+                if played:
+                    break
+        if not played:
+            pub["moves_left"] = []
+            pub["dice"] = []
+            pub["turn_phase"] = "roll"
+            self._advance(table)
 
 
 _games: TableGames | None = None
@@ -553,5 +1152,12 @@ _games: TableGames | None = None
 def get_table_games() -> TableGames:
     global _games
     if _games is None:
-        _games = TableGames()
+        _games = TableGames(bot_delay=0.8)
+    return _games
+
+
+def reset_table_games(bot_delay: float = 0.0) -> TableGames:
+    """Testler için taze motor."""
+    global _games
+    _games = TableGames(bot_delay=bot_delay)
     return _games
