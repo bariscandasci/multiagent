@@ -109,8 +109,8 @@ def test_virtual_office_tab_is_on_the_home_page():
     assert 'id="office-canvas"' in page
     assert "Kamerayı Sıfırla" in page
     assert "Sunum Ekranı" in page
-    assert 'id="screen-panel"' in page
-    assert 'src="/office.js?v=20261128-20"' in page
+    assert 'src="/sharepop.js?v=20261128-1"' in page
+    assert 'src="/office.js?v=20261128-21"' in page
     assert 'src="/bots.js?v=20261128-1"' in page
     assert "YÖNETİM" in page
     assert "FİNANS &amp; MUHASEBE" in page

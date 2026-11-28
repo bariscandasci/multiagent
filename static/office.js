@@ -1096,7 +1096,7 @@ function applyGameLighting(on) {
     officeSun.position.set(on ? 3.2 : 2.4, on ? 5.4 : 4.6, on ? 2.8 : 4.2);
   }
   if (officeRim) officeRim.intensity = on ? 0.18 : 0.38;
-  if (renderer) renderer.toneMappingExposure = 1.15;
+  setExposure(1.15);
   if (scene && scene.fog) {
     scene.fog.near = on ? 18 : 22;
     scene.fog.far = on ? 36 : 40;
@@ -4135,9 +4135,9 @@ function buildFounder() {
   obstacles.push({ x: -4.6, z: -4.45, r: 0.28 }, { x: 4.5, z: -4.45, r: 0.28 }, { x: -5.5, z: 3.6, r: 0.28 });
 }
 
+// Paylaşım pencerelerindeki (static/sharepop.js) durum satırı.
 function screenNote(text) {
-  const note = document.getElementById("screen-panel-note");
-  if (note) note.textContent = text || "";
+  document.querySelectorAll("[data-share-note]").forEach((note) => { note.textContent = text || ""; });
 }
 
 function youtubeId(input) {
@@ -4204,6 +4204,28 @@ function showRoomReturn(on) {
 function leaveCinema() {
   showRoomReturn(false);
   focusOffice("home");
+}
+
+// Sunum ekranı odak açısı: kamerayı duvara alır; tekrar çağrılınca karaktere döner.
+function toggleScreenFocus() {
+  if (cinemaFocus) leaveCinema();
+  else focusCinema();
+  return cinemaFocus;
+}
+
+// Sinema ışığı: ortam ışığı (pozlama) kısılır. Sunum ekranı ton eşlemesiz çizildiği için
+// (toneMapped: false) ve YouTube oynatıcısı CSS katmanında olduğu için ekran parlak kalır.
+const CINEMA_DIM = 0.42;
+let cinemaLights = false;
+let exposureBase = 1.15;
+function setExposure(base) {
+  exposureBase = base;
+  if (renderer) renderer.toneMappingExposure = base * (cinemaLights ? CINEMA_DIM : 1);
+}
+function setCinemaLights(on) {
+  cinemaLights = Boolean(on);
+  setExposure(exposureBase);
+  return cinemaLights;
 }
 
 function focusCinema() {
@@ -5325,7 +5347,7 @@ async function bootOffice() {
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.15;
+  renderer.toneMappingExposure = 1.15 * (cinemaLights ? CINEMA_DIM : 1);
   renderer.setClearColor(0x000000, 0);
   scene = new THREE.Scene();
   scene.fog = new THREE.Fog(0xd9d2c6, 22, 40);
@@ -5453,6 +5475,14 @@ window.officeStopMyShare = () => {
 };
 window.officeCinema = focusCinema;
 window.officeMeeting = focusMeeting;
+// 3D oda paylaşım penceresi (static/sharepop.js) sahne kontrolleri.
+window.officeStage = {
+  toggleFocus: toggleScreenFocus,
+  focused: () => cinemaFocus,
+  toggleLights: () => setCinemaLights(!cinemaLights),
+  lights: () => cinemaLights,
+  releaseLook,
+};
 window.officeYoutubeId = youtubeId;
 window.officeYoutubeState = () => (currentVideoId ? { videoId: currentVideoId, mode: screenMode } : null);
 window.officeShareStream = () => (screenMode === "share" ? (shareVideo && shareVideo.srcObject) || shareStream || null : null);

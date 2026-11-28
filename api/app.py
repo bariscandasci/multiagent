@@ -591,6 +591,10 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     def games_script() -> FileResponse:
         return FileResponse(ROOT / "static" / "games.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
 
+    @app.get("/sharepop.js", include_in_schema=False)
+    def sharepop_script() -> FileResponse:
+        return FileResponse(ROOT / "static" / "sharepop.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
     @app.get("/peercard.js", include_in_schema=False)
     def peercard_script() -> FileResponse:
         return FileResponse(ROOT / "static" / "peercard.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
