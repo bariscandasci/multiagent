@@ -28,7 +28,9 @@ def test_rename_and_delete_default_channels_live():
             # Ad düzenleme: baştaki # atılır, kimlik ve mesajlar korunur, herkes anında görür
             renamed = client.patch("/api/channels/duyuru", json={"label": "#  Duyurular "})
             assert renamed.status_code == 200 and renamed.json()["label"] == "Duyurular"
-            assert _until(b, "channel_renamed")["channel"] == {"key": "duyuru", "name": "duyuru", "label": "Duyurular", "kind": "text"}
+            renamed_event = _until(b, "channel_renamed")["channel"]
+            assert renamed_event["key"] == "duyuru" and renamed_event["label"] == "Duyurular"
+            assert renamed_event.get("is_locked") is False and renamed_event.get("max_users") == 0
             assert any(row["label"] == "Duyurular" for row in client.get("/api/channels").json()["catalog"])
             assert client.get("/api/channels/duyuru/messages").json()["messages"][0]["text"] == "merhaba"
             assert client.patch("/api/channels/duyuru", json={"label": " # "}).status_code == 422

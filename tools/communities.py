@@ -145,10 +145,35 @@ def _normalize(doc: dict) -> dict:
     custom = [role for role in doc["roles"] if isinstance(role, dict) and role.get("id") not in builtin]
     doc["roles"] = [dict(role) for role in BUILTIN_ROLES] + custom
     doc["members"] = [item for item in doc["members"] if isinstance(item, dict) and item.get("username")]
-    doc["channels"] = [item for item in doc["channels"] if isinstance(item, dict) and item.get("name")]
+    doc["channels"] = [
+        _access_view(item) for item in doc["channels"] if isinstance(item, dict) and item.get("name")
+    ]
     doc["bots"] = [item for item in doc["bots"] if isinstance(item, dict) and item.get("id")]
     doc["installed_bots"] = [item for item in doc["installed_bots"] if isinstance(item, dict) and item.get("id")]
     return doc
+
+
+def _access_view(row: dict) -> dict:
+    """Kanal erişim alanlarını (kilit / roller / limit) tutarlı hale getirir."""
+    import json as _json
+
+    roles = row.get("allowed_roles") or []
+    if isinstance(roles, str):
+        try:
+            roles = _json.loads(roles or "[]")
+        except Exception:
+            roles = []
+    if not isinstance(roles, list):
+        roles = []
+    try:
+        limit = int(row.get("max_users") or 0)
+    except (TypeError, ValueError):
+        limit = 0
+    out = dict(row)
+    out["is_locked"] = bool(row.get("is_locked"))
+    out["allowed_roles"] = [str(item) for item in roles if str(item or "").strip()]
+    out["max_users"] = max(0, limit)
+    return out
 
 
 def _default_doc() -> dict:
@@ -298,14 +323,61 @@ def may_delete_message(key: str, username: str, role: str = "") -> bool:
     return doc is not None and can(doc, {"username": username, "role": role}, "delete_messages")
 
 
-def may_use_channel(key: str, username: str, role: str = "") -> bool:
+def channel_row(key: str) -> dict | None:
+    """Kanal kaydı (erişim alanlarıyla); yoksa None."""
     community_id, name = split_channel_key(key)
     if community_id == DEFAULT_ID:
-        return True
+        from api.db import list_channels
+
+        row = next((item for item in list_channels() if item["name"] == name), None)
+        return _access_view(row) if row else None
+    doc = load(community_id)
+    if doc is None:
+        return None
+    row = next((item for item in doc["channels"] if item["name"] == name), None)
+    return _access_view({**row, "key": channel_key(doc["id"], name)}) if row else None
+
+
+def may_use_channel(key: str, username: str, role: str = "") -> bool:
+    community_id, name = split_channel_key(key)
+    account = {"username": username, "role": role}
+    if community_id == DEFAULT_ID:
+        row = channel_row(key)
+        if not row or not (row.get("allowed_roles") or []):
+            return True
+        doc = load(DEFAULT_ID)
+        member = member_role(doc, account) if doc else None
+        if member is None:
+            return role == "founder"
+        return _role_allowed(row, member)
     doc = load(community_id)
     if doc is None or not any(channel["name"] == name for channel in doc["channels"]):
         return False
-    return member_role(doc, {"username": username, "role": role}) is not None
+    member = member_role(doc, account)
+    if member is None:
+        return False
+    row = next((item for item in doc["channels"] if item["name"] == name), None)
+    return _role_allowed(_access_view(row or {}), member)
+
+
+def _role_allowed(row: dict, member: dict) -> bool:
+    """allowed_roles boşsa herkese açık; aksi halde seçili roller (+ kurucu her zaman)."""
+    if not row:
+        return True
+    allowed = row.get("allowed_roles") or []
+    if not allowed:
+        return True
+    if member.get("id") == "owner":
+        return True
+    return member.get("id") in allowed
+
+
+def may_manage_channel_access(account: dict | None, community_id: str) -> bool:
+    """Kilit / izin / limit ayarlamak için manage_channels veya kurucu gerekir."""
+    doc = load(community_id)
+    if doc is None or not account:
+        return False
+    return can(doc, account, "manage_channels")
 
 
 # ---- Görünüm ----
@@ -335,8 +407,8 @@ def _channels(doc: dict) -> list[dict]:
     if doc["id"] == DEFAULT_ID:
         from api.db import list_channels
 
-        return [{**item, "key": item["name"]} for item in list_channels()]
-    return [{**item, "key": channel_key(doc["id"], item["name"])} for item in doc["channels"]]
+        return [{**_access_view(item), "key": item["name"]} for item in list_channels()]
+    return [{**_access_view(item), "key": channel_key(doc["id"], item["name"])} for item in doc["channels"]]
 
 
 def _people(doc: dict) -> list[dict]:
@@ -677,10 +749,10 @@ def add_channel(account: dict | None, community_id: str, name: str, kind: str) -
             raise CommunityError(409, "Bu kanal zaten var.")
         if len(doc["channels"]) >= MAX_CHANNELS:
             raise CommunityError(403, "Kanal sınırına ulaşıldı.")
-        row = {"name": slug, "label": label, "kind": stored}
+        row = {"name": slug, "label": label, "kind": stored, "is_locked": False, "allowed_roles": [], "max_users": 0}
         doc["channels"].append(row)
         _save(doc)
-    return {**row, "key": channel_key(doc["id"], slug)}
+    return {**_access_view(row), "key": channel_key(doc["id"], slug)}
 
 
 def _channel_label(value: object) -> str:
@@ -688,25 +760,84 @@ def _channel_label(value: object) -> str:
     return _label(str(value or "").strip().lstrip("#").strip(), "Kanal adı", 2, 40)
 
 
+def _clean_roles(values: object, doc: dict) -> list[str]:
+    known = {str(role.get("id") or "") for role in doc.get("roles") or []}
+    if not isinstance(values, list):
+        raise CommunityError(422, "Rol listesi geçersiz.")
+    cleaned = []
+    for item in values:
+        role_id = str(item or "").strip()
+        if not role_id:
+            continue
+        if role_id not in known:
+            raise CommunityError(422, f"Bilinmeyen rol: {role_id}")
+        if role_id not in cleaned:
+            cleaned.append(role_id)
+    return cleaned
+
+
 def rename_channel(account: dict | None, community_id: str, name: str, label: object) -> dict:
     """Kanalın görünen adını değiştirir; kanal anahtarı ve mesaj geçmişi korunur."""
+    return patch_channel(account, community_id, name, label=label)
+
+
+def patch_channel(
+    account: dict | None,
+    community_id: str,
+    name: str,
+    *,
+    label: object = None,
+    is_locked: bool | None = None,
+    allowed_roles: object = None,
+    max_users: object = None,
+) -> dict:
+    """Kanal adı ve/veya erişim ayarlarını (kilit, roller, limit) günceller."""
     doc, _ = _require(load(community_id), account, "manage_channels")
-    text = _channel_label(label)
+    text = None if label is None else _channel_label(label)
+    roles = None if allowed_roles is None else _clean_roles(allowed_roles, doc)
+    limit = None
+    if max_users is not None:
+        try:
+            limit = int(max_users)
+        except (TypeError, ValueError) as exc:
+            raise CommunityError(422, "Kullanıcı limiti sayı olmalı.") from exc
+        if limit < 0 or limit > 99:
+            raise CommunityError(422, "Kullanıcı limiti 0–99 arasında olmalı (0 = sınırsız).")
+    if text is None and is_locked is None and roles is None and limit is None:
+        raise CommunityError(422, "Güncellenecek alan yok.")
     if doc["id"] == DEFAULT_ID:
         from api.db import rename_channel as rename_row
+        from api.db import update_channel_access
 
+        row = None
         try:
-            row = rename_row(name, text)
+            if text is not None:
+                row = rename_row(name, text)
+            if is_locked is not None or roles is not None or limit is not None:
+                row = update_channel_access(name, is_locked=is_locked, allowed_roles=roles, max_users=limit)
+            if row is None:
+                from api.db import list_channels
+
+                row = next((item for item in list_channels() if item["name"] == name), None)
+                if row is None:
+                    raise LookupError(name)
         except LookupError as exc:
             raise CommunityError(404, "Kanal bulunamadı.") from exc
-        return {**row, "key": row["name"]}
+        return {**_access_view(row), "key": row["name"]}
     with json_lock(_path(doc["id"])):
         row = next((item for item in doc["channels"] if item["name"] == name), None)
         if row is None:
             raise CommunityError(404, "Kanal bulunamadı.")
-        row["label"] = text
+        if text is not None:
+            row["label"] = text
+        if is_locked is not None:
+            row["is_locked"] = bool(is_locked)
+        if roles is not None:
+            row["allowed_roles"] = roles
+        if limit is not None:
+            row["max_users"] = limit
         _save(doc)
-    return {**row, "key": channel_key(doc["id"], name)}
+    return {**_access_view(row), "key": channel_key(doc["id"], name)}
 
 
 def remove_channel(account: dict | None, community_id: str, name: str) -> dict:

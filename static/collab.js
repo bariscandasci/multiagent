@@ -895,6 +895,10 @@
       onChannelRenamed(payload.channel);
       return;
     }
+    if (payload.type === "channel_updated" && payload.channel) {
+      onChannelUpdated(payload.channel);
+      return;
+    }
     if (payload.type === "channel_removed" && payload.channel) {
       onChannelRemoved(payload.channel);
       return;
@@ -980,8 +984,9 @@
       return;
     }
     if (payload.type === "error") {
+      const detail = String(payload.detail || "Oda isteği reddedildi.");
       // Sunucu sesli kanala geçişi reddettiyse önceki kanala dön.
-      if (voiceRevert && /sesli kanal/i.test(String(payload.detail || ""))) {
+      if (voiceRevert && /sesli|kilitli|erişim|dolu/i.test(detail)) {
         const back = voiceRevert;
         voiceRevert = null;
         voiceChannel = back.channel;
@@ -994,7 +999,8 @@
         paintRoster();
         syncOffice();
       }
-      note(payload.detail || "Oda isteği reddedildi.");
+      note(detail);
+      toast(detail, "error");
     }
   }
 
@@ -2106,6 +2112,7 @@
         count.dataset.voiceCount = item.name;
         button.dataset.voiceNav = item.name;
         button.append(mark, document.createTextNode(" " + (item.label || item.name)), count);
+        applyChannelLockMark(button, item);
         button.addEventListener("click", () => { if (window.joinVoice) window.joinVoice(item.name, item.label || item.name); });
         const roster = document.createElement("ul");
         roster.className = "voice-roster";
@@ -2120,6 +2127,7 @@
         button.dataset.channelNav = item.name;
         mark.textContent = "#";
         button.append(mark, document.createTextNode(" " + (item.label || item.name)));
+        applyChannelLockMark(button, item);
         button.addEventListener("click", () => openChannel(item.name));
         if (textCursor) {
           textCursor.insertAdjacentElement("afterend", button);
@@ -2146,13 +2154,39 @@
     node.textContent = " " + text + (button.id === "nav-office" ? " " : "");
   }
 
+  function applyChannelLockMark(button, row) {
+    if (!button) return;
+    const locked = Boolean(row && row.is_locked);
+    button.classList.toggle("is-channel-locked", locked);
+    button.dataset.channelLocked = locked ? "1" : "0";
+    if (row && Number(row.max_users) > 0) button.dataset.maxUsers = String(row.max_users);
+    else delete button.dataset.maxUsers;
+    let badge = button.querySelector(".channel-lock-badge");
+    if (locked) {
+      if (!badge) {
+        badge = document.createElement("span");
+        badge.className = "channel-lock-badge";
+        badge.title = "Kilitli";
+        badge.setAttribute("aria-label", "Kilitli");
+        badge.textContent = "🔒";
+        button.append(badge);
+      }
+    } else if (badge) {
+      badge.remove();
+    }
+  }
+  window.bcdApplyChannelLockMark = applyChannelLockMark;
+
   function paintDefaultNav() {
     Object.keys(DEFAULT_NAV).forEach((name) => {
       const button = document.getElementById(DEFAULT_NAV[name]);
       if (!button || !catalog.length) return;
       const row = catalog.find((item) => item.name === name);
       button.hidden = !row;
-      if (row) setNavLabel(button, row.label || name);
+      if (row) {
+        setNavLabel(button, row.label || name);
+        applyChannelLockMark(button, row);
+      }
     });
   }
 
@@ -2180,21 +2214,44 @@
     if (input) input.placeholder = "#" + shown + " kanalına mesaj gönder";
   }
 
+  function mergeChannelAccess(row, item) {
+    if (!row || !item) return row;
+    if ("label" in item && item.label != null) row.label = item.label;
+    if ("kind" in item && item.kind) row.kind = item.kind;
+    if ("is_locked" in item) row.is_locked = Boolean(item.is_locked);
+    if ("allowed_roles" in item) row.allowed_roles = Array.isArray(item.allowed_roles) ? item.allowed_roles.slice() : [];
+    if ("max_users" in item) row.max_users = Number(item.max_users) || 0;
+    return row;
+  }
+
   function onChannelRenamed(item) {
     const key = item.key || item.name;
     if (!key.includes(":")) {
       const row = catalog.find((entry) => entry.name === key);
-      if (row) row.label = item.label;
-      else catalog.push({ name: item.name, label: item.label, kind: item.kind });
+      if (row) mergeChannelAccess(row, item);
+      else catalog.push(Object.assign({ name: item.name, label: item.label, kind: item.kind, is_locked: false, allowed_roles: [], max_users: 0 }, item));
       paintCatalog(catalog.slice());
     } else {
       window.dispatchEvent(new CustomEvent("bcd:community", { detail: { type: "community", id: key.split(":")[0] } }));
     }
     if (voiceChannel === key) {
-      voiceLabel = item.label;
+      voiceLabel = item.label || voiceLabel;
       paintStageTitle();
     }
     if (channel === key) paintChannelHeader();
+  }
+
+  function onChannelUpdated(item) {
+    const key = item.key || item.name;
+    if (!key.includes(":")) {
+      const row = catalog.find((entry) => entry.name === key);
+      if (row) mergeChannelAccess(row, item);
+      else catalog.push(Object.assign({ name: item.name || key, label: item.label || key, kind: item.kind || "voice", is_locked: false, allowed_roles: [], max_users: 0 }, item));
+      paintCatalog(catalog.slice());
+    } else {
+      window.dispatchEvent(new CustomEvent("bcd:community", { detail: { type: "community", id: key.split(":")[0] } }));
+    }
+    window.dispatchEvent(new CustomEvent("bcd:channel-access", { detail: item }));
   }
 
   function onChannelRemoved(item) {
@@ -3260,9 +3317,46 @@
     if (title) title.textContent = voiceLabel;
   }
 
+  function voiceAccessHint(key) {
+    const text = String(key || "");
+    let row = null;
+    if (text.includes(":")) {
+      const detail = window.bcdCommunityDetail ? window.bcdCommunityDetail(text.split(":")[0]) : null;
+      row = detail && (detail.channels || []).find((item) => item.key === text);
+    } else {
+      row = catalog.find((item) => item.name === text);
+    }
+    if (!row) return "";
+    const canManage = Boolean(window.bcdCanManageChannels && window.bcdCanManageChannels());
+    const myRole = window.bcdMyRoleId ? String(window.bcdMyRoleId() || "") : "";
+    const roles = Array.isArray(row.allowed_roles) ? row.allowed_roles : [];
+    if (roles.length && !canManage && myRole !== "owner" && !roles.includes(myRole)) {
+      return "Bu sesli odaya erişim yetkiniz yok.";
+    }
+    if (row.is_locked && !canManage && myRole !== "owner") {
+      return "Bu sesli oda şu an kilitli";
+    }
+    const limit = Number(row.max_users) || 0;
+    if (limit > 0 && !canManage && myRole !== "owner") {
+      let count = 0;
+      peers.forEach((peer) => {
+        if (peer.voice && (peer.voiceChannel || "room") === text) count += 1;
+      });
+      if (voiceOn && voiceChannel === text) count += 1;
+      if (count >= limit && voiceChannel !== text) return "Bu sesli oda dolu (" + limit + " kişi limiti).";
+    }
+    return "";
+  }
+
   async function joinVoice(target, label) {
     const wanted = typeof target === "string" && target ? target : "room";
     const wantedLabel = typeof label === "string" && label ? label : channelLabel(wanted);
+    const blocked = voiceAccessHint(wanted);
+    if (blocked && wanted !== voiceChannel) {
+      note(blocked);
+      toast(blocked, "error");
+      return;
+    }
     if (voiceOn && wanted !== voiceChannel) {
       stopOwnMedia("Kanal değişti: kamera ve ekran paylaşımı kapatıldı.");
       // Başka bir sesli kanala geçiş: eski odadaki bağlantılar kapanır.

@@ -139,7 +139,9 @@
         button.type = "button";
         button.dataset.channelNav = channel.key;
         button.dataset.channelKind = kind;
+        if (kind === "voice") button.dataset.voiceNav = channel.key;
         button.append(el("span", "ch", mark), document.createTextNode(" " + channel.label));
+        if (window.bcdApplyChannelLockMark) window.bcdApplyChannelLockMark(button, channel);
         button.addEventListener("click", () => {
           if (kind === "text") {
             if (window.openChannel) window.openChannel(channel.key);
@@ -789,6 +791,10 @@
   // Kanal yönetimi (static/channels.js) için: yetki ve topluluk ayrıntısı.
   window.bcdCanManageChannels = () => has("manage_channels");
   window.bcdActiveCommunity = () => state.active;
+  window.bcdMyRoleId = () => {
+    const detail = state.detail;
+    return detail && detail.role && detail.role.id ? detail.role.id : "";
+  };
   window.bcdCommunityDetail = (id) => (id && id !== state.active ? details.get(id) || null : state.detail);
   window.addEventListener("bcd:community", (event) => {
     const payload = event.detail || {};

@@ -403,7 +403,10 @@ class InviteBody(BaseModel):
 
 
 class ChannelRenameBody(BaseModel):
-    label: str = Field(min_length=1, max_length=64)
+    label: str | None = Field(default=None, min_length=1, max_length=64)
+    is_locked: bool | None = None
+    allowed_roles: list[str] | None = None
+    max_users: int | None = Field(default=None, ge=0, le=99)
 
 
 class ChannelBody(BaseModel):
@@ -891,7 +894,11 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
             row = add_channel(effective_account(request.scope), DEFAULT_ID, body.name, body.kind)
         except CommunityError as exc:
             raise HTTPException(status_code=exc.status, detail=exc.detail) from exc
-        row = {key: row[key] for key in ("name", "label", "kind")}
+        keys = ("name", "label", "kind", "is_locked", "allowed_roles", "max_users")
+        row = {key: row.get(key) for key in keys if key in row or key in ("name", "label", "kind")}
+        row.setdefault("is_locked", False)
+        row.setdefault("allowed_roles", [])
+        row.setdefault("max_users", 0)
         if row["kind"] == "text":
             get_hub().ensure_text_channel(row["name"])
         await get_hub().broadcast({"type": "channel", "channel": row})
@@ -899,18 +906,37 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
 
     @app.patch("/api/channels/{channel}", tags=["ofis"])
     async def rename_channel(channel: str, body: ChannelRenameBody, request: Request) -> dict:
-        """Kanal adını düzenler (ana topluluk ya da `c-…:ad` anahtarlı topluluk kanalı)."""
-        from tools.communities import CommunityError, rename_channel as rename, split_channel_key
+        """Kanal adı ve erişim ayarlarını (kilit / roller / limit) günceller."""
+        from tools.communities import CommunityError, patch_channel, split_channel_key
 
         community_id, name = split_channel_key(channel)
         try:
-            row = rename(effective_account(request.scope), community_id, name, body.label)
+            row = patch_channel(
+                effective_account(request.scope),
+                community_id,
+                name,
+                label=body.label,
+                is_locked=body.is_locked,
+                allowed_roles=body.allowed_roles,
+                max_users=body.max_users,
+            )
         except CommunityError as exc:
             raise HTTPException(status_code=exc.status, detail=exc.detail) from exc
-        await get_hub().channel_renamed(row)
+        access_only = body.label is None and (
+            body.is_locked is not None or body.allowed_roles is not None or body.max_users is not None
+        )
+        if access_only:
+            await get_hub().channel_updated(row)
+        else:
+            await get_hub().channel_renamed(row)
+            if body.is_locked is not None or body.allowed_roles is not None or body.max_users is not None:
+                await get_hub().channel_updated(row)
         if ":" in channel:
             await get_hub().broadcast_community(community_id)
-        return {key: row[key] for key in ("key", "name", "label", "kind")}
+        return {
+            key: row.get(key)
+            for key in ("key", "name", "label", "kind", "is_locked", "allowed_roles", "max_users")
+        }
 
     @app.delete("/api/channels/{channel}", tags=["ofis"])
     async def delete_channel(channel: str, request: Request) -> dict:

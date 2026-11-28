@@ -1,6 +1,6 @@
-// Kanal yönetimi: üzerine gelince düzenle/sil ikonları, sağ tık menüsü, satır içi ad düzenleme ve
-// silme onayı. Yalnız "Kanal yönetimi" yetkisi olanlara (sunucu sahibi / yönetici) görünür.
-// Değişiklik herkese sunucunun gerçek zamanlı kanalıyla (WebSocket) anında yansır (collab.js).
+// Kanal yönetimi: üzerine gelince düzenle/sil/kilit/izin ikonları, sağ tık menüsü,
+// satır içi ad düzenleme ve silme onayı. Yalnız "Kanal yönetimi" yetkisi olanlara görünür.
+// Kilit / rol / limit değişikliği WebSocket ile herkese anında yansır (collab.js).
 (function () {
   const pane = document.getElementById("pane-team");
   if (!pane) return;
@@ -8,9 +8,20 @@
   const ICON_EDIT = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
   const ICON_TRASH = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>';
   const ICON_SAVE = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
+  const ICON_GEAR = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9c.3.6.9 1 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>';
 
   function canManage() {
     return Boolean(window.bcdCanManageChannels && window.bcdCanManageChannels());
+  }
+
+  function channelAccess(key) {
+    const text = String(key || "");
+    if (text.includes(":")) {
+      const detail = window.bcdCommunityDetail ? window.bcdCommunityDetail(text.split(":")[0]) : null;
+      return (detail && (detail.channels || []).find((item) => item.key === text)) || null;
+    }
+    const row = (window.bcdChannelCatalog ? window.bcdChannelCatalog() : []).find((item) => item.name === text);
+    return row || null;
   }
 
   // Menüdeki bir düğmenin temsil ettiği kanal (anahtar, tür, görünen ad).
@@ -34,7 +45,16 @@
       kind = row ? row.kind : "text";
     }
     const label = window.bcdChannelLabel ? window.bcdChannelLabel(key) : key;
-    return { key, kind, label, button };
+    const access = channelAccess(key) || {};
+    return {
+      key,
+      kind,
+      label,
+      button,
+      is_locked: Boolean(access.is_locked),
+      allowed_roles: Array.isArray(access.allowed_roles) ? access.allowed_roles.slice() : [],
+      max_users: Number(access.max_users) || 0,
+    };
   }
 
   function navButton(target) {
@@ -56,6 +76,10 @@
   }
 
   function toast(text, bad) {
+    if (window.bcdToast) {
+      window.bcdToast(text, bad ? "error" : "success");
+      return;
+    }
     document.querySelectorAll(".channel-toast").forEach((old) => old.remove());
     const node = document.createElement("div");
     node.className = "channel-toast" + (bad ? " is-bad" : "");
@@ -71,18 +95,32 @@
   tools.className = "channel-tools";
   tools.hidden = true;
   tools.innerHTML =
+    '<button type="button" data-act="lock" title="Odayı kilitle / aç" aria-label="Odayı kilitle">🔓</button>' +
+    '<button type="button" data-act="access" title="Kanal izinleri" aria-label="Kanal izinleri">' + ICON_GEAR + "</button>" +
     '<button type="button" data-act="edit" title="Kanal adını düzenle" aria-label="Kanal adını düzenle">' + ICON_EDIT + "</button>" +
     '<button type="button" data-act="delete" title="Kanalı kapat / sil" aria-label="Kanalı kapat / sil">' + ICON_TRASH + "</button>";
   document.body.append(tools);
   let hovered = null;
   let hideTimer = 0;
 
+  function syncLockTool(info) {
+    const lockBtn = tools.querySelector('[data-act="lock"]');
+    if (!lockBtn) return;
+    const voice = info && info.kind === "voice";
+    lockBtn.hidden = !voice;
+    if (!voice) return;
+    const locked = Boolean(info && info.is_locked);
+    lockBtn.textContent = locked ? "🔒" : "🔓";
+    lockBtn.title = locked ? "Kilidi aç" : "Odayı kilitle";
+    lockBtn.setAttribute("aria-label", lockBtn.title);
+    lockBtn.classList.toggle("is-locked-tool", locked);
+  }
+
   function placeTools(button) {
-    const z = window.bcdUiZoom ? window.bcdUiZoom() : 1; // CSS zoom yedeği: görüntü px -> CSS px
+    const z = window.bcdUiZoom ? window.bcdUiZoom() : 1;
     const rect = button.getBoundingClientRect();
     tools.hidden = false;
-    const width = tools.offsetWidth || 52;
-    // Sağdaki kişi sayacının üstüne binmesin diye düğmenin iç sağ kenarına hizalanır.
+    const width = tools.offsetWidth || 96;
     tools.style.top = Math.round((rect.top + rect.height / 2) / z - tools.offsetHeight / 2) + "px";
     tools.style.left = Math.round(rect.right / z - width - 4) + "px";
   }
@@ -92,6 +130,7 @@
     if (editing || !canManage()) return hideTools(true);
     hovered = button;
     button.classList.add("has-tools");
+    syncLockTool(channelOf(button));
     placeTools(button);
   }
 
@@ -123,11 +162,24 @@
     event.stopPropagation();
     hideTools(true);
     if (act.dataset.act === "edit") startEdit(info);
-    else confirmDelete(info);
+    else if (act.dataset.act === "delete") confirmDelete(info);
+    else if (act.dataset.act === "lock") toggleLock(info);
+    else if (act.dataset.act === "access") openAccessModal(info);
   });
   const scroller = pane.closest(".channel-scroll") || pane;
   scroller.addEventListener("scroll", () => hideTools(true), { passive: true });
   window.addEventListener("resize", () => hideTools(true));
+
+  async function toggleLock(info) {
+    if (info.kind !== "voice") return;
+    try {
+      const next = !info.is_locked;
+      await api("/api/channels/" + encodeURIComponent(info.key), { method: "PATCH", body: { is_locked: next } });
+      toast(next ? "Oda kilitlendi." : "Oda kilidi açıldı.");
+    } catch (error) {
+      toast(error.message, true);
+    }
+  }
 
   // ---- Sağ tık menüsü ----
   const menu = document.createElement("div");
@@ -135,6 +187,8 @@
   menu.hidden = true;
   menu.setAttribute("role", "menu");
   menu.innerHTML =
+    '<button type="button" role="menuitem" data-act="lock"><span data-lock-label>Odayı Kilitle</span></button>' +
+    '<button type="button" role="menuitem" data-act="access">' + ICON_GEAR + "<span>Kanal İzinleri</span></button>" +
     '<button type="button" role="menuitem" data-act="edit">' + ICON_EDIT + "<span>Kanal Adını Düzenle</span></button>" +
     '<button type="button" role="menuitem" data-act="delete" class="is-danger">' + ICON_TRASH + "<span>Kanalı Kapat / Sil</span></button>";
   document.body.append(menu);
@@ -151,13 +205,19 @@
     event.preventDefault();
     hideTools(true);
     menuFor = channelOf(button);
+    const lockItem = menu.querySelector('[data-act="lock"]');
+    const lockLabel = menu.querySelector("[data-lock-label]");
+    if (lockItem && lockLabel) {
+      lockItem.hidden = menuFor.kind !== "voice";
+      lockLabel.textContent = menuFor.is_locked ? "Kilidi Aç" : "Odayı Kilitle";
+    }
     menu.hidden = false;
     const width = menu.offsetWidth;
     const height = menu.offsetHeight;
-    const z = window.bcdUiZoom ? window.bcdUiZoom() : 1; // CSS zoom yedeği: görüntü px -> CSS px
+    const z = window.bcdUiZoom ? window.bcdUiZoom() : 1;
     menu.style.left = Math.min(event.clientX / z, window.innerWidth / z - width - 8) + "px";
     menu.style.top = Math.min(event.clientY / z, window.innerHeight / z - height - 8) + "px";
-    const first = menu.querySelector("button");
+    const first = menu.querySelector("button:not([hidden])");
     if (first) first.focus({ preventScroll: true });
   });
   menu.addEventListener("click", (event) => {
@@ -166,7 +226,9 @@
     closeMenu();
     if (!act || !info) return;
     if (act.dataset.act === "edit") startEdit(info);
-    else confirmDelete(info);
+    else if (act.dataset.act === "delete") confirmDelete(info);
+    else if (act.dataset.act === "lock") toggleLock(info);
+    else if (act.dataset.act === "access") openAccessModal(info);
   });
   document.addEventListener("pointerdown", (event) => { if (!menu.hidden && !menu.contains(event.target)) closeMenu(); });
   document.addEventListener("keydown", (event) => { if (event.key === "Escape" && !menu.hidden) closeMenu(); });
@@ -212,7 +274,6 @@
 
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
-      // Metin kanallarında # işaretini arayüz kendisi gösterir; yazılan # kaydedilmez.
       const label = " ".concat(input.value).trim().replace(/^#+/, "").trim().replace(/\s+/g, " ");
       if (label.length < 2) {
         form.classList.add("is-bad");
@@ -244,10 +305,122 @@
         cancel();
       }
     });
-    // Kaydet düğmesine basarken odak kaybı iptal etmesin.
     save.addEventListener("pointerdown", (event) => event.preventDefault());
     input.addEventListener("blur", () => window.setTimeout(cancel, 120));
   }
+
+  // ---- Kanal izinleri / kullanıcı limiti ----
+  const access = document.createElement("div");
+  access.className = "channel-access";
+  access.hidden = true;
+  access.innerHTML =
+    '<div class="channel-access-card" role="dialog" aria-modal="true" aria-labelledby="channel-access-title">' +
+    '<h2 id="channel-access-title">Kanal İzinleri</h2>' +
+    '<p class="channel-access-sub" id="channel-access-sub"></p>' +
+    '<fieldset class="channel-access-mode">' +
+    '<legend>Kimler girebilir?</legend>' +
+    '<label><input type="radio" name="access-mode" value="open"> Herkese Açık</label>' +
+    '<label><input type="radio" name="access-mode" value="roles"> Özel Oda (Sadece Seçili Roller)</label>' +
+    '</fieldset>' +
+    '<div class="channel-access-roles" id="channel-access-roles" hidden></div>' +
+    '<label class="channel-access-limit">Kullanıcı Limiti' +
+    '<select id="channel-access-limit">' +
+    '<option value="0">Sınırsız</option>' +
+    '<option value="2">2 kişi</option>' +
+    '<option value="3">3 kişi</option>' +
+    '<option value="4">4 kişi</option>' +
+    '<option value="5">5 kişi</option>' +
+    '<option value="6">6 kişi</option>' +
+    '<option value="7">7 kişi</option>' +
+    '<option value="8">8 kişi</option>' +
+    '<option value="9">9 kişi</option>' +
+    '<option value="10">10 kişi</option>' +
+    "</select></label>" +
+    '<div class="channel-access-actions">' +
+    '<button type="button" class="ghost" data-act="cancel">Vazgeç</button>' +
+    '<button type="button" class="primary" data-act="save">Kaydet</button>' +
+    "</div></div>";
+  document.body.append(access);
+  let accessFor = null;
+
+  function closeAccess() {
+    access.hidden = true;
+    accessFor = null;
+  }
+
+  function communityRoles() {
+    const id = window.bcdActiveCommunity ? window.bcdActiveCommunity() : "bcd";
+    const detail = window.bcdCommunityDetail ? window.bcdCommunityDetail(id) : null;
+    return (detail && detail.roles) || [
+      { id: "owner", name: "Kurucu" },
+      { id: "admin", name: "Yönetici" },
+      { id: "moderator", name: "Moderatör" },
+      { id: "member", name: "Üye" },
+    ];
+  }
+
+  function openAccessModal(info) {
+    accessFor = info;
+    access.querySelector("#channel-access-sub").textContent =
+      (info.kind === "voice" ? "🔊 " : "#") + info.label;
+    const roles = info.allowed_roles || [];
+    const mode = roles.length ? "roles" : "open";
+    access.querySelectorAll('input[name="access-mode"]').forEach((input) => {
+      input.checked = input.value === mode;
+    });
+    const box = access.querySelector("#channel-access-roles");
+    box.replaceChildren();
+    communityRoles().forEach((role) => {
+      if (role.id === "owner") return; // Kurucu her zaman girebilir
+      const label = document.createElement("label");
+      const input = document.createElement("input");
+      input.type = "checkbox";
+      input.value = role.id;
+      input.checked = roles.includes(role.id);
+      label.append(input, document.createTextNode(" " + (role.name || role.id)));
+      box.append(label);
+    });
+    box.hidden = mode !== "roles";
+    const limit = access.querySelector("#channel-access-limit");
+    const max = Number(info.max_users) || 0;
+    limit.value = String(max >= 2 && max <= 10 ? max : 0);
+    limit.closest(".channel-access-limit").hidden = info.kind !== "voice";
+    access.hidden = false;
+    access.querySelector('[data-act="save"]').focus();
+  }
+
+  access.addEventListener("change", (event) => {
+    if (event.target && event.target.name === "access-mode") {
+      access.querySelector("#channel-access-roles").hidden = event.target.value !== "roles";
+    }
+  });
+
+  access.addEventListener("click", async (event) => {
+    if (event.target === access) return closeAccess();
+    const act = event.target.closest("[data-act]");
+    if (!act || !accessFor) return;
+    if (act.dataset.act === "cancel") return closeAccess();
+    if (act.dataset.act !== "save") return;
+    const mode = (access.querySelector('input[name="access-mode"]:checked') || {}).value || "open";
+    let allowed = [];
+    if (mode === "roles") {
+      allowed = Array.from(access.querySelectorAll('#channel-access-roles input:checked')).map((node) => node.value);
+    }
+    const maxUsers = Number(access.querySelector("#channel-access-limit").value) || 0;
+    act.disabled = true;
+    try {
+      await api("/api/channels/" + encodeURIComponent(accessFor.key), {
+        method: "PATCH",
+        body: { allowed_roles: allowed, max_users: accessFor.kind === "voice" ? maxUsers : 0 },
+      });
+      closeAccess();
+      toast("Kanal izinleri güncellendi.");
+    } catch (error) {
+      toast(error.message, true);
+    } finally {
+      act.disabled = false;
+    }
+  });
 
   // ---- Silme onayı ----
   const overlay = document.createElement("div");
@@ -275,7 +448,7 @@
     pending = info;
     const name = (info.kind === "voice" ? "🔊 " : "#") + info.label;
     overlay.querySelector("#channel-confirm-text").textContent =
-      name + " kanalını kalıcı olarak kapatmak istediğinize emin misiniz? Kanaldaki mesajlar ve geçmiş silinecektir.";
+      name + " kanalını kalıcı olarak kapatmak istediğinize emin misiniz? Kanaldaki mesajlar ve geçmiş silinacaktır.";
     overlay.querySelector("#channel-confirm-note").textContent =
       info.kind === "voice" ? "Kanaldaki herkesin ses bağlantısı sonlandırılır." : "";
     const ok = overlay.querySelector('[data-act="ok"]');
@@ -307,6 +480,10 @@
     if (event.key === "Escape" && !overlay.hidden) {
       event.stopPropagation();
       closeConfirm();
+    }
+    if (event.key === "Escape" && !access.hidden) {
+      event.stopPropagation();
+      closeAccess();
     }
   }, true);
 })();

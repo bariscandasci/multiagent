@@ -114,8 +114,14 @@ create table if not exists documents (
 create table if not exists office_channels (
     name text primary key,
     label text not null,
-    kind text not null check (kind in ('text', 'voice'))
+    kind text not null check (kind in ('text', 'voice')),
+    is_locked boolean not null default false,
+    allowed_roles jsonb not null default '[]'::jsonb,
+    max_users integer not null default 0
 );
+alter table office_channels add column if not exists is_locked boolean not null default false;
+alter table office_channels add column if not exists allowed_roles jsonb not null default '[]'::jsonb;
+alter table office_channels add column if not exists max_users integer not null default 0;
 
 create table if not exists office_messages (
     id bigint generated always as identity primary key,

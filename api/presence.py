@@ -237,28 +237,70 @@ class PresenceHub:
         return username, role
 
     def may_join_voice(self, peer_id: str, channel: str) -> bool:
-        from tools.communities import channel_kind
+        return self.voice_join_denied(peer_id, channel) is None
 
-        if channel == "room":
-            return True
+    def voice_count(self, channel: str) -> int:
+        return sum(
+            1
+            for peer in self.peers.values()
+            if peer.get("voice") and str(peer.get("voice_channel") or "room") == channel
+        )
+
+    def voice_join_denied(self, peer_id: str, channel: str) -> str | None:
+        """Sesli odaya giriş engeli; None = izin var. Kilit / rol / limit sunucuda doğrulanır."""
+        from tools.communities import channel_kind, channel_row, load, member_role, split_channel_key
+
         if channel.startswith("dm:"):
-            # Doğrudan mesaj araması: "dm:<a>|<b>" yalnız bu iki arkadaşa açıktır.
             from tools.social import are_friends
 
             users = channel[3:].split("|")
             me = str((self.peers.get(peer_id) or {}).get("user_id") or "").casefold()
-            return len(users) == 2 and me in users and are_friends(users[0], users[1])
+            if len(users) != 2 or me not in users or not are_friends(users[0], users[1]):
+                return "Bu sesli kanala katılamazsınız."
+            return None
+        if channel != "room" and channel_kind(channel) != "voice":
+            return "Bu sesli kanala katılamazsınız."
         if _community_key(channel) and not self.may_use(peer_id, channel):
-            return False
-        return channel_kind(channel) == "voice"
+            return "Bu sesli kanala katılamazsınız."
+        peer = self.peers.get(peer_id) or {}
+        already = bool(peer.get("voice") and str(peer.get("voice_channel") or "room") == channel)
+        if already:
+            return None
+        row = channel_row(channel)
+        if row is None and channel != "room":
+            return "Bu sesli kanala katılamazsınız."
+        username, account_role = self._viewer(peer_id)
+        community_id, _ = split_channel_key(channel)
+        doc = load(community_id)
+        member = member_role(doc, {"username": username, "role": account_role}) if doc else None
+        is_owner = bool(member and member.get("id") == "owner") or account_role == "founder"
+        can_manage = is_owner or bool(
+            member and ("manage_channels" in (member.get("permissions") or []) or member.get("id") == "owner")
+        )
+        if row and (row.get("allowed_roles") or []):
+            from tools.communities import _role_allowed
+
+            if not member and not is_owner:
+                return "Bu sesli odaya erişim yetkiniz yok."
+            if member and not _role_allowed(row, member):
+                return "Bu sesli odaya erişim yetkiniz yok."
+        if row and row.get("is_locked") and not can_manage:
+            return "Bu sesli oda şu an kilitli."
+        limit = int((row or {}).get("max_users") or 0)
+        if limit > 0 and self.voice_count(channel) >= limit and not can_manage:
+            return f"Bu sesli oda dolu ({limit} kişi limiti)."
+        return None
 
     def may_use(self, peer_id: str, channel: str) -> bool:
-        if not _community_key(channel):
-            return channel in self.channels
         from tools.communities import may_use_channel
 
         username, role = self._viewer(peer_id)
-        return bool(username) and may_use_channel(channel, username, role)
+        if _community_key(channel):
+            return bool(username) and may_use_channel(channel, username, role)
+        if channel not in self.channels:
+            return False
+        # Ana sunucu: rol kısıtı varsa may_use_channel karar verir; boş liste = herkese açık.
+        return may_use_channel(channel, username, role)
 
     def visible_channels(self, username: str = "", role: str = "", peer_id: str = "") -> dict[str, list[dict[str, Any]]]:
         """Kişinin görebileceği kanallar: ana topluluk + üyesi olduğu toplulukların kanalları."""
@@ -367,9 +409,9 @@ class PresenceHub:
             return list_channels()
         except Exception:
             return [
-                {"name": "genel", "label": "genel", "kind": "text"},
-                {"name": "projeler", "label": "projeler", "kind": "text"},
-                {"name": "room", "label": "Genel", "kind": "voice"},
+                {"name": "genel", "label": "genel", "kind": "text", "is_locked": False, "allowed_roles": [], "max_users": 0},
+                {"name": "projeler", "label": "projeler", "kind": "text", "is_locked": False, "allowed_roles": [], "max_users": 0},
+                {"name": "room", "label": "Genel", "kind": "voice", "is_locked": False, "allowed_roles": [], "max_users": 0},
             ]
 
     @property
@@ -642,8 +684,9 @@ class PresenceHub:
             wanted = bool(payload.get("voice"))
             if wanted:
                 channel = str(payload.get("channel") or "room")
-                if not self.may_join_voice(peer_id, channel):
-                    return {"type": "error", "detail": "Bu sesli kanala katılamazsınız.", "_direct": True}
+                denied = self.voice_join_denied(peer_id, channel)
+                if denied:
+                    return {"type": "error", "detail": denied, "_direct": True}
                 peer["voice_channel"] = channel
             else:
                 peer["voice_channel"] = ""
@@ -1143,8 +1186,24 @@ class PresenceHub:
 
         return allowed
 
+    def _channel_payload(self, row: dict[str, Any]) -> dict[str, Any]:
+        payload = {
+            key: row.get(key)
+            for key in ("key", "name", "label", "kind", "is_locked", "allowed_roles", "max_users")
+            if key in row or key in {"key", "name", "label", "kind"}
+        }
+        payload.setdefault("is_locked", False)
+        payload.setdefault("allowed_roles", [])
+        payload.setdefault("max_users", 0)
+        return payload
+
     async def channel_renamed(self, row: dict[str, Any]) -> None:
-        event = {"type": "channel_renamed", "channel": {key: row.get(key) for key in ("key", "name", "label", "kind")}}
+        event = {"type": "channel_renamed", "channel": self._channel_payload(row)}
+        await self.broadcast(event, audience=self._channel_audience(str(row.get("key") or "")))
+
+    async def channel_updated(self, row: dict[str, Any]) -> None:
+        """Kilit / rol / limit değişince tüm bağlı istemcilere anında yayınlanır."""
+        event = {"type": "channel_updated", "channel": self._channel_payload(row)}
         await self.broadcast(event, audience=self._channel_audience(str(row.get("key") or "")))
 
     async def channel_removed(self, row: dict[str, Any], lobby: str = DEFAULT_OFFICE) -> None:
