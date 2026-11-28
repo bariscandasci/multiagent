@@ -113,7 +113,10 @@ main.stage { position: relative; }
   display: flex; align-items: center; justify-content: center; gap: 0.45rem; padding: 0.45rem 0.6rem; border-radius: 999px; background: #121316;
   box-shadow: 0 10px 30px rgba(0,0,0,0.35);
 }
-.stage-pill button, body.room-live .meet-bar button {
+.stage-pill > button,
+.stage-pill .dock-btn,
+.stage-more-wrap > .dock-btn,
+body.room-live .meet-bar button {
   width: 42px; height: 42px; border: 0; border-radius: 50%; background: #2b2d31; color: #f2f3f5;
   display: inline-flex; align-items: center; justify-content: center; line-height: 0; padding: 0;
 }
@@ -357,11 +360,17 @@ body.room-live .room-theme select { min-width: 0; max-width: 14rem; text-overflo
   backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
   box-shadow: 0 20px 25px -5px rgba(0,0,0,0.35), 0 8px 10px -6px rgba(0,0,0,0.35);
 }
-.stage-pill button, body.room-live .meet-bar button {
+.stage-pill > button,
+.stage-pill .dock-btn,
+.stage-more-wrap > .dock-btn,
+body.room-live .meet-bar button {
   display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
   padding: 0; line-height: 0; font-size: 18px; text-align: center;
 }
-.stage-pill button svg, .stage-pill button i, body.room-live .meet-bar button svg, body.room-live .meet-bar button i {
+.stage-pill > button svg, .stage-pill > button i,
+.stage-pill .dock-btn svg, .stage-pill .dock-btn i,
+.stage-more-wrap > .dock-btn svg, .stage-more-wrap > .dock-btn i,
+body.room-live .meet-bar button svg, body.room-live .meet-bar button i {
   width: 20px; height: 20px; flex: none; display: block; margin: 0; line-height: 0;
 }
 body.room-live .meet-bar .meet-sit, body.room-live .meet-bar .meet-exit { width: auto; padding: 0 0.9rem; font-size: 0.75rem; white-space: nowrap; }
@@ -1478,13 +1487,62 @@ a.msg-embed-title:hover { text-decoration: underline; }
 .stage-layout-sep {
   margin: 0.35rem 0.45rem; border: 0; border-top: 1px solid rgba(255,255,255,0.08);
 }
-.stage-layout-settings {
-  width: 100%; display: flex; align-items: center; gap: 0.55rem;
-  margin: 0; padding: 0.55rem 0.65rem; border: 0; border-radius: 8px;
-  background: transparent; color: #dbdee1; font: inherit; font-size: 0.84rem; cursor: pointer; text-align: left;
+/* Menü satırı: .stage-pill > button yuvarlak 42px stillerinden muaf */
+.stage-pill .stage-layout-settings,
+.stage-layout-pop .stage-layout-settings,
+#stage-layout-settings.stage-layout-settings {
+  box-sizing: border-box;
+  width: 100% !important;
+  height: auto !important;
+  min-height: 36px !important;
+  max-width: 100%;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 0.65rem;
+  margin: 0;
+  padding: 8px 10px !important;
+  border: 0 !important;
+  border-radius: 8px !important;
+  background: transparent !important;
+  color: #dbdee1;
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 500;
+  line-height: 1.25 !important;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 1;
+  transform: none !important;
 }
-.stage-layout-settings:hover { background: rgba(255,255,255,0.05); color: #fff; }
-.stage-layout-settings svg { flex: none; opacity: 0.9; }
+.stage-pill .stage-layout-settings:hover,
+.stage-layout-pop .stage-layout-settings:hover,
+#stage-layout-settings.stage-layout-settings:hover {
+  background: rgba(255,255,255,0.05) !important;
+  color: #fff;
+  border-color: transparent !important;
+  transform: none !important;
+}
+.stage-pill .stage-layout-settings > span,
+.stage-layout-pop .stage-layout-settings > span {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.stage-pill .stage-layout-settings > svg,
+.stage-layout-pop .stage-layout-settings > svg,
+#stage-layout-settings.stage-layout-settings > svg {
+  width: 16px !important;
+  height: 16px !important;
+  flex: none !important;
+  display: block;
+  margin: 0 !important;
+  opacity: 0.9;
+  line-height: 0;
+}
 #stage-more[aria-expanded="true"] { background: #2d303a; color: #fff; }
 
 /* Spotlight / Odak düzeni */
