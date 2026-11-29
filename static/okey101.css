@@ -163,3 +163,22 @@ html.o101-dragging, html.o101-dragging * { cursor: grabbing !important; }
 @media (prefers-reduced-motion: reduce) {
   .o101-btn.is-primary.is-hot, .o101-pile.is-take.is-ready, .o101-discard-slot.is-ready, .o101-timer.is-low { animation: none; }
 }
+
+/* ---- 3D kip: ıstaka 3D masada (okey101_3d.js); bindirme şeffaf ve yalnız etkileşimli parçalar tıklanabilir ---- */
+.o101.is-3d { inset: auto; background: none; pointer-events: none; width: auto; height: auto; }
+.o101.is-3d * { pointer-events: none; }
+.o101.is-3d :is(button, .o101-pile.is-take, .o101-discard-slot, .o101-meld, .o101-result, .o101-result *) { pointer-events: auto; }
+.o101.is-3d .o101-shell { grid-template-rows: auto minmax(0, 1fr) 40%; }
+.o101.is-3d .o101-bar { background: linear-gradient(rgba(0, 0, 0, 0.6), rgba(0, 0, 0, 0)); border: 0; }
+.o101.is-3d .o101-felt { background: none; box-shadow: none; padding-top: 0.2rem; }
+.o101.is-3d .o101-opens { background: rgba(5, 25, 15, 0.28); border-radius: 12px; }
+.o101.is-3d .o101-rackzone { background: none; justify-content: flex-start; padding: 0; }
+.o101.is-3d .o101-rack { display: none; }
+.o101.is-3d .o101-toolbar { position: absolute; left: 50%; bottom: calc(40% + 0.5rem); transform: translateX(-50%); padding: 0.35rem 0.6rem; border-radius: 12px; background: rgba(0, 0, 0, 0.5); }
+.o101.is-3d .o101-hint { display: none; }
+/* 3D odanın kendi düğmeleri (sol üst "3D Odadan Çık", sağ üst oda seçici) açık kalsın: çubuk ortada daralır */
+.o101.is-3d .o101-bar { margin: 0 17rem 0 9.5rem; padding-left: 0.4rem; padding-right: 0.4rem; justify-content: center; }
+.o101.is-3d .o101-title span { display: none; }
+body.is-okey101-3d { overflow: hidden; }
+/* Oda sohbeti ve alt düğme çubuğu 3D ıstakanın üzerine binmesin */
+body.is-okey101-3d #room-chat, body.is-okey101-3d #meet-bar { display: none !important; }

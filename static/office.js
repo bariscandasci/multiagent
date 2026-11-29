@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { CSS2DObject, CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer.js";
 import { CSS3DObject, CSS3DRenderer } from "three/addons/renderers/CSS3DRenderer.js";
+import { createOkey101Rack } from "/okey101_3d.js?v=20261129-1";
 
 const HOME = {
   position: new THREE.Vector3(1.2, 3.2, 6.4),
@@ -1751,6 +1752,84 @@ function sitAtGameTable(slotId, seatIndex) {
   publishPose();
   return true;
 }
+
+// ---- Okey 101: 3D ıstaka köprüsü (static/okey101_3d.js; arayüz ve kurallar static/okey101.js'de) ----
+// Masada oturan oyuncunun gözünden, ıstakaya eğik bakan kamera. Kamera, ıstakanın genişliği ekrana sığsın diye
+// tuval en-boy oranına göre uzaklaştırılır. Profil "default" ise eski masa kamerası geri gelir.
+let okey101Rack = null;
+
+// Kadraj ayarları: fill = ıstaka genişliğinin tuvale oranı, elevation = ıstaka merkezine bakış açısı (derece, aşağı),
+// frac = ıstaka merkezinin tuval yüksekliğindeki konumu (0 üst, 1 alt; alt %15 ve üst bindirme için boş kalır).
+const okey101Rig = { fill: 0.76, elevation: 40, frac: 0.79 };
+
+function okey101CameraRig() {
+  if (!tableCam || !camera) return null;
+  const g = okey101Rack.geometry;
+  const aspect = Math.max(0.7, (renderer && renderer.domElement.clientWidth / Math.max(1, renderer.domElement.clientHeight)) || 1.6);
+  const vfov = THREE.MathUtils.degToRad(camera.fov);
+  const tanH = Math.tan(vfov / 2) * aspect;
+  const distance = Math.min(2.4, Math.max(0.8, (g.width / 2) / okey101Rig.fill / tanH));
+  const toRack = THREE.MathUtils.degToRad(okey101Rig.elevation);
+  const lift = (okey101Rig.frac - 0.5) * vfov; // optik eksen ıstaka merkezinin bu kadar üstünden geçer
+  const pitch = toRack - lift;
+  const center = { back: g.dist, y: g.height + 0.1 };
+  const eye = { back: center.back + Math.cos(toRack) * distance, y: center.y + Math.sin(toRack) * distance };
+  const look = { back: eye.back - Math.cos(pitch) * distance, y: eye.y - Math.sin(pitch) * distance };
+  return { eye, look };
+}
+
+function setTableCameraProfile(profile) {
+  if (!tableCamActive || !tableCam) return false;
+  const meta = gameTableMeta[tableCam.slotId];
+  if (!meta) return false;
+  const def = meta.def;
+  const dir = tableCam.seatDir;
+  let eye;
+  let look;
+  if (profile === "rack3d" && okey101Rack) {
+    const rig = okey101CameraRig();
+    if (!rig) return false;
+    eye = new THREE.Vector3(def.x + dir.x * rig.eye.back, rig.eye.y, def.z + dir.z * rig.eye.back);
+    look = new THREE.Vector3(def.x + dir.x * rig.look.back, rig.look.y, def.z + dir.z * rig.look.back);
+  } else {
+    eye = new THREE.Vector3(def.x + dir.x * 1.58, 0.84 + 0.78, def.z + dir.z * 1.58);
+    look = new THREE.Vector3(def.x + dir.x * 0.2, 0.84 + 0.28, def.z + dir.z * 0.2);
+  }
+  tableCam.profile = profile;
+  tableCam.position.copy(eye);
+  tableCam.basePos = eye.clone();
+  tableCam.target.copy(look);
+  tableCam.zoom = 1;
+  camBlend = { fromPos: camera.position.clone(), fromQuat: camera.quaternion.clone(), t: 0 };
+  return true;
+}
+
+window.bcdOkey101Rack = {
+  /** 3D masa modu yalnız oyuncu masaya oturmuşken ve WebGL sahnesi hazırken vardır. */
+  available: () => Boolean(tableCamActive && tableCam && camera && renderer && officeVisible()),
+  mount() {
+    if (!tableCamActive || !tableCam) return false;
+    const meta = gameTableMeta[tableCam.slotId];
+    if (!meta || !meta.group) return false;
+    if (!okey101Rack) okey101Rack = createOkey101Rack({ canvas: renderer.domElement, getCamera: () => camera });
+    const yaw = Math.atan2(tableCam.seatDir.x, tableCam.seatDir.z); // koltuk yönü (masa merkezinden oyuncuya)
+    okey101Rack.mount(meta.group, yaw);
+    return setTableCameraProfile("rack3d");
+  },
+  unmount() {
+    if (okey101Rack) okey101Rack.unmount();
+    setTableCameraProfile("default");
+  },
+  refit: () => setTableCameraProfile(tableCam && tableCam.profile === "rack3d" ? "rack3d" : "default"),
+  tune(values) { Object.assign(okey101Rig, values || {}); return setTableCameraProfile("rack3d"); },
+  setRack: (slots, okey, evaluation) => { if (okey101Rack) okey101Rack.setRack(slots, okey, evaluation); },
+  setCallbacks: (callbacks) => { if (okey101Rack) okey101Rack.setCallbacks(callbacks); },
+  cancelDrag: () => { if (okey101Rack) okey101Rack.cancelDrag(); },
+  isDragging: () => Boolean(okey101Rack && okey101Rack.dragging),
+  canvasRect: () => (renderer ? renderer.domElement.getBoundingClientRect() : null),
+  slotScreenPoint: (index) => (okey101Rack ? okey101Rack.slotScreenPoint(index) : null),
+  stats: () => (okey101Rack ? okey101Rack.stats() : null),
+};
 
 window.bcdSitAtGameTable = sitAtGameTable;
 window.bcdLeaveGameTable = leaveGameTable;

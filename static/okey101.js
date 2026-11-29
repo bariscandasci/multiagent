@@ -18,6 +18,9 @@
     deal: -1,
     evaluation: Rules.evaluateRack(Array(RACK_SIZE).fill(null), { c: "K", v: 1 }),
     skew: 0,
+    lastDragAt: 0, // sürükleme sonrası tarayıcının ürettiği sahte çift tık atmaya dönüşmesin
+    mode: "2d", // "3d": ıstaka 3D masada (okey101_3d.js), bu dosya yalnız ince bindirmeyi çizer; "2d": tam ekran yedek masa
+    prefer2d: false,
     arrangeTimer: 0,
     flashTimer: 0,
   };
@@ -37,6 +40,7 @@
   }
 
   const $ = (id) => document.getElementById(id);
+  const rack3d = () => window.bcdOkey101Rack || null;
   const okey = () => (S.state && S.state.public && S.state.public.okey) || { c: "K", v: 1 };
   const pub = () => (S.state && S.state.public) || {};
   const slotIds = () => S.rack.map((tile) => (tile ? tile.id : null));
@@ -196,6 +200,7 @@
     '  <header class="o101-bar">',
     '    <div class="o101-title"><strong>Okey 101</strong><span id="o101-round"></span></div>',
     '    <div id="o101-status" class="o101-status" role="status" aria-live="polite"></div>',
+    '    <button id="o101-view" class="o101-btn is-ghost" type="button" title="Istaka görünümü">2D Masa</button>',
     '    <button id="o101-leave" class="o101-btn is-ghost" type="button">Masadan Kalk</button>',
     "  </header>",
     '  <main class="o101-felt" id="o101-felt">',
@@ -391,6 +396,13 @@
   function renderRack() {
     const rack = $("o101-rack");
     const ev = evaluate();
+    if (S.mode === "3d") {
+      rack.replaceChildren();
+      if (rack3d()) rack3d().setRack(S.rack, okey(), ev);
+      renderCounter(ev);
+      renderToolbar();
+      return;
+    }
     rack.replaceChildren();
     for (let row = 0; row < Rules.RACK_ROWS; row += 1) {
       const shelf = h("div", "o101-shelf");
@@ -497,7 +509,7 @@
     renderCenter();
     renderOpens();
     renderResult();
-    if (!manager.dragging) renderRack();
+    if (!isDragging()) renderRack();
     else renderToolbar();
   }
 
@@ -510,6 +522,67 @@
     root.classList.remove("hidden");
     document.body.classList.add("is-okey101-open");
     if (typeof window.bcdSetLeaveTableVisible === "function") window.bcdSetLeaveTableVisible(false);
+    // Masaya oturmuş ve 3D oda açıksa ıstaka 3D'de; aksi halde (ya da kullanıcı isterse) tam ekran 2D masa.
+    setMode(!S.prefer2d && rack3d() && rack3d().available() ? "3d" : "2d");
+  }
+
+  // ------------------------------------------------------------------ görünüm kipi (3D masa / 2D yedek)
+
+  const callbacks3d = {
+    canStart: () => Boolean(S.state),
+    onBegin: (id) => dragBegin(id),
+    onHover: (target) => dragHover(target),
+    onDrop: (id, target) => handleDrop(id, target),
+    onCancel: () => dragCancel(),
+    onDouble: (id) => {
+      if (Date.now() - S.lastDragAt > 700) discardTile(id);
+    },
+  };
+
+  function isDragging() {
+    return manager.dragging || Boolean(S.mode === "3d" && rack3d() && rack3d().isDragging());
+  }
+
+  // 3D kipte bindirme, 3D tuvalin üzerine oturur; tuvalin dışı (kenar çubukları) açık kalır.
+  function syncRect() {
+    if (S.mode !== "3d") {
+      root.style.left = root.style.top = root.style.width = root.style.height = "";
+      return;
+    }
+    const rect = rack3d() && rack3d().canvasRect();
+    if (!rect || !rect.width) return;
+    root.style.left = rect.left + "px";
+    root.style.top = rect.top + "px";
+    root.style.width = rect.width + "px";
+    root.style.height = rect.height + "px";
+  }
+
+  function updateToggle() {
+    const button = $("o101-view");
+    if (!button) return;
+    const can3d = Boolean(rack3d() && rack3d().available());
+    button.textContent = S.mode === "3d" ? "2D Masa" : "3D Masa";
+    button.disabled = S.mode !== "3d" && !can3d;
+    button.title = S.mode === "3d" ? "Tam ekran 2D masaya geç" : (can3d ? "Istakayı 3D masada oyna" : "3D masa için masaya oturmuş ve 3D odada olmalısın");
+  }
+
+  function setMode(next) {
+    let mode = next;
+    if (mode === "3d") {
+      const r = rack3d();
+      if (!r || !r.available() || !r.mount()) mode = "2d";
+      else r.setCallbacks(callbacks3d);
+    }
+    if (S.mode === "3d" && mode !== "3d" && rack3d()) rack3d().unmount();
+    S.mode = mode;
+    root.classList.toggle("is-3d", mode === "3d");
+    document.body.classList.toggle("is-okey101-3d", mode === "3d");
+    syncRect();
+    updateToggle();
+    if (S.state) {
+      renderRack();
+      renderAll();
+    }
   }
 
   function hide() {
@@ -517,7 +590,11 @@
     S.open = false;
     root.hidden = true;
     manager.cancel();
-    document.body.classList.remove("is-okey101-open");
+    if (S.mode === "3d" && rack3d()) rack3d().unmount();
+    S.mode = "2d";
+    root.classList.remove("is-3d");
+    syncRect();
+    document.body.classList.remove("is-okey101-open", "is-okey101-3d");
     S.state = null;
     S.rack = Array(RACK_SIZE).fill(null);
     S.deal = -1;
@@ -532,17 +609,58 @@
 
   // ------------------------------------------------------------------ sürükle-bırak
 
+  // Sürükleme olayları iki kipte de aynıdır: DOM taşları (2D) ve 3D taşlar aynı işleyicilere gelir.
+  function dragBegin(id) {
+    S.lastDragAt = Date.now();
+    document.querySelectorAll("#o101 .o101-meld").forEach((node) => {
+      node.classList.toggle("can-attach", canDiscard() && openedMode() === "points" && attachable(id, node.dataset.owner, Number(node.dataset.index)));
+    });
+    const slot = $("o101-se").querySelector(".o101-discard-slot");
+    if (slot) slot.classList.toggle("is-hot", canDiscard());
+  }
+
+  function dragHover(target) {
+    document.querySelectorAll("#o101 .is-over").forEach((node) => node.classList.remove("is-over"));
+    if (!target) return;
+    let node = null;
+    if (target.kind === "slot") node = document.querySelector('#o101 .o101-slot[data-slot="' + target.index + '"]');
+    else if (target.kind === "discard") node = document.querySelector("#o101 [data-drop='discard']");
+    else node = document.querySelector('#o101 .o101-meld[data-owner="' + target.owner + '"][data-index="' + target.index + '"]');
+    if (node) node.classList.add("is-over");
+  }
+
+  function clearDragMarks() {
+    document.querySelectorAll("#o101 .can-attach, #o101 .is-hot").forEach((node) => node.classList.remove("can-attach", "is-hot"));
+  }
+
+  function handleDrop(id, target) {
+    S.lastDragAt = Date.now();
+    clearDragMarks();
+    const from = S.rack.findIndex((tile) => tile && tile.id === id);
+    if (from < 0) { renderRack(); return; }
+    if (target && target.kind === "slot") {
+      S.rack = Rules.moveTile(S.rack, from, target.index);
+      renderRack();
+      scheduleArrange();
+    } else if (target && target.kind === "discard") {
+      discardTile(id);
+    } else if (target && target.kind === "meld") {
+      attachTile(id, target.owner, target.index);
+      renderRack();
+    } else {
+      renderRack();
+    }
+  }
+
+  function dragCancel() {
+    clearDragMarks();
+    renderRack();
+  }
+
   const manager = Drag.create({
     tileSelector: ".o101-tile[data-rack='1']",
-    canStart: (el) => Boolean(S.state) && Boolean(el.closest("#o101-rack")),
-    onBegin: (el) => {
-      const id = el.dataset.id;
-      document.querySelectorAll("#o101 .o101-meld").forEach((node) => {
-        node.classList.toggle("can-attach", canDiscard() && openedMode() === "points" && attachable(id, node.dataset.owner, Number(node.dataset.index)));
-      });
-      const slot = $("o101-se").querySelector(".o101-discard-slot");
-      if (slot) slot.classList.toggle("is-hot", canDiscard());
-    },
+    canStart: (el) => S.mode === "2d" && Boolean(S.state) && Boolean(el.closest("#o101-rack")),
+    onBegin: (el) => dragBegin(el.dataset.id),
     resolveTarget: (x, y) => {
       const node = document.elementFromPoint(x, y);
       if (!node) return null;
@@ -553,50 +671,31 @@
       if (meld) return { kind: "meld", owner: meld.dataset.owner, index: Number(meld.dataset.index) };
       return null;
     },
-    onHover: (target) => {
-      document.querySelectorAll("#o101 .is-over").forEach((node) => node.classList.remove("is-over"));
-      if (!target) return;
-      let node = null;
-      if (target.kind === "slot") node = document.querySelector('#o101 .o101-slot[data-slot="' + target.index + '"]');
-      else if (target.kind === "discard") node = document.querySelector("#o101 [data-drop='discard']");
-      else node = document.querySelector('#o101 .o101-meld[data-owner="' + target.owner + '"][data-index="' + target.index + '"]');
-      if (node) node.classList.add("is-over");
-    },
-    onDrop: (el, target) => {
-      const id = el.dataset.id;
-      document.querySelectorAll("#o101 .can-attach, #o101 .is-hot").forEach((node) => node.classList.remove("can-attach", "is-hot"));
-      const from = S.rack.findIndex((tile) => tile && tile.id === id);
-      if (from < 0) { renderRack(); return; }
-      if (target && target.kind === "slot") {
-        S.rack = Rules.moveTile(S.rack, from, target.index);
-        renderRack();
-        scheduleArrange();
-      } else if (target && target.kind === "discard") {
-        discardTile(id);
-      } else if (target && target.kind === "meld") {
-        attachTile(id, target.owner, target.index);
-        renderRack();
-      } else {
-        renderRack();
-      }
-    },
-    onCancel: () => {
-      document.querySelectorAll("#o101 .can-attach, #o101 .is-hot").forEach((node) => node.classList.remove("can-attach", "is-hot"));
-      renderRack();
-    },
+    onHover: dragHover,
+    onDrop: (el, target) => handleDrop(el.dataset.id, target),
+    onCancel: dragCancel,
   });
 
   root.addEventListener("dblclick", (event) => {
     const el = event.target.closest ? event.target.closest(".o101-tile[data-rack='1']") : null;
     if (!el) return;
     event.preventDefault();
-    discardTile(el.dataset.id);
+    if (Date.now() - S.lastDragAt > 700) discardTile(el.dataset.id);
   });
 
   // ------------------------------------------------------------------ olaylar
 
   $("o101-stock").addEventListener("click", drawStock);
   $("o101-leave").addEventListener("click", leaveTable);
+  $("o101-view").addEventListener("click", () => {
+    S.prefer2d = S.mode === "3d";
+    setMode(S.mode === "3d" ? "2d" : "3d");
+  });
+  window.addEventListener("resize", () => {
+    if (!S.open || S.mode !== "3d") return;
+    syncRect();
+    if (rack3d()) rack3d().refit();
+  });
   $("o101-series").addEventListener("click", () => autoArrange("series"));
   $("o101-pairs").addEventListener("click", () => autoArrange("pairs"));
   $("o101-open").addEventListener("click", openHand);
@@ -639,6 +738,7 @@
     onRack,
     isOpen: () => S.open,
     close: hide,
+    mode: () => S.mode,
     // Test ve hata ayıklama için salt okunur görünüm.
     debug: () => ({ rack: slotIds(), evaluation: S.evaluation, state: S.state }),
     ruleSet: Rules,
