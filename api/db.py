@@ -548,6 +548,35 @@ def delete_message(channel: str, mid: str) -> None:
         conn.execute("DELETE FROM messages WHERE channel = ? AND mid = ?", (channel, mid))
 
 
+def delete_user_messages_in_channels(channels: list[str], username: str) -> int:
+    """Belirtilen kanallarda author_user eşleşen mesajları siler; silinen satır sayısını döner."""
+    keys = [str(item) for item in (channels or []) if item]
+    user = str(username or "").strip()
+    if not keys or not user:
+        return 0
+    pool = _pg()
+    if pool is not None:
+        total = 0
+        with pool.connection() as conn:
+            for channel in keys:
+                cur = conn.execute(
+                    "DELETE FROM office_messages WHERE channel = %s AND lower(author_user) = lower(%s)",
+                    (channel, user),
+                )
+                total += int(getattr(cur, "rowcount", 0) or 0)
+        return total
+    init_db()
+    total = 0
+    with connect() as conn:
+        for channel in keys:
+            cur = conn.execute(
+                "DELETE FROM messages WHERE channel = ? AND lower(author_user) = lower(?)",
+                (channel, user),
+            )
+            total += int(cur.rowcount or 0)
+    return total
+
+
 def load_messages() -> dict[str, list[dict[str, Any]]]:
     pool = _pg()
     if pool is not None:

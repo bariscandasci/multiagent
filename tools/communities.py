@@ -58,7 +58,8 @@ _cache: dict[str, dict] = {}
 
 # ---- Keşfet ----
 CATEGORIES = (
-    "Gaming", "Music", "Entertainment", "Education", "Science & Technology",
+    "Education", "Technology", "Gaming", "Community",
+    "Music", "Entertainment", "Science & Technology",
     "Content Creator", "Anime & Manga", "Movies & TV", "Other",
 )
 MAX_DESCRIPTION = 300
@@ -399,6 +400,7 @@ def summary(doc: dict, account: dict | None) -> dict:
         "category": doc.get("category") or "Other",
         "description": doc.get("description") or "",
         "banner_url": doc.get("banner_url") or "",
+        "member_count": _member_count(doc),
         "role": _role_view(role) if role else None,
         "permissions": [perm for perm in PERMISSIONS if can(doc, account, perm)],
     }
@@ -993,3 +995,76 @@ def leave(account: dict | None, community_id: str) -> None:
     with json_lock(_path(doc["id"])):
         doc["members"] = [item for item in doc["members"] if _fold(item["username"]) != _fold(account["username"])]
         _save(doc)
+
+
+def delete_community(account: dict | None, community_id: str) -> None:
+    """Yalnız kurucu; ana BCD topluluğu silinemez."""
+    doc, role = _require(load(community_id), _require_account(account))
+    if doc["id"] == DEFAULT_ID:
+        raise CommunityError(403, "Ana topluluk silinemez.")
+    if role["id"] != "owner":
+        raise CommunityError(403, "Topluluğu yalnız kurucu silebilir.")
+    path = _path(doc["id"])
+    with json_lock(path):
+        try:
+            path.unlink(missing_ok=True)
+        except TypeError:
+            if path.exists():
+                path.unlink()
+        _cache.pop(doc["id"], None)
+
+
+def clear_my_messages(account: dict | None, community_id: str) -> dict:
+    """Kullanıcının bu topluluktaki metin kanalı mesajlarını siler."""
+    user = _require_account(account)
+    doc, _ = _require(load(community_id), user)
+    from api.db import delete_user_messages_in_channels
+
+    keys = []
+    if doc["id"] == DEFAULT_ID:
+        from api.db import list_channels
+
+        keys = [item["name"] for item in list_channels() if item.get("kind") == "text"]
+    else:
+        keys = [channel_key(doc["id"], item["name"]) for item in doc["channels"] if item.get("kind") == "text"]
+    removed = delete_user_messages_in_channels(keys, user["username"])
+    return {"deleted": removed, "channels": len(keys)}
+
+
+def update_role(
+    account: dict | None,
+    community_id: str,
+    role_id: str,
+    name: str | None = None,
+    color: str | None = None,
+    permissions: list[str] | None = None,
+    rank: int | None = None,
+) -> dict:
+    doc, actor = _require(load(community_id), _require_account(account), "manage_roles")
+    with json_lock(_path(doc["id"])):
+        doc = load(doc["id"]) or doc
+        role = next((item for item in doc["roles"] if item.get("id") == role_id), None)
+        if role is None:
+            raise CommunityError(404, "Rol bulunamadı.")
+        if role_id == "owner":
+            raise CommunityError(403, "Kurucu rolü düzenlenemez.")
+        if int(role.get("rank") or 0) >= int(actor.get("rank") or 0):
+            raise CommunityError(403, "Kendi rütbenizden yüksek veya eşit rolleri düzenleyemezsiniz.")
+        if name is not None:
+            role["name"] = _label(name, "Rol adı", 2, 24)
+        if color is not None:
+            color_value = str(color or "").strip()
+            if re.fullmatch(r"#[0-9a-fA-F]{6}", color_value):
+                role["color"] = color_value
+        if permissions is not None:
+            perms = _clean_permissions(permissions)
+            if actor["id"] != "owner" and not set(perms) <= set(actor.get("permissions") or []):
+                raise CommunityError(403, "Sahip olmadığınız bir yetkiyi veremezsiniz.")
+            role["permissions"] = perms
+        if rank is not None and not role.get("builtin"):
+            wanted = int(rank)
+            if wanted < 11 or wanted >= actor["rank"]:
+                raise CommunityError(403, "Geçersiz rol sırası.")
+            role["rank"] = wanted
+        _save(doc)
+        return _role_view(role)

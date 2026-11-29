@@ -3,7 +3,13 @@
   // Yetkisiz butonlar gizlenir; asıl denetim sunucudadır (api/communities.py).
   const DEFAULT_ID = "bcd";
   const ACTIVE_KEY = "bcd-community";
+  const MUTE_KEY = "bcd-community-mutes";
+  const HIDE_MUTED_KEY = "bcd-hide-muted-channels";
+  const SETTINGS_CATEGORIES = ["Education", "Technology", "Gaming", "Community"];
   const state = { list: [], active: DEFAULT_ID, detail: null, online: new Set(), activities: {} };
+  let tipNode = null;
+  let tipTimer = 0;
+  let ctxNode = null;
 
   function readActive() {
     try { return localStorage.getItem(ACTIVE_KEY) || DEFAULT_ID; } catch (error) { return DEFAULT_ID; }
@@ -28,9 +34,14 @@
   function el(tag, className, text) {
     const node = document.createElement(tag);
     if (className) node.className = className;
-    if (text !== undefined) node.textContent = text;
+    if (Array.isArray(text)) text.forEach((child) => { if (child) node.append(child); });
+    else if (text instanceof Node) node.append(text);
+    else if (text !== undefined) node.textContent = text;
     return node;
   }
+
+  // Topluluk ayrıntıları önbelleği (hover / geçiş).
+  const details = new Map();
 
   function hue(name) {
     const colors = ["#5865f2", "#3ba55d", "#faa61a", "#eb459e", "#ed4245", "#9b84ee", "#1e66f5"];
@@ -62,6 +73,273 @@
     return (state.detail && state.detail.role && state.detail.role.rank) || 0;
   }
 
+  function readMutes() {
+    try { return JSON.parse(localStorage.getItem(MUTE_KEY) || "{}") || {}; } catch (_) { return {}; }
+  }
+  function writeMutes(map) {
+    try { localStorage.setItem(MUTE_KEY, JSON.stringify(map || {})); } catch (_) { /* yok */ }
+  }
+  function isMuted(id) {
+    const until = Number((readMutes()[id] || {}).until || 0);
+    if (!until) return false;
+    if (until > 0 && until < Date.now()) {
+      const map = readMutes();
+      delete map[id];
+      writeMutes(map);
+      return false;
+    }
+    return true;
+  }
+  function hideMutedChannels() {
+    try { return localStorage.getItem(HIDE_MUTED_KEY) === "1"; } catch (_) { return false; }
+  }
+
+  function communityCounts(item) {
+    const detail = details.get(item.id) || (item.id === state.active ? state.detail : null);
+    const members = (detail && detail.members) || [];
+    const total = Number(item.member_count) || members.length || 1;
+    let online = 0;
+    if (members.length) {
+      online = members.filter((row) => state.online.has(String(row.username || "").toLocaleLowerCase("tr"))).length;
+    } else {
+      online = Math.min(total, state.online.size);
+    }
+    return { online, total };
+  }
+
+  function ensureTip() {
+    if (tipNode) return tipNode;
+    tipNode = el("div", "community-tip");
+    tipNode.hidden = true;
+    document.body.append(tipNode);
+    return tipNode;
+  }
+
+  function hideTip() {
+    if (tipTimer) window.clearTimeout(tipTimer);
+    tipTimer = 0;
+    if (!tipNode) return;
+    tipNode.classList.remove("is-on");
+    tipNode.hidden = true;
+  }
+
+  function showTip(anchor, item) {
+    const tip = ensureTip();
+    const counts = communityCounts(item);
+    tip.replaceChildren(
+      el("p", "community-tip-name", String(item.name || "").toLocaleUpperCase("tr")),
+      el("div", "community-tip-meta", [
+        (() => {
+          const span = el("span");
+          span.append(el("i", "community-tip-dot is-online"), document.createTextNode(counts.online + " çevrimiçi"));
+          return span;
+        })(),
+        (() => {
+          const span = el("span");
+          span.append(el("i", "community-tip-dot"), document.createTextNode(counts.total + " üye"));
+          return span;
+        })(),
+      ]),
+    );
+    tip.hidden = false;
+    const rect = anchor.getBoundingClientRect();
+    tip.style.left = Math.round(rect.right + 14) + "px";
+    tip.style.top = Math.round(rect.top + rect.height / 2 - 22) + "px";
+    requestAnimationFrame(() => tip.classList.add("is-on"));
+  }
+
+  function closeContextMenu() {
+    if (ctxNode) ctxNode.remove();
+    ctxNode = null;
+    const brand = document.getElementById("community-brand-btn");
+    if (brand) brand.setAttribute("aria-expanded", "false");
+  }
+
+  function placeMenu(node, x, y) {
+    document.body.append(node);
+    const pad = 8;
+    const w = node.offsetWidth;
+    const h = node.offsetHeight;
+    const left = Math.max(pad, Math.min(x, window.innerWidth - w - pad));
+    const top = Math.max(pad, Math.min(y, window.innerHeight - h - pad));
+    node.style.left = left + "px";
+    node.style.top = top + "px";
+  }
+
+  function menuItem(label, onClick, opts) {
+    const btn = el("button", (opts && opts.danger) ? "is-danger" : "", label);
+    btn.type = "button";
+    btn.setAttribute("role", "menuitem");
+    if (opts && opts.right) {
+      const wrap = el("span");
+      wrap.textContent = opts.right;
+      btn.append(wrap);
+    }
+    btn.addEventListener("click", (event) => {
+      event.preventDefault();
+      closeContextMenu();
+      onClick();
+    });
+    return btn;
+  }
+
+  function openInviteModal(communityId) {
+    const detail = (communityId === state.active ? state.detail : details.get(communityId)) || state.detail;
+    if (!detail) return;
+    const card = modal("Üye davet et");
+    const code = detail.invite_code || "";
+    const link = window.location.origin + "/app?invite=" + encodeURIComponent(code || "");
+    const box = el("div", "cs-invite-card");
+    box.append(el("strong", "cs-invite-code", code || "—"));
+    box.append(el("p", "cs-invite-link", link));
+    const actions = el("div", "cs-actions");
+    const copy = el("button", "community-primary", "Davet kodunu kopyala");
+    copy.type = "button";
+    copy.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(code || link);
+        if (window.bcdToast) window.bcdToast("Davet kodu kopyalandı.", "success");
+        else toast("Davet kodu kopyalandı.");
+      } catch (_) { toast("Kopyalanamadı."); }
+    });
+    actions.append(copy);
+    if (has("manage_server") && communityId === state.active && communityId !== DEFAULT_ID) {
+      const renew = el("button", "", "Yeni kod üret");
+      renew.type = "button";
+      renew.addEventListener("click", async () => {
+        try {
+          const next = (await api("/api/communities/" + communityId + "/invite", { method: "POST" })).invite_code;
+          box.querySelector(".cs-invite-code").textContent = next;
+          box.querySelector(".cs-invite-link").textContent = window.location.origin + "/app?invite=" + encodeURIComponent(next);
+          await refresh();
+        } catch (error) { toast(error.message); }
+      });
+      actions.append(renew);
+    }
+    box.append(actions);
+    card.append(box);
+  }
+
+  function openContextMenu(x, y, communityId) {
+    closeContextMenu();
+    hideTip();
+    const item = state.list.find((row) => row.id === communityId) || { id: communityId, name: "Topluluk" };
+    const menu = el("div", "community-ctx");
+    menu.setAttribute("role", "menu");
+    ctxNode = menu;
+
+    menu.append(menuItem("Üye davet et", () => {
+      if (communityId !== state.active) select(communityId).then(() => openInviteModal(communityId));
+      else openInviteModal(communityId);
+    }));
+
+    const canOpenSettings = communityId === state.active
+      ? (has("manage_server") || has("manage_roles") || window.officeRole === "founder")
+      : true;
+    if (canOpenSettings) {
+      menu.append(menuItem("Topluluk ayarları", async () => {
+        if (communityId !== state.active) await select(communityId);
+        if (!(has("manage_server") || has("manage_roles") || window.officeRole === "founder")) {
+          toast("Bu topluluk için ayar yetkiniz yok.");
+          return;
+        }
+        openSettings();
+      }));
+    }
+
+    menu.append(menuItem("Kanal oluştur", async () => {
+      if (communityId !== state.active) await select(communityId);
+      if (!has("manage_channels")) return toast("Kanal oluşturma yetkiniz yok.");
+      if (window.openChannelModal) window.openChannelModal("text");
+    }));
+    menu.append(menuItem("Kategori oluştur", () => {
+      toast("Kategori oluşturma yakında — şimdilik kanallar Metin / Ses başlıklarıyla gruplanır.");
+    }));
+
+    menu.append(menuItem("Bildirim ayarları", () => toast("Bildirim tercihleri yakında.")));
+    menu.append(menuItem("Gizlilik ayarları", () => {
+      if (communityId !== state.active) select(communityId).then(() => openSettings("overview"));
+      else openSettings("overview");
+    }));
+
+    const hideRow = el("label", "community-ctx-item");
+    const hideBox = el("input", "community-ctx-check");
+    hideBox.type = "checkbox";
+    hideBox.checked = hideMutedChannels();
+    hideBox.addEventListener("click", (event) => event.stopPropagation());
+    hideBox.addEventListener("change", () => {
+      try { localStorage.setItem(HIDE_MUTED_KEY, hideBox.checked ? "1" : "0"); } catch (_) { /* yok */ }
+      paintChannelList();
+      if (window.bcdToast) window.bcdToast(hideBox.checked ? "Sessize alınan kanallar gizlenecek." : "Tüm kanallar görünür.", "success");
+    });
+    hideRow.append(document.createTextNode("Sessize alınmış kanalları gizle"), hideBox);
+    menu.append(hideRow);
+
+    menu.append(el("div", "community-ctx-sep"));
+
+    menu.append(menuItem("Mesajlarımı sil", async () => {
+      const ok = await window.bcdConfirm({
+        title: "Mesajlarımı sil",
+        message: "Bu topluluktaki tüm mesajlarınız kalıcı olarak silinsin mi?",
+        confirmText: "Sil",
+        cancelText: "İptal",
+        danger: true,
+      });
+      if (!ok) return;
+      try {
+        const result = await api("/api/communities/" + communityId + "/clear-my-messages", { method: "POST" });
+        if (window.bcdToast) window.bcdToast((result.deleted || 0) + " mesaj silindi.", "success");
+        else toast((result.deleted || 0) + " mesaj silindi.");
+      } catch (error) { toast(error.message); }
+    }, { danger: true }));
+
+    menu.append(menuItem("Topluluk kimliğini kopyala", async () => {
+      try {
+        await navigator.clipboard.writeText(communityId);
+        if (window.bcdToast) window.bcdToast("Topluluk kimliği kopyalandı.", "success");
+        else toast("Topluluk kimliği kopyalandı.");
+      } catch (_) { toast("Kopyalanamadı."); }
+    }));
+
+    const muteWrap = el("div");
+    muteWrap.style.position = "relative";
+    const muteBtn = el("button", "", "Topluluğu sessize al");
+    muteBtn.type = "button";
+    muteBtn.setAttribute("role", "menuitem");
+    const sub = el("div", "community-ctx-sub");
+    sub.hidden = true;
+    const durations = [
+      ["15 dakika", 15 * 60 * 1000],
+      ["1 saat", 60 * 60 * 1000],
+      ["8 saat", 8 * 60 * 60 * 1000],
+      ["24 saat", 24 * 60 * 60 * 1000],
+      ["Ben tekrar açana kadar", -1],
+    ];
+    durations.forEach(([label, ms]) => {
+      sub.append(menuItem(label, () => {
+        const map = readMutes();
+        map[communityId] = { until: ms < 0 ? -1 : Date.now() + ms };
+        writeMutes(map);
+        if (window.bcdToast) window.bcdToast(item.name + " sessize alındı.", "success");
+        else toast(item.name + " sessize alındı.");
+      }));
+    });
+    if (isMuted(communityId)) {
+      sub.append(menuItem("Sessizi kaldır", () => {
+        const map = readMutes();
+        delete map[communityId];
+        writeMutes(map);
+        toast("Sessiz kaldırıldı.");
+      }));
+    }
+    muteBtn.addEventListener("mouseenter", () => { sub.hidden = false; });
+    muteWrap.addEventListener("mouseleave", () => { sub.hidden = true; });
+    muteWrap.append(muteBtn, sub);
+    menu.append(muteWrap);
+
+    placeMenu(menu, x, y);
+  }
+
   // ---- Sol çubuk ----
   function paintRail() {
     const rail = document.getElementById("community-rail");
@@ -73,7 +351,6 @@
       button.dataset.community = item.id;
       if (window.bcdUnread && window.bcdUnread.community(item.id)) button.classList.add("has-unread");
       button.type = "button";
-      button.title = item.name;
       button.setAttribute("aria-label", item.name);
       const url = iconUrl(item.icon);
       if (url) {
@@ -86,8 +363,16 @@
         button.style.background = hue(item.name);
       }
       button.addEventListener("click", () => select(item.id));
-      // Üzerine gelince ayrıntılar önceden alınır; tıklayınca bekleme olmaz.
-      button.addEventListener("mouseenter", () => prefetch(item.id), { once: true });
+      button.addEventListener("contextmenu", (event) => {
+        event.preventDefault();
+        openContextMenu(event.clientX, event.clientY, item.id);
+      });
+      button.addEventListener("mouseenter", () => {
+        prefetch(item.id);
+        if (tipTimer) window.clearTimeout(tipTimer);
+        tipTimer = window.setTimeout(() => showTip(button, item), 180);
+      });
+      button.addEventListener("mouseleave", hideTip);
       rail.append(button);
     });
     const logo = document.querySelector(".rail-logo");
@@ -95,7 +380,17 @@
       logo.classList.toggle("is-on", state.active === DEFAULT_ID);
       logo.setAttribute("role", "button");
       logo.tabIndex = 0;
-      logo.title = "BCD TECHNOLOGIES";
+      logo.setAttribute("aria-label", "BCD TECHNOLOGIES");
+      logo.oncontextmenu = (event) => {
+        event.preventDefault();
+        openContextMenu(event.clientX, event.clientY, DEFAULT_ID);
+      };
+      logo.onmouseenter = () => {
+        const item = state.list.find((row) => row.id === DEFAULT_ID) || { id: DEFAULT_ID, name: "BCD TECHNOLOGIES", member_count: 1 };
+        if (tipTimer) window.clearTimeout(tipTimer);
+        tipTimer = window.setTimeout(() => showTip(logo, item), 180);
+      };
+      logo.onmouseleave = hideTip;
     }
   }
 
@@ -311,9 +606,7 @@
   }
 
   // ---- Durum ----
-  // Topluluk ayrıntıları önbellekte tutulur (stale-while-revalidate): geçişte önbellekteki
-  // hâl anında çizilir, güncel hâl arka planda gelince yalnız değiştiyse yeniden çizilir.
-  const details = new Map();
+  // Topluluk ayrıntıları önbellekte tutulur (stale-while-revalidate).
 
   function prefetch(id) {
     if (details.has(id)) return;
@@ -395,6 +688,8 @@
   // ---- Pencereler ----
   function closePanels() {
     document.querySelectorAll(".community-modal").forEach((node) => node.remove());
+    closeContextMenu();
+    hideTip();
   }
 
   function modal(title) {
@@ -508,247 +803,136 @@
   }
 
   const DISCOVER_CATEGORIES = [
-    "Gaming", "Music", "Entertainment", "Education", "Science & Technology",
+    "Education", "Technology", "Gaming", "Community",
+    "Music", "Entertainment", "Science & Technology",
     "Content Creator", "Anime & Manga", "Movies & TV", "Other",
   ];
 
-  // Sunucu Ayarları → Genel Bakış: Keşfet'te yayınlama, kategori, açıklama ve banner.
-  function overviewSection(detail, fail) {
-    const section = el("section", "community-section");
-    section.append(el("h3", "", "Genel Bakış"));
-    const publish = el("input");
-    publish.type = "checkbox";
-    publish.checked = Boolean(detail.is_public);
-    const toggle = el("label", "community-toggle discover-publish");
-    toggle.append(publish, el("span", "", "Bu topluluğu Keşfet sayfasında yayınla"));
-    const category = el("select", "community-select");
-    DISCOVER_CATEGORIES.forEach((name) => {
-      const option = el("option", "", name);
-      option.value = name;
-      option.selected = name === (detail.category || "Other");
-      category.append(option);
-    });
-    const description = el("textarea");
-    description.rows = 3;
-    description.maxLength = 300;
-    description.placeholder = "Keşfet kartında görünecek kısa tanıtım (en az 10 karakter)";
-    description.value = detail.description || "";
-    const banner = el("input");
-    banner.type = "file";
-    banner.accept = ".png,.jpg,.jpeg,.webp,.gif";
-    const save = el("button", "community-primary", "Genel Bakışı kaydet");
-    save.type = "button";
-    save.addEventListener("click", async () => {
-      save.disabled = true;
-      try {
-        const body = { category: category.value, description: description.value, is_public: publish.checked };
-        if (banner.files && banner.files[0]) body.banner_url = await uploadIcon(banner.files[0]);
-        await api("/api/communities/" + state.active, { method: "PATCH", body });
-        await refresh();
-        toast(publish.checked ? "Topluluk Keşfet'te yayınlanıyor." : "Genel bakış kaydedildi.");
-      } catch (failure) {
-        fail(failure);
-      } finally {
-        save.disabled = false;
-      }
-    });
-    section.append(toggle, field("Kategori", category), field("Açıklama", description), field("Banner görseli", banner), save);
-    return section;
+  function switchRow(labelText, checked, onChange) {
+    const row = el("label", "cs-switch");
+    const input = el("input");
+    input.type = "checkbox";
+    input.checked = Boolean(checked);
+    input.addEventListener("change", () => onChange(input));
+    row.append(el("span", "", labelText), input);
+    return row;
   }
 
-  function openSettings() {
+  function dropZone(title, hint, onFile) {
+    const zone = el("label", "cs-drop");
+    const input = el("input");
+    input.type = "file";
+    input.accept = ".png,.jpg,.jpeg,.webp,.gif";
+    zone.append(el("strong", "", title), el("small", "", hint), input);
+    const take = async (file) => {
+      if (!file) return;
+      try { onFile(await uploadIcon(file), file); }
+      catch (error) { toast(error.message); }
+    };
+    input.addEventListener("change", () => take(input.files && input.files[0]));
+    zone.addEventListener("dragover", (event) => { event.preventDefault(); zone.classList.add("is-over"); });
+    zone.addEventListener("dragleave", () => zone.classList.remove("is-over"));
+    zone.addEventListener("drop", (event) => {
+      event.preventDefault();
+      zone.classList.remove("is-over");
+      take(event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0]);
+    });
+    return zone;
+  }
+
+  function openSettings(tabId) {
     const detail = state.detail;
     if (!detail) return;
-    const card = modal(detail.name + " — Ayarlar");
+    closePanels();
+    closeContextMenu();
+    const overlay = el("div", "community-modal is-settings");
+    overlay.setAttribute("role", "dialog");
+    overlay.setAttribute("aria-modal", "true");
+    overlay.setAttribute("aria-label", detail.name + " ayarları");
+    const shell = el("div", "community-settings-shell");
+    const nav = el("nav", "community-settings-nav");
+    const brand = el("div", "community-settings-brand");
+    const brandIcon = el("span", "community-settings-brand-icon");
+    const brandUrl = iconUrl(detail.icon);
+    if (brandUrl) {
+      const img = el("img");
+      img.src = brandUrl;
+      img.alt = "";
+      brandIcon.append(img);
+    } else {
+      brandIcon.textContent = initials(detail.name);
+      brandIcon.style.background = hue(detail.name);
+    }
+    brand.append(brandIcon, el("strong", "", detail.name));
+    nav.append(brand);
+
+    const main = el("div", "community-settings-main");
+    const top = el("div", "community-settings-top");
+    const title = el("h2", "", "Genel Bakış");
+    const close = el("button", "community-close", "×");
+    close.type = "button";
+    close.setAttribute("aria-label", "Kapat");
+    close.addEventListener("click", closePanels);
+    top.append(title, close);
+    const body = el("div", "community-settings-body");
     const error = el("p", "community-error");
-    error.setAttribute("role", "status");
-    const fail = (failure) => { error.textContent = failure.message; };
+    const fail = (failure) => { error.textContent = failure.message || String(failure); };
+    body.append(error);
+    main.append(top, body);
 
-    if (has("manage_server")) card.append(overviewSection(detail, fail));
+    const tabs = [];
+    const showTab = (id) => {
+      tabs.forEach((tab) => tab.classList.toggle("is-on", tab.dataset.tab === id));
+      title.textContent = ({
+        overview: "Genel Bakış",
+        roles: "Roller & İzinler",
+        invites: "Davetler",
+        bots: "Oda Botları & AI",
+      })[id] || "Ayarlar";
+      body.replaceChildren(error);
+      if (id === "overview") body.append(renderOverviewPane(detail, fail));
+      else if (id === "roles") body.append(renderRolesPane(detail, fail));
+      else if (id === "invites") body.append(renderInvitesPane(detail, fail));
+      else if (id === "bots") body.append(renderBotsPane(detail, fail));
+    };
+    const addTab = (id, label, danger) => {
+      const tab = el("button", "community-settings-tab" + (danger ? " is-danger" : ""), label);
+      tab.type = "button";
+      tab.dataset.tab = id;
+      tab.addEventListener("click", () => showTab(id));
+      tabs.push(tab);
+      nav.append(tab);
+      return tab;
+    };
 
-    if (has("manage_server") && state.active !== DEFAULT_ID) {
-      const section = el("section", "community-section");
-      section.append(el("h3", "", "Davet kodu"));
-      const row = el("div", "community-invite");
-      const value = el("code", "", detail.invite_code || "—");
-      const copy = el("button", "", "Kopyala");
-      const renew = el("button", "", "Yenile");
-      copy.type = renew.type = "button";
-      copy.addEventListener("click", async () => {
-        try { await navigator.clipboard.writeText(value.textContent); toast("Davet kodu kopyalandı."); } catch (failure) { toast("Kopyalanamadı; kodu elle seçin."); }
-      });
-      renew.addEventListener("click", async () => {
-        try {
-          value.textContent = (await api("/api/communities/" + state.active + "/invite", { method: "POST" })).invite_code;
-          toast("Eski davet kodu artık geçersiz.");
-        } catch (failure) { fail(failure); }
-      });
-      row.append(value, copy, renew);
-      section.append(row);
+    if (has("manage_server") || has("manage_roles")) addTab("overview", "Genel Bakış");
+    if (has("manage_roles")) addTab("roles", "Roller & İzinler");
+    if (has("manage_server")) addTab("invites", "Davetler");
+    if (has("manage_server") || window.officeRole === "founder") addTab("bots", "Oda Botları & AI");
 
-      const name = el("input");
-      name.value = detail.name;
-      name.maxLength = 40;
-      const icon = el("input");
-      icon.type = "file";
-      icon.accept = ".png,.jpg,.jpeg,.webp,.gif";
-      const save = el("button", "community-primary", "Kaydet");
-      save.type = "button";
-      save.addEventListener("click", async () => {
-        try {
-          const body = { name: name.value };
-          if (icon.files && icon.files[0]) body.icon = await uploadIcon(icon.files[0]);
-          await api("/api/communities/" + state.active, { method: "PATCH", body });
-          await refresh();
-          toast("Topluluk güncellendi.");
-        } catch (failure) { fail(failure); }
-      });
-      section.append(field("Topluluk adı", name), field("Yeni ikon", icon), save);
-      card.append(section);
-    }
-
-    if (has("manage_roles")) {
-      const section = el("section", "community-section");
-      section.append(el("h3", "", "Roller"));
-      const list = el("ul", "community-roles");
-      detail.roles.forEach((role) => {
-        const item = el("li");
-        const swatch = el("span", "role-swatch");
-        swatch.style.background = role.color || "#b5bac1";
-        const perms = (role.permissions || []).map((perm) => (detail.permission_labels || {})[perm] || perm).join(", ") || "Yetki yok";
-        item.append(swatch, el("strong", "", role.name), el("span", "role-perms", perms));
-        if (!role.builtin && role.rank < myRank()) {
-          const remove = el("button", "community-channel-remove", "×");
-          remove.type = "button";
-          remove.setAttribute("aria-label", role.name + " rolünü sil");
-          remove.addEventListener("click", async () => {
-            try {
-              await api("/api/communities/" + state.active + "/roles/" + role.id, { method: "DELETE" });
-              await refresh();
-              openSettings();
-            } catch (failure) { fail(failure); }
-          });
-          item.append(remove);
-        }
-        list.append(item);
-      });
-      section.append(list);
-      const form = el("form", "community-form");
-      const roleName = el("input");
-      roleName.maxLength = 24;
-      roleName.required = true;
-      roleName.placeholder = "Örn. Editör";
-      const color = el("input");
-      color.type = "color";
-      color.value = "#9b84ee";
-      const rank = el("input");
-      rank.type = "number";
-      rank.min = "11";
-      rank.max = String(Math.max(11, myRank() - 1));
-      rank.value = String(Math.min(30, Math.max(11, myRank() - 1)));
-      const boxes = el("div", "community-perms");
-      const mine = detail.role && detail.role.id === "owner" ? Object.keys(detail.permission_labels || {}) : detail.permissions || [];
-      mine.forEach((perm) => {
-        const label = el("label");
-        const box = el("input");
-        box.type = "checkbox";
-        box.value = perm;
-        label.append(box, document.createTextNode(" " + ((detail.permission_labels || {})[perm] || perm)));
-        boxes.append(label);
-      });
-      const add = el("button", "community-primary", "Rol ekle");
-      add.type = "submit";
-      form.append(field("Rol adı", roleName), field("Renk", color), field("Sıra (yüksek = daha yetkili)", rank), boxes, add);
-      form.addEventListener("submit", async (event) => {
-        event.preventDefault();
-        try {
-          const permissions = Array.from(boxes.querySelectorAll("input:checked")).map((box) => box.value);
-          await api("/api/communities/" + state.active + "/roles", { method: "POST", body: { name: roleName.value, color: color.value, rank: Number(rank.value), permissions } });
-          await refresh();
-          openSettings();
-          toast("Rol eklendi.");
-        } catch (failure) { fail(failure); }
-      });
-      section.append(form);
-      card.append(section);
-    }
-
-    if (has("manage_server")) {
-      // Oda botları: 3D odada her bot için bir masa ve avatar çizilir (şimdilik yanıt vermezler).
-      const section = el("section", "community-section");
-      section.append(el("h3", "", "Oda botları"));
-      section.append(el("p", "community-hint", "Eklenen her bot 3D odada kendi masasıyla görünür. En fazla 8 bot."));
-      const list = el("ul", "community-roles");
-      (detail.bots || []).forEach((bot) => {
-        const item = el("li");
-        const swatch = el("span", "role-swatch");
-        swatch.style.background = bot.color || "#b5bac1";
-        item.append(swatch, el("strong", "", bot.name), el("span", "role-perms", bot.role || "Rol yok"));
-        const remove = el("button", "community-channel-remove", "×");
-        remove.type = "button";
-        remove.setAttribute("aria-label", bot.name + " botunu kaldır");
-        remove.addEventListener("click", async () => {
-          try {
-            await api("/api/communities/" + state.active + "/bots/" + encodeURIComponent(bot.id), { method: "DELETE" });
-            await refresh();
-            openSettings();
-            toast("Bot kaldırıldı.");
-          } catch (failure) { fail(failure); }
+    if (detail.role && detail.role.id === "owner" && state.active !== DEFAULT_ID) {
+      nav.append(el("div", "community-ctx-sep"));
+      const del = addTab("delete", "Topluluğu Sil", true);
+      del.onclick = async () => {
+        const ok = await window.bcdConfirm({
+          title: "Topluluğu Sil",
+          message: detail.name + " kalıcı olarak silinsin mi? Bu işlem geri alınamaz.",
+          confirmText: "Sil",
+          cancelText: "İptal",
+          danger: true,
+          preview: detail.name,
         });
-        item.append(remove);
-        list.append(item);
-      });
-      if (!(detail.bots || []).length) list.append(el("li", "community-hint", "Henüz bot yok; oda boş."));
-      section.append(list);
-      const form = el("form", "community-form");
-      const botName = el("input");
-      botName.maxLength = 32;
-      botName.required = true;
-      botName.placeholder = "Örn. Asistan";
-      const botRole = el("input");
-      botRole.maxLength = 48;
-      botRole.placeholder = "Örn. Müşteri desteği";
-      const botPrompt = el("textarea");
-      botPrompt.maxLength = 2000;
-      botPrompt.rows = 3;
-      botPrompt.placeholder = "Botun görevi ve üslubu (sistem promptu)";
-      const addBot = el("button", "community-primary", "Bot ekle");
-      addBot.type = "submit";
-      addBot.disabled = (detail.bots || []).length >= 8;
-      form.append(field("Bot adı", botName), field("Rolü / uzmanlığı", botRole), field("Sistem promptu", botPrompt), addBot);
-      form.addEventListener("submit", async (event) => {
-        event.preventDefault();
+        if (!ok) return;
         try {
-          await api("/api/communities/" + state.active + "/bots", { method: "POST", body: { name: botName.value, role: botRole.value, prompt: botPrompt.value } });
-          await refresh();
-          openSettings();
-          toast("Bot eklendi.");
+          await api("/api/communities/" + state.active, { method: "DELETE" });
+          closePanels();
+          await select(DEFAULT_ID);
+          if (window.bcdToast) window.bcdToast("Topluluk silindi.", "success");
         } catch (failure) { fail(failure); }
-      });
-      section.append(form);
-      card.append(section);
-    }
-
-    if (window.officeRole === "founder" && state.active !== DEFAULT_ID) {
-      const section = el("section", "community-section");
-      section.append(el("h3", "", "AI ajanları"));
-      const label = el("label", "community-toggle");
-      const box = el("input");
-      box.type = "checkbox";
-      box.checked = Boolean(detail.agents_enabled);
-      label.append(box, document.createTextNode(" Bu toplulukta AI ajanları açık (ortak API kotasını kullanır)"));
-      box.addEventListener("change", async () => {
-        try {
-          await api("/api/communities/" + state.active + "/agents", { method: "PATCH", body: { enabled: box.checked } });
-          await refresh();
-        } catch (failure) { fail(failure); box.checked = !box.checked; }
-      });
-      section.append(label);
-      card.append(section);
-    }
-
-    if (state.active !== DEFAULT_ID && detail.role && detail.role.id !== "owner") {
-      const leave = el("button", "community-danger", "Topluluktan ayrıl");
+      };
+    } else if (state.active !== DEFAULT_ID && detail.role && detail.role.id !== "owner") {
+      nav.append(el("div", "community-ctx-sep"));
+      const leave = el("button", "community-settings-tab is-danger", "Topluluktan ayrıl");
       leave.type = "button";
       leave.addEventListener("click", async () => {
         const ok = await window.bcdConfirm({
@@ -763,12 +947,311 @@
           await api("/api/communities/" + state.active + "/members/me", { method: "DELETE" });
           closePanels();
           await select(DEFAULT_ID);
-          if (window.bcdToast) window.bcdToast({ type: "success", message: "Topluluktan ayrıldınız." });
         } catch (failure) { fail(failure); }
       });
-      card.append(leave);
+      nav.append(leave);
     }
-    card.append(error);
+
+    shell.append(nav, main);
+    overlay.append(shell);
+    overlay.addEventListener("click", (event) => { if (event.target === overlay) closePanels(); });
+    overlay.addEventListener("keydown", (event) => { if (event.key === "Escape") closePanels(); });
+    document.body.append(overlay);
+    const initial = tabId && tabs.some((tab) => tab.dataset.tab === tabId)
+      ? tabId
+      : (tabs[0] && tabs[0].dataset.tab) || "overview";
+    if (tabs.length) showTab(initial);
+    else body.append(el("p", "", "Bu topluluk için yönetilecek ayar yok."));
+  }
+
+  function renderOverviewPane(detail, fail) {
+    const wrap = el("div");
+    if (!has("manage_server")) {
+      wrap.append(el("p", "", "Genel bakışı düzenlemek için sunucu ayarları yetkisi gerekir."));
+      return wrap;
+    }
+    let iconId = detail.icon || "";
+    let bannerId = detail.banner_url || "";
+    const preview = el("div", "cs-preview");
+    const banner = el("div", "cs-preview-banner");
+    if (iconUrl(bannerId)) banner.style.backgroundImage = "url(" + JSON.stringify(iconUrl(bannerId)) + ")";
+    const row = el("div", "cs-preview-row");
+    const icon = el("span", "cs-preview-icon");
+    const paintIcon = () => {
+      icon.replaceChildren();
+      const url = iconUrl(iconId);
+      if (url) {
+        const img = el("img");
+        img.src = url;
+        img.alt = "";
+        icon.append(img);
+      } else {
+        icon.textContent = initials(detail.name);
+        icon.style.background = hue(detail.name);
+      }
+    };
+    paintIcon();
+    const meta = el("div", "cs-preview-meta");
+    const nameLive = el("strong", "", detail.name);
+    const catLive = el("span", "", detail.category || "Community");
+    meta.append(nameLive, catLive);
+    row.append(icon, meta);
+    preview.append(banner, row);
+
+    const grid = el("div", "cs-grid");
+    const name = el("input");
+    name.value = detail.name;
+    name.maxLength = 40;
+    name.addEventListener("input", () => { nameLive.textContent = name.value || detail.name; });
+    const category = el("select", "community-select");
+    SETTINGS_CATEGORIES.concat(DISCOVER_CATEGORIES.filter((c) => !SETTINGS_CATEGORIES.includes(c))).forEach((nameOpt) => {
+      const option = el("option", "", nameOpt);
+      option.value = nameOpt;
+      option.selected = nameOpt === (detail.category || "Community");
+      category.append(option);
+    });
+    category.addEventListener("change", () => { catLive.textContent = category.value; });
+    const description = el("textarea");
+    description.rows = 4;
+    description.maxLength = 300;
+    description.value = detail.description || "";
+    description.placeholder = "Topluluk açıklaması";
+    const iconDrop = dropZone("İkon Yükle", "Sürükle-bırak veya tıkla", (id) => {
+      iconId = id;
+      paintIcon();
+    });
+    const bannerDrop = dropZone("Banner Yükle", "Sürükle-bırak veya tıkla", (id) => {
+      bannerId = id;
+      banner.style.backgroundImage = "url(" + JSON.stringify(iconUrl(id)) + ")";
+    });
+    const publish = switchRow("Keşfet'te yayınla", detail.is_public, () => {});
+    grid.append(
+      el("div", "", [field("Topluluk Adı", name)]),
+      el("div", "", [field("Kategori", category)]),
+      el("div", "is-full", [field("Açıklama", description)]),
+      el("div", "", [iconDrop]),
+      el("div", "", [bannerDrop]),
+      el("div", "is-full", [publish]),
+    );
+    const save = el("button", "community-primary", "Kaydet");
+    save.type = "button";
+    save.addEventListener("click", async () => {
+      save.disabled = true;
+      try {
+        const payload = {
+          category: category.value,
+          description: description.value,
+          is_public: publish.querySelector("input").checked,
+        };
+        if (state.active !== DEFAULT_ID) payload.name = name.value;
+        if (iconId) payload.icon = iconId;
+        if (bannerId) payload.banner_url = bannerId;
+        await api("/api/communities/" + state.active, { method: "PATCH", body: payload });
+        await refresh();
+        toast("Topluluk ayarları kaydedildi.");
+        openSettings("overview");
+      } catch (failure) { fail(failure); }
+      finally { save.disabled = false; }
+    });
+    wrap.append(preview, grid, el("div", "cs-actions", [save]));
+    return wrap;
+  }
+
+  function renderRolesPane(detail, fail) {
+    const wrap = el("div", "cs-roles");
+    const list = el("div", "cs-role-list");
+    const editor = el("div");
+    let selected = (detail.roles || [])[0] || null;
+    const roleCounts = {};
+    (detail.members || []).forEach((member) => {
+      roleCounts[member.role] = (roleCounts[member.role] || 0) + 1;
+    });
+
+    const paintEditor = () => {
+      editor.replaceChildren();
+      if (!selected) {
+        editor.append(el("p", "", "Bir rol seçin veya yeni rol oluşturun."));
+        return;
+      }
+      const name = el("input");
+      name.value = selected.name;
+      name.maxLength = 24;
+      const color = el("input");
+      color.type = "color";
+      color.value = selected.color || "#9b84ee";
+      const rank = el("input");
+      rank.type = "number";
+      rank.min = "11";
+      rank.max = String(Math.max(11, myRank() - 1));
+      rank.value = String(selected.rank || 30);
+      rank.disabled = Boolean(selected.builtin);
+      const switches = el("div");
+      switches.style.display = "grid";
+      switches.style.gap = "0.45rem";
+      const labels = detail.permission_labels || {};
+      const mine = detail.role && detail.role.id === "owner" ? Object.keys(labels) : (detail.permissions || []);
+      const boxes = {};
+      mine.forEach((perm) => {
+        const row = switchRow(labels[perm] || perm, (selected.permissions || []).includes(perm), () => {});
+        boxes[perm] = row.querySelector("input");
+        if (selected.id === "owner") boxes[perm].disabled = true;
+        switches.append(row);
+      });
+      const save = el("button", "community-primary", selected.builtin && selected.id !== "member" ? "Yetkileri kaydet" : "Rolü kaydet");
+      save.type = "button";
+      save.addEventListener("click", async () => {
+        try {
+          const permissions = Object.keys(boxes).filter((key) => boxes[key].checked);
+          if (selected.id && !String(selected.id).startsWith("new-")) {
+            await api("/api/communities/" + state.active + "/roles/" + selected.id, {
+              method: "PATCH",
+              body: { name: name.value, color: color.value, rank: Number(rank.value), permissions },
+            });
+          } else {
+            await api("/api/communities/" + state.active + "/roles", {
+              method: "POST",
+              body: { name: name.value, color: color.value, rank: Number(rank.value), permissions },
+            });
+          }
+          await refresh();
+          openSettings("roles");
+          toast("Rol kaydedildi.");
+        } catch (failure) { fail(failure); }
+      });
+      editor.append(
+        field("Rol adı", name),
+        field("Renk", color),
+        field("Sıra", rank),
+        el("h3", "", "İzinler"),
+        switches,
+        el("div", "cs-actions", [save]),
+      );
+    };
+
+    (detail.roles || []).forEach((role) => {
+      const btn = el("button", "cs-role-item" + (selected && selected.id === role.id ? " is-on" : ""));
+      btn.type = "button";
+      const swatch = el("span", "role-swatch");
+      swatch.style.background = role.color || "#b5bac1";
+      btn.append(swatch, el("strong", "", role.name), el("small", "", String(roleCounts[role.id] || 0)));
+      btn.addEventListener("click", () => {
+        selected = role;
+        list.querySelectorAll(".cs-role-item").forEach((node) => node.classList.remove("is-on"));
+        btn.classList.add("is-on");
+        paintEditor();
+      });
+      list.append(btn);
+    });
+    const create = el("button", "community-primary", "+ Yeni Rol Oluştur");
+    create.type = "button";
+    create.addEventListener("click", () => {
+      selected = { id: "new-" + Date.now(), name: "Yeni Rol", color: "#9b84ee", rank: Math.min(30, Math.max(11, myRank() - 1)), permissions: [], builtin: false };
+      paintEditor();
+    });
+    list.append(create);
+    paintEditor();
+    wrap.append(list, editor);
+    return wrap;
+  }
+
+  function renderInvitesPane(detail, fail) {
+    const wrap = el("div");
+    if (!has("manage_server")) {
+      wrap.append(el("p", "", "Davetleri yönetmek için yetki gerekir."));
+      return wrap;
+    }
+    const card = el("div", "cs-invite-card");
+    const code = el("strong", "cs-invite-code", detail.invite_code || "—");
+    const link = el("p", "cs-invite-link", window.location.origin + "/app?invite=" + encodeURIComponent(detail.invite_code || ""));
+    const actions = el("div", "cs-actions");
+    const copy = el("button", "community-primary", "Kopyala");
+    copy.type = "button";
+    copy.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(detail.invite_code || link.textContent);
+        if (window.bcdToast) window.bcdToast("Davet kodu kopyalandı.", "success");
+        else toast("Davet kodu kopyalandı.");
+      } catch (_) { toast("Kopyalanamadı."); }
+    });
+    const renew = el("button", "", "Yeni Kod Üret / Yenile");
+    renew.type = "button";
+    renew.disabled = state.active === DEFAULT_ID;
+    renew.addEventListener("click", async () => {
+      try {
+        const next = (await api("/api/communities/" + state.active + "/invite", { method: "POST" })).invite_code;
+        code.textContent = next;
+        link.textContent = window.location.origin + "/app?invite=" + encodeURIComponent(next);
+        await refresh();
+        toast("Yeni davet kodu üretildi.");
+      } catch (failure) { fail(failure); }
+    });
+    actions.append(copy, renew);
+    card.append(el("h3", "", "Davet Kodu"), code, link, actions);
+    wrap.append(card);
+    return wrap;
+  }
+
+  function renderBotsPane(detail, fail) {
+    const wrap = el("div");
+    if (window.officeRole === "founder" && state.active !== DEFAULT_ID) {
+      wrap.append(switchRow("Bu toplulukta AI ajanları aktif", detail.agents_enabled, async (input) => {
+        try {
+          await api("/api/communities/" + state.active + "/agents", { method: "PATCH", body: { enabled: input.checked } });
+          await refresh();
+        } catch (failure) { fail(failure); input.checked = !input.checked; }
+      }));
+    }
+    if (!has("manage_server")) return wrap;
+    const list = el("ul", "community-roles");
+    (detail.bots || []).forEach((bot) => {
+      const item = el("li");
+      const swatch = el("span", "role-swatch");
+      swatch.style.background = bot.color || "#b5bac1";
+      item.append(swatch, el("strong", "", bot.name), el("span", "role-perms", bot.role || "Rol yok"));
+      const remove = el("button", "community-channel-remove", "×");
+      remove.type = "button";
+      remove.addEventListener("click", async () => {
+        try {
+          await api("/api/communities/" + state.active + "/bots/" + encodeURIComponent(bot.id), { method: "DELETE" });
+          await refresh();
+          openSettings("bots");
+        } catch (failure) { fail(failure); }
+      });
+      item.append(remove);
+      list.append(item);
+    });
+    if (!(detail.bots || []).length) list.append(el("li", "community-hint", "Henüz 3D oda botu yok."));
+    wrap.append(el("h3", "", "3D Oda Botları"), list);
+    const form = el("form", "community-form");
+    const botName = el("input");
+    botName.maxLength = 32;
+    botName.required = true;
+    botName.placeholder = "Bot adı";
+    const botRole = el("input");
+    botRole.maxLength = 48;
+    botRole.placeholder = "Uzmanlık rolü";
+    const botPrompt = el("textarea");
+    botPrompt.maxLength = 2000;
+    botPrompt.rows = 3;
+    botPrompt.placeholder = "Sistem promptu";
+    const addBot = el("button", "community-primary", "Yeni 3D Oda Botu Ekle");
+    addBot.type = "submit";
+    addBot.disabled = (detail.bots || []).length >= 8;
+    form.append(field("Bot adı", botName), field("Uzmanlık rolü", botRole), field("Sistem promptu", botPrompt), addBot);
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      try {
+        await api("/api/communities/" + state.active + "/bots", {
+          method: "POST",
+          body: { name: botName.value, role: botRole.value, prompt: botPrompt.value },
+        });
+        await refresh();
+        openSettings("bots");
+        toast("Bot eklendi.");
+      } catch (failure) { fail(failure); }
+    });
+    wrap.append(form);
+    return wrap;
   }
 
   // ---- Başlangıç ----
@@ -784,12 +1267,33 @@
   const add = document.getElementById("rail-add");
   if (add) add.addEventListener("click", openCreateJoin);
   const settings = document.getElementById("community-settings");
-  if (settings) settings.addEventListener("click", openSettings);
+  if (settings) settings.addEventListener("click", () => openSettings());
+  const brandBtn = document.getElementById("community-brand-btn");
+  if (brandBtn) {
+    brandBtn.addEventListener("click", (event) => {
+      event.preventDefault();
+      const rect = brandBtn.getBoundingClientRect();
+      brandBtn.setAttribute("aria-expanded", "true");
+      openContextMenu(rect.left, rect.bottom + 6, state.active);
+    });
+  }
   const logo = document.querySelector(".rail-logo");
   if (logo) {
     logo.addEventListener("click", () => select(DEFAULT_ID));
     logo.addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === " ") select(DEFAULT_ID); });
   }
+  document.addEventListener("click", (event) => {
+    if (!ctxNode) return;
+    if (ctxNode.contains(event.target)) return;
+    if (brandBtn && brandBtn.contains(event.target)) return;
+    closeContextMenu();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      closeContextMenu();
+      hideTip();
+    }
+  });
   window.addEventListener("bcd:presence", (event) => {
     state.online = new Set(((event.detail && event.detail.online) || []).map((name) => String(name).toLocaleLowerCase("tr")));
     state.activities = (event.detail && event.detail.activities) || {};

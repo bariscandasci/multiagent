@@ -197,3 +197,40 @@ async def kick_member(community_id: str, username: str, request: Request) -> dic
     await get_hub().drop_from_community(community_id, username)
     await _notify(community_id)
     return {"kicked": True}
+
+
+class RoleUpdateBody(BaseModel):
+    name: str | None = Field(default=None, max_length=24)
+    color: str | None = Field(default=None, max_length=7)
+    permissions: list[str] | None = None
+    rank: int | None = None
+
+
+@router.patch("/{community_id}/roles/{role_id}")
+async def patch_role(community_id: str, role_id: str, body: RoleUpdateBody, request: Request) -> dict:
+    role = _call(
+        store.update_role,
+        effective_account(request.scope),
+        community_id,
+        role_id,
+        body.name,
+        body.color,
+        body.permissions,
+        body.rank,
+    )
+    await _notify(community_id)
+    return role
+
+
+@router.delete("/{community_id}")
+async def delete_community(community_id: str, request: Request) -> dict:
+    _call(store.delete_community, effective_account(request.scope), community_id)
+    from api.presence import get_hub
+
+    await get_hub().broadcast_community(community_id)
+    return {"deleted": True}
+
+
+@router.post("/{community_id}/clear-my-messages")
+async def clear_my_messages(community_id: str, request: Request) -> dict:
+    return _call(store.clear_my_messages, effective_account(request.scope), community_id)
