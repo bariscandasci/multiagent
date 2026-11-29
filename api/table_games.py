@@ -1742,11 +1742,17 @@ class TableGames:
         if table["phase"] != "play":
             return {"type": "game", "error": "El devam etmiyor.", "_direct": True}
         current = self._current_player(table)
-        if not current or current["id"] != peer_id:
+        if not current:
+            return {"type": "game", "error": "Sıra yok.", "_direct": True}
+        if table["kind"] not in {"okey", "okey101"}:
+            return {"type": "game", "error": "Zaman aşımı bu oyunda yok.", "_direct": True}
+        deadline = float(table.get("turn_deadline") or 0)
+        # Süre dolduysa sıradaki oyuncu (bot dahil) otomatik oynar — istemci dürtmesi
+        if deadline > 0 and _now() >= deadline - 0.05:
+            return self._timeout_okey(table, current["id"])
+        if current["id"] != peer_id:
             return {"type": "game", "error": "Sıra sizde değil.", "_direct": True}
-        if table["kind"] in {"okey", "okey101"}:
-            return self._timeout_okey(table, peer_id)
-        return {"type": "game", "error": "Zaman aşımı bu oyunda yok.", "_direct": True}
+        return self._timeout_okey(table, peer_id)
 
     def _worst_discard_tile(self, hand: list[dict[str, Any]], okey: dict[str, Any]) -> dict[str, Any]:
         groups = self._group_series(hand, okey)
@@ -1929,7 +1935,7 @@ _games: TableGames | None = None
 def get_table_games() -> TableGames:
     global _games
     if _games is None:
-        _games = TableGames(bot_delay=0.8)
+        _games = TableGames(bot_delay=1.0)
     return _games
 
 
