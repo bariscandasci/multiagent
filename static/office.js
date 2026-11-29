@@ -2384,6 +2384,7 @@ function handlePlayPointerDown(event) {
       return true;
     }
     playSurface.selectedTileId = owner.userData.tileId;
+    if (typeof window.bcdSelectOkeyTile === "function") window.bcdSelectOkeyTile(owner.userData.tileId);
     playDrag = {
       mesh: owner,
       tileId: owner.userData.tileId,
@@ -2533,6 +2534,39 @@ function okeyRackSlotsFromState(state) {
   return slots;
 }
 
+function insertOkeySlotIds(slots, fromSlot, toSlot) {
+  if (fromSlot === toSlot || fromSlot < 0 || toSlot < 0 || toSlot >= slots.length) return slots;
+  const tileId = slots[fromSlot];
+  if (!tileId) return slots;
+  const next = slots.slice();
+  next[fromSlot] = null;
+  if (!next[toSlot]) {
+    next[toSlot] = tileId;
+    return next;
+  }
+  let empty = -1;
+  for (let i = toSlot + 1; i < next.length; i += 1) {
+    if (!next[i]) { empty = i; break; }
+  }
+  if (empty >= 0) {
+    for (let i = empty; i > toSlot; i -= 1) next[i] = next[i - 1];
+    next[toSlot] = tileId;
+    return next;
+  }
+  for (let i = toSlot - 1; i >= 0; i -= 1) {
+    if (!next[i]) { empty = i; break; }
+  }
+  if (empty >= 0) {
+    for (let i = empty; i < toSlot; i += 1) next[i] = next[i + 1];
+    next[toSlot] = tileId;
+    return next;
+  }
+  const other = next[toSlot];
+  next[toSlot] = tileId;
+  next[fromSlot] = other;
+  return next;
+}
+
 function handlePlayPointerUp(event) {
   if (!playDrag || !playSurface) return;
   if (!setPointerFromEvent(event)) {
@@ -2548,6 +2582,7 @@ function handlePlayPointerUp(event) {
   for (const hit of hits) {
     const owner = playOwner(hit.object) || hit.object;
     if (!owner || !owner.userData) continue;
+    if (owner === playDrag.mesh) continue;
     if (owner.userData.kind === "okey-throw") {
       gameSend({ type: "game", action: "move", table_id: tableId, step: "discard", tile_id: playDrag.tileId });
       dropped = true;
@@ -2561,17 +2596,10 @@ function handlePlayPointerUp(event) {
     if (owner.userData.kind === "okey-slot" || owner.userData.kind === "okey-tile") {
       const toSlot = owner.userData.slotIndex;
       if (toSlot == null) continue;
-      const slots = okeyRackSlotsFromState(state);
-      const fromSlot = slots.indexOf(playDrag.tileId);
+      const fromSlot = playDrag.fromSlot != null ? playDrag.fromSlot : okeyRackSlotsFromState(state).indexOf(playDrag.tileId);
       if (fromSlot < 0) break;
-      const occupied = slots[toSlot];
-      if (!occupied) {
-        slots[fromSlot] = null;
-        slots[toSlot] = playDrag.tileId;
-      } else if (occupied !== playDrag.tileId) {
-        slots[fromSlot] = occupied;
-        slots[toSlot] = playDrag.tileId;
-      }
+      const slots = insertOkeySlotIds(okeyRackSlotsFromState(state), fromSlot, toSlot);
+      if (typeof window.bcdApplyOkeyRackSlots === "function") window.bcdApplyOkeyRackSlots(slots);
       gameSend({ type: "game", action: "move", table_id: tableId, step: "arrange", slots });
       dropped = true;
       break;

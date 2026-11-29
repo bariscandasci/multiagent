@@ -1,5 +1,5 @@
 (function () {
-  // Klasik Okey: 2D DOM masa. Diğer oyunlar ince HUD + 3D (office.js).
+  // Okey 101: taşlar 3D ıstakada (office.js); DOM'da yalnız ince kontrol şeridi.
   const root = document.createElement("div");
   root.id = "game-root";
   root.innerHTML = [
@@ -55,18 +55,12 @@
     '    <div id="okey-opens" class="okey-opens" aria-label="Açılan perler"></div>',
     '    <div class="okey-self">',
     '      <div class="okey-self-meta"><span id="okey-turn-hint"></span><span id="okey-meld-meter" class="okey-meld-meter" hidden></span></div>',
-    '      <div class="okey-rack-wrap">',
-    '        <button type="button" id="okey-btn-series" class="okey-sort-btn" title="Seri Diz">',
-    '          <span class="okey-sort-ico okey-sort-ico-series" aria-hidden="true"><i>1</i><i>2</i><i>3</i></span>',
-    '          <em>SORT</em>',
-    "        </button>",
-    '        <div id="okey-rack" class="okey-rack" aria-label="Istaka"></div>',
-    '        <button type="button" id="okey-btn-pairs" class="okey-sort-btn" title="Çift Diz">',
-    '          <span class="okey-sort-ico okey-sort-ico-pairs" aria-hidden="true"><i>5</i><i>5</i><i>5</i></span>',
-    '          <em>SORT</em>',
-    "        </button>",
+    '      <div class="okey-rack-wrap" hidden aria-hidden="true">',
+    '        <div id="okey-rack" class="okey-rack" aria-hidden="true"></div>',
     "      </div>",
     '      <div class="okey-toolbar">',
+    '        <button type="button" id="okey-btn-series" title="Seri Diz">Seri Diz</button>',
+    '        <button type="button" id="okey-btn-pairs" title="Çift Diz">Çift Diz</button>',
     '        <button type="button" id="okey-btn-discard">Taş At</button>',
     '        <button type="button" id="okey-btn-open" hidden>El Aç</button>',
     '        <button type="button" id="okey-btn-bots" hidden>Bot Ekle</button>',
@@ -168,17 +162,55 @@
   let lastPlaySyncSig = "";
 
   function setOkeyBoardOpen(on) {
-    // HUD modu: ofis/masa görünür kalır; yalnızca alt ıstaka DOM'da
+    // 3D-only: taşlar masada; DOM'da yalnız ince kontrol çubuğu
     document.body.classList.toggle("is-okey-board-open", Boolean(on));
     document.body.classList.toggle("is-okey-hud", Boolean(on));
+    document.body.classList.toggle("is-okey-3d", Boolean(on));
     const root = document.getElementById("game-root");
     if (root) root.classList.toggle("is-okey-open", Boolean(on));
-    if (okeyBoard) okeyBoard.classList.toggle("is-hud", Boolean(on));
-    // Overlay leave butonu gizle — HUD toolbar'daki "Masadan Kalk" yeterli
+    if (okeyBoard) {
+      okeyBoard.classList.toggle("is-hud", Boolean(on));
+      okeyBoard.classList.toggle("is-3d-only", Boolean(on));
+    }
     if (typeof window.bcdSetLeaveTableVisible === "function") {
       window.bcdSetLeaveTableVisible(false);
     }
   }
+
+  window.bcdApplyOkeyRackSlots = (ids) => {
+    const state = states[activeTable];
+    const byId = Object.create(null);
+    (state && state.hand || []).forEach((t) => { byId[t.id] = t; });
+    rackSlots.forEach((t) => { if (t) byId[t.id] = t; });
+    const next = Array(RACK_SIZE).fill(null);
+    (ids || []).slice(0, RACK_SIZE).forEach((id, i) => {
+      if (id && byId[id]) next[i] = byId[id];
+    });
+    rackSlots = next;
+    lastPlaySyncSig = "";
+    if (state && typeof window.bcdSyncGamePlay === "function") {
+      window.bcdSyncGamePlay(Object.assign({}, state, { rack: rackSlots.slice() }), activeSlot || offered || "masa1");
+      lastPlaySyncSig = [
+        state.turn, (state.public || {}).turn_phase, (state.public || {}).stock_left,
+        (state.hand || []).map((t) => t.id).join(","),
+        rackSlots.map((t) => (t && t.id) || "").join(","),
+        JSON.stringify((state.public || {}).discards || {}),
+        (((state.public || {}).opens || []).length),
+      ].join("|");
+    }
+  };
+
+  window.bcdSelectOkeyTile = (tileId) => {
+    selectedTileId = tileId || "";
+    const btnDiscard = document.getElementById("okey-btn-discard");
+    const st = states[activeTable];
+    const pub = (st && st.public) || {};
+    if (btnDiscard) {
+      const canDiscardNow = Boolean(st && st.turn === st.you && pub.turn_phase === "discard");
+      btnDiscard.disabled = !canDiscardNow || !selectedTileId;
+      btnDiscard.classList.toggle("is-hot", canDiscardNow);
+    }
+  };
 
   const COLOR_CLASS = { K: "is-red", M: "is-blue", S: "is-black", L: "is-orange", J: "is-joker" };
   const COLOR_DOT = { K: "#dc2626", M: "#2563eb", S: "#1e293b", L: "#d97706", J: "#d97706" };
@@ -772,11 +804,10 @@
     setOkeyBoardOpen(true);
     showHud(false);
     hideJoinBar();
-    // Ayrı tam ekran masa YOK — 3D masada otur, ıstaka alt HUD
+    // Taşlar yalnız 3D ıstakada — DOM rack çizilmez
     const slotKey = activeSlot || offered || "masa1";
-    // Kamera/POV v21: her el başında bir kez oturt (yenileme için deal_seq)
     const deal = Number((state.public && state.public.deal_seq) || state.deal_seq || 0);
-    const seatKey = slotKey + ":" + String(state.you != null ? state.you : 0) + ":d" + deal + ":v21";
+    const seatKey = slotKey + ":" + String(state.you != null ? state.you : 0) + ":d" + deal + ":v22";
     if (typeof window.bcdSitAtGameTable === "function" && seatedForTable !== seatKey) {
       window.bcdSitAtGameTable(slotKey, state.you != null ? state.you : 0);
       seatedForTable = seatKey;
@@ -785,49 +816,26 @@
 
     syncRackFromHand(state, false);
     if (typeof window.bcdSyncGamePlay === "function") {
-      const pub = state.public || {};
+      const pubSync = state.public || {};
       const playSig = [
-        state.turn, pub.turn_phase, pub.stock_left,
+        state.turn, pubSync.turn_phase, pubSync.stock_left,
         (state.hand || []).map((t) => t.id).join(","),
         rackSlots.map((t) => (t && t.id) || "").join(","),
-        JSON.stringify(pub.discards || {}),
-        ((pub.opens || []).length),
+        JSON.stringify(pubSync.discards || {}),
+        ((pubSync.opens || []).length),
       ].join("|");
       if (playSig !== lastPlaySyncSig) {
         lastPlaySyncSig = playSig;
         window.bcdSyncGamePlay(Object.assign({}, state, { rack: rackSlots.slice() }), slotKey);
       }
     }
-    const ring = seatRing(state);
     const pub = state.public || {};
     const myTurn = state.turn === state.you;
-    const canTakeLeft = myTurn && pub.turn_phase === "draw";
     const canDiscard = myTurn && pub.turn_phase === "discard";
     const is101 = state.kind === "okey101";
-
-    paintSeatChip(okeyBoard.querySelector('[data-rel="top"]'), state, ring.top);
-    paintSeatChip(okeyBoard.querySelector('[data-rel="left"]'), state, ring.left);
-    paintSeatChip(okeyBoard.querySelector('[data-rel="right"]'), state, ring.right);
-    paintSeatChip(okeyBoard.querySelector('[data-rel="you"]'), state, state.you);
-    paintDiscardPile(okeyDiscNW, state, ring.top, {});
-    paintDiscardPile(okeyDiscNE, state, ring.right, {});
-    paintDiscardPile(okeyDiscSW, state, ring.left, { takeable: canTakeLeft });
-    paintDiscardPile(okeyDiscSE, state, state.you, {});
-
-    okeyStock.querySelector("strong").textContent = String(pub.stock_left || 0);
-    okeyIndicator.innerHTML = pub.indicator ? tileHtml(pub.indicator) : "";
-    const me = (state.players || [])[state.you];
-    okeySelfName.textContent = me ? me.name : "Sen";
-    if (okeySelfAvatar) okeySelfAvatar.textContent = me ? (me.name || "?").slice(0, 1).toUpperCase() : "S";
-    okeySelfScore.textContent = me && state.scores ? (state.scores[me.id] + " puan") : "";
     updateTurnHint(state);
     okeyBoard.classList.toggle("is-my-turn", myTurn);
     okeyBoard.dataset.phase = pub.turn_phase || "";
-    okeyBoard.querySelector(".okey-corner-sw").classList.toggle("is-hot", canTakeLeft);
-    okeyBoard.querySelector(".okey-corner-se").classList.toggle("is-hot", canDiscard);
-    okeyDiscSW.disabled = !canTakeLeft;
-    okeyStock.classList.toggle("is-hot", myTurn && pub.turn_phase === "draw");
-    okeyStock.disabled = !(myTurn && pub.turn_phase === "draw");
 
     const btnOpen = document.getElementById("okey-btn-open");
     const btnBots = document.getElementById("okey-btn-bots");
@@ -840,37 +848,13 @@
     if (btnInd) btnInd.hidden = is101;
 
     okeyRack.replaceChildren();
-    for (let i = 0; i < RACK_SIZE; i += 1) {
-      const well = document.createElement("div");
-      well.className = "okey-well";
-      well.dataset.slot = String(i);
-      const tile = rackSlots[i];
-      if (tile) {
-        well.innerHTML = tileHtml(tile);
-        const node = well.firstElementChild;
-        if (node) {
-          node.dataset.slot = String(i);
-          node.draggable = false;
-          if (selectedTileId && tile.id === selectedTileId) node.classList.add("is-selected");
-          node.addEventListener("dragstart", (ev) => ev.preventDefault());
-          node.addEventListener("pointerdown", onTilePointerDown);
-          node.addEventListener("dblclick", (ev) => {
-            ev.preventDefault();
-            selectedTileId = tile.id;
-            discardTile(tile.id);
-          });
-        }
-      }
-      okeyRack.append(well);
-    }
     const btnDiscard = document.getElementById("okey-btn-discard");
     if (btnDiscard) {
-      const canDiscardNow = myTurn && pub.turn_phase === "discard";
-      btnDiscard.disabled = !canDiscardNow || !selectedTileId;
-      btnDiscard.classList.toggle("is-hot", canDiscardNow);
+      btnDiscard.disabled = !canDiscard || !selectedTileId;
+      btnDiscard.classList.toggle("is-hot", canDiscard);
     }
+    // Rozet / açılış sayacı (taş DOM'da yok — sadece meter)
     paintMeldBadges(state);
-    paintOpens(state);
   }
 
   function positionGhost(clientX, clientY) {
@@ -1103,20 +1087,12 @@
     const tiles = rackSlots.filter(Boolean);
     const okey = (states[activeTable] && states[activeTable].public && states[activeTable].public.okey) || { c: "K", v: 1 };
     const groups = mode === "pairs" ? groupPairsLocal(tiles, okey) : groupSeriesLocal(tiles, okey);
-    const next = placeGroupsOnRack(groups);
-    animatingArrange = true;
-    okeyRack.classList.add("is-arranging");
-    // Önce mevcut taşlara kaydırma sınıfı
-    okeyRack.querySelectorAll(".okey-tile").forEach((node) => node.classList.add("is-sliding"));
-    setTimeout(() => {
-      rackSlots = next;
-      animatingArrange = false;
-      okeyRack.classList.remove("is-arranging");
-      paintOkeyBoard();
-      persistRack();
-      send({ type: "game", action: "move", table_id: activeTable, step: "auto_arrange", mode: mode === "pairs" ? "pairs" : "series" });
-      playTileClick();
-    }, 180);
+    rackSlots = placeGroupsOnRack(groups);
+    lastPlaySyncSig = "";
+    paintOkeyBoard();
+    persistRack();
+    send({ type: "game", action: "move", table_id: activeTable, step: "auto_arrange", mode: mode === "pairs" ? "pairs" : "series" });
+    playTileClick();
   }
 
   function isWild(tile, okey) {
