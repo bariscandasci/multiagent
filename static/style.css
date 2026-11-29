@@ -2077,7 +2077,8 @@ body.is-okey-hud .camera-hud {
 body.is-okey-hud #game-leave-table,
 body.is-okey-hud .game-leave-table {
   display: block !important;
-  top: auto; bottom: 11.5rem; right: 0.75rem; transform: none; z-index: 72;
+  top: 4.5rem; bottom: auto; right: 0.75rem; transform: none; z-index: 72;
+  max-width: 9.5rem; font-size: 0.78rem; padding: 0.5rem 0.7rem;
 }
 .game-seat-tag {
   padding: 0.2rem 0.45rem; border-radius: 999px;
