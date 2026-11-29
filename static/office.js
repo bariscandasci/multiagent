@@ -1665,16 +1665,16 @@ function enterTableCamera(slotId) {
     founder.position.z - def.z,
   );
   const seatDir = seatOff.lengthSq() > 0.0001 ? seatOff.normalize() : new THREE.Vector3(0, 0, 1);
-  // Referans: ıstakanın GERİSİNDEN / ÜZERİNDEN yeşil çuhaya bak — rack kadrajı doldurmasın
+  // Dik ıstakanın arkasından / hafif üzerinden masaya bak
   const eye = new THREE.Vector3(
-    def.x + seatDir.x * 1.72,
-    masaY + 1.05,
-    def.z + seatDir.z * 1.72,
+    def.x + seatDir.x * 1.58,
+    masaY + 0.78,
+    def.z + seatDir.z * 1.58,
   );
   const look = new THREE.Vector3(
-    def.x - seatDir.x * 0.08,
-    masaY + 0.02,
-    def.z - seatDir.z * 0.08,
+    def.x + seatDir.x * 0.2,
+    masaY + 0.28,
+    def.z + seatDir.z * 0.2,
   );
   tableCam = {
     position: eye.clone(),
@@ -1839,16 +1839,16 @@ function tileFaceTexture(tile, okeyHint) {
   return tex;
 }
 
-/** ExtrudeGeometry UV'leri bozduğu için taşlarda BoxGeometry + üst yüz texture */
+/** Dik duran taş: değer oyuncuya bakan +Z yüzde */
 function makeOkeyTileMesh(tile, okeyFace) {
   const map = tileFaceTexture(tile, okeyFace);
   const faceMat = new THREE.MeshStandardMaterial({ map, roughness: 0.32, metalness: 0.03 });
   const sideMat = new THREE.MeshStandardMaterial({ color: 0xf3eee4, roughness: 0.48 });
   const backMat = new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.5 });
-  // Box materials: +x -x +y -y +z -z — değer üst yüzde (+Y)
+  // Box materials: +x -x +y -y +z -z — sayı +Z (ön yüz)
   const mesh = new THREE.Mesh(
-    new THREE.BoxGeometry(0.11, 0.038, 0.135),
-    [sideMat, sideMat, faceMat, sideMat, sideMat, backMat],
+    new THREE.BoxGeometry(0.105, 0.138, 0.03),
+    [sideMat, sideMat, sideMat, sideMat, faceMat, backMat],
   );
   mesh.castShadow = true;
   mesh.receiveShadow = true;
@@ -1971,29 +1971,33 @@ function makeBeveledBox(w, h, d, mat, radius = 0.05, bevel = 2) {
 }
 
 function buildOkeyRackShell(parent, woodMat, interactive) {
-  // Referans: 2 katlı ahşap ıstaka (yerel: X genişlik, Z derinlik, yüz +Z'ye bakmaz — masaya doğru -Z)
-  const body = makeBeveledBox(1.92, 0.09, 0.48, woodMat, 0.04, 2);
-  body.position.set(0, 0, 0);
-  parent.add(body);
-  // Üst / alt raf dudakları
-  const lipMat = woodMat;
-  const lipTop = addMesh(parent, new THREE.BoxGeometry(1.88, 0.035, 0.05), lipMat, 0, 0.07, -0.06, false);
-  const lipMid = addMesh(parent, new THREE.BoxGeometry(1.88, 0.035, 0.05), lipMat, 0, 0.07, 0.1, false);
-  const lipBot = addMesh(parent, new THREE.BoxGeometry(1.88, 0.04, 0.05), lipMat, 0, 0.07, 0.22, false);
-  void lipTop; void lipMid; void lipBot;
+  // Dik ıstaka — yerel: X genişlik, Y yükseklik, +Z oyuncuya bakan yüz
+  const back = addMesh(parent, new THREE.BoxGeometry(1.98, 0.42, 0.045), woodMat, 0, 0.21, -0.02, false);
+  void back;
   // Yan dikmeler
-  addMesh(parent, new THREE.BoxGeometry(0.05, 0.2, 0.48), woodMat, -0.96, 0.08, 0, false);
-  addMesh(parent, new THREE.BoxGeometry(0.05, 0.2, 0.48), woodMat, 0.96, 0.08, 0, false);
+  addMesh(parent, new THREE.BoxGeometry(0.055, 0.46, 0.12), woodMat, -0.99, 0.22, 0.02, false);
+  addMesh(parent, new THREE.BoxGeometry(0.055, 0.46, 0.12), woodMat, 0.99, 0.22, 0.02, false);
+  // Üst kenar
+  addMesh(parent, new THREE.BoxGeometry(1.98, 0.04, 0.1), woodMat, 0, 0.44, 0.02, false);
+  // İki raf (üst / alt sıra)
+  const shelfMat = woodMat;
+  addMesh(parent, new THREE.BoxGeometry(1.9, 0.028, 0.11), shelfMat, 0, 0.28, 0.045, false);
+  addMesh(parent, new THREE.BoxGeometry(1.9, 0.032, 0.12), shelfMat, 0, 0.06, 0.05, false);
+  // Raf dudakları (taş düşmesin)
+  addMesh(parent, new THREE.BoxGeometry(1.9, 0.04, 0.018), shelfMat, 0, 0.3, 0.095, false);
+  addMesh(parent, new THREE.BoxGeometry(1.9, 0.045, 0.018), shelfMat, 0, 0.085, 0.105, false);
+
   const slots = [];
   const wellMat = standard(0x4a3020, { roughness: 0.75 });
   for (let row = 0; row < 2; row += 1) {
     for (let col = 0; col < 15; col += 1) {
       const index = row * 15 + col;
       const x = -0.91 + col * 0.13;
-      const z = row === 0 ? -0.02 : 0.16;
-      const y = 0.1;
+      // row 0 = üst raf, row 1 = alt raf
+      const y = row === 0 ? 0.355 : 0.14;
+      const z = 0.055;
       slots.push({ x, y, z, index });
-      const well = addMesh(parent, new THREE.BoxGeometry(0.115, 0.012, 0.14), wellMat, x, y, z, false);
+      const well = addMesh(parent, new THREE.BoxGeometry(0.112, 0.01, 0.09), wellMat, x, y - 0.072, z, false);
       if (interactive) {
         well.userData.kind = "okey-slot";
         well.userData.slotIndex = index;
@@ -2010,41 +2014,36 @@ function buildOkeyPlay(group, state) {
   const okeyFace = pub.okey || null;
   const rackTiles = Array.isArray(state.rack) ? state.rack.slice(0, 30) : null;
   const woodMat = standard(0xc4a574, { roughness: 0.58 });
-  // Sandalye açıları makeGameTable ile aynı: seat 0..3
   const seatAngles = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
   const you = state.you != null ? state.you : 0;
   const myYaw = seatAngles[you] || 0;
 
-  // Dört yönde ıstaka — referans kare düzen
+  // Dört dik ıstaka — yüz oyuncuya / koltuğa bakar
   for (let seatIndex = 0; seatIndex < 4; seatIndex += 1) {
     const yaw = seatAngles[seatIndex];
     const isYou = seatIndex === you;
     const rackG = new THREE.Group();
-    // Kendi ıstaka biraz daha içerde — kamera üzerinden baksın, arkayı doldurmasın
-    const dist = isYou ? 0.82 : 0.9;
-    rackG.position.set(Math.sin(yaw) * dist, 0.86, Math.cos(yaw) * dist);
-    rackG.rotation.y = yaw + Math.PI; // masanın ortasına bak
-    rackG.rotation.x = isYou ? -0.16 : -0.1;
-    if (isYou) rackG.scale.set(0.92, 0.92, 0.92);
+    const dist = isYou ? 0.95 : 1.02;
+    // Masa üstü; hafif geri yaslanmış dik duruş
+    rackG.position.set(Math.sin(yaw) * dist, 0.88, Math.cos(yaw) * dist);
+    rackG.rotation.y = yaw + Math.PI; // +Z koltuğa / oyuncuya
+    // Üst kenar masaya doğru hafif eğilsin — birinci şahıstan okunur
+    rackG.rotation.x = isYou ? 0.42 : 0.28;
+    if (isYou) rackG.scale.set(0.9, 0.9, 0.9);
     group.add(rackG);
     const slots = buildOkeyRackShell(rackG, woodMat, isYou);
 
     if (isYou) {
-      rackG.updateMatrixWorld(true);
       const placeTileAtSlot = (tile, slot) => {
         const mesh = makeOkeyTileMesh(tile, okeyFace);
-        const local = new THREE.Vector3(slot.x, slot.y + 0.028, slot.z);
-        rackG.localToWorld(local);
-        group.worldToLocal(local);
-        mesh.position.copy(local);
-        // Istaka yönüne hizala; hafif eğimle üst yüz (sayı) oyuncuya baksın
-        mesh.rotation.y = yaw + Math.PI;
-        mesh.rotation.x = -0.28;
+        // Istaka çocuğu — yerel dik duruş, yüz +Z
+        mesh.position.set(slot.x, slot.y, slot.z);
+        mesh.rotation.set(0, 0, 0);
         mesh.userData.kind = "okey-tile";
         mesh.userData.tileId = tile.id;
         mesh.userData.slotIndex = slot.index;
-        mesh.userData.home = { x: local.x, y: local.y, z: local.z };
-        group.add(mesh);
+        mesh.userData.home = { x: slot.x, y: slot.y, z: slot.z };
+        rackG.add(mesh);
         registerPlayMesh(mesh);
         return mesh;
       };
@@ -2065,17 +2064,16 @@ function buildOkeyPlay(group, state) {
         placeTileAtSlot(tile, slot);
       });
     } else {
-      // Rakip: kapalı taş yığını (sırtlar)
       const player = (state.players || [])[seatIndex];
       const count = player ? ((pub.hand_counts || {})[player.id] || 0) : 0;
       const show = Math.min(count, 21);
+      const backMat = standard(0x1e3a8a, { roughness: 0.45 });
       for (let i = 0; i < show; i += 1) {
         const row = i < 15 ? 0 : 1;
         const col = i % 15;
         const slot = slots[row * 15 + col];
         if (!slot) continue;
-        const back = addMesh(rackG, new THREE.BoxGeometry(0.1, 0.032, 0.12), standard(0x1e3a8a, { roughness: 0.45 }), slot.x, slot.y + 0.025, slot.z, false);
-        void back;
+        addMesh(rackG, new THREE.BoxGeometry(0.1, 0.13, 0.028), backMat, slot.x, slot.y, slot.z, false);
       }
     }
   }
@@ -2529,11 +2527,16 @@ function handlePlayPointerMove(event) {
   if (!playDrag || !camera || !playSurface) return;
   if (!setPointerFromEvent(event)) return;
   playRay.setFromCamera(playPointer, camera);
-  playPlane.constant = -0.98;
+  // Istaka yüz düzlemi (dünya Y≈masa) — sürüklemeyi ebeveyn yerelinde tut
+  const homeY = playDrag.mesh.userData.home ? playDrag.mesh.userData.home.y : 0.2;
+  const parent = playDrag.mesh.parent;
+  const worldY = parent
+    ? parent.localToWorld(new THREE.Vector3(0, homeY, 0)).y
+    : 0.98;
+  playPlane.constant = -worldY;
   if (playRay.ray.intersectPlane(playPlane, playHit)) {
-    const meta = gameTableMeta[playSurface.slotId];
-    if (!meta) return;
-    const local = meta.group.worldToLocal(playHit.clone());
+    if (!parent) return;
+    const local = parent.worldToLocal(playHit.clone());
     playDrag.mesh.position.x = local.x;
     playDrag.mesh.position.z = local.z;
     playDrag.mesh.position.y = playDrag.lifted;
