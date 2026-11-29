@@ -1,22 +1,16 @@
 (function () {
   // Akış & Keşfet: Micup tarzı 3 sütunlu görünüm.
-  const TOPIC_ITEMS = [
-    { id: "Futbol", icon: "⚽" },
-    { id: "Basketbol", icon: "🏀" },
-    { id: "Valorant", icon: "🎯" },
-    { id: "CS2", icon: "💥" },
-    { id: "LoL", icon: "⚔" },
-    { id: "Oyun", icon: "🎮" },
-    { id: "Müzik", icon: "🎵" },
-    { id: "Dizi & Film", icon: "🎬" },
-    { id: "Araba", icon: "🏎" },
-    { id: "Teknoloji", icon: "💡" },
-    { id: "Mizah", icon: "😂" },
-    { id: "Hayvanlar", icon: "🐾" },
-    { id: "Yazılım", icon: "💻" },
-    { id: "3D Ofis", icon: "🏢" },
-  ];
+  const TOPIC_ITEMS = (window.bcdTopics && window.bcdTopics.PRIMARY
+    ? window.bcdTopics.PRIMARY
+    : ["Futbol", "Basketbol", "Voleybol", "CS2", "LoL", "Oyun", "Müzik", "Dizi & Film", "Araba", "Teknoloji", "Mizah", "Hayvanlar"]
+  ).map((id) => ({ id }));
   const TOPICS = TOPIC_ITEMS.map((t) => t.id);
+
+  function topicBadge(id, opts) {
+    if (window.bcdTopics && window.bcdTopics.badge) return window.bcdTopics.badge(id, opts);
+    const fallback = el("span", "topic-badge", id);
+    return fallback;
+  }
   const state = {
     tab: "all",
     sort: "new",
@@ -125,7 +119,7 @@
     if (!wrap) return;
     wrap.replaceChildren();
     TOPIC_ITEMS.slice(0, 8).forEach((topic) => {
-      const btn = el("button", "feed-topic-chip", topic.icon + " " + topic.id);
+      const btn = topicBadge(topic.id, { tag: "button", className: "feed-topic-chip topic-badge", size: 13 });
       btn.type = "button";
       btn.dataset.topic = topic.id;
       btn.addEventListener("click", () => {
@@ -146,9 +140,12 @@
     if (!grid) return;
     grid.replaceChildren();
     TOPIC_ITEMS.slice(0, 12).forEach((topic) => {
-      const btn = el("button", "feed-side-topic" + (state.topic === topic.id ? " is-on" : ""));
+      const btn = topicBadge(topic.id, {
+        tag: "button",
+        className: "feed-side-topic topic-badge" + (state.topic === topic.id ? " is-on" : ""),
+        size: 15,
+      });
       btn.type = "button";
-      btn.append(el("span", "feed-side-topic-ico", topic.icon), document.createTextNode(" " + topic.id));
       btn.addEventListener("click", () => {
         state.topic = state.topic === topic.id ? "" : topic.id;
         paintSideTopics();
@@ -171,7 +168,20 @@
           img.src = "/api/attachments/" + server.icon;
           img.alt = "";
           icon.append(img);
-        } else icon.textContent = String(server.name || "?").charAt(0).toUpperCase();
+        } else {
+          const guess = (window.bcdTopics && window.bcdTopics.guessTopicFromText)
+            ? (window.bcdTopics.guessTopicFromText(server.name + " " + (server.category || "") + " " + (server.description || "")) || "Oyun")
+            : "Oyun";
+          const tone = window.bcdTopics && window.bcdTopics.toneOf ? window.bcdTopics.toneOf(guess) : null;
+          if (tone) {
+            icon.style.background = tone.bg;
+            icon.style.color = tone.fg;
+            icon.style.boxShadow = "inset 0 0 0 1px " + tone.ring;
+          }
+          icon.innerHTML = (window.bcdTopics && window.bcdTopics.iconHtml)
+            ? window.bcdTopics.iconHtml(guess, 18)
+            : String(server.name || "?").charAt(0).toUpperCase();
+        }
         const meta = el("div", "feed-suggest-meta");
         const name = el("strong", "", server.name || "Topluluk");
         if (server.verified) name.append(el("em", "feed-verified", "✓"));
@@ -307,7 +317,7 @@
     who.append(el("strong", "", (post.author && post.author.name) || "Üye"));
     who.append(el("span", "", "@" + ((post.author && post.author.username) || "?") + " · " + timeAgo(post.created_at)));
     head.append(who);
-    if (post.topic) head.append(el("em", "feed-badge", "#" + post.topic));
+    if (post.topic) head.append(topicBadge(post.topic, { className: "feed-badge topic-badge", compact: true, size: 12, labelText: post.topic }));
     const follow = el("button", "feed-follow-btn feed-follow-ghost" + (post.following_author ? " is-on" : ""), post.following_author ? "Takipte" : "Takip et");
     follow.type = "button";
     follow.addEventListener("click", async () => {

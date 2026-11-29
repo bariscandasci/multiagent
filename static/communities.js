@@ -473,7 +473,12 @@
     button.dataset.channelNav = channel.key;
     button.dataset.channelKind = channel.kind;
     if (channel.kind === "voice") button.dataset.voiceNav = channel.key;
-    button.append(el("span", "ch", mark), document.createTextNode(" " + channel.label));
+    if (window.bcdTopics && window.bcdTopics.channelIcon) {
+      button.append(window.bcdTopics.channelIcon(channel.kind === "voice" ? "voice" : "text"));
+    } else {
+      button.append(el("span", "ch", mark));
+    }
+    button.append(document.createTextNode(channel.label));
     if (window.bcdApplyChannelLockMark) window.bcdApplyChannelLockMark(button, channel);
     button.addEventListener("click", () => {
       if (channel.kind === "text") {

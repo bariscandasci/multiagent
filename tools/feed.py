@@ -10,9 +10,9 @@ import secrets
 from datetime import datetime, timezone
 
 TOPICS = (
-    "Futbol", "Basketbol", "Valorant", "CS2", "LoL", "Oyun",
+    "Futbol", "Basketbol", "Voleybol", "CS2", "LoL", "Oyun",
     "Müzik", "Dizi & Film", "Araba", "Teknoloji", "Mizah", "Hayvanlar",
-    "Yazılım", "3D Ofis", "Tasarım", "Spor", "Bilim",
+    "Valorant", "Yazılım", "3D Ofis", "Tasarım", "Spor", "Bilim",
 )
 MAX_TEXT = 4000
 MAX_COMMENT = 1000
