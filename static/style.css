@@ -4332,3 +4332,38 @@ body.is-monitor-mode #camera-hud, body.is-monitor-mode .office-return, body.is-m
 /* Ortalama "translate" ile: transform'u değiştiren giriş animasyonları ortalamayı bozmasın. */
 body.room-live .meet-bar { position: fixed; left: var(--office-cx, 50%); bottom: 1.4rem; transform: none; translate: -50% 0; z-index: 30; margin: 0; }
 body.room-live .action-pill { position: fixed; left: var(--office-cx, 50%); bottom: calc(1.4rem + 76px); transform: none; translate: -50% 0; }
+
+/* ---- Pişti / Tavla: ortak 3D masa üstünde ince 2D katman ---- */
+.t3d { position: absolute; inset: 0; z-index: 70; pointer-events: none; }
+.t3d.hidden { display: none !important; }
+.t3d-seat {
+  position: absolute; display: flex; align-items: center; gap: 0.35rem; padding: 0.28rem 0.5rem; border-radius: 12px;
+  background: rgba(6, 18, 12, 0.78); color: #e8f5e9; border: 1px solid rgba(255,255,255,0.08); max-width: 11rem;
+}
+.t3d-seat[hidden] { display: none; }
+.t3d-seat.is-turn { box-shadow: 0 0 0 2px #f0c14b, 0 0 16px rgba(34, 197, 94, 0.55); }
+.t3d-seat.is-you { border-color: rgba(212,175,55,0.4); }
+.t3d-seat[data-rel="top"] { top: 0.7rem; left: 50%; transform: translateX(-50%); }
+.t3d-seat[data-rel="left"] { left: 0.75rem; top: 42%; }
+.t3d-seat[data-rel="right"] { right: 0.75rem; top: 42%; }
+.t3d-seat[data-rel="you"] { left: 0.75rem; bottom: 0.75rem; }
+.t3d-info {
+  position: absolute; top: 3.3rem; left: 0.75rem; display: flex; flex-direction: column; gap: 0.1rem;
+  padding: 0.35rem 0.6rem; border-radius: 12px; background: rgba(6, 18, 12, 0.78); color: #e8f5e9; font-size: 0.8rem;
+}
+.t3d-info span:empty { display: none; }
+.t3d-turn {
+  position: absolute; left: 50%; bottom: 0.8rem; transform: translateX(-50%);
+  padding: 0.35rem 0.8rem; border-radius: 999px; background: rgba(6, 18, 12, 0.82); color: #ecfdf5;
+  font-size: 0.85rem; font-weight: 700; text-shadow: 0 1px 2px rgba(0,0,0,0.5);
+}
+.t3d-actions { position: absolute; right: 0.75rem; bottom: 0.75rem; display: flex; gap: 0.35rem; pointer-events: auto; }
+.t3d-actions button {
+  border: 1px solid rgba(255,255,255,0.14); background: rgba(8, 12, 16, 0.82); color: #f1f5f9; border-radius: 10px;
+  padding: 0.4rem 0.7rem; font-weight: 700; font-size: 0.8rem; cursor: pointer;
+}
+.t3d-actions button:disabled { opacity: 0.45; cursor: not-allowed; }
+.t3d-actions button.is-hot { background: #15803d; border-color: #4ade80; animation: okey-pulse 1.1s ease-in-out infinite; }
+body.is-t3d-open #room-chat,
+body.is-t3d-open #meet-bar { display: none !important; }
+body.is-t3d-open #game-leave-table { display: none !important; }

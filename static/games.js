@@ -80,7 +80,21 @@
     '    <button id="game-hud-series" type="button">Seri Diz</button>',
     '    <button id="game-hud-pairs" type="button">Çift Diz</button>',
     '    <button id="game-hud-roll" type="button">Zar At</button>',
+    '    <button id="game-hud-view" type="button" hidden>Yeni Görünüm</button>',
     '    <button id="game-hud-leave" type="button">Masadan Kalk</button>',
+    "  </div>",
+    "</div>",
+    '<div id="t3d" class="t3d hidden" hidden>',
+    '  <div class="t3d-seat" data-rel="top"><div class="okey-avatar"></div><div class="okey-seat-meta"><strong></strong><span></span></div></div>',
+    '  <div class="t3d-seat" data-rel="left"><div class="okey-avatar"></div><div class="okey-seat-meta"><strong></strong><span></span></div></div>',
+    '  <div class="t3d-seat" data-rel="right"><div class="okey-avatar"></div><div class="okey-seat-meta"><strong></strong><span></span></div></div>',
+    '  <div class="t3d-seat is-you" data-rel="you"><div class="okey-avatar"></div><div class="okey-seat-meta"><strong></strong><span></span></div></div>',
+    '  <div class="t3d-info"><strong id="t3d-title"></strong><span id="t3d-meta"></span></div>',
+    '  <div class="t3d-turn" id="t3d-turn"></div>',
+    '  <div class="t3d-actions">',
+    '    <button type="button" id="t3d-roll" hidden>Zar At</button>',
+    '    <button type="button" id="t3d-view">Eski Görünüm</button>',
+    '    <button type="button" id="t3d-leave">Masadan Kalk</button>',
     "  </div>",
     "</div>",
     '<div id="game-flash" class="game-flash" hidden></div>',
@@ -1058,10 +1072,201 @@
     }
   }
 
+  // ---- Pişti / Tavla: ortak 3D masa (static/table3d_games.js); kenarlar ince 2D katman ----
+  let t3dMode = false;
+  let t3dKind = "";
+  let preferLegacyTable = false;
+  const t3dEl = document.getElementById("t3d");
+  const t3dApi = () => window.bcdTable3D || null;
+  const isT3dKind = (state) => Boolean(state && (state.kind === "pisti" || state.kind === "tavla"));
+
+  function myIdOf(state) {
+    const me = (state.players || [])[state.you];
+    return me ? me.id : "";
+  }
+
+  function tavlaTargets(state, from) {
+    const pub = state.public || {};
+    const youId = myIdOf(state);
+    const white = youId === pub.white;
+    const board = pub.board || [];
+    const moves = pub.moves_left || [];
+    const bar = (pub.bar || {})[youId] || 0;
+    if (!moves.length) return [];
+    const mineOn = (stack) => (white ? stack < 0 : stack > 0);
+    const homeOf = white ? [0, 1, 2, 3, 4, 5] : [18, 19, 20, 21, 22, 23];
+    const open = (target) => (white ? target <= 1 : target >= -1);
+    if (bar > 0) {
+      if (from !== -1) return [];
+      return [...new Set(moves.map((d) => (white ? 24 - d : d - 1)).filter((e) => open(board[e])))];
+    }
+    if (from < 0 || from > 23 || !mineOn(board[from])) return [];
+    const canOff = board.every((n, i) => !mineOn(n) || homeOf.includes(i));
+    const occupied = homeOf.filter((i) => mineOn(board[i]));
+    const farthest = occupied.length ? (white ? Math.max(...occupied) : Math.min(...occupied)) : -1;
+    const out = new Set();
+    moves.forEach((d) => {
+      const to = white ? from - d : from + d;
+      if (to >= 0 && to <= 23) {
+        if (open(board[to])) out.add(to);
+      } else if (canOff) {
+        const distance = white ? from + 1 : 24 - from;
+        if (d === distance || (d > distance && from === farthest)) out.add(100);
+      }
+    });
+    return [...out];
+  }
+
+  function t3dCanPlay() {
+    const st = states[activeTable];
+    if (!st || st.phase !== "play" || st.turn !== st.you) return false;
+    const pub = st.public || {};
+    return st.kind === "pisti" ? true : (pub.turn_phase === "play" && (pub.moves_left || []).length > 0);
+  }
+
+  function playPistiCard(id) {
+    const st = states[activeTable];
+    if (!st || st.turn !== st.you) { showFlash("Sıra sizde değil."); return; }
+    send({ type: "game", action: "move", table_id: activeTable, card_id: String(id).replace(/^c:/, "") });
+  }
+
+  function playTavla(from, to) {
+    send({ type: "game", action: "move", table_id: activeTable, step: "play", from, to });
+  }
+
+  const t3dCallbacks = {
+    canStart: () => t3dCanPlay(),
+    onBegin: (id) => {
+      const st = states[activeTable];
+      if (st && st.kind === "tavla" && t3dApi()) t3dApi().setHighlights(tavlaTargets(st, id === "bar" ? -1 : Number(String(id).slice(1))));
+      if (st && st.kind === "pisti") t3dEl.classList.add("is-dragging");
+    },
+    onHover: () => {},
+    onDrop: (id, target) => {
+      const st = states[activeTable];
+      if (t3dApi()) t3dApi().setHighlights([]);
+      t3dEl.classList.remove("is-dragging");
+      if (!st || !target) return;
+      if (st.kind === "pisti") {
+        if (target.kind === "floor") playPistiCard(id);
+        return;
+      }
+      const from = id === "bar" ? -1 : Number(String(id).slice(1));
+      const legal = tavlaTargets(st, from);
+      if (target.kind === "point" && legal.includes(target.index)) playTavla(from, target.index);
+      else if (target.kind === "off" && legal.includes(100)) playTavla(from, 100);
+    },
+    onCancel: () => {
+      if (t3dApi()) t3dApi().setHighlights([]);
+      t3dEl.classList.remove("is-dragging");
+    },
+    onDouble: (id) => {
+      const st = states[activeTable];
+      if (!st) return;
+      if (st.kind === "pisti") { playPistiCard(id); return; }
+      const from = id === "bar" ? -1 : Number(String(id).slice(1));
+      const legal = tavlaTargets(st, from);
+      if (legal.length) playTavla(from, legal[0]);
+    },
+  };
+
+  function enableT3d(kind) {
+    const api = t3dApi();
+    if (t3dMode || preferLegacyTable || !api || !api.available() || !api.mount(kind)) return false;
+    api.setCallbacks(t3dCallbacks);
+    t3dMode = true;
+    t3dKind = kind;
+    t3dEl.hidden = false;
+    t3dEl.classList.remove("hidden");
+    t3dEl.dataset.kind = kind;
+    document.body.classList.add("is-t3d-open");
+    showHud(false);
+    hideJoinBar();
+    if (typeof window.bcdLockTableControls === "function") window.bcdLockTableControls(true);
+    return true;
+  }
+
+  function disableT3d() {
+    if (!t3dMode) return;
+    t3dMode = false;
+    t3dKind = "";
+    const api = t3dApi();
+    if (api) {
+      api.cancelDrag();
+      api.unmount();
+    }
+    t3dEl.hidden = true;
+    t3dEl.classList.add("hidden");
+    document.body.classList.remove("is-t3d-open");
+  }
+
+  function paintT3dSeat(el, state, seat) {
+    if (!el) return;
+    const player = seat != null ? (state.players || [])[seat] : null;
+    el.hidden = !player;
+    if (!player) return;
+    const pub = state.public || {};
+    const strong = el.querySelector("strong");
+    const span = el.querySelector("span");
+    el.querySelector(".okey-avatar").textContent = (player.name || "?").slice(0, 1).toUpperCase();
+    strong.textContent = player.name || "Oyuncu";
+    el.classList.toggle("is-turn", state.turn === seat);
+    const score = (state.scores && state.scores[player.id]) != null ? state.scores[player.id] : 0;
+    if (state.kind === "pisti") {
+      const taken = ((pub.taken_counts || {})[player.id]);
+      span.textContent = ((pub.hand_counts || {})[player.id] || 0) + " kart · " + score + "p" + (taken != null ? "" : "");
+    } else {
+      span.textContent = "Toplanan " + (((pub.off || {})[player.id]) || 0) + " · Bar " + (((pub.bar || {})[player.id]) || 0);
+    }
+  }
+
+  function paintT3d(state) {
+    const pub = state.public || {};
+    const rel = (seat) => (((seat - (state.you || 0)) % 4) + 4) % 4;
+    const slots = { top: null, left: null, right: null, you: state.you };
+    (state.players || []).forEach((player, seat) => {
+      if (!player || seat === state.you) return;
+      if (state.kind === "tavla") slots.top = seat;
+      else slots[{ 1: "right", 2: "top", 3: "left" }[rel(seat)]] = seat;
+    });
+    Object.keys(slots).forEach((key) => paintT3dSeat(t3dEl.querySelector('.t3d-seat[data-rel="' + key + '"]'), state, slots[key]));
+    const myTurn = state.turn === state.you;
+    const turnSeat = (state.players || [])[state.turn];
+    document.getElementById("t3d-title").textContent = state.kind === "pisti" ? "Pişti" : "Tavla";
+    const roll = document.getElementById("t3d-roll");
+    if (state.kind === "pisti") {
+      document.getElementById("t3d-meta").textContent = "Deste " + (pub.stock_left || 0) + " · Orta " + ((pub.floor || []).length);
+      document.getElementById("t3d-turn").textContent = myTurn ? "Sıra sende — kartı ortaya sürükle" : "Sıra: " + (turnSeat ? turnSeat.name : "—");
+      roll.hidden = true;
+    } else {
+      const left = (pub.moves_left || []).join(" · ");
+      document.getElementById("t3d-meta").textContent = pub.dice && pub.dice.length ? "Zar " + pub.dice.join(" - ") + (left ? " · kalan " + left : "") : "";
+      const phase = pub.turn_phase === "roll" ? "Zar at" : "Pulunu sürükle";
+      document.getElementById("t3d-turn").textContent = myTurn ? "Sıra sende — " + phase : "Sıra: " + (turnSeat ? turnSeat.name : "—");
+      roll.hidden = false;
+      roll.disabled = !(myTurn && pub.turn_phase === "roll");
+      roll.classList.toggle("is-hot", myTurn && pub.turn_phase === "roll");
+    }
+    const view = document.getElementById("t3d-view");
+    view.textContent = preferLegacyTable ? "Yeni Görünüm" : "Eski Görünüm";
+    if (t3dApi()) {
+      t3dApi().setState(state);
+      if (state.kind === "tavla" && !(t3dApi().isDragging())) t3dApi().setHighlights([]);
+    }
+  }
+
   function paintHud() {
     const state = states[activeTable];
     if (state && state.kind === "okey101") return; // tam ekran masa (okey101.js) kendi arayüzünü çizer
     if (!state || state.phase !== "play") disableRackMode();
+    if (!state || state.phase !== "play" || !isT3dKind(state)) disableT3d();
+    if (isT3dKind(state) && state.phase === "play") {
+      if (!t3dMode || t3dKind !== state.kind) { disableT3d(); enableT3d(state.kind); }
+      if (t3dMode) {
+        paintT3d(state);
+        return;
+      }
+    }
     if (!state) {
       showHud(false);
       okeyBoard.hidden = true;
@@ -1104,6 +1309,8 @@
     hudSeries.hidden = true;
     hudPairs.hidden = true;
     hudRoll.hidden = state.kind !== "tavla";
+    const hudView = document.getElementById("game-hud-view");
+    if (hudView) hudView.hidden = !(isT3dKind(state) && preferLegacyTable && t3dApi() && t3dApi().available());
     if (typeof window.bcdSyncGamePlay === "function") {
       window.bcdSyncGamePlay(state, activeSlot || offered || "masa1");
     }
@@ -1203,6 +1410,7 @@
 
   function leavePlay() {
     disableRackMode();
+    disableT3d();
     if (window.bcdOkey101) window.bcdOkey101.close();
     if (activeTable) send({ type: "game", action: "leave", table_id: activeTable });
     showHud(false);
@@ -1238,6 +1446,19 @@
   document.getElementById("okey-btn-discard")?.addEventListener("click", () => discardTile(selectedTileId));
   document.getElementById("okey-btn-finish").addEventListener("click", () => requestFinish());
   document.getElementById("okey-btn-leave").addEventListener("click", leavePlay);
+  document.getElementById("t3d-roll").addEventListener("click", () => send({ type: "game", action: "move", table_id: activeTable, step: "roll" }));
+  document.getElementById("t3d-leave").addEventListener("click", leavePlay);
+  document.getElementById("game-hud-view").addEventListener("click", () => { preferLegacyTable = false; paintHud(); });
+  document.getElementById("t3d-view").addEventListener("click", () => {
+    preferLegacyTable = !preferLegacyTable;
+    if (preferLegacyTable) disableT3d();
+    paintHud();
+  });
+  window.addEventListener("resize", () => {
+    if (t3dMode && t3dApi()) t3dApi().refit();
+    if (rackMode && rack3d()) rack3d().refit();
+  });
+  window.bcdTable3DState = { mode: () => (t3dMode ? "t3d:" + t3dKind : "legacy"), targets: (from) => { const st = states[activeTable]; return st ? tavlaTargets(st, from) : []; } };
   document.getElementById("okey-btn-view")?.addEventListener("click", () => {
     preferLegacy = !preferLegacy;
     if (preferLegacy) disableRackMode();
@@ -1284,6 +1505,7 @@
   window.bcdOpenTableSetup = openSetup;
   window.bcdOnLeaveGameTable = () => {
     disableRackMode();
+    disableT3d();
     if (activeTable) send({ type: "game", action: "leave", table_id: activeTable });
     showHud(false);
     okeyBoard.hidden = true;

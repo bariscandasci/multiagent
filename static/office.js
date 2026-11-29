@@ -3,6 +3,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { CSS2DObject, CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer.js";
 import { CSS3DObject, CSS3DRenderer } from "three/addons/renderers/CSS3DRenderer.js";
 import { createOkey101Rack } from "/okey101_3d.js?v=20261129-2";
+import { createPisti3D, createTavla3D } from "/table3d_games.js?v=20261129-1";
 
 const HOME = {
   position: new THREE.Vector3(1.2, 3.2, 6.4),
@@ -1760,11 +1761,19 @@ let okey101Rack = null;
 
 // Kadraj ayarları: fill = ıstaka genişliğinin tuvale oranı, elevation = ıstaka merkezine bakış açısı (derece, aşağı),
 // frac = ıstaka merkezinin tuval yüksekliğindeki konumu (0 üst, 1 alt; alt %15 ve üst bindirme için boş kalır).
-const okey101Rig = { fill: 0.76, elevation: 40, frac: 0.79 };
+const okey101RigDefault = { fill: 0.76, elevation: 40, frac: 0.79 };
+const okey101Rig = okey101RigDefault;
 
-function okey101CameraRig() {
+// Pişti / Tavla 3D masa (static/table3d_games.js); kadraj ayarları oyuna göre.
+const table3dInst = {};
+let table3dMod = null;
+let table3dKind = "";
+const table3dRigs = { pisti: { fill: 0.8, elevation: 50, frac: 0.5 }, tavla: { fill: 0.9, elevation: 64, frac: 0.5 } };
+
+function okey101CameraRig(geometry, rigValues) {
   if (!tableCam || !camera) return null;
-  const g = okey101Rack.geometry;
+  const g = geometry || okey101Rack.geometry;
+  const okey101Rig = rigValues || okey101RigDefault;
   const aspect = Math.max(0.7, (renderer && renderer.domElement.clientWidth / Math.max(1, renderer.domElement.clientHeight)) || 1.6);
   const vfov = THREE.MathUtils.degToRad(camera.fov);
   const tanH = Math.tan(vfov / 2) * aspect;
@@ -1786,7 +1795,12 @@ function setTableCameraProfile(profile) {
   const dir = tableCam.seatDir;
   let eye;
   let look;
-  if (profile === "rack3d" && okey101Rack) {
+  if (profile === "table3d" && table3dMod) {
+    const rig = okey101CameraRig(table3dMod.geometry, table3dRigs[table3dKind]);
+    if (!rig) return false;
+    eye = new THREE.Vector3(def.x + dir.x * rig.eye.back, rig.eye.y, def.z + dir.z * rig.eye.back);
+    look = new THREE.Vector3(def.x + dir.x * rig.look.back, rig.look.y, def.z + dir.z * rig.look.back);
+  } else if (profile === "rack3d" && okey101Rack) {
     const rig = okey101CameraRig();
     if (!rig) return false;
     eye = new THREE.Vector3(def.x + dir.x * rig.eye.back, rig.eye.y, def.z + dir.z * rig.eye.back);
@@ -1829,6 +1843,40 @@ window.bcdOkey101Rack = {
   canvasRect: () => (renderer ? renderer.domElement.getBoundingClientRect() : null),
   slotScreenPoint: (index) => (okey101Rack ? okey101Rack.slotScreenPoint(index) : null),
   stats: () => (okey101Rack ? okey101Rack.stats() : null),
+};
+
+window.bcdTable3D = {
+  available: () => Boolean(tableCamActive && tableCam && camera && renderer && officeVisible()),
+  mount(kind) {
+    if (!tableCamActive || !tableCam || (kind !== "pisti" && kind !== "tavla")) return false;
+    const meta = gameTableMeta[tableCam.slotId];
+    if (!meta || !meta.group) return false;
+    clearGamePlay();
+    if (table3dMod) table3dMod.unmount();
+    if (!table3dInst[kind]) {
+      const c = { canvas: renderer.domElement, getCamera: () => camera };
+      table3dInst[kind] = kind === "pisti" ? createPisti3D(c) : createTavla3D(c);
+    }
+    table3dMod = table3dInst[kind];
+    table3dKind = kind;
+    table3dMod.mount(meta.group, Math.atan2(tableCam.seatDir.x, tableCam.seatDir.z));
+    return setTableCameraProfile("table3d");
+  },
+  unmount() {
+    if (table3dMod) table3dMod.unmount();
+    table3dMod = null;
+    table3dKind = "";
+    setTableCameraProfile("default");
+  },
+  refit: () => setTableCameraProfile(table3dMod ? "table3d" : (tableCam && tableCam.profile === "rack3d" ? "rack3d" : "default")),
+  tune(values) { Object.assign(table3dRigs[table3dKind] || {}, values || {}); return setTableCameraProfile("table3d"); },
+  setState: (state) => { if (table3dMod) table3dMod.setState(state); },
+  setHighlights: (targets) => { if (table3dMod && table3dMod.setHighlights) table3dMod.setHighlights(targets); },
+  setCallbacks: (callbacks) => { if (table3dMod) table3dMod.setCallbacks(callbacks); },
+  cancelDrag: () => { if (table3dMod) table3dMod.cancelDrag(); },
+  isDragging: () => Boolean(table3dMod && table3dMod.dragging),
+  canvasRect: () => (renderer ? renderer.domElement.getBoundingClientRect() : null),
+  mod: () => table3dMod,
 };
 
 window.bcdSitAtGameTable = sitAtGameTable;
@@ -2355,6 +2403,7 @@ function syncGamePlay(state, slotId) {
     syncTableOccupants(slotId, state);
     return;
   }
+  if (state.table3d) return; // Pişti/Tavla ortak 3D masada (table3d_games.js) çizilir
   if (state.kind === "pisti") buildPistiPlay(group, state);
   else if (state.kind === "tavla") buildTavlaPlay(group, state);
 }
