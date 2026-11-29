@@ -255,7 +255,7 @@
       .iso-bob, .iso-arm, .iso-screen, .role-dot { animation: none !important; }
     }
   </style>
-  <link rel="stylesheet" href="/style.css?v=20261129-27">
+  <link rel="stylesheet" href="/style.css?v=20261129-28">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Comic+Neue:wght@700&family=Orbitron:wght@700&family=Pacifico&family=Permanent+Marker&family=Press+Start+2P&family=Roboto+Mono:wght@700&family=UnifrakturCook:wght@700&display=swap">
 </head>
 <body data-mode="team" class="members-off">
@@ -356,14 +356,16 @@
             </div>
             <p id="room-note" class="px-2 text-[11px] text-zinc-500" role="status"></p>
           </div>
-          <div id="pane-discover" class="hidden discover-pane">
-            <p class="discover-pane-title">Keşfet &amp; Akış</p>
-            <button class="nav-btn" type="button" data-feed-nav="feed"><i data-lucide="radio" class="h-4 w-4"></i> Ana Akış</button>
-            <button class="nav-btn" type="button" data-feed-nav="mine"><i data-lucide="user" class="h-4 w-4"></i> Gönderilerim</button>
-            <button class="nav-btn" type="button" data-feed-nav="notes"><i data-lucide="notebook-pen" class="h-4 w-4"></i> Kişisel Notlar</button>
-            <button class="nav-btn" type="button" data-feed-nav="communities" data-discover-tab="communities"><i data-lucide="compass" class="h-4 w-4"></i> Topluluklar &amp; Temalar</button>
-            <button class="nav-btn" type="button" data-feed-nav="themes" data-discover-tab="themes"><i data-lucide="palette" class="h-4 w-4"></i> Temalar</button>
-            <button class="nav-btn" type="button" data-feed-nav="bots"><i data-lucide="bot" class="h-4 w-4"></i> Bot Sistemi</button>
+          <div id="pane-discover" class="hidden discover-pane feed-nav-pane">
+            <p class="discover-pane-title feed-nav-brand">Akış</p>
+            <button class="nav-btn feed-nav-item is-on" type="button" data-feed-nav="feed"><span class="feed-nav-ico" aria-hidden="true">🏠</span> Ana akış</button>
+            <button class="nav-btn feed-nav-item" type="button" data-feed-nav="mine"><span class="feed-nav-ico" aria-hidden="true">📄</span> Gönderileriniz</button>
+            <button class="nav-btn feed-nav-item" type="button" data-feed-nav="notes"><span class="feed-nav-ico" aria-hidden="true">📝</span> Kişisel notlar</button>
+            <button class="nav-btn feed-nav-item" type="button" data-feed-nav="plus" title="BCD Plus"><span class="feed-nav-ico" aria-hidden="true">✦</span> Plus</button>
+            <button class="nav-btn feed-nav-item" type="button" data-feed-nav="themes" data-discover-tab="themes"><span class="feed-nav-ico" aria-hidden="true">🛒</span> Mağaza</button>
+            <button class="nav-btn feed-nav-item" type="button" data-feed-nav="rank" id="week-rank-feed"><span class="feed-nav-ico" aria-hidden="true">🏆</span> Sıralama <em class="feed-nav-new">YENİ</em></button>
+            <button class="nav-btn feed-nav-item" type="button" data-feed-nav="bots"><span class="feed-nav-ico" aria-hidden="true">🤖</span> Bot Sistemi</button>
+            <button class="nav-btn feed-nav-item feed-nav-muted" type="button" data-feed-nav="communities" data-discover-tab="communities"><span class="feed-nav-ico" aria-hidden="true">🧭</span> Topluluklar</button>
           </div>
           <div id="pane-dm" class="hidden">
             <p class="side-kicker">Ana Sayfa</p>
@@ -899,39 +901,42 @@
         <section id="view-feed" class="hidden feed-stage" aria-label="Sosyal Akış">
           <div class="feed-layout">
             <div id="feed-main-col" class="feed-main">
+              <nav class="feed-tabs" aria-label="Akış sekmeleri">
+                <button type="button" class="is-on" data-feed-tab="all">Akış</button>
+                <button type="button" data-feed-tab="discover">Keşfet</button>
+                <button type="button" data-feed-tab="following">Takip ettiklerin</button>
+                <button type="button" data-feed-tab="reels">Reels</button>
+                <button id="feed-refresh" class="feed-refresh" type="button" title="Yenile" aria-label="Yenile">↻</button>
+              </nav>
               <div class="feed-composer">
                 <div class="feed-composer-top">
                   <span id="feed-me-avatar" class="avatar feed-avatar" aria-hidden="true">B</span>
                   <textarea id="feed-composer-text" rows="2" maxlength="4000" placeholder="Neler oluyor?" aria-label="Gönderi metni"></textarea>
                 </div>
                 <div id="feed-media-preview" class="feed-media-preview" hidden></div>
-                <input id="feed-link-url" class="feed-link-input" type="url" placeholder="YouTube veya bağlantı (isteğe bağlı)" aria-label="Bağlantı">
+                <input id="feed-link-url" class="feed-link-input" type="url" placeholder="YouTube veya medya bağlantısı" aria-label="Bağlantı">
                 <div id="feed-topic-picker" class="feed-topic-picker" aria-label="Konu seç"></div>
                 <div class="feed-composer-tools">
-                  <button id="feed-media-btn" type="button" title="Görsel yükle">🖼</button>
+                  <button id="feed-media-btn" type="button" title="Görsel / video">🖼</button>
                   <input id="feed-media-input" type="file" accept="image/*,video/*" hidden>
                   <button id="feed-emoji-btn" type="button" title="Emoji">😊</button>
+                  <button id="feed-gif-btn" type="button" title="GIF">GIF</button>
+                  <button id="feed-poll-btn" type="button" title="Anket">📊</button>
+                  <div class="feed-sorts" hidden>
+                    <button type="button" data-feed-sort="popular">Popüler</button>
+                    <button type="button" class="is-on" data-feed-sort="new">En Yeni</button>
+                  </div>
                   <button id="feed-publish" class="feed-publish" type="button">Paylaş</button>
                 </div>
               </div>
-              <div class="feed-toolbar">
-                <div class="feed-tabs">
-                  <button type="button" class="is-on" data-feed-tab="all">Akış</button>
-                  <button type="button" data-feed-tab="discover">Keşfet</button>
-                  <button type="button" data-feed-tab="following">Takip Ettiklerin</button>
-                  <button id="feed-refresh" type="button" title="Yenile" aria-label="Yenile">↻</button>
-                </div>
-                <div class="feed-sorts">
-                  <button type="button" data-feed-sort="popular">Popüler</button>
-                  <button type="button" class="is-on" data-feed-sort="new">En Yeni</button>
-                </div>
-                <button id="feed-new-pill" class="feed-new-pill" type="button" hidden>↑ Yeni gönderileri göster</button>
+              <div class="feed-pill-row">
+                <button id="feed-new-pill" class="feed-new-pill" type="button" hidden>Yeni gönderileri göster</button>
               </div>
               <div id="feed-list" class="feed-list" aria-live="polite"></div>
             </div>
             <div id="feed-notes-panel" class="feed-notes" hidden>
-              <h2>Kişisel Notlar</h2>
-              <p>Hızlı karalama alanı — yalnızca sende kalır.</p>
+              <h2>Kişisel notlar</h2>
+              <p>Hızlı karalama — yalnızca sende kalır.</p>
               <textarea id="feed-notes-text" rows="16" maxlength="8000" placeholder="Notlarını buraya yaz…"></textarea>
               <button id="feed-notes-save" class="feed-publish" type="button">Kaydet</button>
             </div>
@@ -941,11 +946,11 @@
                 <div id="feed-topics-grid" class="feed-topics-grid"></div>
               </section>
               <section class="feed-side-card">
-                <h3>Önerilen Sunucular</h3>
+                <h3>Önerilen sunucular</h3>
                 <div id="feed-suggested-servers" class="feed-suggest-list"></div>
               </section>
               <section class="feed-side-card">
-                <h3>Önerilen Kullanıcılar</h3>
+                <h3>Önerilen kullanıcılar</h3>
                 <div id="feed-suggested-users" class="feed-suggest-list"></div>
               </section>
             </aside>
@@ -3520,7 +3525,7 @@
   <script src="/okey101.js?v=20261129-3"></script>
   <script src="/games.js?v=20261129-28"></script>
   <script src="/social.js?v=20261129-26"></script>
-  <script src="/feed.js?v=20261129-27"></script>
+  <script src="/feed.js?v=20261129-28"></script>
   <script src="/sharepop.js?v=20261128-2"></script>
   <script src="/peercard.js?v=20261128-3"></script>
   <script src="/settings.js?v=20261129-07"></script>

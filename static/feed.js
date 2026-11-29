@@ -1,6 +1,22 @@
 (function () {
-  // Akış & Keşfet: 3 sütunlu sosyal medya görünümü.
-  const TOPICS = ["Teknoloji", "Yazılım", "Oyun", "Müzik", "Eğitim", "Mizah", "Tasarım", "3D Ofis", "Spor", "Bilim"];
+  // Akış & Keşfet: Micup tarzı 3 sütunlu görünüm.
+  const TOPIC_ITEMS = [
+    { id: "Futbol", icon: "⚽" },
+    { id: "Basketbol", icon: "🏀" },
+    { id: "Valorant", icon: "🔫" },
+    { id: "CS2", icon: "💥" },
+    { id: "LoL", icon: "🎮" },
+    { id: "Oyun", icon: "🕹" },
+    { id: "Müzik", icon: "🎵" },
+    { id: "Dizi & Film", icon: "🎬" },
+    { id: "Yazılım", icon: "💻" },
+    { id: "Teknoloji", icon: "📡" },
+    { id: "Mizah", icon: "😂" },
+    { id: "Hayvanlar", icon: "🐾" },
+    { id: "Eğitim", icon: "📚" },
+    { id: "3D Ofis", icon: "🏢" },
+  ];
+  const TOPICS = TOPIC_ITEMS.map((t) => t.id);
   const state = {
     tab: "all",
     sort: "new",
@@ -51,6 +67,13 @@
     return Math.floor(sec / 86400) + " g";
   }
 
+  function formatCount(n) {
+    const v = Number(n) || 0;
+    if (v >= 10000) return Math.round(v / 1000) + "B";
+    if (v >= 1000) return (v / 1000).toFixed(1).replace(/\.0$/, "") + "B";
+    return String(v.toLocaleString("tr-TR"));
+  }
+
   function avatarNode(person) {
     const face = el("span", "avatar feed-avatar");
     if (window.bcdAvatar) window.bcdAvatar(face, { name: person.name || person.username, avatarUrl: person.avatar });
@@ -65,35 +88,33 @@
     });
     const notes = document.getElementById("feed-notes-panel");
     const main = document.getElementById("feed-main-col");
+    const side = document.querySelector(".feed-side");
     if (notes) notes.hidden = name !== "notes";
     if (main) main.hidden = name === "notes";
+    if (side) side.hidden = name === "notes";
     if (name === "notes") loadNotes();
     if (name === "feed" || name === "mine") {
       state.tab = name === "mine" ? "mine" : "all";
       refresh();
     }
+    if (name === "plus") {
+      toast("BCD Plus yakında — demo takviye için topluluk çubuğunu kullan.");
+      return;
+    }
+    if (name === "rank") {
+      const rank = document.getElementById("week-rank");
+      if (rank) rank.click();
+      else toast("Sıralama paneli açılıyor…");
+      return;
+    }
     if (name === "communities" && window.showView) {
       window.showView("discover");
-      document.querySelectorAll("[data-discover-tab]").forEach((b) => {
-        const on = b.dataset.discoverTab === "communities";
-        b.classList.toggle("is-on", on);
-      });
-      const body = document.getElementById("discover-body");
-      const themes = document.getElementById("discover-themes");
-      if (body) body.hidden = false;
-      if (themes) themes.hidden = true;
+      if (window.bcdShowDiscoverTab) window.bcdShowDiscoverTab("communities");
       if (window.bcdLoadDiscover) window.bcdLoadDiscover();
     }
     if (name === "themes" && window.showView) {
       window.showView("discover");
-      document.querySelectorAll("[data-discover-tab]").forEach((b) => {
-        const on = b.dataset.discoverTab === "themes";
-        b.classList.toggle("is-on", on);
-      });
-      const body = document.getElementById("discover-body");
-      const themes = document.getElementById("discover-themes");
-      if (body) body.hidden = true;
-      if (themes) themes.hidden = false;
+      if (window.bcdShowDiscoverTab) window.bcdShowDiscoverTab("themes");
       if (window.bcdPaintThemes) window.bcdPaintThemes();
     }
     if (name === "bots" && window.showView) window.showView("bots");
@@ -103,10 +124,10 @@
     const wrap = document.getElementById("feed-topic-picker");
     if (!wrap) return;
     wrap.replaceChildren();
-    TOPICS.slice(0, 7).forEach((topic) => {
-      const btn = el("button", "feed-topic-chip", "#" + topic);
+    TOPIC_ITEMS.slice(0, 8).forEach((topic) => {
+      const btn = el("button", "feed-topic-chip", topic.icon + " " + topic.id);
       btn.type = "button";
-      btn.dataset.topic = topic;
+      btn.dataset.topic = topic.id;
       btn.addEventListener("click", () => {
         wrap.querySelectorAll(".feed-topic-chip").forEach((n) => n.classList.remove("is-on"));
         btn.classList.add("is-on");
@@ -124,11 +145,12 @@
     const grid = document.getElementById("feed-topics-grid");
     if (!grid) return;
     grid.replaceChildren();
-    (state.suggestions.topics || TOPICS).forEach((topic) => {
-      const btn = el("button", "feed-side-topic" + (state.topic === topic ? " is-on" : ""), topic);
+    TOPIC_ITEMS.forEach((topic) => {
+      const btn = el("button", "feed-side-topic" + (state.topic === topic.id ? " is-on" : ""));
       btn.type = "button";
+      btn.append(el("span", "feed-side-topic-ico", topic.icon), document.createTextNode(topic.id));
       btn.addEventListener("click", () => {
-        state.topic = state.topic === topic ? "" : topic;
+        state.topic = state.topic === topic.id ? "" : topic.id;
         paintSideTopics();
         refresh();
       });
@@ -319,21 +341,25 @@
     if (inv) card.append(inv);
 
     const bar = el("div", "feed-card-bar");
-    const like = el("button", "feed-action" + (post.liked ? " is-on" : ""), "♥ " + (post.likes || 0));
+    const like = el("button", "feed-action" + (post.liked ? " is-on" : ""));
     like.type = "button";
+    like.innerHTML = "<span>♡</span><em>" + (post.likes || 0) + "</em>";
     like.addEventListener("click", async () => {
       try {
         const result = await api("/api/feed/" + encodeURIComponent(post.id) + "/like", { method: "POST" });
         post.liked = result.liked;
         post.likes = result.likes;
-        like.textContent = "♥ " + post.likes;
+        like.innerHTML = "<span>" + (post.liked ? "♥" : "♡") + "</span><em>" + post.likes + "</em>";
         like.classList.toggle("is-on", post.liked);
       } catch (error) { toast(error.message); }
     });
-    const comment = el("button", "feed-action", "💬 " + (post.comments || 0));
+    const comment = el("button", "feed-action");
     comment.type = "button";
-    const share = el("button", "feed-action", "↗ Paylaş");
+    comment.innerHTML = "<span>💬</span><em>" + (post.comments || 0) + "</em>";
+    const share = el("button", "feed-action");
     share.type = "button";
+    share.innerHTML = "<span>↗</span>";
+    share.title = "Paylaş / bağlantı kopyala";
     share.addEventListener("click", async () => {
       const url = location.origin + "/app?feed=" + encodeURIComponent(post.id);
       try {
@@ -341,7 +367,7 @@
         toast("Bağlantı kopyalandı.");
       } catch (_) { toast(url); }
     });
-    const views = el("span", "feed-views", "👁 " + (post.views || 0));
+    const views = el("span", "feed-views", formatCount(post.views || 0) + " görüntülenme");
     bar.append(like, comment, share, views);
     card.append(bar);
 
@@ -366,7 +392,7 @@
         });
         input.value = "";
         post.comments = (post.comments || 0) + 1;
-        comment.textContent = "💬 " + post.comments;
+        comment.innerHTML = "<span>💬</span><em>" + post.comments + "</em>";
         list.append(renderComment(created));
       } catch (error) { toast(error.message); }
     });
@@ -414,7 +440,13 @@
 
   function paintTabs() {
     document.querySelectorAll("[data-feed-tab]").forEach((btn) => {
-      btn.classList.toggle("is-on", btn.dataset.feedTab === state.tab);
+      const t = btn.dataset.feedTab;
+      let on = false;
+      if (t === "all") on = state.tab === "all" && state.sort === "new";
+      else if (t === "discover") on = state.tab === "all" && state.sort === "popular";
+      else if (t === "following") on = state.tab === "following";
+      else if (t === "mine") on = state.tab === "mine";
+      btn.classList.toggle("is-on", on);
     });
     document.querySelectorAll("[data-feed-sort]").forEach((btn) => {
       btn.classList.toggle("is-on", btn.dataset.feedSort === state.sort);
@@ -526,10 +558,23 @@
     });
     document.querySelectorAll("[data-feed-tab]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        state.tab = btn.dataset.feedTab;
-        if (state.tab === "discover") state.topic = state.topic || "";
+        const tab = btn.dataset.feedTab;
+        if (tab === "reels") {
+          toast("Reels yakında — şimdilik akış videolarını izleyebilirsin.");
+          return;
+        }
+        state.tab = tab === "discover" ? "all" : tab;
+        if (tab === "discover") state.sort = "popular";
+        if (tab === "all") state.sort = "new";
         refresh();
       });
+    });
+    document.getElementById("feed-gif-btn")?.addEventListener("click", () => {
+      const link = document.getElementById("feed-link-url");
+      if (link) { link.focus(); link.placeholder = "GIF / medya URL yapıştır"; }
+    });
+    document.getElementById("feed-poll-btn")?.addEventListener("click", () => {
+      toast("Anket özelliği yakında.");
     });
     document.querySelectorAll("[data-feed-sort]").forEach((btn) => {
       btn.addEventListener("click", () => {
