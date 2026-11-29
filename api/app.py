@@ -722,6 +722,10 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     def feed_client() -> FileResponse:
         return FileResponse(ROOT / "static" / "feed.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
 
+    @app.get("/topic-badges.js", include_in_schema=False)
+    def topic_badges_script() -> FileResponse:
+        return FileResponse(ROOT / "static" / "topic-badges.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
     @app.get("/communities.js", include_in_schema=False)
     def communities_script() -> FileResponse:
         return FileResponse(ROOT / "static" / "communities.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})

@@ -363,7 +363,7 @@
             <button class="nav-btn feed-nav-item" type="button" data-feed-nav="mine"><span class="feed-nav-ico" aria-hidden="true">📄</span> Gönderileriniz</button>
             <button class="nav-btn feed-nav-item" type="button" data-feed-nav="notes"><span class="feed-nav-ico" aria-hidden="true">📝</span> Kişisel notlar</button>
             <button class="nav-btn feed-nav-item" type="button" data-feed-nav="plus" title="BCD Plus"><span class="feed-nav-ico" aria-hidden="true">✦</span> Plus</button>
-            <button class="nav-btn feed-nav-item" type="button" data-feed-nav="themes" data-discover-tab="themes"><span class="feed-nav-ico" aria-hidden="true">🛒</span> Mağaza</button>
+            <button class="nav-btn feed-nav-item" type="button" data-feed-nav="themes" data-discover-tab="themes"><span class="feed-nav-ico" aria-hidden="true">🎨</span> Temalar</button>
             <button class="nav-btn feed-nav-item" type="button" data-feed-nav="rank" id="week-rank-feed"><span class="feed-nav-ico" aria-hidden="true">🏆</span> Sıralama <em class="feed-nav-new">YENİ</em></button>
             <button class="nav-btn feed-nav-item" type="button" data-feed-nav="bots"><span class="feed-nav-ico" aria-hidden="true">🤖</span> Bot Sistemi</button>
             <button class="nav-btn feed-nav-item feed-nav-muted" type="button" data-feed-nav="communities" data-discover-tab="communities"><span class="feed-nav-ico" aria-hidden="true">🧭</span> Topluluklar</button>
@@ -906,7 +906,7 @@
                 <button type="button" class="is-on" data-feed-tab="all">Akış</button>
                 <button type="button" data-feed-tab="discover">Keşfet</button>
                 <button type="button" data-feed-tab="following">Takip ettiklerin</button>
-                <button type="button" data-feed-tab="reels">Reels</button>
+                <button type="button" data-feed-tab="reels">Videolar</button>
                 <button id="feed-refresh" class="feed-refresh" type="button" title="Yenile" aria-label="Yenile">↻</button>
               </nav>
               <div class="feed-composer">
@@ -2676,7 +2676,8 @@
       if (name === "studio") loadStudio();
       if (name === "crm") loadCrm();
       if (name === "finance") loadLedger();
-      if (name === "bots" && window.bcdBots && window.bcdBots.show) { /* katalog bots.js bind ile yüklenir */ }
+      if (name === "bots" && window.bcdBots && window.bcdBots.reload) window.bcdBots.reload();
+      else if (name === "bots" && window.bcdBots && window.bcdBots.show) window.bcdBots.show({ skipView: true });
       if (name === "feed" && window.bcdFeed && window.bcdFeed.show) window.bcdFeed.show();
       if (name === "office" && window.mountOffice) window.mountOffice();
       if (name !== "office" && name !== "voice" && window.releaseOfficeMedia) window.releaseOfficeMedia();

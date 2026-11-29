@@ -939,32 +939,29 @@
     const manage = el("button", "boost-btn", "Takviyeleri yönet");
     manage.type = "button";
     manage.addEventListener("click", () => {
-      const inv = boostInventory();
-      toast("Kullanılabilir takviye: " + inv + " · Bu sunucu: " + info.count);
+      toast("Bu sunucu: " + info.count + " takviye · Seviye " + info.level
+        + (info.level < 3 ? (" · Sonraki: " + Math.max(0, info.next - info.count) + " kaldı") : " · Maksimum seviye"));
     });
-    const buy = el("button", "boost-btn boost-btn-pink", "Takviye satın al · 49,99 TL");
+    const buy = el("button", "boost-btn boost-btn-pink", "Takviye uygula");
     buy.type = "button";
     buy.addEventListener("click", async () => {
-      setBoostInventory(boostInventory() + 1);
-      toast("Demo: 1 takviye hesabınıza eklendi.");
-      await applyBoostToServer(1);
+      await applyBoostToServer(1, { grant: true });
     });
-    const plus = el("button", "boost-btn boost-btn-ghost", "BCD Plus edin");
+    const plus = el("button", "boost-btn boost-btn-ghost", "BCD Plus ile 2 takviye");
     plus.type = "button";
     plus.addEventListener("click", async () => {
-      setBoostInventory(boostInventory() + 2);
-      toast("Demo: BCD Plus ile 2 takviye tanımlandı.");
-      await applyBoostToServer(1);
+      await applyBoostToServer(2, { grant: true });
     });
     actions.append(manage, buy, plus);
     wrap.append(actions);
     card.append(wrap);
   }
 
-  async function applyBoostToServer(amount) {
+  async function applyBoostToServer(amount, opts) {
+    const grant = Boolean(opts && opts.grant);
     const inv = boostInventory();
-    if (inv < 1) {
-      toast("Önce takviye satın alın veya BCD Plus edinin (demo).");
+    if (!grant && inv < 1) {
+      toast("Önce takviye uygulayın veya BCD Plus ile ekleyin.");
       return;
     }
     try {
@@ -972,7 +969,7 @@
         method: "POST",
         body: { amount: Math.max(1, amount | 0) },
       });
-      setBoostInventory(Math.max(0, inv - 1));
+      if (!grant) setBoostInventory(Math.max(0, inv - Math.max(1, amount | 0)));
       state.detail = Object.assign({}, state.detail || {}, result);
       details.set(state.active, state.detail);
       const item = state.list.find((row) => row.id === state.active);

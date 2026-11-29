@@ -22,6 +22,12 @@
       "foot.product": "BCD Ofis", "foot.download": "İndir", "foot.security": "Güvenlik", "foot.faq": "Sık Sorulanlar", "foot.about": "Hakkımızda", "foot.open": "Tarayıcıda Aç",
       "foot.legal": "Yasal & İletişim", "foot.terms": "Kullanım Koşulları", "foot.privacy": "Gizlilik Politikası", "foot.rules": "Topluluk Kuralları", "foot.kvkk": "KVKK Aydınlatma Metni",
       "modal.close": "Kapat",
+      "nav.sections": "Sayfa bölümleri",
+      "mock.textCh": "Metin kanalları", "mock.voiceCh": "Sesli kanallar", "mock.msg1": "PR attım, bakabilir misiniz?", "mock.msg2": "Hemen bakıyorum 👍",
+      "mock.bot": "Müzik Botu", "mock.nowPlaying": "Şimdi çalıyor: Sancak — Gitme Kal Diyemedim", "mock.members": "Üyeler — 4",
+      "mock.online": "Çevrimiçi", "mock.idle": "Boşta", "mock.roomCap": "Yönetim Odası · 3 kişi", "mock.channels": "Kanallar",
+      "ios.title": "iPhone’a yükle", "ios.s1": "Safari ile bu siteyi aç.", "ios.s2": "Alttaki Paylaş düğmesine dokun.", "ios.s3": "Ana Ekrana Ekle → Ekle.",
+      "android.title": "Android’e yükle", "android.s1": "Chrome menüsünden Uygulamayı yükle / Ana ekrana ekle.", "android.s2": "İstem gelmezse aşağıdaki düğmeyle yüklemeyi dene.", "android.s3": "Kısayol oluşunca BCD Ofis doğrudan uygulamayı açar.", "android.install": "Şimdi Yükle",
       "legal.terms": "Kullanım Koşulları", "legal.termsBody": "BCD Ofis; sohbet, sesli odalar ve 3D çalışma alanları sunar. Hesabınızdan sorumlusunuz; yasa dışı içerik, taciz ve kötüye kullanım yasaktır. Hizmet “olduğu gibi” sunulur.",
       "legal.privacy": "Gizlilik Politikası", "legal.privacyBody": "Hesap, oturum ve tercih verilerinizi hizmeti işletmek için işleriz. Mesaj içerikleri topluluğunuzda saklanır. Verilerinizi silme talebi için hello@bcd.tech adresine yazabilirsiniz.",
       "legal.community": "Topluluk Kuralları", "legal.communityBody": "Saygılı olun, spam yapmayın, başkalarının gizliliğine dikkat edin. Moderasyon yetkisi topluluk yöneticilerindedir; ciddi ihlallerde erişim kısıtlanabilir.",
@@ -48,6 +54,12 @@
       "foot.product": "BCD Office", "foot.download": "Download", "foot.security": "Security", "foot.faq": "FAQ", "foot.about": "About", "foot.open": "Open in Browser",
       "foot.legal": "Legal & Contact", "foot.terms": "Terms of Use", "foot.privacy": "Privacy Policy", "foot.rules": "Community Guidelines", "foot.kvkk": "KVKK Notice",
       "modal.close": "Close",
+      "nav.sections": "Page sections",
+      "mock.textCh": "Text channels", "mock.voiceCh": "Voice channels", "mock.msg1": "I pushed a PR, can you review?", "mock.msg2": "Looking now 👍",
+      "mock.bot": "Music Bot", "mock.nowPlaying": "Now playing: Sancak — Gitme Kal Diyemedim", "mock.members": "Members — 4",
+      "mock.online": "Online", "mock.idle": "Idle", "mock.roomCap": "Ops Room · 3 people", "mock.channels": "Channels",
+      "ios.title": "Install on iPhone", "ios.s1": "Open this site in Safari.", "ios.s2": "Tap the Share button below.", "ios.s3": "Add to Home Screen → Add.",
+      "android.title": "Install on Android", "android.s1": "From Chrome menu: Install app / Add to Home Screen.", "android.s2": "If no prompt appears, try the button below.", "android.s3": "Once added, BCD Office opens like an app.", "android.install": "Install Now",
       "legal.terms": "Terms of Use", "legal.termsBody": "BCD Office provides chat, voice rooms and 3D workspaces. You are responsible for your account. Illegal content, harassment and abuse are prohibited.",
       "legal.privacy": "Privacy Policy", "legal.privacyBody": "We process account, session and preference data to run the service. Message content stays in your community. Contact hello@bcd.tech to request deletion.",
       "legal.community": "Community Guidelines", "legal.communityBody": "Be respectful, avoid spam, respect privacy. Moderators manage communities; serious violations may restrict access.",
@@ -75,9 +87,31 @@
     "dl.title": "Scarica BCD Office", "faq.title": "FAQ", "modal.close": "Chiudi", "foot.explore": "Esplora",
   });
   I18N.ar = Object.assign({}, I18N.en, {
-    "hero.title": "الجميع في نفس الغرفة.", "nav.download": "تحميل", "nav.faq": "أسئلة", "cta.title": "افتح غرفة وادعُ أصدقاءك.",
-    "dl.title": "حمّل BCD Office", "faq.title": "الأسئلة الشائعة", "modal.close": "إغلاق", "foot.explore": "استكشف",
+    "nav.rooms": "غرف ثلاثية الأبعاد", "nav.mobile": "الجوال", "nav.games": "ألعاب", "nav.download": "تحميل", "nav.faq": "أسئلة", "nav.cta": "تحميل ويندوز",
+    "hero.eyebrow": "BCD Office", "hero.title": "الجميع في نفس الغرفة.",
     "hero.lead": "قنوات صوتية ومكتب ثلاثي الأبعاد وألعاب وحالة لعب مباشرة — مكان واحد للعمل والدردشة واللعب.",
+    "hero.windows": "تحميل لويندوز (.exe)", "hero.mobile": "تطبيق الجوال (أندرويد / iOS)",
+    "feat1.title": "ادخل غرفة صوتية وتحدث.", "feat1.body": "التقِ في المكتب ثلاثي الأبعاد، شارك الشاشة، وشاهد معاً على جدار يوتيوب.",
+    "feat1.c1": "قنوات صوتية", "feat1.c2": "مشاركة الشاشة", "feat1.c3": "جدار يوتيوب",
+    "feat2.title": "دائماً معك على الجوال.", "feat2.body": "على iOS وأندرويد بدون انتظار المتجر: أدراج، شريط سفلي، أضف إلى الشاشة الرئيسية.",
+    "feat2.c1": "تثبيت PWA", "feat2.c2": "تنقل سفلي", "feat2.c3": "درج القنوات",
+    "feat3.title": "أظهر ما تلعبه فوراً.", "feat3.body": "تطبيق ويندوز يكتشف ألعاب Steam والكمبيوتر. العب 101 أوكي وبيشتي وطاولة النرد معاً.",
+    "feat3.c1": "Rich Presence", "feat3.c2": "101 أوكي", "feat3.c3": "بيشتي وطاولة",
+    "dl.title": "حمّل BCD Office", "dl.sub": "مثبت ويندوز أو تطبيق الجوال — كلاهما من هنا.",
+    "faq.title": "الأسئلة الشائعة", "faq.sub": "إجابات قصيرة عن التثبيت والجوال واكتشاف الألعاب.",
+    "cta.title": "افتح غرفة وادعُ أصدقاءك.", "cta.windows": "تحميل لويندوز (.exe)", "cta.mobile": "تثبيت تطبيق الجوال", "cta.web": "افتح في المتصفح",
+    "foot.blurb": "مساحة عمل للمجتمع والفريق مع الدردشة والصوت والغرف ثلاثية الأبعاد.",
+    "foot.explore": "استكشف", "foot.legal": "قانوني واتصال", "modal.close": "إغلاق",
+    "foot.terms": "شروط الاستخدام", "foot.privacy": "سياسة الخصوصية", "foot.rules": "قواعد المجتمع", "foot.kvkk": "إشعار KVKK",
+    "mock.textCh": "قنوات نصية", "mock.voiceCh": "قنوات صوتية", "mock.msg1": "أرسلت طلب سحب، هل يمكنك المراجعة؟", "mock.msg2": "أتابع الآن 👍",
+    "mock.bot": "بوت الموسيقى", "mock.nowPlaying": "الآن: Sancak — Gitme Kal Diyemedim", "mock.members": "الأعضاء — 4",
+    "mock.online": "متصل", "mock.idle": "خامل", "mock.roomCap": "غرفة الإدارة · 3 أشخاص", "mock.channels": "القنوات",
+    "ios.title": "التثبيت على iPhone", "ios.s1": "افتح هذا الموقع في Safari.", "ios.s2": "اضغط زر المشاركة بالأسفل.", "ios.s3": "أضف إلى الشاشة الرئيسية → إضافة.",
+    "android.title": "التثبيت على Android", "android.s1": "من قائمة Chrome: تثبيت التطبيق / إضافة إلى الشاشة الرئيسية.", "android.s2": "إن لم يظهر طلب، جرّب الزر أدناه.", "android.s3": "بعد الإضافة يفتح BCD Office كتطبيق.", "android.install": "ثبّت الآن",
+    "faq.a1": "ويندوز لاكتشاف الألعاب والشريط؛ PWA للجوال لإضافته للشاشة الرئيسية. كلاهما من هذه الصفحة.",
+    "faq.a2": "على أندرويد استخدم تثبيت التطبيق / إضافة للشاشة الرئيسية. على iPhone: Safari → مشاركة → إضافة للشاشة الرئيسية.",
+    "faq.a3": "يبقى تطبيق ويندوز في الشريط، يفحص عمليات الألعاب ويعرض «يلعب الآن» مع صور Steam.",
+    "faq.a4": "نعم. سجّل برمز دعوة وافتح غرفتك.",
   });
   I18N.ja = Object.assign({}, I18N.en, {
     "hero.title": "みんなが同じ部屋に。", "nav.download": "ダウンロード", "cta.title": "部屋を開いて友達を呼ぼう。",
@@ -96,10 +130,16 @@
     const code = I18N[lang] ? lang : "tr";
     document.documentElement.lang = code;
     document.documentElement.dir = code === "ar" ? "rtl" : "ltr";
+    document.title = "BCD Ofis — " + t(code, "hero.title").replace(/\.$/, "");
     document.querySelectorAll("[data-i18n]").forEach((node) => {
       const key = node.getAttribute("data-i18n");
       if (!key) return;
       node.textContent = t(code, key);
+    });
+    document.querySelectorAll("[data-i18n-aria]").forEach((node) => {
+      const key = node.getAttribute("data-i18n-aria");
+      if (!key) return;
+      node.setAttribute("aria-label", t(code, key));
     });
     document.querySelectorAll(".lang-bar [data-lang]").forEach((btn) => {
       btn.classList.toggle("is-on", btn.getAttribute("data-lang") === code);

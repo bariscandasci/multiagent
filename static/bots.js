@@ -45,8 +45,9 @@
       : "linear-gradient(135deg, " + raw + ", #1e1f22)";
   }
 
-  function showBots() {
-    if (window.showView) window.showView("bots", "dm");
+  function showBots(opts) {
+    const skipView = Boolean(opts && opts.skipView);
+    if (!skipView && window.showView) window.showView("bots", "dm");
     loadCatalog();
     if (window.lucide && window.lucide.createIcons) window.lucide.createIcons();
   }
@@ -523,6 +524,7 @@
 
   window.bcdBots = {
     show: showBots,
+    reload: () => showBots({ skipView: true }),
     refreshCommands: refreshChannelCommands,
     openDetail,
   };

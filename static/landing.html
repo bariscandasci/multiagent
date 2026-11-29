@@ -29,7 +29,7 @@
           <img src="/static/bcd-logo.png" alt="">
           <span><strong>BCD TECHNOLOGIES</strong><span>BCD Ofis</span></span>
         </a>
-        <nav class="landing-links" aria-label="Sayfa bölümleri">
+        <nav class="landing-links" data-i18n-aria="nav.sections" aria-label="Sayfa bölümleri">
           <a href="#odalar" data-i18n="nav.rooms">3D Odalar</a>
           <a href="#mobil" data-i18n="nav.mobile">Mobil</a>
           <a href="#oyunlar" data-i18n="nav.games">Oyunlar</a>
@@ -60,23 +60,23 @@
                 <div class="mock-server is-dim">+</div>
               </aside>
               <aside class="mock-channels">
-                <p class="mock-label">Metin kanalları</p>
+                <p class="mock-label" data-i18n="mock.textCh">Metin kanalları</p>
                 <div class="mock-ch is-active"># genel</div>
                 <div class="mock-ch"># oyun</div>
                 <div class="mock-ch"># duyurular</div>
-                <p class="mock-label">Sesli kanallar</p>
+                <p class="mock-label" data-i18n="mock.voiceCh">Sesli kanallar</p>
                 <div class="mock-ch is-voice">🔊 Genel <em>2</em></div>
                 <div class="mock-voice-user"><b class="av av-a"></b> Barış Can D</div>
                 <div class="mock-voice-user"><b class="av av-b"></b> Mehmet B.</div>
               </aside>
               <main class="mock-chat">
                 <header class="mock-chat-head"># genel</header>
-                <div class="mock-msg"><b class="av av-b"></b><div><strong>Mehmet Başar Tunç</strong><p>PR attım, bakabilir misiniz?</p></div></div>
-                <div class="mock-msg"><b class="av av-a"></b><div><strong>Barış Can Dağcı</strong><p>Hemen bakıyorum 👍</p></div></div>
-                <div class="mock-msg is-bot"><b class="av av-bot"></b><div><strong>Müzik Botu</strong><p>Şimdi çalıyor: Sancak — Gitme Kal Diyemedim</p></div></div>
+                <div class="mock-msg"><b class="av av-b"></b><div><strong>Mehmet Başar Tunç</strong><p data-i18n="mock.msg1">PR attım, bakabilir misiniz?</p></div></div>
+                <div class="mock-msg"><b class="av av-a"></b><div><strong>Barış Can Dağcı</strong><p data-i18n="mock.msg2">Hemen bakıyorum 👍</p></div></div>
+                <div class="mock-msg is-bot"><b class="av av-bot"></b><div><strong data-i18n="mock.bot">Müzik Botu</strong><p data-i18n="mock.nowPlaying">Şimdi çalıyor: Sancak — Gitme Kal Diyemedim</p></div></div>
               </main>
               <aside class="mock-members">
-                <p class="mock-label">Üyeler — 4</p>
+                <p class="mock-label" data-i18n="mock.members">Üyeler — 4</p>
                 <div class="mock-member">
                   <b class="av av-a"></b>
                   <div>
@@ -86,15 +86,15 @@
                 </div>
                 <div class="mock-member">
                   <b class="av av-b"></b>
-                  <div><strong>Mehmet B.</strong><span class="online">Çevrimiçi</span></div>
+                  <div><strong>Mehmet B.</strong><span class="online" data-i18n="mock.online">Çevrimiçi</span></div>
                 </div>
                 <div class="mock-member">
                   <b class="av av-c"></b>
-                  <div><strong>Deniz Y.</strong><span class="online">Çevrimiçi</span></div>
+                  <div><strong>Deniz Y.</strong><span class="online" data-i18n="mock.online">Çevrimiçi</span></div>
                 </div>
                 <div class="mock-member is-idle">
                   <b class="av av-d"></b>
-                  <div><strong>Ada K.</strong><span>Boşta</span></div>
+                  <div><strong>Ada K.</strong><span data-i18n="mock.idle">Boşta</span></div>
                 </div>
               </aside>
             </div>
@@ -139,7 +139,7 @@
               <b class="av av-b speaking"></b>
               <b class="av av-c"></b>
             </div>
-            <p class="viz-caption">Yönetim Odası · 3 kişi</p>
+            <p class="viz-caption" data-i18n="mock.roomCap">Yönetim Odası · 3 kişi</p>
           </div>
         </div>
       </article>
@@ -158,7 +158,7 @@
           <div class="viz-phone-frame">
             <div class="viz-phone-ui">
               <div class="viz-drawer">
-                <p>Kanallar</p>
+                <p data-i18n="mock.channels">Kanallar</p>
                 <span class="on"># genel</span>
                 <span># oyun</span>
                 <span>🔊 Ders</span>
@@ -373,34 +373,34 @@
 
   <div id="ios-modal" class="modal-backdrop" hidden>
     <div class="modal-card" role="dialog" aria-labelledby="ios-title">
-      <h3 id="ios-title">iPhone’a yükle</h3>
+      <h3 id="ios-title" data-i18n="ios.title">iPhone’a yükle</h3>
       <ol>
-        <li>Safari ile bu siteyi aç.</li>
-        <li>Alttaki <strong>Paylaş</strong> düğmesine dokun.</li>
-        <li><strong>Ana Ekrana Ekle</strong> → Ekle.</li>
+        <li data-i18n="ios.s1">Safari ile bu siteyi aç.</li>
+        <li data-i18n="ios.s2">Alttaki Paylaş düğmesine dokun.</li>
+        <li data-i18n="ios.s3">Ana Ekrana Ekle → Ekle.</li>
       </ol>
       <div class="row">
-        <button class="btn btn-soft" type="button" id="ios-close">Kapat</button>
+        <button class="btn btn-soft" type="button" id="ios-close" data-i18n="modal.close">Kapat</button>
       </div>
     </div>
   </div>
 
   <div id="android-modal" class="modal-backdrop" hidden>
     <div class="modal-card" role="dialog" aria-labelledby="android-title">
-      <h3 id="android-title">Android’e yükle</h3>
+      <h3 id="android-title" data-i18n="android.title">Android’e yükle</h3>
       <ol>
-        <li>Chrome menüsünden <strong>Uygulamayı yükle</strong> / <strong>Ana ekrana ekle</strong>.</li>
-        <li>İstem gelmezse aşağıdaki düğmeyle yüklemeyi dene.</li>
-        <li>Kısayol oluşunca BCD Ofis doğrudan uygulamayı açar.</li>
+        <li data-i18n="android.s1">Chrome menüsünden Uygulamayı yükle / Ana ekrana ekle.</li>
+        <li data-i18n="android.s2">İstem gelmezse aşağıdaki düğmeyle yüklemeyi dene.</li>
+        <li data-i18n="android.s3">Kısayol oluşunca BCD Ofis doğrudan uygulamayı açar.</li>
       </ol>
       <div class="row">
-        <button class="btn btn-soft" type="button" id="android-close">Kapat</button>
-        <button class="btn btn-accent" type="button" id="android-install-now">Şimdi Yükle</button>
+        <button class="btn btn-soft" type="button" id="android-close" data-i18n="modal.close">Kapat</button>
+        <button class="btn btn-accent" type="button" id="android-install-now" data-i18n="android.install">Şimdi Yükle</button>
       </div>
     </div>
   </div>
 
   <script src="/ui.js"></script>
-  <script src="/landing.js?v=20261129-09"></script>
+  <script src="/landing.js?v=20261130-1"></script>
 </body>
 </html>

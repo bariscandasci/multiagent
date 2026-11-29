@@ -3745,10 +3745,12 @@
       button.classList.toggle("is-on", on);
       button.classList.toggle("is-channel-locked", button.dataset.channelLocked === "1");
       const kind = button.dataset.channelKind || (button.dataset.voiceNav ? "voice" : "text");
-      ensureChannelIcon(button, kind);
+      const key = button.dataset.channelNav || button.dataset.voiceNav || "";
+      ensureChannelIcon(button, kind === "voice" ? "voice" : "text", channelMetaOf(key));
     });
     document.querySelectorAll("#pane-team .nav-btn[data-voice-nav], #nav-office").forEach((button) => {
-      ensureChannelIcon(button, "voice");
+      const key = button.dataset.voiceNav || (button.id === "nav-office" ? "room" : "");
+      ensureChannelIcon(button, "voice", channelMetaOf(key));
       button.classList.toggle("is-channel-locked", button.dataset.channelLocked === "1");
     });
   }

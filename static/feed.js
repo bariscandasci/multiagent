@@ -15,6 +15,7 @@
     tab: "all",
     sort: "new",
     topic: "",
+    mediaKind: "",
     posts: [],
     suggestions: { users: [], servers: [], topics: TOPICS },
     panel: "feed",
@@ -93,7 +94,8 @@
       refresh();
     }
     if (name === "plus") {
-      toast("BCD Plus yakında — demo takviye için topluluk çubuğunu kullan.");
+      if (window.bcdOpenBoostModal) window.bcdOpenBoostModal();
+      else toast("Takviye paneli açılamadı — bir topluluk seçili olmalı.");
       return;
     }
     if (name === "rank") {
@@ -169,7 +171,7 @@
     const users = document.getElementById("feed-suggested-users");
     if (servers) {
       servers.replaceChildren();
-      (state.suggestions.servers || []).forEach((server) => {
+      (state.suggestions.servers || []).filter((server) => !server.example).forEach((server) => {
         const row = el("div", "feed-suggest-row");
         const icon = el("span", "feed-server-icon");
         if (server.icon && /^att-/.test(server.icon)) {
@@ -502,7 +504,7 @@
       else if (t === "discover") on = discoverMode;
       else if (t === "following") on = state.tab === "following";
       else if (t === "mine") on = state.tab === "mine";
-      else if (t === "reels") on = false;
+      else if (t === "reels") on = state.mediaKind === "video";
       btn.classList.toggle("is-on", on);
     });
     document.querySelectorAll("[data-feed-sort]").forEach((btn) => {
@@ -516,7 +518,13 @@
       const body = await api("/api/feed?tab=" + encodeURIComponent(state.tab)
         + "&sort=" + encodeURIComponent(state.sort)
         + (state.topic ? "&topic=" + encodeURIComponent(state.topic) : ""));
-      state.posts = body.posts || [];
+      let posts = body.posts || [];
+      if (state.mediaKind === "video") {
+        posts = posts.filter((post) => String(post.media_kind || "").toLowerCase() === "video"
+          || /\.(mp4|webm|mov)(\?|$)/i.test(String(post.media_url || ""))
+          || /youtube\.com|youtu\.be/i.test(String(post.link_url || post.media_url || "")));
+      }
+      state.posts = posts;
       if (state.posts[0]) state.newestSeen = state.posts[0].created_at;
       state.pendingNew = 0;
       const pill = document.getElementById("feed-new-pill");
@@ -640,9 +648,13 @@
       btn.addEventListener("click", () => {
         const tab = btn.dataset.feedTab;
         if (tab === "reels") {
-          toast("Reels yakında — şimdilik akış videolarını izleyebilirsin.");
+          state.tab = "all";
+          state.sort = "new";
+          state.mediaKind = "video";
+          refresh();
           return;
         }
+        state.mediaKind = "";
         state.tab = tab === "discover" ? "all" : tab;
         if (tab === "discover") state.sort = "popular";
         if (tab === "all") state.sort = "new";
@@ -663,7 +675,13 @@
       showLinkField("YouTube veya medya bağlantısı");
     });
     document.getElementById("feed-poll-btn")?.addEventListener("click", () => {
-      toast("Anket özelliği yakında.");
+      const input = document.getElementById("feed-composer-text");
+      if (!input) return;
+      if (!/\[anket\]/i.test(input.value)) {
+        input.value = (input.value ? input.value.trimEnd() + "\n\n" : "") + "[Anket]\n• Seçenek 1\n• Seçenek 2\n• Seçenek 3";
+      }
+      input.focus();
+      toast("Anket şablonu eklendi — seçenekleri düzenleyip Paylaş’a bas.");
     });
     document.querySelectorAll("[data-feed-sort]").forEach((btn) => {
       btn.addEventListener("click", () => {
