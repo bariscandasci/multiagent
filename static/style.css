@@ -2625,6 +2625,11 @@ button.settings-chip.is-on { border-color: var(--bcd-accent, #5865f2); backgroun
 .acc-connect-btn[data-provider="twitch"] { background: #9146ff; }
 .acc-connect-btn[data-provider="kick"] { background: #53fc18; color: #0b0e0f; }
 .acc-connect-btn[data-provider="spotify"] { background: #1db954; color: #041b0c; }
+.acc-connection.is-confirming { flex-wrap: wrap; align-items: flex-start; }
+.acc-confirm-bar { flex: 1 1 100%; margin-top: 0.55rem; padding: 0.65rem 0.75rem; border-radius: 10px; background: #121316; border: 1px solid rgba(255,255,255,0.06); }
+.acc-confirm-label { margin: 0 0 0.45rem; color: #b5bac1; font-size: 0.8rem; line-height: 1.4; }
+.acc-confirm-row { display: flex; flex-wrap: wrap; gap: 0.45rem; align-items: center; }
+.acc-confirm-input { flex: 1 1 160px; min-width: 0; border: 1px solid var(--bcd-line, rgba(255,255,255,0.08)); border-radius: 8px; background: #0f1216; color: #f2f3f5; padding: 0.42rem 0.65rem; font: inherit; font-size: 0.85rem; }
 
 @media (max-width: 860px) {
   .acc-split { grid-template-columns: 1fr; }

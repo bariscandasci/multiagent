@@ -144,6 +144,12 @@ def test_steam_openid_and_custom_games(monkeypatch, tmp_path):
         assert ada.post("/api/connections/steam/manual", json={"profile": "https://steamcommunity.com/id/gaben"}).status_code == 403
         assert ada.put("/api/connections/epic/manual", json={"handle": "ada-epic"}).status_code == 403
 
+        # OAuth yokken giriş sonrası onay ile eşitleme
+        synced = ada.post("/api/connections/twitch/confirm", json={"handle": "@ada_twitch"})
+        assert synced.status_code == 200, synced.text
+        rows = synced.json()["connections"]
+        assert any(r["provider"] == "twitch" and r["handle"] == "ada_twitch" and not r["verified"] for r in rows)
+
         games = ada.patch("/api/connections/activity", json={
             "show_activity": True,
             "custom_games": [{"exe": "MyIndie.exe", "name": "My Indie Game"}],
@@ -167,14 +173,22 @@ def test_oauth_falls_back_to_public_login_without_keys(monkeypatch, tmp_path):
         auth = ada.get("/auth/connect/spotify?format=json&popup=1")
         assert auth.status_code == 200, auth.text
         body = auth.json()
-        assert "accounts.spotify.com" in body["url"]
+        assert "accounts.spotify.com/tr/login" in body["url"]
         assert body.get("oauth") is False
         assert "setup" not in body
         assert "CLIENT_ID" not in str(body)
 
         github = ada.get("/auth/connect/github?format=json&popup=1").json()
-        assert "github.com/login" in github["url"]
+        assert github["url"].startswith("https://github.com/login")
+        assert "oauth/authorize" not in github["url"]
         assert github.get("oauth") is False
+
+        twitch = ada.get("/auth/connect/twitch?format=json&popup=1").json()
+        assert "twitch.tv/login" in twitch["url"]
+        kick = ada.get("/auth/connect/kick?format=json&popup=1").json()
+        assert "kick.com/login" in kick["url"]
+        riot = ada.get("/auth/connect/riot?format=json&popup=1").json()
+        assert riot["url"].rstrip("/").endswith("auth.riotgames.com") or "auth.riotgames.com" in riot["url"]
     finally:
         ada.__exit__(None, None, None)
 

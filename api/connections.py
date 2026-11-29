@@ -68,7 +68,7 @@ OAUTH_PROVIDERS = {
         "client_id_env": "RIOT_CLIENT_ID",
         "client_secret_env": "RIOT_CLIENT_SECRET",
         "auth_url": "https://auth.riotgames.com/authorize",
-        "login_url": "https://auth.riotgames.com/login",
+        "login_url": "https://auth.riotgames.com",
         "token_url": "https://auth.riotgames.com/token",
         "scope": "openid",
         "profile_url_tpl": "https://tracker.gg/valorant/profile/riot/{handle}",
@@ -78,7 +78,7 @@ OAUTH_PROVIDERS = {
         "client_id_env": "TWITCH_CLIENT_ID",
         "client_secret_env": "TWITCH_CLIENT_SECRET",
         "auth_url": "https://id.twitch.tv/oauth2/authorize",
-        "login_url": "https://id.twitch.tv/oauth2/authorize",
+        "login_url": "https://www.twitch.tv/login",
         "token_url": "https://id.twitch.tv/oauth2/token",
         "scope": "user:read:email",
         "profile_url_tpl": "https://www.twitch.tv/{handle}",
@@ -88,7 +88,7 @@ OAUTH_PROVIDERS = {
         "client_id_env": "KICK_CLIENT_ID",
         "client_secret_env": "KICK_CLIENT_SECRET",
         "auth_url": "https://id.kick.com/oauth/authorize",
-        "login_url": "https://kick.com",
+        "login_url": "https://kick.com/login",
         "token_url": "https://id.kick.com/oauth/token",
         "scope": "user:read",
         "profile_url_tpl": "https://kick.com/{handle}",
@@ -98,7 +98,7 @@ OAUTH_PROVIDERS = {
         "client_id_env": "SPOTIFY_CLIENT_ID",
         "client_secret_env": "SPOTIFY_CLIENT_SECRET",
         "auth_url": "https://accounts.spotify.com/authorize",
-        "login_url": "https://accounts.spotify.com/login",
+        "login_url": "https://accounts.spotify.com/tr/login",
         "token_url": "https://accounts.spotify.com/api/token",
         "scope": "user-read-private user-read-email user-read-currently-playing",
         "profile_url_tpl": "https://open.spotify.com/user/{handle}",
@@ -214,6 +214,8 @@ def _connection_rows(record: dict) -> list[dict]:
             out["recent_games"] = list(extra["recent_games"])[:5]
         if extra.get("steam_id"):
             out["steam_id"] = str(extra["steam_id"])
+        if extra.get("synced"):
+            out["synced"] = True
         enriched.append(out)
     # Epic / Riot henüz account.PROVIDERS'ta yoksa ekle
     for provider, meta in OAUTH_PROVIDERS.items():
@@ -875,12 +877,56 @@ class ManualLinkBody(BaseModel):
     handle: str = Field(min_length=2, max_length=64)
 
 
+class ConfirmLinkBody(BaseModel):
+    handle: str = Field(min_length=2, max_length=64)
+
+
 @router.put("/{provider}/manual")
 def manual_link(provider: str, body: ManualLinkBody, request: Request) -> dict:
-    """Elle kullanıcı adı ile bağlama kapalı — OAuth / OpenID zorunlu."""
+    """Doğrudan elle bağlama kapalı — önce resmi giriş, sonra /confirm."""
     _require(request)
     name = (OAUTH_PROVIDERS.get(provider) or {}).get("name") or provider
-    _fail(403, f"{name} hesabını bağlamak için resmi giriş ekranını kullanın.")
+    _fail(403, f"{name} için önce resmi giriş ekranını açın, ardından kullanıcı adını onaylayın.")
+
+
+@router.post("/{provider}/confirm")
+def confirm_link(provider: str, body: ConfirmLinkBody, request: Request) -> dict:
+    """OAuth anahtarı yokken: resmi giriş sonrası kullanıcı adını onayla ve profili eşitle."""
+    account = _require(request)
+    key = str(provider or "").strip().lower()
+    if key == "steam":
+        _fail(403, "Steam için OpenID doğrulaması kullanın.")
+    meta = OAUTH_PROVIDERS.get(key)
+    if not meta:
+        _fail(404, "Bilinmeyen sağlayıcı.")
+    if provider_configured(key):
+        _fail(409, f"{meta['name']} için resmi OAuth bağlama kullanın.")
+    handle = body.handle.strip().lstrip("@")
+    if not HANDLE_RE.fullmatch(handle):
+        _fail(422, "Kullanıcı adı geçersiz.")
+    info = {
+        "handle": handle,
+        "display_name": handle,
+        "avatar": "",
+        "profile_url": meta["profile_url_tpl"].format(handle=urllib.parse.quote(handle)),
+    }
+
+    def change(record, store):
+        rows = [item for item in record.get("connections") or [] if isinstance(item, dict) and item.get("provider") != key]
+        rows.append({
+            "provider": key,
+            "handle": info["handle"][:64],
+            "display_name": info["display_name"][:64],
+            "avatar": "",
+            "profile_url": info["profile_url"],
+            "verified": False,
+            "synced": True,
+            "at": _now_iso(),
+        })
+        record["connections"] = rows
+
+    _edit(account, change)
+    return {"connections": _connection_rows(_record(account)), "provider": key, "synced": True}
 
 
 @router.delete("/{provider}")

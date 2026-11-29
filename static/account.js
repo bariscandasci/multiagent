@@ -542,6 +542,17 @@
   let connectStatus = { connectable: { steam: true }, oauth: {} };
   let oauthPopup = null;
   let oauthWatch = 0;
+  /** OAuth anahtarı yokken giriş penceresi açılan platformlar → onay çubuğu */
+  const pendingConfirm = new Set();
+  try {
+    JSON.parse(sessionStorage.getItem("bcd-pending-confirm") || "[]").forEach((id) => {
+      if (id && id !== "steam") pendingConfirm.add(String(id));
+    });
+  } catch (_) { /* yok */ }
+
+  function persistPendingConfirm() {
+    try { sessionStorage.setItem("bcd-pending-confirm", JSON.stringify([...pendingConfirm])); } catch (_) { /* yok */ }
+  }
 
   function providerIcon(provider, className) {
     const node = el("span", { class: className || "acc-connection-icon", "data-provider": provider });
@@ -673,6 +684,35 @@
     await saveActivity({ custom_games: next });
   }
 
+  function confirmBar(provider) {
+    const input = el("input", {
+      class: "acc-confirm-input",
+      maxlength: "60",
+      placeholder: "@kullanıcıadı",
+      "aria-label": provider.name + " kullanıcı adı",
+    });
+    const submit = el("button", {
+      type: "button",
+      class: "settings-button",
+      text: "Onayla ve eşitle",
+      onclick: () => confirmProviderHandle(provider.id, input.value),
+    });
+    const dismiss = el("button", {
+      type: "button",
+      class: "settings-button is-ghost",
+      text: "Vazgeç",
+      onclick: () => {
+        pendingConfirm.delete(provider.id);
+        persistPendingConfirm();
+        renderConnections();
+      },
+    });
+    return el("div", { class: "acc-confirm-bar" }, [
+      el("p", { class: "acc-confirm-label", text: "Giriş tamamlandıysa kullanıcı adını onayla ve profili eşitle" }),
+      el("div", { class: "acc-confirm-row" }, [input, submit, dismiss]),
+    ]);
+  }
+
   function renderConnections() {
     const box = $("acc-connections");
     if (!box || !view) return;
@@ -691,8 +731,11 @@
     box.replaceChildren(...providers.map((provider) => {
       const row = linked.get(provider.id);
       if (row) {
+        pendingConfirm.delete(provider.id);
+        persistPendingConfirm();
         const handle = row.display_name || row.handle || "";
         const handleText = handle ? (handle.startsWith("@") ? handle : "@" + handle) : "";
+        const pillText = row.verified ? "Doğrulandı" : (row.synced ? "Eşitlendi" : "Beklemede");
         return el("li", { class: "acc-connection is-linked", "data-provider": provider.id }, [
           providerIcon(provider.id),
           el("div", { class: "acc-connection-text" }, [
@@ -707,7 +750,7 @@
               }),
               el("span", {
                 class: "acc-pill " + (row.verified ? "is-valid" : "is-pending"),
-                text: row.verified ? "Doğrulandı" : "Beklemede",
+                text: pillText,
               }),
             ]),
           ]),
@@ -719,25 +762,47 @@
           }),
         ]);
       }
-      const btn = el("button", {
-        type: "button",
-        class: "acc-connect-btn",
-        "data-provider": provider.id,
-        onclick: () => startProviderConnect(provider.id),
-      }, [
-        providerIcon(provider.id),
-        document.createTextNode("Hesabı Bağla"),
-      ]);
-      return el("li", { class: "acc-connection", "data-provider": provider.id }, [
+      const children = [
         providerIcon(provider.id),
         el("div", { class: "acc-connection-text" }, [
           el("strong", { text: provider.name }),
-          el("span", { class: "acc-connection-handle", text: "Resmi giriş ile doğrula" }),
+          el("span", { class: "acc-connection-handle", text: pendingConfirm.has(provider.id)
+            ? "Giriş penceresi açıldı — kullanıcı adını onayla"
+            : "Resmi giriş ile doğrula" }),
         ]),
-        btn,
-      ]);
+        el("button", {
+          type: "button",
+          class: "acc-connect-btn",
+          "data-provider": provider.id,
+          onclick: () => startProviderConnect(provider.id),
+        }, [
+          providerIcon(provider.id),
+          document.createTextNode(pendingConfirm.has(provider.id) ? "Tekrar aç" : "Hesabı Bağla"),
+        ]),
+      ];
+      const card = el("li", {
+        class: "acc-connection" + (pendingConfirm.has(provider.id) ? " is-confirming" : ""),
+        "data-provider": provider.id,
+      }, children);
+      if (pendingConfirm.has(provider.id)) card.append(confirmBar(provider));
+      return card;
     }));
     if ($("acc-show-connections")) $("acc-show-connections").checked = view.show_connections;
+  }
+
+  async function confirmProviderHandle(provider, handle) {
+    const value = String(handle || "").trim().replace(/^@+/, "");
+    if (!value) return note("acc-connections-note", "Kullanıcı adını yaz.", true);
+    try {
+      const data = await connApi("/" + provider + "/confirm", "POST", { handle: value });
+      view.connections = data.connections;
+      pendingConfirm.delete(provider);
+      persistPendingConfirm();
+      note("acc-connections-note", "Profil eşitlendi.");
+    } catch (error) {
+      note("acc-connections-note", error.message, true);
+    }
+    renderConnections();
   }
 
   async function unlink(provider) {
@@ -792,6 +857,14 @@
     return { url: String(data.url), oauth: Boolean(data.oauth) };
   }
 
+  function markPendingConfirm(provider) {
+    if (provider === "steam") return;
+    pendingConfirm.add(provider);
+    persistPendingConfirm();
+    renderConnections();
+    note("acc-connections-note", "Giriş ekranı açıldı. Bitince kullanıcı adını onaylayıp profili eşitle.");
+  }
+
   async function startProviderConnect(provider) {
     clearOauthWatch();
     try { if (oauthPopup && !oauthPopup.closed) oauthPopup.close(); } catch (_) { /* yok */ }
@@ -806,11 +879,16 @@
       return;
     }
     const url = dest.url;
+    const oauthReady = Boolean(dest.oauth);
+
+    const afterOpen = () => {
+      if (!oauthReady) markPendingConfirm(provider);
+    };
 
     const desktop = window.bcdDesktop;
     const openAuth = desktop && typeof desktop.openSteamAuth === "function" ? desktop.openSteamAuth
       : (desktop && typeof desktop.openOAuthAuth === "function" ? desktop.openOAuthAuth : null);
-    if (desktop && desktop.isDesktop && openAuth) {
+    if (desktop && desktop.isDesktop && openAuth && oauthReady) {
       try {
         await openAuth(url);
         return;
@@ -818,22 +896,28 @@
     }
     if (desktop && desktop.isDesktop && typeof desktop.openExternal === "function") {
       desktop.openExternal(url);
-      note("acc-connections-note", "Giriş tarayıcıda açıldı. Bitince bu pencereye dönün.");
-      oauthWatch = window.setInterval(() => {
-        load().then(() => loadActivity()).then(() => {
-          const linked = (view && view.connections || []).some((row) => row.provider === provider && row.verified);
-          if (linked) applyOauthResult(provider, "connected");
-        }).catch(() => {});
-      }, 2500);
-      window.setTimeout(clearOauthWatch, 180000);
+      afterOpen();
+      if (oauthReady) {
+        note("acc-connections-note", "Giriş tarayıcıda açıldı. Bitince bu pencereye dönün.");
+        oauthWatch = window.setInterval(() => {
+          load().then(() => loadActivity()).then(() => {
+            const linked = (view && view.connections || []).some((row) => row.provider === provider && row.verified);
+            if (linked) applyOauthResult(provider, "connected");
+          }).catch(() => {});
+        }, 2500);
+        window.setTimeout(clearOauthWatch, 180000);
+      }
       return;
     }
 
     oauthPopup = window.open(url, "bcd_oauth_" + provider, "popup=yes,width=620,height=740,noopener=no");
     if (!oauthPopup) {
+      afterOpen();
       window.location.href = url;
       return;
     }
+    afterOpen();
+    if (!oauthReady) return;
     oauthWatch = window.setInterval(() => {
       try {
         if (!oauthPopup || oauthPopup.closed) {
