@@ -117,14 +117,17 @@ def test_activity_privacy_hides_game(monkeypatch, tmp_path):
         deniz.__exit__(None, None, None)
 
 
-def test_steam_manual_and_custom_games(monkeypatch, tmp_path):
+def test_steam_openid_and_custom_games(monkeypatch, tmp_path):
     _lock(monkeypatch, tmp_path)
     app = create_app(Orchestrator())
     ada = _person(app, "ada")
     try:
         status = ada.get("/api/connections/status").json()
         assert status["steam_api"] is False
-        assert "steam" in status["guide"]["steam"].casefold() or "STEAM" in status["guide"]["steam"]
+        assert status["connectable"]["steam"] is True
+        assert "güvenle" in status["guide"]["security"].casefold() or "resmi" in status["guide"]["security"].casefold()
+        assert status["setup"]["github"]["configured"] is False
+        assert "GITHUB_CLIENT_ID" in status["setup"]["github"]["env"]
 
         login = ada.get("/api/connections/steam/login?format=json&popup=1")
         assert login.status_code == 200, login.text
@@ -133,10 +136,13 @@ def test_steam_manual_and_custom_games(monkeypatch, tmp_path):
         assert body["popup"] is True
         assert "state=" in body["url"] or "openid.return_to=" in body["url"]
 
-        linked = ada.post("/api/connections/steam/manual", json={"profile": "https://steamcommunity.com/id/gaben"})
-        assert linked.status_code == 200, linked.text
-        rows = linked.json()["connections"]
-        assert any(r["provider"] == "steam" and r["handle"] == "gaben" for r in rows)
+        alias = ada.get("/auth/connect/steam?format=json&popup=1")
+        assert alias.status_code == 200, alias.text
+        assert "steamcommunity.com/openid" in alias.json()["url"]
+
+        # Elle kullanıcı adı / Steam ID ile bağlama kapalı
+        assert ada.post("/api/connections/steam/manual", json={"profile": "https://steamcommunity.com/id/gaben"}).status_code == 403
+        assert ada.put("/api/connections/epic/manual", json={"handle": "ada-epic"}).status_code == 403
 
         games = ada.patch("/api/connections/activity", json={
             "show_activity": True,
@@ -146,10 +152,6 @@ def test_steam_manual_and_custom_games(monkeypatch, tmp_path):
         catalog = ada.get("/api/connections/games").json()
         assert any(g["exe"].lower() == "cs2.exe" for g in catalog["games"])
         assert catalog["custom_games"][0]["name"] == "My Indie Game"
-
-        epic = ada.put("/api/connections/epic/manual", json={"handle": "ada-epic"})
-        assert epic.status_code == 200
-        assert any(r["provider"] == "epic" for r in epic.json()["connections"])
     finally:
         ada.__exit__(None, None, None)
 
@@ -161,6 +163,28 @@ def test_oauth_login_requires_client_id(monkeypatch, tmp_path):
     try:
         res = ada.get("/api/connections/spotify/login", follow_redirects=False)
         assert res.status_code == 503
+        auth = ada.get("/auth/connect/spotify?format=json&popup=1")
+        assert auth.status_code == 503
+        body = auth.json()
+        assert body["configured"] is False
+        assert "SPOTIFY_CLIENT_ID" in body["setup"]["env"]
+    finally:
+        ada.__exit__(None, None, None)
+
+
+def test_oauth_login_redirects_when_configured(monkeypatch, tmp_path):
+    _lock(monkeypatch, tmp_path)
+    monkeypatch.setenv("GITHUB_CLIENT_ID", "gh-client")
+    monkeypatch.setenv("GITHUB_CLIENT_SECRET", "gh-secret")
+    app = create_app(Orchestrator())
+    ada = _person(app, "ada")
+    try:
+        res = ada.get("/auth/connect/github?format=json&popup=1")
+        assert res.status_code == 200, res.text
+        body = res.json()
+        assert body["configured"] is True
+        assert "github.com/login/oauth/authorize" in body["url"]
+        assert "client_id=gh-client" in body["url"]
     finally:
         ada.__exit__(None, None, None)
 

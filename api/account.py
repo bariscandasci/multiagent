@@ -96,8 +96,8 @@ PRIVACY_DEFAULT = {
 VISIBILITY = ("public", "communities", "friends", "private")
 CALLS = ("everyone", "friends", "nobody")
 PROVIDERS = {
-    "github": {"name": "GitHub", "url": "https://github.com/{}"},
     "steam": {"name": "Steam", "url": "https://steamcommunity.com/id/{}"},
+    "github": {"name": "GitHub", "url": "https://github.com/{}"},
     "epic": {"name": "Epic Games", "url": "https://store.epicgames.com/u/{}"},
     "riot": {"name": "Riot Games", "url": "https://tracker.gg/valorant/profile/riot/{}"},
     "twitch": {"name": "Twitch", "url": "https://www.twitch.tv/{}"},
@@ -705,22 +705,14 @@ class ConnectionBody(BaseModel):
 
 @router.put("/connections/{provider}")
 async def connect_account(provider: str, body: ConnectionBody, request: Request) -> dict:
-    account = _require(request)
+    """Elle kullanıcı adı yazarak bağlama kapalı — resmi OAuth / OpenID kullanın."""
+    _require(request)
     if provider not in PROVIDERS:
         _fail(404, "Bilinmeyen hizmet.")
-    handle = body.handle.strip().lstrip("@")
-    if not HANDLE.fullmatch(handle):
-        _fail(422, "Hesap adı 2-40 karakter olmalı (harf, rakam, . _ -).")
-
-    def change(record, store):
-        rows = [item for item in record.get("connections") or [] if isinstance(item, dict) and item.get("provider") != provider]
-        # OAuth anahtarı olmadan sahiplik kanıtlanamaz; bağlantı "doğrulanmamış" görünür.
-        rows.append({"provider": provider, "handle": handle, "verified": False, "at": _now_iso()})
-        record["connections"] = rows
-
-    _edit(account, change)
-    await _announce(account)
-    return {"connections": _connections(_record(account))}
+    _fail(
+        403,
+        f"{PROVIDERS[provider]['name']} hesabını bağlamak için Ayarlar → Bağlantılar’dan resmi giriş ekranını kullanın.",
+    )
 
 
 @router.delete("/connections/{provider}")

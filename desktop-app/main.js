@@ -170,23 +170,44 @@ ipcMain.on("desktop:open-external", (_event, url) => {
   if (/^https?:\/\//i.test(target)) shell.openExternal(target);
 });
 
-// Steam OpenID: Valve X-Frame-Options: DENY — ana pencerede / iframe'de açılmaz.
+// Steam OpenID / OAuth: X-Frame-Options nedeniyle ana pencerede / iframe'de açılmaz.
 // Aynı oturum çerezleriyle küçük bir BrowserWindow popup'ı açılır; callback gelince kapanır.
 let steamAuthWindow = null;
-function steamReturnStatus(raw) {
+function oauthReturnInfo(raw) {
   const text = String(raw || "");
   try {
     const url = new URL(text);
     const steam = url.searchParams.get("steam");
-    if (steam) return steam === "ok" ? "connected" : steam;
-    // Callback cevabı sunucuda işlendikten sonra (did-finish-load) buraya düşer.
+    if (steam) return { provider: "steam", status: steam === "ok" ? "connected" : steam };
+    const oauth = url.searchParams.get("oauth");
+    if (oauth) {
+      return {
+        provider: url.searchParams.get("provider") || "oauth",
+        status: oauth === "ok" || oauth === "connected" ? "connected" : oauth,
+      };
+    }
     if (/\/api\/connections\/steam\/callback/i.test(url.pathname) && url.searchParams.get("openid.claimed_id")) {
-      return "connected";
+      return { provider: "steam", status: "connected" };
+    }
+    const oauthCb = url.pathname.match(/\/api\/connections\/([a-z0-9_-]+)\/callback/i);
+    if (oauthCb && url.searchParams.get("code")) {
+      return { provider: oauthCb[1].toLowerCase(), status: "pending" };
     }
   } catch (_) { /* yok */ }
-  const match = text.match(/[?&]steam=(connected|ok|auth|error|invalid)\b/i);
-  if (match) return match[1].toLowerCase() === "ok" ? "connected" : match[1].toLowerCase();
-  return "";
+  const steamMatch = text.match(/[?&]steam=(connected|ok|auth|error|invalid)\b/i);
+  if (steamMatch) {
+    const status = steamMatch[1].toLowerCase() === "ok" ? "connected" : steamMatch[1].toLowerCase();
+    return { provider: "steam", status };
+  }
+  const oauthMatch = text.match(/[?&]oauth=(connected|ok|error|config|unknown|auth|invalid)\b/i);
+  if (oauthMatch) {
+    const providerMatch = text.match(/[?&]provider=([a-z0-9_-]+)/i);
+    return {
+      provider: providerMatch ? providerMatch[1].toLowerCase() : "oauth",
+      status: ["ok", "connected"].includes(oauthMatch[1].toLowerCase()) ? "connected" : oauthMatch[1].toLowerCase(),
+    };
+  }
+  return null;
 }
 function closeSteamAuthWindow() {
   if (steamAuthWindow && !steamAuthWindow.isDestroyed()) {
@@ -207,8 +228,8 @@ ipcMain.handle("desktop:open-steam-auth", async (event, url) => {
     minHeight: 560,
     show: true,
     autoHideMenuBar: true,
-    backgroundColor: "#1b2838",
-    title: "Steam ile bağlan",
+    backgroundColor: "#171a21",
+    title: "Hesabı bağla",
     parent: parent && !parent.isDestroyed() ? parent : undefined,
     modal: false,
     webPreferences: {
@@ -220,12 +241,15 @@ ipcMain.handle("desktop:open-steam-auth", async (event, url) => {
   });
   const win = steamAuthWindow;
   let finished = false;
-  const finish = (status) => {
+  const finish = (info) => {
     if (finished) return;
     finished = true;
     try {
       if (parent && !parent.isDestroyed()) {
-        parent.webContents.send("desktop:steam-connected", { status: status || "connected" });
+        parent.webContents.send("desktop:steam-connected", {
+          status: (info && info.status) || "connected",
+          provider: (info && info.provider) || "steam",
+        });
       }
     } catch (_) { /* yok */ }
     if (win && !win.isDestroyed()) {
@@ -237,17 +261,17 @@ ipcMain.handle("desktop:open-steam-auth", async (event, url) => {
     if (steamAuthWindow === win) steamAuthWindow = null;
   });
   const check = (nextUrl) => {
-    const status = steamReturnStatus(nextUrl);
-    if (status) finish(status);
+    const info = oauthReturnInfo(nextUrl);
+    if (info && info.status && info.status !== "pending") finish(info);
   };
-  // will-redirect: henüz callback işlenmeden kapatma — did-finish-load bekle.
   win.webContents.on("did-finish-load", () => {
     try { check(win.webContents.getURL()); } catch (_) { /* yok */ }
   });
   win.webContents.on("will-redirect", (_event, nextUrl) => {
-    const status = steamReturnStatus(nextUrl);
-    if (status && status !== "connected") finish(status);
-    if (status === "connected" && /[?&]steam=/i.test(String(nextUrl || ""))) finish(status);
+    const info = oauthReturnInfo(nextUrl);
+    if (!info || info.status === "pending") return;
+    if (info.status !== "connected") finish(info);
+    if (info.status === "connected" && /[?&](steam|oauth)=/i.test(String(nextUrl || ""))) finish(info);
   });
   win.webContents.setWindowOpenHandler(({ url: openUrl }) => {
     if (/^https?:\/\//i.test(openUrl)) shell.openExternal(openUrl);

@@ -4,9 +4,24 @@ from fastapi.testclient import TestClient
 
 from api.account import totp_now
 from api.app import create_app
+from api.connections import _save_oauth
 from api.presence import reset_hub
 from memory.session import Orchestrator
 from tests.test_communities import _founder, _lock
+
+
+def _link_github(username="ada", handle="ada-dev"):
+    """Testlerde OAuth sonrası bağlantıyı doğrulanmış olarak yazar (elle PUT kapalı)."""
+    return _save_oauth(
+        {"username": username},
+        "github",
+        {
+            "handle": handle,
+            "display_name": handle,
+            "avatar": "",
+            "profile_url": f"https://github.com/{handle}",
+        },
+    )
 
 
 def _register(app, username, ref=""):
@@ -204,9 +219,11 @@ def test_privacy_connections_export_and_danger_zone(monkeypatch):
         assert deniz.post("/api/social/dm/ada", json={"text": "selam"}).status_code == 403
 
         assert ada.put("/api/account/connections/myspace", json={"handle": "ada"}).status_code == 404
-        assert ada.put("/api/account/connections/github", json={"handle": "a b"}).status_code == 422
-        rows = ada.put("/api/account/connections/github", json={"handle": "@ada-dev"}).json()["connections"]
-        assert rows == [{**rows[0], "provider": "github", "handle": "ada-dev", "url": "https://github.com/ada-dev", "verified": False}]
+        # Elle kullanıcı adı ile bağlama kapalı — resmi OAuth zorunlu
+        assert ada.put("/api/account/connections/github", json={"handle": "a b"}).status_code == 403
+        assert ada.put("/api/account/connections/github", json={"handle": "@ada-dev"}).status_code == 403
+        rows = _link_github("ada", "ada-dev")
+        assert any(r["provider"] == "github" and r["handle"] == "ada-dev" and r["verified"] for r in rows)
         assert ada.get("/api/auth/me").json()["connections"][0]["handle"] == "ada-dev"
         ada.patch("/api/account/connections", json={"show": False})
         assert ada.get("/api/auth/me").json()["connections"] == []
@@ -249,7 +266,7 @@ def test_profile_card_shows_customizations_and_respects_privacy(monkeypatch):
     try:
         ada.patch("/api/auth/me", json={"name": "Ada", "title": "Tasarım", "style": {"font": "retro", "nameColor": "#FF00AA", "bannerColor": "#eb459e", "bio": "Piksel sever"}})
         ada.patch("/api/account/cosmetics", json={"frame": "sakura", "plate": "neon-altin", "effect": "gece-taci"})
-        ada.put("/api/account/connections/github", json={"handle": "ada-dev"})
+        _link_github("ada", "ada-dev")
         card = deniz.get("/api/account/card/ada").json()
         assert card["limited"] is False and card["relation"] == "none"
         assert card["style"]["font"] == "retro" and card["style"]["bio"] == "Piksel sever"

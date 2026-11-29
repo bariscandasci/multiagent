@@ -255,7 +255,7 @@
       .iso-bob, .iso-arm, .iso-screen, .role-dot { animation: none !important; }
     }
   </style>
-  <link rel="stylesheet" href="/style.css?v=20261129-03">
+  <link rel="stylesheet" href="/style.css?v=20261129-04">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Comic+Neue:wght@700&family=Orbitron:wght@700&family=Pacifico&family=Permanent+Marker&family=Press+Start+2P&family=Roboto+Mono:wght@700&family=UnifrakturCook:wght@700&display=swap">
 </head>
 <body data-mode="team" class="members-off">
@@ -1532,18 +1532,26 @@
 
         <section class="settings-pane" data-settings-pane="connections" role="tabpanel" hidden>
           <h2>Bağlantılar</h2>
-          <p id="acc-connections-guide" class="settings-lead">Steam OpenID veya profil URL’si ile bağlanın. Epic / Riot / Spotify için OAuth istemci kimlikleri tanımlıysa otomatik akış açılır.</p>
-          <div class="acc-steam-box">
-            <h3>Steam</h3>
-            <div class="acc-inline">
-              <a id="acc-steam-openid" class="settings-button" href="/api/connections/steam/login?format=json&amp;popup=1" data-steam-openid="1">Steam ile bağlan (OpenID)</a>
-              <input id="acc-steam-profile" maxlength="120" placeholder="Steam ID64 veya profil URL" aria-label="Steam profil">
-              <button id="acc-steam-manual" class="settings-button is-ghost" type="button">ID / URL ile bağla</button>
-            </div>
-          </div>
+          <p id="acc-connections-guide" class="settings-lead">Hesaplarını resmi giriş ekranları üzerinden güvenle bağla ve profilinde göster.</p>
           <ul id="acc-connections" class="acc-connections"></ul>
           <label class="settings-switch"><input id="acc-show-connections" type="checkbox"> <span>Bağlı hesapları profil kartımda göster</span></label>
           <small id="acc-connections-note" class="settings-note"></small>
+          <div id="acc-connect-setup" class="acc-connect-setup" hidden>
+            <div class="acc-connect-setup-card" role="dialog" aria-labelledby="acc-connect-setup-title">
+              <div class="acc-connect-setup-head">
+                <span id="acc-connect-setup-icon" class="acc-connection-icon" aria-hidden="true"></span>
+                <div>
+                  <h3 id="acc-connect-setup-title">Bağlantı kurulumu</h3>
+                  <p id="acc-connect-setup-note" class="acc-connect-setup-note"></p>
+                </div>
+              </div>
+              <ul id="acc-connect-setup-env" class="acc-connect-setup-env"></ul>
+              <div class="acc-connect-setup-actions">
+                <a id="acc-connect-setup-docs" class="settings-button" href="#" target="_blank" rel="noopener noreferrer">Geliştirici sayfası</a>
+                <button id="acc-connect-setup-close" class="settings-button is-ghost" type="button">Kapat</button>
+              </div>
+            </div>
+          </div>
         </section>
 
         <section class="settings-pane" data-settings-pane="media" role="tabpanel" hidden>
@@ -3392,7 +3400,7 @@
   <script src="/ui.js?v=20261128-1"></script>
   <script src="/sounds.js?v=20261128-1"></script>
   <script src="/chatflow.js?v=20261128-1"></script>
-  <script src="/collab.js?v=20261129-03"></script>
+  <script src="/collab.js?v=20261129-04"></script>
   <script src="/mobile.js?v=20261128-1"></script>
   <script src="/mentions.js?v=20261127-1"></script>
   <script src="/communities.js?v=20261129-01"></script>
@@ -3403,10 +3411,10 @@
   <script src="/social.js?v=20261128-8"></script>
   <script src="/sharepop.js?v=20261128-2"></script>
   <script src="/peercard.js?v=20261128-3"></script>
-  <script src="/settings.js?v=20261129-03"></script>
+  <script src="/settings.js?v=20261129-04"></script>
   <script src="/appsettings.js?v=20261128-3"></script>
-  <script src="/profilecard.js?v=20261128-6"></script>
-  <script src="/account.js?v=20261129-03"></script>
+  <script src="/account.js?v=20261129-04"></script>
+  <script src="/profilecard.js?v=20261129-04"></script>
   <script src="/bots.js?v=20261128-1"></script>
   <script src="/minigames.js?v=20261128-3"></script>
   <script type="module" src="/office.js?v=20261129-02"></script>

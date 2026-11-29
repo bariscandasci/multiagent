@@ -4307,23 +4307,31 @@
     });
   }
 
-  // Steam OpenID dönüşü: /app?steam=connected → ayarlar > bağlantılar, siyah overlay bırakma.
-  (function handleSteamReturn() {
+  // Steam / OAuth dönüşü: /app?steam=connected veya ?oauth=connected → Bağlantılar; siyah overlay bırakma.
+  (function handleConnectReturn() {
     let params;
     try { params = new URLSearchParams(window.location.search || ""); } catch (error) { return; }
     const steam = params.get("steam");
+    const oauth = params.get("oauth");
+    const provider = params.get("provider") || "";
     const settings = params.get("settings");
-    if (!steam && settings !== "connections") return;
+    if (!steam && !oauth && settings !== "connections") return;
     const clean = () => {
       params.delete("steam");
+      params.delete("oauth");
+      params.delete("provider");
       params.delete("settings");
       const next = window.location.pathname + (params.toString() ? "?" + params.toString() : "") + (window.location.hash || "");
       try { window.history.replaceState({}, "", next); } catch (error) { /* yok */ }
     };
     window.setTimeout(() => {
-      if (window.bcdOpenSettings) window.bcdOpenSettings(settings === "connections" || steam ? "connections" : "profile");
-      if (window.bcdAccount && window.bcdAccount.applySteamResult && steam) {
+      if (window.bcdOpenSettings) {
+        window.bcdOpenSettings(settings === "connections" || steam || oauth ? "connections" : "profile");
+      }
+      if (steam && window.bcdAccount && window.bcdAccount.applySteamResult) {
         window.bcdAccount.applySteamResult(steam === "ok" ? "connected" : steam);
+      } else if (oauth && window.bcdAccount && window.bcdAccount.applyOauthResult) {
+        window.bcdAccount.applyOauthResult(provider || "oauth", oauth === "ok" ? "connected" : oauth);
       } else if (window.bcdAccount && window.bcdAccount.load) {
         window.bcdAccount.load().catch(() => {});
       }

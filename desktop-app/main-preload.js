@@ -26,7 +26,16 @@ const desktopApi = {
   openSteamAuth(url) {
     return ipcRenderer.invoke("desktop:open-steam-auth", String(url || ""));
   },
+  openOAuthAuth(url) {
+    return ipcRenderer.invoke("desktop:open-steam-auth", String(url || ""));
+  },
   onSteamConnected(callback) {
+    if (typeof callback !== "function") return () => {};
+    const handler = (_event, payload) => callback(payload || {});
+    ipcRenderer.on("desktop:steam-connected", handler);
+    return () => ipcRenderer.removeListener("desktop:steam-connected", handler);
+  },
+  onOAuthConnected(callback) {
     if (typeof callback !== "function") return () => {};
     const handler = (_event, payload) => callback(payload || {});
     ipcRenderer.on("desktop:steam-connected", handler);

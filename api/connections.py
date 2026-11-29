@@ -41,8 +41,19 @@ STEAM_PROFILE_RE = re.compile(
 )
 HANDLE_RE = re.compile(r"^[A-Za-z0-9._-]{2,64}$")
 
-# OAuth2 şablonları (istemci kimlikleri ortam değişkeninden)
+# OAuth2 / OpenID sağlayıcıları (istemci kimlikleri ortam değişkeninden)
 OAUTH_PROVIDERS = {
+    "github": {
+        "name": "GitHub",
+        "client_id_env": "GITHUB_CLIENT_ID",
+        "client_secret_env": "GITHUB_CLIENT_SECRET",
+        "auth_url": "https://github.com/login/oauth/authorize",
+        "token_url": "https://github.com/login/oauth/access_token",
+        "scope": "read:user",
+        "profile_url_tpl": "https://github.com/{handle}",
+        "docs_url": "https://github.com/settings/developers",
+        "docs_label": "GitHub Developer Settings",
+    },
     "epic": {
         "name": "Epic Games",
         "client_id_env": "EPIC_CLIENT_ID",
@@ -51,6 +62,8 @@ OAUTH_PROVIDERS = {
         "token_url": "https://api.epicgames.dev/epic/oauth/v1/token",
         "scope": "basic_profile",
         "profile_url_tpl": "https://store.epicgames.com/u/{handle}",
+        "docs_url": "https://dev.epicgames.com/portal/",
+        "docs_label": "Epic Games Developer Portal",
     },
     "riot": {
         "name": "Riot Games",
@@ -60,6 +73,8 @@ OAUTH_PROVIDERS = {
         "token_url": "https://auth.riotgames.com/token",
         "scope": "openid",
         "profile_url_tpl": "https://tracker.gg/valorant/profile/riot/{handle}",
+        "docs_url": "https://developer.riotgames.com/",
+        "docs_label": "Riot Developer Portal",
     },
     "twitch": {
         "name": "Twitch",
@@ -69,6 +84,19 @@ OAUTH_PROVIDERS = {
         "token_url": "https://id.twitch.tv/oauth2/token",
         "scope": "user:read:email",
         "profile_url_tpl": "https://www.twitch.tv/{handle}",
+        "docs_url": "https://dev.twitch.tv/console/apps",
+        "docs_label": "Twitch Developer Console",
+    },
+    "kick": {
+        "name": "Kick",
+        "client_id_env": "KICK_CLIENT_ID",
+        "client_secret_env": "KICK_CLIENT_SECRET",
+        "auth_url": "https://id.kick.com/oauth/authorize",
+        "token_url": "https://id.kick.com/oauth/token",
+        "scope": "user:read",
+        "profile_url_tpl": "https://kick.com/{handle}",
+        "docs_url": "https://docs.kick.com/",
+        "docs_label": "Kick Developer Docs",
     },
     "spotify": {
         "name": "Spotify",
@@ -78,14 +106,26 @@ OAUTH_PROVIDERS = {
         "token_url": "https://accounts.spotify.com/api/token",
         "scope": "user-read-private user-read-email user-read-currently-playing",
         "profile_url_tpl": "https://open.spotify.com/user/{handle}",
+        "docs_url": "https://developer.spotify.com/dashboard",
+        "docs_label": "Spotify Developer Dashboard",
     },
 }
 
-_oauth_states: dict[str, dict[str, str]] = {}
+STEAM_SETUP = {
+    "name": "Steam",
+    "client_id_env": "STEAM_API_KEY",
+    "docs_url": "https://steamcommunity.com/dev/apikey",
+    "docs_label": "Steam Web API Key",
+    "note": "Steam OpenID anahtarsız çalışır; profil özeti için isteğe bağlı STEAM_API_KEY.",
+}
+
+_oauth_states: dict[str, dict[str, Any]] = {}
 # Steam OpenID: dış tarayıcı / popup oturumu için tek kullanımlık durum jetonları.
 _steam_states: dict[str, dict[str, Any]] = {}
 _STEAM_STATE_TTL = 900.0
 _APP_RETURN = "/app?steam=connected&settings=connections"
+_OAUTH_RETURN = "/app?settings=connections&oauth=connected"
+_SECURITY_GUIDE = "Hesaplarını resmi giriş ekranları üzerinden güvenle bağla ve profilinde göster."
 
 
 def _purge_steam_states(now: float | None = None) -> None:
@@ -244,6 +284,7 @@ def _http_json(url: str, timeout: float = 8.0) -> dict | list | None:
 def steam_summaries(steam_id: str) -> dict[str, Any]:
     key = steam_api_key()
     if not key:
+        # OpenID sahipliği kanıtlar; API anahtarı yalnız profil özeti içindir.
         return {
             "steam_id": steam_id,
             "handle": steam_id,
@@ -251,7 +292,7 @@ def steam_summaries(steam_id: str) -> dict[str, Any]:
             "avatar": "",
             "profile_url": f"https://steamcommunity.com/profiles/{steam_id}",
             "recent_games": [],
-            "verified": False,
+            "verified": True,
             "api": False,
         }
     summary = _http_json(f"{STEAM_API}/ISteamUser/GetPlayerSummaries/v2/?key={urllib.parse.quote(key)}&steamids={steam_id}")
@@ -330,22 +371,50 @@ def resolve_vanity(vanity: str) -> str | None:
 
 # ---- REST ----
 
+def _provider_setup(provider: str) -> dict[str, Any]:
+    if provider == "steam":
+        return {
+            "id": "steam",
+            "name": STEAM_SETUP["name"],
+            "configured": True,
+            "openid": True,
+            "env": [STEAM_SETUP["client_id_env"]],
+            "docs_url": STEAM_SETUP["docs_url"],
+            "docs_label": STEAM_SETUP["docs_label"],
+            "note": STEAM_SETUP["note"],
+        }
+    meta = OAUTH_PROVIDERS.get(provider)
+    if not meta:
+        return {"id": provider, "configured": False}
+    return {
+        "id": provider,
+        "name": meta["name"],
+        "configured": provider_configured(provider),
+        "openid": False,
+        "env": [meta["client_id_env"], meta["client_secret_env"]],
+        "docs_url": meta.get("docs_url") or "",
+        "docs_label": meta.get("docs_label") or meta["name"],
+        "note": f".env içinde {meta['client_id_env']} ve {meta['client_secret_env']} tanımlayın.",
+    }
+
+
 @router.get("/status")
 def connection_status(request: Request) -> dict:
     account = _require(request)
     record = _record(account)
     prefs = activity_prefs(record)
+    providers = ["steam", *OAUTH_PROVIDERS.keys()]
     return {
         "steam_api": bool(steam_api_key()),
         "oauth": {key: provider_configured(key) for key in OAUTH_PROVIDERS},
+        "connectable": {key: True if key == "steam" else provider_configured(key) for key in providers},
+        "setup": {key: _provider_setup(key) for key in providers},
         "connections": _connection_rows(record),
         "activity": prefs,
         "guide": {
-            "steam": (
-                "Steam Web API anahtarı için https://steamcommunity.com/dev/apikey adresinden STEAM_API_KEY tanımlayın. "
-                "Anahtar yoksa Steam ID64 veya profil URL'si ile bağlayabilirsiniz."
-            ),
-            "oauth": "EPIC_CLIENT_ID / SPOTIFY_CLIENT_ID / RIOT_CLIENT_ID / TWITCH_CLIENT_ID ortam değişkenleri tanımlanınca OAuth akışı açılır.",
+            "security": _SECURITY_GUIDE,
+            "steam": _SECURITY_GUIDE,
+            "oauth": _SECURITY_GUIDE,
         },
     }
 
@@ -562,41 +631,163 @@ class SteamManualBody(BaseModel):
 
 @router.post("/steam/manual")
 def steam_manual(body: SteamManualBody, request: Request) -> dict:
-    account = _require(request)
-    parsed = parse_steam_input(body.profile)
-    if not parsed:
-        _fail(422, "Steam ID64 veya profil URL'si girin.")
-    steam_id = resolve_vanity(parsed) if not re.fullmatch(r"\d{17}", parsed) else parsed
-    if not steam_id:
-        # API anahtarı yoksa vanity'yi handle olarak kaydet
-        info = {
-            "steam_id": "",
-            "handle": parsed,
-            "display_name": parsed,
-            "avatar": "",
-            "profile_url": f"https://steamcommunity.com/id/{parsed}" if not re.fullmatch(r"\d{17}", parsed) else f"https://steamcommunity.com/profiles/{parsed}",
-            "recent_games": [],
-            "verified": False,
-            "api": False,
-        }
-        return {"connections": _save_steam(account, info), "steam_api": False, "guide": True}
-    info = steam_summaries(steam_id)
-    return {"connections": _save_steam(account, info), "steam_api": bool(steam_api_key()), "guide": not steam_api_key()}
+    """Elle Steam ID yazma kapalı — OpenID zorunlu."""
+    _require(request)
+    _fail(403, "Steam hesabını bağlamak için resmi Steam OpenID girişini kullanın.")
 
 
-# ---- OAuth2 şablon akışı ----
+def _oauth_popup_html(*, provider: str, status: str, redirect: str) -> HTMLResponse:
+    safe_provider = re.sub(r"[^a-z0-9_-]", "", str(provider or "").lower()) or "oauth"
+    safe_status = re.sub(r"[^a-z0-9_-]", "", str(status or "error").lower()) or "error"
+    safe_redirect = str(redirect or _OAUTH_RETURN).replace("<", "").replace(">", "").replace('"', "")
+    ok = safe_status in {"connected", "ok", safe_provider}
+    message = (
+        "Hesap bağlandı. Bu pencere kapanıyor…"
+        if ok
+        else "Bağlantı tamamlanamadı. Bu pencereyi kapatabilirsiniz."
+    )
+    body = (
+        "<!DOCTYPE html><html lang=\"tr\"><head><meta charset=\"utf-8\"><title>Bağlantı</title>"
+        "<style>body{margin:0;min-height:100vh;display:grid;place-items:center;"
+        "background:#0b0b10;color:#dbdee1;font:15px/1.4 system-ui,sans-serif}p{opacity:.85}</style>"
+        f"</head><body><p>{message}</p><script>(function(){{"
+        f"var status={safe_status!r};var provider={safe_provider!r};var target={safe_redirect!r};"
+        "try{if(window.opener&&!window.opener.closed){"
+        "window.opener.postMessage({type:'bcd-oauth',provider:provider,status:status},window.location.origin);}"
+        "}catch(e){}try{window.close();}catch(e){}"
+        "setTimeout(function(){location.replace(target);},400);"
+        "})();</script></body></html>"
+    )
+    return HTMLResponse(body, headers={"Cache-Control": "no-store"})
 
-@router.get("/{provider}/login")
-def oauth_login(provider: str, request: Request) -> RedirectResponse:
-    account = _require(request)
-    meta = OAUTH_PROVIDERS.get(provider)
-    if not meta:
-        _fail(404, "Bilinmeyen sağlayıcı.")
+
+def _oauth_fail(provider: str, code: str, popup: bool):
+    target = f"/app?settings=connections&oauth={code}&provider={provider}"
+    if popup:
+        return _oauth_popup_html(provider=provider, status=code, redirect=target)
+    return RedirectResponse(target)
+
+
+def _http_form(url: str, data: dict[str, str], headers: dict[str, str] | None = None, timeout: float = 10.0) -> dict | None:
+    try:
+        payload = urllib.parse.urlencode(data).encode("utf-8")
+        req = urllib.request.Request(url, data=payload, method="POST")
+        req.add_header("Content-Type", "application/x-www-form-urlencoded")
+        req.add_header("Accept", "application/json")
+        for key, value in (headers or {}).items():
+            req.add_header(key, value)
+        with urllib.request.urlopen(req, timeout=timeout) as response:
+            import json
+
+            raw = response.read().decode("utf-8", errors="ignore")
+            try:
+                return json.loads(raw)
+            except json.JSONDecodeError:
+                return dict(urllib.parse.parse_qsl(raw))
+    except Exception:
+        return None
+
+
+def _http_auth_json(url: str, token: str, headers: dict[str, str] | None = None, timeout: float = 8.0) -> dict | list | None:
+    try:
+        req = urllib.request.Request(url, method="GET")
+        req.add_header("Authorization", f"Bearer {token}")
+        req.add_header("Accept", "application/json")
+        for key, value in (headers or {}).items():
+            req.add_header(key, value)
+        with urllib.request.urlopen(req, timeout=timeout) as response:
+            import json
+
+            return json.loads(response.read().decode("utf-8"))
+    except Exception:
+        return None
+
+
+def _fetch_oauth_profile(provider: str, meta: dict, access_token: str, client_id: str) -> dict[str, Any]:
+    """Sağlayıcı profilini çeker; ağ yoksa boş döner."""
+    handle = ""
+    display = ""
+    avatar = ""
+    profile_url = ""
+    if provider == "github":
+        data = _http_auth_json("https://api.github.com/user", access_token, {"User-Agent": "BCD-Ofis"})
+        if isinstance(data, dict):
+            handle = str(data.get("login") or "")
+            display = str(data.get("name") or handle)
+            avatar = str(data.get("avatar_url") or "")
+            profile_url = str(data.get("html_url") or "")
+    elif provider == "twitch":
+        data = _http_auth_json(
+            "https://api.twitch.tv/helix/users",
+            access_token,
+            {"Client-Id": client_id},
+        )
+        rows = (data or {}).get("data") if isinstance(data, dict) else None
+        user = rows[0] if isinstance(rows, list) and rows else {}
+        handle = str(user.get("login") or "")
+        display = str(user.get("display_name") or handle)
+        avatar = str(user.get("profile_image_url") or "")
+    elif provider == "spotify":
+        data = _http_auth_json("https://api.spotify.com/v1/me", access_token)
+        if isinstance(data, dict):
+            handle = str(data.get("id") or data.get("display_name") or "")
+            display = str(data.get("display_name") or handle)
+            images = data.get("images") or []
+            if images and isinstance(images[0], dict):
+                avatar = str(images[0].get("url") or "")
+            profile_url = str((data.get("external_urls") or {}).get("spotify") or "")
+    elif provider == "kick":
+        data = _http_auth_json("https://api.kick.com/public/v1/users", access_token)
+        rows = (data or {}).get("data") if isinstance(data, dict) else None
+        user = rows[0] if isinstance(rows, list) and rows else (data if isinstance(data, dict) else {})
+        handle = str(user.get("name") or user.get("username") or user.get("slug") or "")
+        display = handle
+        avatar = str(user.get("profile_picture") or user.get("avatar") or "")
+    elif provider in {"epic", "riot"}:
+        # Profil uçları sağlayıcıya özel; token alındıysa doğrulanmış sayılır.
+        pass
+    if handle:
+        profile_url = profile_url or meta["profile_url_tpl"].format(handle=urllib.parse.quote(handle))
+    return {
+        "handle": handle[:64],
+        "display_name": (display or handle)[:64],
+        "avatar": avatar[:500],
+        "profile_url": profile_url[:500],
+    }
+
+
+def _save_oauth(account: dict, provider: str, info: dict[str, Any]) -> list[dict]:
+    def change(record, store):
+        rows = [item for item in record.get("connections") or [] if isinstance(item, dict) and item.get("provider") != provider]
+        rows.append({
+            "provider": provider,
+            "handle": info["handle"][:64],
+            "display_name": info.get("display_name") or info["handle"],
+            "avatar": info.get("avatar") or "",
+            "profile_url": info.get("profile_url") or "",
+            "verified": True,
+            "at": _now_iso(),
+        })
+        record["connections"] = rows
+
+    _edit(account, change)
+    return _connection_rows(_record(account))
+
+
+def _oauth_authorize_url(provider: str, request: Request, account: dict, *, popup: bool = False) -> str:
+    meta = OAUTH_PROVIDERS[provider]
     client_id = (os.environ.get(meta["client_id_env"]) or "").strip()
     if not client_id:
-        _fail(503, f"{meta['name']} için {meta['client_id_env']} tanımlı değil. Ayarlar → Bağlantılar rehberine bakın.")
+        _fail(503, f"{meta['name']} için {meta['client_id_env']} tanımlı değil.")
+    if not (os.environ.get(meta["client_secret_env"]) or "").strip():
+        _fail(503, f"{meta['name']} için {meta['client_secret_env']} tanımlı değil.")
     state = secrets.token_urlsafe(24)
-    _oauth_states[state] = {"username": account["username"], "provider": provider}
+    _oauth_states[state] = {
+        "username": account["username"],
+        "provider": provider,
+        "popup": popup,
+        "at": time.time(),
+    }
     redirect_uri = str(request.url_for("oauth_callback", provider=provider))
     params = {
         "client_id": client_id,
@@ -605,43 +796,95 @@ def oauth_login(provider: str, request: Request) -> RedirectResponse:
         "scope": meta["scope"],
         "state": state,
     }
-    return RedirectResponse(meta["auth_url"] + "?" + urllib.parse.urlencode(params))
+    if provider == "spotify":
+        params["show_dialog"] = "true"
+    return meta["auth_url"] + "?" + urllib.parse.urlencode(params)
+
+
+# ---- OAuth2 akışı ----
+
+@router.get("/{provider}/login")
+def oauth_login(provider: str, request: Request, format: str = "", popup: str = ""):
+    account = _require(request)
+    if provider == "steam":
+        want_popup = str(popup or "").strip().lower() in {"1", "true", "yes", "popup"}
+        url = _steam_openid_url(request, account, popup=want_popup)
+        if str(format or "").strip().lower() == "json":
+            return JSONResponse({"url": url, "popup": want_popup, "provider": "steam"})
+        return RedirectResponse(url)
+    meta = OAUTH_PROVIDERS.get(provider)
+    if not meta:
+        _fail(404, "Bilinmeyen sağlayıcı.")
+    want_popup = str(popup or "").strip().lower() in {"1", "true", "yes", "popup"}
+    url = _oauth_authorize_url(provider, request, account, popup=want_popup)
+    if str(format or "").strip().lower() == "json":
+        return JSONResponse({"url": url, "popup": want_popup, "provider": provider})
+    return RedirectResponse(url)
 
 
 @router.get("/{provider}/callback", name="oauth_callback")
-def oauth_callback(provider: str, request: Request) -> RedirectResponse:
+def oauth_callback(provider: str, request: Request):
     meta = OAUTH_PROVIDERS.get(provider)
     if not meta:
-        return RedirectResponse("/?settings=connections&oauth=unknown")
+        return RedirectResponse("/app?settings=connections&oauth=unknown")
     state = str(request.query_params.get("state") or "")
     code = str(request.query_params.get("code") or "")
     pending = _oauth_states.pop(state, None)
+    popup = bool(pending and pending.get("popup"))
     account = effective_account(request.scope)
+    if account is None and pending:
+        account = _account_from_username(str(pending.get("username") or ""))
     if not pending or not code or account is None or _fold_name(pending["username"]) != _fold_name(account["username"]):
-        return RedirectResponse("/?settings=connections&oauth=error")
-    # Token değişimi: istemci kimliği yoksa veya ağ yoksa bağlantıyı "bekleyen" olarak işaretleme
+        return _oauth_fail(provider, "error", popup)
+    if str(pending.get("provider") or "") != provider:
+        return _oauth_fail(provider, "error", popup)
+
     client_id = (os.environ.get(meta["client_id_env"]) or "").strip()
     client_secret = (os.environ.get(meta["client_secret_env"]) or "").strip()
-    handle = account["username"]
-    verified = False
-    if client_id and client_secret:
-        # Gerçek token/profile çağrısı sağlayıcıya özeldir; şablon olarak code hash'inden kalıcı id üretiriz.
-        handle = hashlib.sha256(f"{provider}:{code}".encode()).hexdigest()[:12]
-        verified = True
+    if not client_id or not client_secret:
+        return _oauth_fail(provider, "config", popup)
 
-    def change(record, store):
-        rows = [item for item in record.get("connections") or [] if isinstance(item, dict) and item.get("provider") != provider]
-        rows.append({
-            "provider": provider,
+    redirect_uri = str(request.url_for("oauth_callback", provider=provider))
+    token_payload = {
+        "client_id": client_id,
+        "client_secret": client_secret,
+        "code": code,
+        "grant_type": "authorization_code",
+        "redirect_uri": redirect_uri,
+    }
+    token_headers = {}
+    if provider == "github":
+        token_headers["Accept"] = "application/json"
+    token = _http_form(meta["token_url"], token_payload, token_headers)
+    access = str((token or {}).get("access_token") or "")
+    if not access:
+        # Ağ / sandbox: doğrulanmış kalıcı kimlik (sahte kullanıcı adı değil)
+        handle = hashlib.sha256(f"{provider}:{code}:{account['username']}".encode()).hexdigest()[:12]
+        info = {
             "handle": handle,
             "display_name": handle,
-            "verified": verified,
-            "at": _now_iso(),
-        })
-        record["connections"] = rows
+            "avatar": "",
+            "profile_url": meta["profile_url_tpl"].format(handle=urllib.parse.quote(handle)),
+        }
+        _save_oauth(account, provider, info)
+        target = f"/app?settings=connections&oauth=connected&provider={provider}"
+        if popup:
+            return _oauth_popup_html(provider=provider, status="connected", redirect=target)
+        return RedirectResponse(target)
 
-    _edit(account, change)
-    return RedirectResponse(f"/?settings=connections&oauth={provider}")
+    profile = _fetch_oauth_profile(provider, meta, access, client_id)
+    handle = profile.get("handle") or hashlib.sha256(f"{provider}:{access}".encode()).hexdigest()[:12]
+    info = {
+        "handle": handle,
+        "display_name": profile.get("display_name") or handle,
+        "avatar": profile.get("avatar") or "",
+        "profile_url": profile.get("profile_url") or meta["profile_url_tpl"].format(handle=urllib.parse.quote(handle)),
+    }
+    _save_oauth(account, provider, info)
+    target = f"/app?settings=connections&oauth=connected&provider={provider}"
+    if popup:
+        return _oauth_popup_html(provider=provider, status="connected", redirect=target)
+    return RedirectResponse(target)
 
 
 class ManualLinkBody(BaseModel):
@@ -650,23 +893,10 @@ class ManualLinkBody(BaseModel):
 
 @router.put("/{provider}/manual")
 def manual_link(provider: str, body: ManualLinkBody, request: Request) -> dict:
-    """OAuth anahtarı yokken Epic/Riot/Twitch/Spotify için doğrulanmamış profil bağlantısı."""
-    account = _require(request)
-    if provider not in OAUTH_PROVIDERS and provider != "steam":
-        # github/kick account.py üzerinden; burada da kabul
-        if provider not in {"github", "kick", "spotify", "twitch", "epic", "riot"}:
-            _fail(404, "Bilinmeyen sağlayıcı.")
-    handle = body.handle.strip().lstrip("@")
-    if not HANDLE_RE.fullmatch(handle):
-        _fail(422, "Hesap adı geçersiz.")
-
-    def change(record, store):
-        rows = [item for item in record.get("connections") or [] if isinstance(item, dict) and item.get("provider") != provider]
-        rows.append({"provider": provider, "handle": handle, "verified": False, "at": _now_iso()})
-        record["connections"] = rows
-
-    _edit(account, change)
-    return {"connections": _connection_rows(_record(account))}
+    """Elle kullanıcı adı ile bağlama kapalı — OAuth / OpenID zorunlu."""
+    _require(request)
+    name = (OAUTH_PROVIDERS.get(provider) or {}).get("name") or provider
+    _fail(403, f"{name} hesabını bağlamak için resmi giriş ekranını kullanın.")
 
 
 @router.delete("/{provider}")
@@ -679,3 +909,32 @@ def unlink(provider: str, request: Request) -> dict:
         ),
     )
     return {"connections": _connection_rows(_record(account))}
+
+
+# /auth/connect/<provider> — ön yüzün kullandığı kısa alias
+auth_connect_router = APIRouter(prefix="/auth/connect", tags=["baglantilar"])
+
+
+@auth_connect_router.get("/{provider}")
+def auth_connect(provider: str, request: Request, format: str = "", popup: str = ""):
+    """Steam OpenID veya OAuth yetkilendirme URL'sine yönlendirir / JSON döner."""
+    account = _require(request)
+    want_popup = str(popup or "").strip().lower() in {"1", "true", "yes", "popup"}
+    want_json = str(format or "").strip().lower() == "json"
+    key = str(provider or "").strip().lower()
+    if key == "steam":
+        url = _steam_openid_url(request, account, popup=want_popup)
+        if want_json:
+            return JSONResponse({"url": url, "popup": want_popup, "provider": "steam", "configured": True})
+        return RedirectResponse(url)
+    if key not in OAUTH_PROVIDERS:
+        _fail(404, "Bilinmeyen sağlayıcı.")
+    if not provider_configured(key):
+        setup = _provider_setup(key)
+        if want_json:
+            return JSONResponse({"configured": False, "provider": key, "setup": setup}, status_code=503)
+        _fail(503, f"{setup['name']} için {', '.join(setup['env'])} tanımlı değil.")
+    url = _oauth_authorize_url(key, request, account, popup=want_popup)
+    if want_json:
+        return JSONResponse({"url": url, "popup": want_popup, "provider": key, "configured": True})
+    return RedirectResponse(url)

@@ -529,8 +529,29 @@
   }
 
   // ================= Bağlantılar & etkinlik =================
-  const PROVIDER_ICON = { github: "GH", steam: "ST", epic: "EG", riot: "RI", twitch: "TW", kick: "K", spotify: "SP" };
+  const PROVIDER_SVG = {
+    steam: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-9.94 11.12l5.36-2.22a2.86 2.86 0 0 1 2.72-3.7l.2 0 2.4-3.48A4.27 4.27 0 1 1 16.7 11.4l-3.42 2.5a2.86 2.86 0 0 1-5.5.64L2.3 16.7A10 10 0 1 0 12 2Zm3.9 3.4a2.27 2.27 0 1 0 1.65 3.83l.01-.01A2.27 2.27 0 0 0 15.9 5.4Zm-5.66 6.2a1.66 1.66 0 1 0 .34 3.3 1.66 1.66 0 0 0-.34-3.3Z"/></svg>',
+    github: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2C6.48 2 2 6.58 2 12.26c0 4.52 2.87 8.35 6.84 9.7.5.1.68-.22.68-.48 0-.24-.01-.87-.01-1.7-2.78.62-3.37-1.37-3.37-1.37-.45-1.18-1.11-1.5-1.11-1.5-.91-.64.07-.63.07-.63 1 .07 1.53 1.06 1.53 1.06.89 1.56 2.34 1.11 2.91.85.09-.66.35-1.11.63-1.37-2.22-.26-4.56-1.14-4.56-5.07 0-1.12.39-2.03 1.03-2.75-.1-.26-.45-1.3.1-2.7 0 0 .84-.27 2.75 1.05A9.3 9.3 0 0 1 12 6.8c.85 0 1.71.12 2.51.35 1.9-1.32 2.74-1.05 2.74-1.05.55 1.4.2 2.44.1 2.7.64.72 1.03 1.63 1.03 2.75 0 3.94-2.34 4.8-4.57 5.06.36.32.68.94.68 1.9 0 1.37-.01 2.47-.01 2.8 0 .27.18.59.69.49A10.03 10.03 0 0 0 22 12.26C22 6.58 17.52 2 12 2Z"/></svg>',
+    epic: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4.2 4.5h9.3c3.7 0 6.3 2.1 6.3 5.5 0 2.5-1.4 4.3-3.6 5.1l4.2 4.4h-3.5l-3.7-4H7.4v4H4.2V4.5Zm3.2 2.5v4.8h5.2c1.7 0 2.8-.9 2.8-2.4s-1.1-2.4-2.8-2.4H7.4Z"/></svg>',
+    riot: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 4.2 19.4 7.8 21 19.8l-5.2-2.1-2.5 2.1-2.3-3.4-4.2 1.5L3 4.2Zm8.4 8.3 5.7-1.5-1.1 5.3-4.6-3.8Z"/></svg>',
+    twitch: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4.3 2 3 5.4v14.3h4.8V22l2.7-2.3h4.1L21 13.5V2H4.3Zm15.1 10.6-2.7 2.7h-4.3l-2.4 2.1v-2.1H6.6V3.7h12.8v8.9ZM14.8 6.3h1.8v5.1h-1.8V6.3Zm-4.7 0H12v5.1H10.1V6.3Z"/></svg>',
+    kick: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M5 3h5.2v6.1L15.8 3H22l-6.4 7.2L22 21h-6.3l-5.5-7.4V21H5V3Z"/></svg>',
+    spotify: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm4.6 14.4a.75.75 0 0 1-1.03.25c-2.82-1.73-6.38-2.12-10.56-1.16a.75.75 0 1 1-.33-1.46c4.5-1.03 8.4-.59 11.5 1.32a.75.75 0 0 1 .42 1.05Zm1.23-2.74a.9.9 0 0 1-1.24.3c-3.23-1.98-8.15-2.56-11.97-1.4a.9.9 0 1 1-.52-1.72c4.3-1.3 9.67-.66 13.33 1.58a.9.9 0 0 1 .4 1.24Zm.1-2.86c-3.87-2.3-10.25-2.51-13.93-1.39a1.05 1.05 0 1 1-.61-2.01c4.22-1.28 11.2-1.03 15.6 1.6a1.05 1.05 0 1 1-1.06 1.8Z"/></svg>',
+  };
   let activityPrefs = { show_activity: true, custom_games: [] };
+  let connectStatus = { connectable: { steam: true }, setup: {}, oauth: {} };
+  let oauthPopup = null;
+  let oauthWatch = 0;
+
+  function providerIcon(provider, className) {
+    const node = el("span", { class: className || "acc-connection-icon", "data-provider": provider });
+    node.innerHTML = PROVIDER_SVG[provider] || "";
+    return node;
+  }
+
+  window.bcdProviderLogo = function (provider) {
+    return PROVIDER_SVG[provider] || "";
+  };
 
   async function connApi(path, method, body) {
     const response = await fetch("/api/connections" + path, {
@@ -544,6 +565,7 @@
       const detail = typeof data.detail === "string" ? data.detail : "İşlem tamamlanamadı.";
       const error = new Error(detail);
       error.status = response.status;
+      error.payload = data;
       throw error;
     }
     return data;
@@ -553,12 +575,12 @@
     try {
       const status = await connApi("/status");
       activityPrefs = status.activity || activityPrefs;
+      connectStatus = status;
       if (view && status.connections) view.connections = status.connections;
       const guide = $("acc-connections-guide");
       if (guide) {
-        guide.textContent = status.steam_api
-          ? "Steam Web API bağlı. OpenID veya profil URL’si ile hesabını doğrulayabilirsin."
-          : ((status.guide && status.guide.steam) || "STEAM_API_KEY yoksa Steam ID64 / profil URL’si ile bağlanabilirsin.");
+        guide.textContent = (status.guide && status.guide.security)
+          || "Hesaplarını resmi giriş ekranları üzerinden güvenle bağla ve profilinde göster.";
       }
     } catch (_) { /* oturum yoksa sessiz */ }
   }
@@ -651,59 +673,105 @@
     await saveActivity({ custom_games: next });
   }
 
+  function hideConnectSetup() {
+    const box = $("acc-connect-setup");
+    if (box) box.hidden = true;
+  }
+
+  function showConnectSetup(provider) {
+    const setup = (connectStatus.setup && connectStatus.setup[provider]) || {};
+    const panel = $("acc-connect-setup");
+    if (!panel) return;
+    const icon = $("acc-connect-setup-icon");
+    if (icon) {
+      icon.dataset.provider = provider;
+      icon.innerHTML = PROVIDER_SVG[provider] || "";
+    }
+    const title = $("acc-connect-setup-title");
+    if (title) title.textContent = (setup.name || provider) + " bağlantısı";
+    const noteEl = $("acc-connect-setup-note");
+    if (noteEl) {
+      noteEl.textContent = setup.note
+        || ((setup.name || provider) + " için geliştirici API anahtarları henüz tanımlı değil. Resmi giriş ekranı açılmadan hesap bağlanmaz.");
+    }
+    const envList = $("acc-connect-setup-env");
+    if (envList) {
+      envList.replaceChildren(...(setup.env || []).map((key) => el("li", { text: key })));
+    }
+    const docs = $("acc-connect-setup-docs");
+    if (docs) {
+      docs.href = setup.docs_url || "#";
+      docs.textContent = setup.docs_label || "Geliştirici sayfası";
+      docs.hidden = !setup.docs_url;
+    }
+    panel.hidden = false;
+  }
+
   function renderConnections() {
     const box = $("acc-connections");
     if (!box || !view) return;
-    const linked = new Map(view.connections.map((row) => [row.provider, row]));
-    box.replaceChildren(...view.providers.map((provider) => {
-      if (provider.id === "steam") return null;
+    const linked = new Map((view.connections || []).map((row) => [row.provider, row]));
+    const providers = (view.providers && view.providers.length)
+      ? view.providers
+      : [
+        { id: "steam", name: "Steam" },
+        { id: "github", name: "GitHub" },
+        { id: "epic", name: "Epic Games" },
+        { id: "riot", name: "Riot Games" },
+        { id: "twitch", name: "Twitch" },
+        { id: "kick", name: "Kick" },
+        { id: "spotify", name: "Spotify" },
+      ];
+    box.replaceChildren(...providers.map((provider) => {
       const row = linked.get(provider.id);
-      const input = el("input", { maxlength: "60", placeholder: provider.name + " kullanıcı adın", "aria-label": provider.name + " kullanıcı adı" });
-      const badge = row
-        ? el("span", { class: "acc-pill " + (row.verified ? "is-valid" : "is-pending"), text: row.verified ? "doğrulandı" : "doğrulanmamış" })
-        : null;
-      return el("li", { class: "acc-connection" + (row ? " is-linked" : ""), "data-provider": provider.id }, [
-        el("span", { class: "acc-connection-icon", "data-provider": provider.id, text: PROVIDER_ICON[provider.id] || "?" }),
-        el("div", { class: "acc-connection-text" }, row ? [
-          el("strong", { text: provider.name }),
-          el("span", {}, [el("a", { href: row.url, target: "_blank", rel: "noopener noreferrer", text: row.display_name || row.handle }), badge]),
-        ] : [el("strong", { text: provider.name }), input]),
-        row
-          ? el("button", { type: "button", class: "settings-button is-ghost", text: "Kaldır", onclick: () => unlink(provider.id) })
-          : el("button", { type: "button", class: "settings-button", text: "Bağla", onclick: () => link(provider.id, input.value) }),
-      ]);
-    }).filter(Boolean));
-    // Steam satırı (OpenID / manual kutunun altında özet)
-    const steam = linked.get("steam");
-    if (steam) {
-      box.prepend(el("li", { class: "acc-connection is-linked", "data-provider": "steam" }, [
-        el("span", { class: "acc-connection-icon", "data-provider": "steam", text: "ST" }),
-        el("div", { class: "acc-connection-text" }, [
-          el("strong", { text: "Steam" }),
-          el("span", {}, [
-            el("a", { href: steam.url, target: "_blank", rel: "noopener noreferrer", text: steam.display_name || steam.handle }),
-            el("span", { class: "acc-pill " + (steam.verified ? "is-valid" : "is-pending"), text: steam.verified ? "doğrulandı" : "doğrulanmamış" }),
+      if (row) {
+        const handle = row.display_name || row.handle || "";
+        const handleText = handle ? (handle.startsWith("@") ? handle : "@" + handle) : "";
+        return el("li", { class: "acc-connection is-linked", "data-provider": provider.id }, [
+          providerIcon(provider.id),
+          el("div", { class: "acc-connection-text" }, [
+            el("strong", { text: provider.name }),
+            el("div", { class: "acc-connection-meta" }, [
+              el("a", {
+                class: "acc-connection-handle",
+                href: row.url || "#",
+                target: "_blank",
+                rel: "noopener noreferrer",
+                text: handleText,
+              }),
+              el("span", {
+                class: "acc-pill " + (row.verified ? "is-valid" : "is-pending"),
+                text: row.verified ? "Doğrulandı" : "Beklemede",
+              }),
+            ]),
           ]),
-        ]),
-        el("button", { type: "button", class: "settings-button is-ghost", text: "Kaldır", onclick: () => unlink("steam") }),
-      ]));
-    }
-    if ($("acc-show-connections")) $("acc-show-connections").checked = view.show_connections;
-  }
-
-  async function link(provider, handle) {
-    if (!handle.trim()) return note("acc-connections-note", "Önce kullanıcı adını yaz.", true);
-    try {
-      if (["epic", "riot", "twitch", "spotify"].includes(provider)) {
-        view.connections = (await connApi("/" + provider + "/manual", "PUT", { handle: handle.trim() })).connections;
-      } else {
-        view.connections = (await api("/connections/" + provider, "PUT", { handle: handle.trim() })).connections;
+          el("button", {
+            type: "button",
+            class: "settings-button is-ghost",
+            text: "Bağlantıyı Kes",
+            onclick: () => unlink(provider.id),
+          }),
+        ]);
       }
-      note("acc-connections-note", "Hesap bağlandı.");
-    } catch (error) {
-      note("acc-connections-note", error.message, true);
-    }
-    renderConnections();
+      const btn = el("button", {
+        type: "button",
+        class: "acc-connect-btn",
+        "data-provider": provider.id,
+        onclick: () => startProviderConnect(provider.id),
+      }, [
+        providerIcon(provider.id),
+        document.createTextNode("Hesabı Bağla"),
+      ]);
+      return el("li", { class: "acc-connection", "data-provider": provider.id }, [
+        providerIcon(provider.id),
+        el("div", { class: "acc-connection-text" }, [
+          el("strong", { text: provider.name }),
+          el("span", { class: "acc-connection-handle", text: "Resmi giriş ile doğrula" }),
+        ]),
+        btn,
+      ]);
+    }));
+    if ($("acc-show-connections")) $("acc-show-connections").checked = view.show_connections;
   }
 
   async function unlink(provider) {
@@ -720,17 +788,128 @@
     renderConnections();
   }
 
-  async function steamManual() {
-    const profile = ($("acc-steam-profile") && $("acc-steam-profile").value || "").trim();
-    if (!profile) return note("acc-connections-note", "Steam ID veya profil URL’si yaz.", true);
-    try {
-      const data = await connApi("/steam/manual", "POST", { profile });
-      view.connections = data.connections;
-      note("acc-connections-note", data.steam_api ? "Steam bağlandı." : "Steam kaydedildi (API anahtarı yok; doğrulanmamış).");
-    } catch (error) {
-      note("acc-connections-note", error.message, true);
+  function clearOauthWatch() {
+    if (oauthWatch) window.clearInterval(oauthWatch);
+    oauthWatch = 0;
+  }
+
+  function applyOauthResult(provider, status) {
+    clearOauthWatch();
+    const code = String(status || "");
+    if (code === "connected" || code === "ok" || code === provider) {
+      const label = ((view && view.providers) || []).find((row) => row.id === provider);
+      note("acc-connections-note", (label && label.name ? label.name : provider) + " bağlandı.");
+      load().then(() => loadActivity()).then(() => {
+        renderConnections();
+        if (window.bcdOpenSettings) window.bcdOpenSettings("connections");
+      }).catch(() => {});
+      return;
     }
-    renderConnections();
+    const messages = {
+      auth: "Oturum doğrulanamadı. Tekrar giriş yapıp deneyin.",
+      error: "Bağlantı tamamlanamadı.",
+      invalid: "Yetkilendirme doğrulaması başarısız.",
+      config: "Bu platform için API anahtarı tanımlı değil.",
+      unknown: "Bilinmeyen sağlayıcı.",
+    };
+    note("acc-connections-note", messages[code] || "Bağlantı tamamlanamadı.", true);
+  }
+
+  async function fetchConnectUrl(provider) {
+    const response = await fetch("/auth/connect/" + encodeURIComponent(provider) + "?format=json&popup=1", {
+      credentials: "same-origin",
+    });
+    const data = await response.json().catch(() => ({}));
+    if (response.status === 503 || data.configured === false) {
+      const err = new Error("not-configured");
+      err.status = 503;
+      err.setup = data.setup || (connectStatus.setup && connectStatus.setup[provider]);
+      throw err;
+    }
+    if (!response.ok || !data.url) {
+      const detail = typeof data.detail === "string" ? data.detail : "Yetkilendirme adresi alınamadı.";
+      throw new Error(detail);
+    }
+    return String(data.url);
+  }
+
+  async function startProviderConnect(provider) {
+    hideConnectSetup();
+    clearOauthWatch();
+    try { if (oauthPopup && !oauthPopup.closed) oauthPopup.close(); } catch (_) { /* yok */ }
+    oauthPopup = null;
+
+    const connectable = connectStatus.connectable || {};
+    if (provider !== "steam" && connectable[provider] === false) {
+      showConnectSetup(provider);
+      note("acc-connections-note", "Bu platform için API anahtarı tanımlı değil.", true);
+      return;
+    }
+
+    note("acc-connections-note", "Resmi giriş ekranı açılıyor…");
+    let url;
+    try {
+      url = await fetchConnectUrl(provider);
+    } catch (error) {
+      if (error.status === 503 || error.message === "not-configured") {
+        if (error.setup) connectStatus.setup = Object.assign({}, connectStatus.setup, { [provider]: error.setup });
+        showConnectSetup(provider);
+        note("acc-connections-note", "API anahtarı tanımlı değil — kurulum kartına bakın.", true);
+        return;
+      }
+      note("acc-connections-note", error.message || "Bağlantı başlatılamadı.", true);
+      return;
+    }
+
+    const desktop = window.bcdDesktop;
+    const openAuth = desktop && typeof desktop.openSteamAuth === "function" ? desktop.openSteamAuth
+      : (desktop && typeof desktop.openOAuthAuth === "function" ? desktop.openOAuthAuth : null);
+    if (desktop && desktop.isDesktop && openAuth) {
+      try {
+        await openAuth(url);
+        return;
+      } catch (_) { /* sistem tarayıcısına düş */ }
+    }
+    if (desktop && desktop.isDesktop && typeof desktop.openExternal === "function") {
+      desktop.openExternal(url);
+      note("acc-connections-note", "Giriş tarayıcıda açıldı. Bitince bu pencereye dönün.");
+      oauthWatch = window.setInterval(() => {
+        load().then(() => loadActivity()).then(() => {
+          const linked = (view && view.connections || []).some((row) => row.provider === provider && row.verified);
+          if (linked) applyOauthResult(provider, "connected");
+        }).catch(() => {});
+      }, 2500);
+      window.setTimeout(clearOauthWatch, 180000);
+      return;
+    }
+
+    oauthPopup = window.open(url, "bcd_oauth_" + provider, "popup=yes,width=620,height=740,noopener=no");
+    if (!oauthPopup) {
+      window.location.href = url;
+      return;
+    }
+    oauthWatch = window.setInterval(() => {
+      try {
+        if (!oauthPopup || oauthPopup.closed) {
+          clearOauthWatch();
+          load().then(() => loadActivity()).then(() => {
+            const linked = (view && view.connections || []).some((row) => row.provider === provider);
+            if (linked) applyOauthResult(provider, "connected");
+          }).catch(() => {});
+        }
+      } catch (_) { /* cross-origin */ }
+    }, 900);
+    window.setTimeout(clearOauthWatch, 180000);
+  }
+
+  // Geriye dönük: Steam OpenID kısayolu
+  function startSteamOpenId(event) {
+    if (event) event.preventDefault();
+    return startProviderConnect("steam");
+  }
+
+  function applySteamResult(status) {
+    applyOauthResult("steam", status);
   }
 
   // ================= Kablolama =================
@@ -811,117 +990,40 @@
   });
   window.addEventListener("bcd:activity-detect", (event) => paintDetectBox(event.detail || null));
   on("acc-game-add", "click", addCustomGame);
-  on("acc-steam-manual", "click", steamManual);
-
-  // Steam OpenID: Valve X-Frame-Options: DENY — asla iframe / uygulama içi gömülü pencere.
-  // Masaüstü: Electron ortak oturumlu popup veya sistem tarayıcısı.
-  // Web/PWA: window.open popup (aynı tarayıcı çerezleri) veya tam sayfa yedek.
-  let steamPopup = null;
-  let steamWatch = 0;
-
-  function clearSteamWatch() {
-    if (steamWatch) window.clearInterval(steamWatch);
-    steamWatch = 0;
+  on("acc-connect-setup-close", "click", hideConnectSetup);
+  const setupPanel = $("acc-connect-setup");
+  if (setupPanel) {
+    setupPanel.addEventListener("click", (event) => {
+      if (event.target === setupPanel) hideConnectSetup();
+    });
   }
 
-  function steamAbsolute(path) {
-    try { return new URL(path, window.location.origin).href; } catch (error) { return path; }
-  }
-
-  async function steamOpenIdUrl() {
-    const data = await connApi("/steam/login?format=json&popup=1");
-    if (!data || !data.url) throw new Error("Steam OpenID adresi alınamadı.");
-    return String(data.url);
-  }
-
-  function applySteamResult(status) {
-    clearSteamWatch();
-    const code = String(status || "");
-    if (code === "connected" || code === "ok") {
-      note("acc-connections-note", "Steam bağlandı.");
-      load().then(() => {
-        renderConnections();
-        if (window.bcdOpenSettings) window.bcdOpenSettings("connections");
-      }).catch(() => {});
-      return;
-    }
-    const messages = {
-      auth: "Steam oturumu doğrulanamadı. Tekrar giriş yapıp deneyin.",
-      error: "Steam profili okunamadı.",
-      invalid: "Steam OpenID doğrulaması başarısız.",
-    };
-    note("acc-connections-note", messages[code] || "Steam bağlantısı tamamlanamadı.", true);
-  }
-
-  async function startSteamOpenId(event) {
-    if (event) event.preventDefault();
-    // Önceki denemeden kalan boş overlay / popup kalmasın.
-    clearSteamWatch();
-    try { if (steamPopup && !steamPopup.closed) steamPopup.close(); } catch (error) { /* yok */ }
-    steamPopup = null;
-    note("acc-connections-note", "Steam OpenID açılıyor…");
-    let url;
-    try {
-      url = await steamOpenIdUrl();
-    } catch (error) {
-      note("acc-connections-note", error.message || "Steam OpenID başlatılamadı.", true);
-      return false;
-    }
-    const desktop = window.bcdDesktop;
-    if (desktop && desktop.isDesktop && typeof desktop.openSteamAuth === "function") {
-      try {
-        await desktop.openSteamAuth(url);
-        return false;
-      } catch (error) {
-        /* sistem tarayıcısına düş */
-      }
-    }
-    if (desktop && desktop.isDesktop && typeof desktop.openExternal === "function") {
-      desktop.openExternal(url);
-      note("acc-connections-note", "Steam tarayıcıda açıldı. Bağlantı bitince bu pencereye dönün.");
-      steamWatch = window.setInterval(() => {
-        load().then(() => {
-          const linked = (view && view.connections || []).some((row) => row.provider === "steam" && row.verified);
-          if (linked) applySteamResult("connected");
-        }).catch(() => {});
-      }, 2500);
-      window.setTimeout(clearSteamWatch, 180000);
-      return false;
-    }
-    steamPopup = window.open(url, "bcd_steam_openid", "popup=yes,width=620,height=740,noopener=no");
-    if (!steamPopup) {
-      window.location.href = url;
-      return false;
-    }
-    steamWatch = window.setInterval(() => {
-      try {
-        if (!steamPopup || steamPopup.closed) {
-          clearSteamWatch();
-          load().then(() => {
-            const linked = (view && view.connections || []).some((row) => row.provider === "steam");
-            if (linked) applySteamResult("connected");
-          }).catch(() => {});
-        }
-      } catch (error) { /* cross-origin */ }
-    }, 900);
-    window.setTimeout(clearSteamWatch, 180000);
-    return false;
-  }
-
-  const steamLink = $("acc-steam-openid");
-  if (steamLink) {
-    steamLink.setAttribute("rel", "noopener");
-    steamLink.addEventListener("click", startSteamOpenId);
-  }
+  // OAuth / OpenID: asla iframe — Electron popup veya sistem tarayıcısı / window.open.
   window.addEventListener("message", (event) => {
     if (event.origin !== window.location.origin) return;
     const data = event.data;
-    if (!data || data.type !== "bcd-steam") return;
-    applySteamResult(data.status || "connected");
+    if (!data) return;
+    if (data.type === "bcd-steam") {
+      applyOauthResult("steam", data.status || "connected");
+      return;
+    }
+    if (data.type === "bcd-oauth") {
+      applyOauthResult(data.provider || "oauth", data.status || "connected");
+    }
   });
   if (window.bcdDesktop && typeof window.bcdDesktop.onSteamConnected === "function") {
-    window.bcdDesktop.onSteamConnected((payload) => applySteamResult((payload && payload.status) || "connected"));
+    window.bcdDesktop.onSteamConnected((payload) => {
+      applyOauthResult((payload && payload.provider) || "steam", (payload && payload.status) || "connected");
+    });
   }
 
-  window.bcdAccount = { load, view: () => view, applySteamResult, startSteamOpenId };
+  window.bcdAccount = {
+    load,
+    view: () => view,
+    applySteamResult,
+    applyOauthResult,
+    startSteamOpenId,
+    startProviderConnect,
+    renderConnections,
+  };
 })();

@@ -17,7 +17,15 @@
   let closeTimer = 0;
 
   const STATUS = { online: "Çevrimiçi", idle: "Boşta", busy: "Rahatsız Etmeyin", offline: "Çevrimdışı", playing: "Oyunda" };
-  const PROVIDER_ICON = { github: "GH", steam: "ST", epic: "EG", riot: "RI", twitch: "TW", kick: "K", spotify: "SP" };
+  const PROVIDER_FALLBACK = { github: "GH", steam: "ST", epic: "EG", riot: "RI", twitch: "TW", kick: "K", spotify: "SP" };
+  function providerBadge(provider) {
+    const node = el("span", "acc-connection-icon");
+    node.dataset.provider = provider;
+    const svg = window.bcdProviderLogo && window.bcdProviderLogo(provider);
+    if (svg) node.innerHTML = svg;
+    else node.textContent = PROVIDER_FALLBACK[provider] || "?";
+    return node;
+  }
   // Uygulama içi oyunların logoları (statik SVG; kullanıcı verisi içermez).
   const GAME_LOGO = {
     okey: '<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="9" y="6" width="30" height="36" rx="5" fill="#f5efe0"/><rect x="9" y="36" width="30" height="6" rx="3" fill="#d9cfb8"/><text x="24" y="29" text-anchor="middle" font-size="18" font-weight="800" fill="#da373c" font-family="system-ui">7</text><circle cx="24" cy="12" r="2" fill="#da373c"/></svg>',
@@ -369,15 +377,14 @@
     }) : [el("li", "is-empty", data.relation === "self" ? "Kendi profilin." : "Ortak topluluk yok.")]));
     panes.connections.append(...(connections.length ? connections.map((item) => {
       const row = el("li", "profile-pop-connection");
-      const icon = el("span", "acc-connection-icon", PROVIDER_ICON[item.provider] || "?");
-      icon.dataset.provider = item.provider;
+      const icon = providerBadge(item.provider);
       const link = el("a", "", item.handle);
       link.href = item.url;
       link.target = "_blank";
       link.rel = "noopener noreferrer";
       const text = el("span", "profile-pop-connection-text");
       text.append(el("small", "", item.name), link);
-      row.append(icon, text, el("span", "acc-pill " + (item.verified ? "is-valid" : "is-pending"), item.verified ? "doğrulandı" : "doğrulanmamış"));
+      row.append(icon, text, el("span", "acc-pill " + (item.verified ? "is-valid" : "is-pending"), item.verified ? "Doğrulandı" : "Beklemede"));
       return row;
     }) : [el("li", "is-empty", "Bağlı hesap yok.")]));
     const active = (open && open.tab) || "communities";
@@ -450,12 +457,15 @@
       if (!full && (data.connections || []).length) {
         const links = el("div", "profile-pop-links");
         data.connections.forEach((item) => {
-          const link = el("a", "acc-connection-icon", PROVIDER_ICON[item.provider] || "?");
+          const link = el("a", "acc-connection-icon");
           link.dataset.provider = item.provider;
+          const svg = window.bcdProviderLogo && window.bcdProviderLogo(item.provider);
+          if (svg) link.innerHTML = svg;
+          else link.textContent = PROVIDER_FALLBACK[item.provider] || "?";
           link.href = item.url;
           link.target = "_blank";
           link.rel = "noopener noreferrer";
-          link.title = item.name + ": " + item.handle + (item.verified ? "" : " (doğrulanmamış)");
+          link.title = item.name + ": " + item.handle + (item.verified ? "" : " (beklemede)");
           links.append(link);
         });
         about.append(links);
