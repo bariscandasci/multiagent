@@ -826,8 +826,11 @@
 
   function applyOauthResult(provider, status) {
     clearOauthWatch();
+    stopConnectPoll();
     const code = String(status || "");
     if (code === "connected" || code === "ok" || code === provider) {
+      pendingConfirm.delete(provider);
+      persistPendingConfirm();
       const label = ((view && view.providers) || []).find((row) => row.id === provider);
       note("acc-connections-note", (label && label.name ? label.name : provider) + " bağlandı.");
       load().then(() => loadActivity()).then(() => {
@@ -845,16 +848,79 @@
     note("acc-connections-note", messages[code] || "Bağlantı tamamlanamadı.", true);
   }
 
+  function currentUserId() {
+    try {
+      if (view && view.username) return String(view.username);
+      const profile = window.bcdProfile && window.bcdProfile();
+      if (profile && profile.username) return String(profile.username);
+    } catch (_) { /* yok */ }
+    return "";
+  }
+
   async function fetchConnectUrl(provider) {
-    const response = await fetch("/auth/connect/" + encodeURIComponent(provider) + "?format=json&popup=1", {
-      credentials: "same-origin",
-    });
+    const uid = encodeURIComponent(currentUserId());
+    const path = provider === "steam"
+      ? "/auth/steam/login?format=json&popup=1" + (uid ? "&user_id=" + uid : "")
+      : "/auth/oauth/" + encodeURIComponent(provider) + "/login?format=json&popup=1" + (uid ? "&user_id=" + uid : "");
+    const response = await fetch(path, { credentials: "same-origin" });
     const data = await response.json().catch(() => ({}));
     if (!response.ok || !data.url) {
-      const detail = typeof data.detail === "string" ? data.detail : "Giriş sayfası açılamadı.";
-      throw new Error(detail);
+      // Geriye dönük alias
+      const fallback = await fetch("/auth/connect/" + encodeURIComponent(provider) + "?format=json&popup=1" + (uid ? "&user_id=" + uid : ""), {
+        credentials: "same-origin",
+      });
+      const body = await fallback.json().catch(() => ({}));
+      if (!fallback.ok || !body.url) {
+        const detail = typeof data.detail === "string" ? data.detail : "Giriş sayfası açılamadı.";
+        throw new Error(detail);
+      }
+      return { url: String(body.url), oauth: Boolean(body.oauth) };
     }
     return { url: String(data.url), oauth: Boolean(data.oauth) };
+  }
+
+  let connectPoll = 0;
+  function stopConnectPoll() {
+    if (connectPoll) window.clearInterval(connectPoll);
+    connectPoll = 0;
+  }
+
+  async function refreshConnectionsFromServer() {
+    try {
+      const res = await fetch("/api/user/connections", { credentials: "same-origin" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) return false;
+      if (view) view.connections = data.connections || [];
+      renderConnections();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function startConnectPoll(provider, expectOauth) {
+    stopConnectPoll();
+    let ticks = 0;
+    connectPoll = window.setInterval(() => {
+      ticks += 1;
+      refreshConnectionsFromServer().then(() => {
+        const linked = (view && view.connections || []).some((row) => row.provider === provider && (expectOauth ? row.verified : true));
+        if (linked && expectOauth) {
+          stopConnectPoll();
+          applyOauthResult(provider, "connected");
+        }
+      });
+      if (ticks >= 60) stopConnectPoll();
+    }, 3000);
+  }
+
+  function onWindowFocusRefresh() {
+    if (!pendingConfirm.size && !connectPoll) {
+      // Harici tarayıcıdan dönüş: bağlantıları bir kez yenile
+      refreshConnectionsFromServer();
+      return;
+    }
+    refreshConnectionsFromServer();
   }
 
   function markPendingConfirm(provider) {
@@ -883,6 +949,10 @@
 
     const afterOpen = () => {
       if (!oauthReady) markPendingConfirm(provider);
+      else {
+        note("acc-connections-note", "Giriş tarayıcıda açıldı. Bitince bu pencereye dönün.");
+        startConnectPoll(provider, true);
+      }
     };
 
     const desktop = window.bcdDesktop;
@@ -891,22 +961,13 @@
     if (desktop && desktop.isDesktop && openAuth && oauthReady) {
       try {
         await openAuth(url);
+        startConnectPoll(provider, true);
         return;
       } catch (_) { /* sistem tarayıcısına düş */ }
     }
     if (desktop && desktop.isDesktop && typeof desktop.openExternal === "function") {
       desktop.openExternal(url);
       afterOpen();
-      if (oauthReady) {
-        note("acc-connections-note", "Giriş tarayıcıda açıldı. Bitince bu pencereye dönün.");
-        oauthWatch = window.setInterval(() => {
-          load().then(() => loadActivity()).then(() => {
-            const linked = (view && view.connections || []).some((row) => row.provider === provider && row.verified);
-            if (linked) applyOauthResult(provider, "connected");
-          }).catch(() => {});
-        }, 2500);
-        window.setTimeout(clearOauthWatch, 180000);
-      }
       return;
     }
 
@@ -922,10 +983,10 @@
       try {
         if (!oauthPopup || oauthPopup.closed) {
           clearOauthWatch();
-          load().then(() => loadActivity()).then(() => {
+          refreshConnectionsFromServer().then(() => {
             const linked = (view && view.connections || []).some((row) => row.provider === provider);
             if (linked) applyOauthResult(provider, "connected");
-          }).catch(() => {});
+          });
         }
       } catch (_) { /* cross-origin */ }
     }, 900);
@@ -1023,7 +1084,6 @@
 
   // OAuth / OpenID: asla iframe — Electron popup veya sistem tarayıcısı / window.open.
   window.addEventListener("message", (event) => {
-    if (event.origin !== window.location.origin) return;
     const data = event.data;
     if (!data) return;
     if (data.type === "bcd-steam") {
@@ -1033,6 +1093,10 @@
     if (data.type === "bcd-oauth") {
       applyOauthResult(data.provider || "oauth", data.status || "connected");
     }
+  });
+  window.addEventListener("focus", onWindowFocusRefresh);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") onWindowFocusRefresh();
   });
   if (window.bcdDesktop && typeof window.bcdDesktop.onSteamConnected === "function") {
     window.bcdDesktop.onSteamConnected((payload) => {

@@ -27,6 +27,7 @@ from api.auth import (
     effective_account,
     load_store,
 )
+from config import public_server_url
 from tools.game_activity import clean_activity, detect_running_game_report, load_catalog
 from tools.json_store import json_lock
 
@@ -269,20 +270,61 @@ def _http_json(url: str, timeout: float = 8.0) -> dict | list | None:
         return None
 
 
+def _public_origin(request: Request | None = None) -> str:
+    """Steam/OAuth realm & return_to için herkese açık HTTPS kökü."""
+    configured = public_server_url().rstrip("/")
+    if configured:
+        return configured
+    if request is not None:
+        return str(request.base_url).rstrip("/")
+    return "https://web-production-a8fb4588.up.railway.app"
+
+
+def _http_text(url: str, timeout: float = 8.0) -> str:
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "BCD-Ofis/1.0"})
+        with urllib.request.urlopen(req, timeout=timeout) as response:
+            return response.read().decode("utf-8", errors="ignore")
+    except Exception:
+        return ""
+
+
+def steam_profile_from_xml(steam_id: str) -> dict[str, Any]:
+    """STEAM_API_KEY olmadan steamcommunity XML profilinden ad / avatar."""
+    raw = _http_text(f"https://steamcommunity.com/profiles/{steam_id}/?xml=1")
+    handle = steam_id
+    avatar = ""
+    profile_url = f"https://steamcommunity.com/profiles/{steam_id}"
+    if raw:
+        try:
+            import xml.etree.ElementTree as ET
+
+            root = ET.fromstring(raw)
+            name = (root.findtext("steamID") or root.findtext("steamID64") or "").strip()
+            if name:
+                handle = name
+            avatar = (root.findtext("avatarFull") or root.findtext("avatarMedium") or "").strip()
+            custom = (root.findtext("customURL") or "").strip()
+            if custom:
+                profile_url = f"https://steamcommunity.com/id/{custom}"
+        except Exception:
+            pass
+    return {
+        "steam_id": steam_id,
+        "handle": handle[:64],
+        "display_name": handle[:64],
+        "avatar": avatar[:500],
+        "profile_url": profile_url[:500],
+        "recent_games": [],
+        "verified": True,
+        "api": False,
+    }
+
+
 def steam_summaries(steam_id: str) -> dict[str, Any]:
     key = steam_api_key()
     if not key:
-        # OpenID sahipliği kanıtlar; API anahtarı yalnız profil özeti içindir.
-        return {
-            "steam_id": steam_id,
-            "handle": steam_id,
-            "display_name": steam_id,
-            "avatar": "",
-            "profile_url": f"https://steamcommunity.com/profiles/{steam_id}",
-            "recent_games": [],
-            "verified": True,
-            "api": False,
-        }
+        return steam_profile_from_xml(steam_id)
     summary = _http_json(f"{STEAM_API}/ISteamUser/GetPlayerSummaries/v2/?key={urllib.parse.quote(key)}&steamids={steam_id}")
     players = ((summary or {}).get("response") or {}).get("players") or []
     player = players[0] if players else {}
@@ -297,6 +339,11 @@ def steam_summaries(steam_id: str) -> dict[str, Any]:
             "playtime_2weeks": item.get("playtime_2weeks") or 0,
         })
     persona = str(player.get("personaname") or steam_id)
+    if not player:
+        xml_info = steam_profile_from_xml(steam_id)
+        xml_info["recent_games"] = games
+        xml_info["api"] = True
+        return xml_info
     return {
         "steam_id": steam_id,
         "handle": persona,
@@ -487,19 +534,20 @@ def _steam_openid_url(request: Request, account: dict, *, popup: bool = False) -
     _purge_steam_states()
     state = secrets.token_urlsafe(24)
     _steam_states[state] = {"username": account["username"], "at": time.time(), "popup": popup}
+    origin = _public_origin(request)
     return_query = {
+        "user_id": account["username"],
         "uid": account["username"],
         "state": state,
     }
     if popup:
         return_query["popup"] = "1"
-    return_to = str(request.url_for("steam_callback")) + "?" + urllib.parse.urlencode(return_query)
-    realm = str(request.base_url)
+    return_to = f"{origin}/auth/steam/callback?" + urllib.parse.urlencode(return_query)
     params = {
         "openid.ns": "http://specs.openid.net/auth/2.0",
         "openid.mode": "checkid_setup",
         "openid.return_to": return_to,
-        "openid.realm": realm,
+        "openid.realm": origin + "/",
         "openid.identity": "http://specs.openid.net/auth/2.0/identifier_select",
         "openid.claimed_id": "http://specs.openid.net/auth/2.0/identifier_select",
     }
@@ -509,59 +557,63 @@ def _steam_openid_url(request: Request, account: dict, *, popup: bool = False) -
 def _steam_fail_redirect(code: str, popup: bool) -> RedirectResponse | HTMLResponse:
     target = f"/app?steam={code}&settings=connections"
     if popup:
-        return _steam_popup_html(status=code, redirect=target)
+        return _steam_done_html(status=code, redirect=target)
     return RedirectResponse(target)
 
 
-def _steam_popup_html(*, status: str, redirect: str) -> HTMLResponse:
+def _steam_done_html(*, status: str, redirect: str = _APP_RETURN) -> HTMLResponse:
     safe_status = re.sub(r"[^a-z0-9_-]", "", str(status or "error").lower()) or "error"
     safe_redirect = str(redirect or _APP_RETURN).replace("<", "").replace(">", "").replace('"', "")
+    ok = safe_status in {"connected", "ok"}
     message = (
-        "Steam bağlandı. Bu pencere kapanıyor…"
-        if safe_status == "connected"
+        "Steam hesabınız bağlandı! Bu sekmeyi kapatıp BCD Ofis'e dönebilirsiniz."
+        if ok
         else "Steam bağlantısı tamamlanamadı. Bu pencereyi kapatabilirsiniz."
     )
     body = (
         "<!DOCTYPE html><html lang=\"tr\"><head><meta charset=\"utf-8\"><title>Steam</title>"
         "<style>body{margin:0;min-height:100vh;display:grid;place-items:center;"
-        "background:#0b0b10;color:#dbdee1;font:15px/1.4 system-ui,sans-serif}p{opacity:.85}</style>"
-        f"</head><body><p>{message}</p><script>(function(){{"
+        "background:#0b0b10;color:#dbdee1;font:15px/1.5 system-ui,sans-serif;padding:1.5rem;text-align:center}"
+        "p{max-width:28rem;opacity:.92}a{color:#66c0f4}</style>"
+        f"</head><body><p>{message}</p>"
+        f"<p><a href=\"{safe_redirect}\">BCD Ofis'e dön</a></p>"
+        "<script>(function(){"
         f"var status={safe_status!r};var target={safe_redirect!r};"
         "try{if(window.opener&&!window.opener.closed){"
-        "window.opener.postMessage({type:'bcd-steam',status:status},window.location.origin);}"
-        "}catch(e){}try{window.close();}catch(e){}"
-        "setTimeout(function(){location.replace(target);},400);"
+        "window.opener.postMessage({type:'bcd-steam',status:status},'*');}"
+        "}catch(e){}"
         "})();</script></body></html>"
     )
     return HTMLResponse(body, headers={"Cache-Control": "no-store"})
 
 
-@router.get("/steam/login")
-def steam_login(request: Request, format: str = "", popup: str = ""):
-    account = _require(request)
-    want_popup = str(popup or "").strip().lower() in {"1", "true", "yes", "popup"}
-    url = _steam_openid_url(request, account, popup=want_popup)
-    if str(format or "").strip().lower() == "json":
-        return JSONResponse({"url": url, "popup": want_popup})
-    return RedirectResponse(url)
-
-
-@router.get("/steam/callback", name="steam_callback")
-def steam_callback(request: Request):
+def _resolve_steam_account(request: Request) -> tuple[dict | None, bool]:
+    """Callback'te oturum veya user_id/state ile hesabı çözer. (account, popup)"""
     popup = str(request.query_params.get("popup") or "").strip() in {"1", "true", "yes"}
-    uid = str(request.query_params.get("uid") or "")
+    uid = str(request.query_params.get("user_id") or request.query_params.get("uid") or "")
     state = str(request.query_params.get("state") or "")
     _purge_steam_states()
     pending = _steam_states.pop(state, None) if state else None
     if pending and pending.get("popup"):
         popup = True
     account = effective_account(request.scope)
-    # Dış tarayıcıda oturum çerezi olmayabilir: tek kullanımlık state + uid ile hesabı çöz.
     if account is None and pending and uid and _fold_name(uid) == _fold_name(str(pending.get("username") or "")):
         account = _account_from_username(uid)
-    if account is None or (uid and _fold_name(uid) != _fold_name(account["username"])):
-        return _steam_fail_redirect("auth", popup)
+    if account is None and uid and not pending:
+        # State süresi dolmuş olabilir; user_id ile dene (OpenID claimed_id doğrulanacak).
+        account = _account_from_username(uid)
+    if account is None:
+        return None, popup
+    if uid and _fold_name(uid) != _fold_name(account["username"]):
+        return None, popup
     if pending and _fold_name(str(pending.get("username") or "")) != _fold_name(account["username"]):
+        return None, popup
+    return account, popup
+
+
+def _complete_steam_callback(request: Request) -> RedirectResponse | HTMLResponse:
+    account, popup = _resolve_steam_account(request)
+    if account is None:
         return _steam_fail_redirect("auth", popup)
     claimed = str(request.query_params.get("openid.claimed_id") or "")
     match = STEAM_ID_RE.match(claimed)
@@ -572,9 +624,24 @@ def steam_callback(request: Request):
         return _steam_fail_redirect("invalid", popup)
     info = steam_summaries(steam_id)
     _save_steam(account, info)
-    if popup:
-        return _steam_popup_html(status="connected", redirect=_APP_RETURN)
-    return RedirectResponse(_APP_RETURN)
+    return _steam_done_html(status="connected", redirect=_APP_RETURN)
+
+
+@router.get("/steam/login")
+def steam_login(request: Request, format: str = "", popup: str = "", user_id: str = ""):
+    account = _require(request)
+    if user_id and _fold_name(user_id) != _fold_name(account["username"]):
+        _fail(403, "Kullanıcı eşleşmiyor.")
+    want_popup = str(popup or "").strip().lower() in {"1", "true", "yes", "popup"}
+    url = _steam_openid_url(request, account, popup=want_popup)
+    if str(format or "").strip().lower() == "json":
+        return JSONResponse({"url": url, "popup": want_popup, "provider": "steam", "oauth": True})
+    return RedirectResponse(url)
+
+
+@router.get("/steam/callback", name="steam_callback")
+def steam_callback(request: Request):
+    return _complete_steam_callback(request)
 
 
 def _verify_steam_openid(params: dict[str, str]) -> bool:
@@ -607,21 +674,23 @@ def _oauth_popup_html(*, provider: str, status: str, redirect: str) -> HTMLRespo
     safe_status = re.sub(r"[^a-z0-9_-]", "", str(status or "error").lower()) or "error"
     safe_redirect = str(redirect or _OAUTH_RETURN).replace("<", "").replace(">", "").replace('"', "")
     ok = safe_status in {"connected", "ok", safe_provider}
+    label = (OAUTH_PROVIDERS.get(safe_provider) or {}).get("name") or safe_provider
     message = (
-        "Hesap bağlandı. Bu pencere kapanıyor…"
+        f"{label} hesabınız bağlandı! Bu sekmeyi kapatıp BCD Ofis'e dönebilirsiniz."
         if ok
         else "Bağlantı tamamlanamadı. Bu pencereyi kapatabilirsiniz."
     )
     body = (
         "<!DOCTYPE html><html lang=\"tr\"><head><meta charset=\"utf-8\"><title>Bağlantı</title>"
         "<style>body{margin:0;min-height:100vh;display:grid;place-items:center;"
-        "background:#0b0b10;color:#dbdee1;font:15px/1.4 system-ui,sans-serif}p{opacity:.85}</style>"
-        f"</head><body><p>{message}</p><script>(function(){{"
-        f"var status={safe_status!r};var provider={safe_provider!r};var target={safe_redirect!r};"
+        "background:#0b0b10;color:#dbdee1;font:15px/1.5 system-ui,sans-serif;padding:1.5rem;text-align:center}"
+        "p{max-width:28rem;opacity:.92}a{color:#66c0f4}</style>"
+        f"</head><body><p>{message}</p><p><a href=\"{safe_redirect}\">BCD Ofis'e dön</a></p>"
+        "<script>(function(){"
+        f"var status={safe_status!r};var provider={safe_provider!r};"
         "try{if(window.opener&&!window.opener.closed){"
-        "window.opener.postMessage({type:'bcd-oauth',provider:provider,status:status},window.location.origin);}"
-        "}catch(e){}try{window.close();}catch(e){}"
-        "setTimeout(function(){location.replace(target);},400);"
+        "window.opener.postMessage({type:'bcd-oauth',provider:provider,status:status},'*');}"
+        "}catch(e){}"
         "})();</script></body></html>"
     )
     return HTMLResponse(body, headers={"Cache-Control": "no-store"})
@@ -741,10 +810,8 @@ def _save_oauth(account: dict, provider: str, info: dict[str, Any]) -> list[dict
 
 
 def _oauth_callback_uri(request: Request, provider: str) -> str:
-    try:
-        return str(request.url_for("auth_oauth_callback", provider=provider))
-    except Exception:
-        return str(request.url_for("oauth_callback", provider=provider))
+    origin = _public_origin(request)
+    return f"{origin}/auth/oauth/{provider}/callback"
 
 
 def _oauth_authorize_url(provider: str, request: Request, account: dict, *, popup: bool = False) -> str:
@@ -832,9 +899,7 @@ def _handle_oauth_callback(provider: str, request: Request):
         }
         _save_oauth(account, provider, info)
         target = f"/app?settings=connections&oauth=connected&provider={provider}"
-        if popup:
-            return _oauth_popup_html(provider=provider, status="connected", redirect=target)
-        return RedirectResponse(target)
+        return _oauth_popup_html(provider=provider, status="connected", redirect=target)
 
     profile = _fetch_oauth_profile(provider, meta, access, client_id)
     handle = profile.get("handle") or hashlib.sha256(f"{provider}:{access}".encode()).hexdigest()[:12]
@@ -846,9 +911,7 @@ def _handle_oauth_callback(provider: str, request: Request):
     }
     _save_oauth(account, provider, info)
     target = f"/app?settings=connections&oauth=connected&provider={provider}"
-    if popup:
-        return _oauth_popup_html(provider=provider, status="connected", redirect=target)
-    return RedirectResponse(target)
+    return _oauth_popup_html(provider=provider, status="connected", redirect=target)
 
 
 # ---- OAuth2 akışı ----
@@ -941,15 +1004,24 @@ def unlink(provider: str, request: Request) -> dict:
     return {"connections": _connection_rows(_record(account))}
 
 
-# /auth/connect/<provider> — ön yüzün kullandığı kısa alias
+# /auth/connect/<provider> — geriye dönük alias
 auth_connect_router = APIRouter(prefix="/auth/connect", tags=["baglantilar"])
 auth_callback_router = APIRouter(prefix="/auth/callback", tags=["baglantilar"])
+auth_steam_router = APIRouter(prefix="/auth/steam", tags=["baglantilar"])
+auth_oauth_router = APIRouter(prefix="/auth/oauth", tags=["baglantilar"])
+user_api_router = APIRouter(prefix="/api/user", tags=["baglantilar"])
+
+
+def _json_connect_payload(key: str, url: str, oauth_ready: bool, popup: bool) -> dict:
+    return {"url": url, "popup": popup, "provider": key, "oauth": oauth_ready}
 
 
 @auth_connect_router.get("/{provider}")
-def auth_connect(provider: str, request: Request, format: str = "", popup: str = ""):
-    """Steam OpenID veya platform giriş / OAuth URL'sine yönlendirir. Teknik modal yok."""
+def auth_connect(provider: str, request: Request, format: str = "", popup: str = "", user_id: str = ""):
+    """Steam OpenID veya platform giriş / OAuth URL'sine yönlendirir."""
     account = _require(request)
+    if user_id and _fold_name(user_id) != _fold_name(account["username"]):
+        _fail(403, "Kullanıcı eşleşmiyor.")
     want_popup = str(popup or "").strip().lower() in {"1", "true", "yes", "popup"}
     want_json = str(format or "").strip().lower() == "json"
     key = str(provider or "").strip().lower()
@@ -959,16 +1031,62 @@ def auth_connect(provider: str, request: Request, format: str = "", popup: str =
     if not url:
         _fail(404, "Bilinmeyen sağlayıcı.")
     if want_json:
-        return JSONResponse({
-            "url": url,
-            "popup": want_popup,
-            "provider": key,
-            "oauth": oauth_ready,
-        })
+        return JSONResponse(_json_connect_payload(key, url, oauth_ready, want_popup))
     return RedirectResponse(url)
 
 
 @auth_callback_router.get("/{provider}", name="auth_oauth_callback")
 def auth_oauth_callback(provider: str, request: Request):
-    """OAuth yetkilendirme kodunu alır, profili doğrulanmış kaydeder, Bağlantılar'a döner."""
     return _handle_oauth_callback(str(provider or "").strip().lower(), request)
+
+
+@auth_steam_router.get("/login")
+def auth_steam_login(request: Request, format: str = "", popup: str = "", user_id: str = ""):
+    """Steam OpenID — anahtar gerektirmez; return_to /auth/steam/callback?user_id=…"""
+    account = _require(request)
+    if user_id and _fold_name(user_id) != _fold_name(account["username"]):
+        _fail(403, "Kullanıcı eşleşmiyor.")
+    want_popup = str(popup or "").strip().lower() in {"1", "true", "yes", "popup"}
+    url = _steam_openid_url(request, account, popup=want_popup)
+    if str(format or "").strip().lower() == "json":
+        return JSONResponse(_json_connect_payload("steam", url, True, want_popup))
+    return RedirectResponse(url)
+
+
+@auth_steam_router.get("/callback")
+def auth_steam_callback(request: Request):
+    return _complete_steam_callback(request)
+
+
+@auth_oauth_router.get("/{provider}/login")
+def auth_oauth_login(provider: str, request: Request, format: str = "", popup: str = "", user_id: str = ""):
+    account = _require(request)
+    if user_id and _fold_name(user_id) != _fold_name(account["username"]):
+        _fail(403, "Kullanıcı eşleşmiyor.")
+    key = str(provider or "").strip().lower()
+    if key not in OAUTH_PROVIDERS:
+        _fail(404, "Bilinmeyen sağlayıcı.")
+    want_popup = str(popup or "").strip().lower() in {"1", "true", "yes", "popup"}
+    url, oauth_ready = _connect_destination(key, request, account, popup=want_popup)
+    if not url:
+        _fail(404, "Bilinmeyen sağlayıcı.")
+    if str(format or "").strip().lower() == "json":
+        return JSONResponse(_json_connect_payload(key, url, oauth_ready, want_popup))
+    return RedirectResponse(url)
+
+
+@auth_oauth_router.get("/{provider}/callback")
+def auth_oauth_provider_callback(provider: str, request: Request):
+    return _handle_oauth_callback(str(provider or "").strip().lower(), request)
+
+
+@user_api_router.get("/connections")
+def api_user_connections(request: Request) -> dict:
+    """Ön yüz focus/polling: oturumdaki kullanıcının bağlantıları."""
+    account = _require(request)
+    record = _record(account)
+    return {
+        "username": account["username"],
+        "connections": _connection_rows(record),
+        "show_connections": record.get("show_connections", True) is not False,
+    }

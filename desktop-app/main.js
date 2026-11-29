@@ -186,12 +186,19 @@ function oauthReturnInfo(raw) {
         status: oauth === "ok" || oauth === "connected" ? "connected" : oauth,
       };
     }
-    if (/\/api\/connections\/steam\/callback/i.test(url.pathname) && url.searchParams.get("openid.claimed_id")) {
+    if (/\/(?:api\/connections\/steam\/callback|auth\/steam\/callback)/i.test(url.pathname) && url.searchParams.get("openid.claimed_id")) {
       return { provider: "steam", status: "connected" };
     }
-    const oauthCb = url.pathname.match(/\/(?:api\/connections\/([a-z0-9_-]+)\/callback|auth\/callback\/([a-z0-9_-]+))/i);
+    if (/\/auth\/steam\/callback/i.test(url.pathname) && /steam=connected|bağlandı|baglandi/i.test(text)) {
+      return { provider: "steam", status: "connected" };
+    }
+    const oauthCb = url.pathname.match(/\/(?:api\/connections\/([a-z0-9_-]+)\/callback|auth\/callback\/([a-z0-9_-]+)|auth\/oauth\/([a-z0-9_-]+)\/callback)/i);
     if (oauthCb && url.searchParams.get("code")) {
-      return { provider: (oauthCb[1] || oauthCb[2] || "oauth").toLowerCase(), status: "pending" };
+      return { provider: (oauthCb[1] || oauthCb[2] || oauthCb[3] || "oauth").toLowerCase(), status: "pending" };
+    }
+    if (/\/auth\/oauth\/([a-z0-9_-]+)\/callback/i.test(url.pathname) && /bağlandı|baglandi|connected/i.test(text)) {
+      const m = url.pathname.match(/\/auth\/oauth\/([a-z0-9_-]+)\/callback/i);
+      return { provider: (m && m[1] || "oauth").toLowerCase(), status: "connected" };
     }
   } catch (_) { /* yok */ }
   const steamMatch = text.match(/[?&]steam=(connected|ok|auth|error|invalid)\b/i);

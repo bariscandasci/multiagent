@@ -1,5 +1,7 @@
 """Oyun algılama (activity) ve platform bağlantıları API testleri."""
 
+import urllib.parse
+
 from fastapi.testclient import TestClient
 
 from api.app import create_app
@@ -119,6 +121,7 @@ def test_activity_privacy_hides_game(monkeypatch, tmp_path):
 
 def test_steam_openid_and_custom_games(monkeypatch, tmp_path):
     _lock(monkeypatch, tmp_path)
+    monkeypatch.setenv("PUBLIC_SERVER_URL", "https://web-production-a8fb4588.up.railway.app")
     app = create_app(Orchestrator())
     ada = _person(app, "ada")
     try:
@@ -129,16 +132,40 @@ def test_steam_openid_and_custom_games(monkeypatch, tmp_path):
         assert "güvenle" in status["guide"]["security"].casefold() or "resmi" in status["guide"]["security"].casefold()
         assert "setup" not in status or not status.get("setup")
 
-        login = ada.get("/api/connections/steam/login?format=json&popup=1")
+        login = ada.get("/auth/steam/login?format=json&popup=1&user_id=ada")
         assert login.status_code == 200, login.text
         body = login.json()
         assert "steamcommunity.com/openid" in body["url"]
         assert body["popup"] is True
-        assert "state=" in body["url"] or "openid.return_to=" in body["url"]
+        assert "openid.return_to=" in body["url"]
+        assert "auth%2Fsteam%2Fcallback" in body["url"] or "/auth/steam/callback" in urllib.parse.unquote(body["url"])
+        assert "user_id=ada" in urllib.parse.unquote(body["url"])
+        assert "web-production-a8fb4588.up.railway.app" in urllib.parse.unquote(body["url"])
 
-        alias = ada.get("/auth/connect/steam?format=json&popup=1")
-        assert alias.status_code == 200, alias.text
-        assert "steamcommunity.com/openid" in alias.json()["url"]
+        # Steam OpenID callback → doğrulanmış kayıt + başarı sayfası
+        import api.connections as connections_mod
+        monkeypatch.setattr(connections_mod, "_verify_steam_openid", lambda params: True)
+        monkeypatch.setattr(connections_mod, "steam_summaries", lambda steam_id: {
+            "steam_id": steam_id,
+            "handle": "AdaSteam",
+            "display_name": "AdaSteam",
+            "avatar": "https://example.com/a.jpg",
+            "profile_url": f"https://steamcommunity.com/profiles/{steam_id}",
+            "recent_games": [],
+            "verified": True,
+            "api": False,
+        })
+        cb = ada.get(
+            "/auth/steam/callback"
+            "?user_id=ada&state=test"
+            "&openid.claimed_id=https://steamcommunity.com/openid/id/76561198000000000"
+            "&openid.identity=https://steamcommunity.com/openid/id/76561198000000000"
+            "&openid.mode=id_res"
+        )
+        assert cb.status_code == 200, cb.text
+        assert "Steam hesabınız bağlandı" in cb.text
+        mine = ada.get("/api/user/connections").json()
+        assert any(r["provider"] == "steam" and r["handle"] == "AdaSteam" and r["verified"] for r in mine["connections"])
 
         # Elle kullanıcı adı / Steam ID ile bağlama kapalı
         assert ada.post("/api/connections/steam/manual", json={"profile": "https://steamcommunity.com/id/gaben"}).status_code == 403
@@ -195,18 +222,21 @@ def test_oauth_falls_back_to_public_login_without_keys(monkeypatch, tmp_path):
 
 def test_oauth_login_redirects_when_configured(monkeypatch, tmp_path):
     _lock(monkeypatch, tmp_path)
+    monkeypatch.setenv("PUBLIC_SERVER_URL", "https://web-production-a8fb4588.up.railway.app")
     monkeypatch.setenv("GITHUB_CLIENT_ID", "gh-client")
     monkeypatch.setenv("GITHUB_CLIENT_SECRET", "gh-secret")
     app = create_app(Orchestrator())
     ada = _person(app, "ada")
     try:
-        res = ada.get("/auth/connect/github?format=json&popup=1")
+        res = ada.get("/auth/oauth/github/login?format=json&popup=1&user_id=ada")
         assert res.status_code == 200, res.text
         body = res.json()
         assert body["oauth"] is True
         assert "github.com/login/oauth/authorize" in body["url"]
         assert "client_id=gh-client" in body["url"]
-        assert "/auth/callback/github" in body["url"] or "redirect_uri=" in body["url"]
+        decoded = urllib.parse.unquote(body["url"])
+        assert "/auth/oauth/github/callback" in decoded
+        assert "web-production-a8fb4588.up.railway.app" in decoded
     finally:
         ada.__exit__(None, None, None)
 
