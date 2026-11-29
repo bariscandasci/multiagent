@@ -103,6 +103,7 @@
 
   // ---- Yerel tercihler: gizlenen sohbetler ve son okunan mesaj (bu cihazda) ----
   const PREFS_KEY = "bcd-dm-prefs";
+  const HOME_PREFS_KEY = "bcd-home-prefs";
   const prefs = (() => {
     try {
       const saved = JSON.parse(localStorage.getItem(PREFS_KEY) || "{}");
@@ -111,9 +112,47 @@
       return { hidden: {}, read: {} };
     }
   })();
+  const homePrefs = (() => {
+    try {
+      return Object.assign({
+        compactDm: false,
+        showUnreadWhenCompact: true,
+        showFriendRequestCount: true,
+        communityNotify: "all",
+        blockEveryone: false,
+        allowRoleMentions: true,
+        mobilePush: true,
+        allowDmFromMembers: true,
+        allowDmFromBots: true,
+        dmNotify: "all",
+        callPrivacy: "friends",
+        groupPrivacy: "friends",
+        dmMutedUntil: 0,
+      }, JSON.parse(localStorage.getItem(HOME_PREFS_KEY) || "{}") || {});
+    } catch (_) {
+      return {
+        compactDm: false, showUnreadWhenCompact: true, showFriendRequestCount: true,
+        communityNotify: "all", blockEveryone: false, allowRoleMentions: true, mobilePush: true,
+        allowDmFromMembers: true, allowDmFromBots: true, dmNotify: "all",
+        callPrivacy: "friends", groupPrivacy: "friends", dmMutedUntil: 0,
+      };
+    }
+  })();
   function savePrefs() {
     try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch (error) { /* depolama kapalı */ }
   }
+  function saveHomePrefs() {
+    try { localStorage.setItem(HOME_PREFS_KEY, JSON.stringify(homePrefs)); } catch (_) { /* yok */ }
+    applyHomePrefs();
+  }
+  function applyHomePrefs() {
+    document.body.classList.toggle("is-dm-compact", Boolean(homePrefs.compactDm));
+    document.body.classList.toggle("is-dm-compact-show-unread", Boolean(homePrefs.showUnreadWhenCompact));
+    document.body.classList.toggle("hide-friend-request-count", !homePrefs.showFriendRequestCount);
+    const badge = document.getElementById("dm-badge");
+    if (badge && homePrefs.compactDm && !homePrefs.showUnreadWhenCompact) badge.hidden = true;
+  }
+  applyHomePrefs();
   function markRead(key) {
     const person = state.friends.find((item) => chatKey(item.username) === key);
     const rows = chats.get(key) || [];
@@ -241,9 +280,14 @@
 
   function paintBadge() {
     const badge = document.getElementById("dm-badge");
-    let total = state.incoming.length;
+    let total = 0;
+    if (!homePrefs || homePrefs.showFriendRequestCount !== false) total += state.incoming.length;
     state.friends.forEach((person) => { total += unreadOf(person); });
     if (!badge) return;
+    if (homePrefs && homePrefs.compactDm && !homePrefs.showUnreadWhenCompact) {
+      badge.hidden = true;
+      return;
+    }
     badge.hidden = total === 0;
     badge.textContent = total > 9 ? "9+" : String(total);
   }
@@ -887,12 +931,245 @@
     }
   }
 
+  // ---- Ana Sayfa / DM ikonu sağ tık menüsü ----
+  let homeMenu = null;
+  function closeHomeMenu() {
+    if (homeMenu) homeMenu.remove();
+    homeMenu = null;
+  }
+  function homeCheck(on) {
+    return on ? " ✓" : "";
+  }
+  function placeFlyout(wrap, sub) {
+    sub.hidden = false;
+    const pad = 8;
+    const z = window.bcdUiZoom ? window.bcdUiZoom() : 1;
+    const parent = wrap.getBoundingClientRect();
+    const w = sub.offsetWidth;
+    const h = sub.offsetHeight;
+    const vw = window.innerWidth / z;
+    const vh = window.innerHeight / z;
+    let left = parent.width + 4;
+    if ((parent.left / z) + left + w > vw - pad) left = -w - 4;
+    let top = 0;
+    const absTop = parent.top / z + top;
+    if (absTop + h > vh - pad) top = Math.min(0, vh - pad - h - parent.top / z);
+    sub.style.left = left + "px";
+    sub.style.top = top + "px";
+  }
+  function submenu(label, builder) {
+    const wrap = el("div", "home-ctx-fly");
+    wrap.style.position = "relative";
+    const btn = el("button", "home-ctx-item", label);
+    btn.type = "button";
+    btn.setAttribute("role", "menuitem");
+    const caret = el("span", "home-ctx-caret", "›");
+    btn.append(caret);
+    const sub = el("div", "home-ctx-sub");
+    sub.hidden = true;
+    builder(sub);
+    wrap.append(btn, sub);
+    wrap.addEventListener("mouseenter", () => placeFlyout(wrap, sub));
+    wrap.addEventListener("mouseleave", () => { sub.hidden = true; });
+    return wrap;
+  }
+  function subItem(parent, text, onClick, checked) {
+    const btn = el("button", "home-ctx-item", text + homeCheck(checked));
+    btn.type = "button";
+    btn.setAttribute("role", "menuitem");
+    if (checked) btn.classList.add("is-checked");
+    btn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      closeHomeMenu();
+      onClick();
+    });
+    parent.append(btn);
+    return btn;
+  }
+  function muteDurations(onPick) {
+    return [
+      ["15 dakika boyunca", 15 * 60 * 1000],
+      ["30 dakika boyunca", 30 * 60 * 1000],
+      ["1 saat boyunca", 60 * 60 * 1000],
+      ["3 saat boyunca", 3 * 60 * 60 * 1000],
+      ["4 saat boyunca", 4 * 60 * 60 * 1000],
+      ["8 saat boyunca", 8 * 60 * 60 * 1000],
+      ["24 saat boyunca", 24 * 60 * 60 * 1000],
+      ["3 gün boyunca", 3 * 24 * 60 * 60 * 1000],
+      ["Ben tekrar açana kadar", -1],
+    ].map(([label, ms]) => ({ label, run: () => onPick(ms) }));
+  }
+  function unreadDmTotal() {
+    let total = 0;
+    state.friends.forEach((person) => { total += unreadOf(person); });
+    return total;
+  }
+  function openHomeMenu(x, y) {
+    closeHomeMenu();
+    closeRowMenu();
+    homeMenu = el("div", "home-ctx");
+    homeMenu.setAttribute("role", "menu");
+
+    const markDm = el("button", "home-ctx-item" + (unreadDmTotal() ? "" : " is-disabled"), "Tüm DM'leri okundu olarak işaretle");
+    markDm.type = "button";
+    markDm.append(el("span", "home-ctx-ico", "👁"));
+    markDm.disabled = !unreadDmTotal();
+    markDm.addEventListener("click", () => {
+      state.friends.forEach((person) => markRead(chatKey(person.username)));
+      paintLists();
+      paintBadge();
+      closeHomeMenu();
+      note("Tüm DM'ler okundu.");
+    });
+    homeMenu.append(markDm);
+
+    const compact = el("button", "home-ctx-item", "DM listesini daralt");
+    compact.type = "button";
+    compact.append(el("span", "home-ctx-ico", homePrefs.compactDm ? "✓" : "eyelash"));
+    if (compact.lastChild && compact.lastChild.textContent === "eyelash") compact.lastChild.textContent = "◌";
+    compact.addEventListener("click", () => {
+      homePrefs.compactDm = !homePrefs.compactDm;
+      saveHomePrefs();
+      paintLists();
+      closeHomeMenu();
+    });
+    homeMenu.append(compact);
+
+    const unreadCompact = el("button", "home-ctx-item", "Daraltıldığında okunmamış DM sayısını göster");
+    unreadCompact.type = "button";
+    unreadCompact.append(el("span", "home-ctx-check" + (homePrefs.showUnreadWhenCompact ? " is-on" : "")));
+    unreadCompact.addEventListener("click", () => {
+      homePrefs.showUnreadWhenCompact = !homePrefs.showUnreadWhenCompact;
+      saveHomePrefs();
+      closeHomeMenu();
+    });
+    homeMenu.append(unreadCompact);
+
+    const friendCount = el("button", "home-ctx-item", "Gelen arkadaşlık isteği sayısını göster");
+    friendCount.type = "button";
+    friendCount.append(el("span", "home-ctx-check" + (homePrefs.showFriendRequestCount ? " is-on" : "")));
+    friendCount.addEventListener("click", () => {
+      homePrefs.showFriendRequestCount = !homePrefs.showFriendRequestCount;
+      saveHomePrefs();
+      paintLists();
+      closeHomeMenu();
+    });
+    homeMenu.append(friendCount);
+
+    const markCommunities = el("button", "home-ctx-item", "Tüm toplulukları okundu olarak işaretle");
+    markCommunities.type = "button";
+    markCommunities.append(el("span", "home-ctx-ico", "👁"));
+    markCommunities.addEventListener("click", () => {
+      if (window.bcdUnread && window.bcdUnread.markAllCommunities) window.bcdUnread.markAllCommunities();
+      closeHomeMenu();
+      note("Tüm topluluklar okundu.");
+    });
+    homeMenu.append(markCommunities);
+
+    homeMenu.append(el("div", "home-ctx-sep"));
+
+    homeMenu.append(submenu("Toplulukları sessize al", (sub) => {
+      muteDurations((ms) => {
+        if (window.bcdMuteAllCommunities) window.bcdMuteAllCommunities(ms);
+        note("Topluluklar sessize alındı.");
+      }).forEach((row) => subItem(sub, row.label, row.run));
+      sub.append(el("div", "home-ctx-sep"));
+      subItem(sub, "Toplulukları sessizden çıkar", () => {
+        if (window.bcdUnmuteAllCommunities) window.bcdUnmuteAllCommunities();
+        note("Toplulukların sesi açıldı.");
+      });
+      subItem(sub, "Sessize alınmış kanalları gizle", () => {
+        try { localStorage.setItem("bcd-hide-muted-channels", "1"); } catch (_) { /* yok */ }
+        if (window.bcdCommunities && window.bcdCommunities.repaint) window.bcdCommunities.repaint();
+      }, localStorage.getItem("bcd-hide-muted-channels") === "1");
+      subItem(sub, "Sessize alınmış kanalları göster", () => {
+        try { localStorage.setItem("bcd-hide-muted-channels", "0"); } catch (_) { /* yok */ }
+        if (window.bcdCommunities && window.bcdCommunities.repaint) window.bcdCommunities.repaint();
+      }, localStorage.getItem("bcd-hide-muted-channels") !== "1");
+    }));
+
+    homeMenu.append(submenu("Topluluk bildirim ayarları", (sub) => {
+      [["Tüm mesajlar", "all"], ["Yalnızca bahsetmeler", "mentions"], ["Hiçbiri", "none"]].forEach(([label, val]) => {
+        subItem(sub, label, () => { homePrefs.communityNotify = val; saveHomePrefs(); note("Topluluk bildirimi: " + label); }, homePrefs.communityNotify === val);
+      });
+      sub.append(el("div", "home-ctx-sep"));
+      subItem(sub, homePrefs.blockEveryone ? "@everyone ve @here bahsetmelerini izin ver" : "@everyone ve @here bahsetmelerini engelle", () => {
+        homePrefs.blockEveryone = !homePrefs.blockEveryone; saveHomePrefs();
+      });
+      subItem(sub, homePrefs.allowRoleMentions ? "Rol bahsetmelerini engelle" : "Rol bahsetmelerine izin ver", () => {
+        homePrefs.allowRoleMentions = !homePrefs.allowRoleMentions; saveHomePrefs();
+      });
+      sub.append(el("div", "home-ctx-sep"));
+      subItem(sub, homePrefs.mobilePush ? "Mobil anlık bildirimleri kapat" : "Mobil anlık bildirimleri etkinleştir", () => {
+        homePrefs.mobilePush = !homePrefs.mobilePush; saveHomePrefs();
+      });
+    }));
+
+    homeMenu.append(submenu("Topluluk gizlilik ayarları", (sub) => {
+      subItem(sub, homePrefs.allowDmFromMembers ? "Doğrudan mesajları engelle" : "Doğrudan mesajlara izin ver", () => {
+        homePrefs.allowDmFromMembers = !homePrefs.allowDmFromMembers; saveHomePrefs();
+      });
+      sub.append(el("div", "home-ctx-sep"));
+      subItem(sub, homePrefs.allowDmFromBots ? "Bot doğrudan mesajlarını engelle" : "Botlardan doğrudan mesajlara izin ver", () => {
+        homePrefs.allowDmFromBots = !homePrefs.allowDmFromBots; saveHomePrefs();
+      });
+    }));
+
+    homeMenu.append(el("div", "home-ctx-sep"));
+
+    homeMenu.append(submenu("DM'leri sessize al", (sub) => {
+      muteDurations((ms) => {
+        homePrefs.dmMutedUntil = ms < 0 ? -1 : Date.now() + ms;
+        saveHomePrefs();
+        note("DM'ler sessize alındı.");
+      }).forEach((row) => subItem(sub, row.label, row.run));
+      sub.append(el("div", "home-ctx-sep"));
+      subItem(sub, "DM'leri sessizden çıkar", () => {
+        homePrefs.dmMutedUntil = 0;
+        saveHomePrefs();
+        note("DM sesi açıldı.");
+      });
+    }));
+
+    homeMenu.append(submenu("DM bildirim ayarları", (sub) => {
+      [["Tüm mesajlar", "all"], ["Yalnızca bahsetmeler", "mentions"], ["Hiçbiri", "none"]].forEach(([label, val]) => {
+        subItem(sub, label, () => { homePrefs.dmNotify = val; saveHomePrefs(); }, homePrefs.dmNotify === val);
+      });
+    }));
+
+    homeMenu.append(submenu("DM gizlilik ayarları", (sub) => {
+      [["Gelen aramalar: hiç kimse", "nobody"], ["Gelen aramalar: sadece arkadaşlar", "friends"], ["Gelen aramalar: herkes", "everyone"]].forEach(([label, val]) => {
+        subItem(sub, label, () => { homePrefs.callPrivacy = val; saveHomePrefs(); }, homePrefs.callPrivacy === val);
+      });
+      sub.append(el("div", "home-ctx-sep"));
+      [["Grup sohbetine eklenme: hiç kimse", "nobody"], ["Grup sohbetine eklenme: sadece arkadaşlar", "friends"], ["Grup sohbetine eklenme: herkes", "everyone"]].forEach(([label, val]) => {
+        subItem(sub, label, () => { homePrefs.groupPrivacy = val; saveHomePrefs(); }, homePrefs.groupPrivacy === val);
+      });
+    }));
+
+    document.body.append(homeMenu);
+    const z = window.bcdUiZoom ? window.bcdUiZoom() : 1;
+    const vw = window.innerWidth / z;
+    const vh = window.innerHeight / z;
+    homeMenu.style.left = Math.min(x / z, vw - homeMenu.offsetWidth - 8) + "px";
+    homeMenu.style.top = Math.min(y / z, vh - homeMenu.offsetHeight - 8) + "px";
+  }
+  document.addEventListener("pointerdown", (event) => {
+    if (homeMenu && !homeMenu.contains(event.target)) closeHomeMenu();
+  }, true);
+  document.addEventListener("keydown", (event) => { if (event.key === "Escape") closeHomeMenu(); });
+  window.bcdHomePrefs = () => Object.assign({}, homePrefs);
+
   // ---- olaylar ----
   const home = document.getElementById("rail-home");
   if (home) {
     home.addEventListener("click", () => {
       if (window.showView) window.showView("dm");
       refresh();
+    });
+    home.addEventListener("contextmenu", (event) => {
+      event.preventDefault();
+      openHomeMenu(event.clientX, event.clientY);
     });
   }
   new MutationObserver(() => {

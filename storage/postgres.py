@@ -429,11 +429,15 @@ def _save_project(conn, slug: str, record: dict) -> None:
 def _load_communities(conn, ids: list[str] | None = None) -> list[tuple[str, dict]]:
     if ids is None:
         heads = conn.execute(
-            "select id, name, icon, invite_code, owner, agents_enabled, created_at, extra, is_public, category, banner_url, description from communities order by created_at nulls first, id"
+            "select id, name, icon, invite_code, owner, agents_enabled, created_at, extra, is_public, category, banner_url, description, "
+            "coalesce(boost_count, 0) as boost_count, coalesce(boost_level, 0) as boost_level "
+            "from communities order by created_at nulls first, id"
         ).fetchall()
     else:
         heads = conn.execute(
-            "select id, name, icon, invite_code, owner, agents_enabled, created_at, extra, is_public, category, banner_url, description from communities where id = any(%s)",
+            "select id, name, icon, invite_code, owner, agents_enabled, created_at, extra, is_public, category, banner_url, description, "
+            "coalesce(boost_count, 0) as boost_count, coalesce(boost_level, 0) as boost_level "
+            "from communities where id = any(%s)",
             (list(ids),),
         ).fetchall()
     if not heads:
@@ -471,6 +475,7 @@ def _load_communities(conn, ids: list[str] | None = None) -> list[tuple[str, dic
             "created_at": _decode("ts", row["created_at"]) or "",
             "is_public": bool(row["is_public"]), "category": row["category"] or "Other",
             "banner_url": row["banner_url"] or "", "description": row["description"] or "",
+            "boost_count": int(row["boost_count"] or 0), "boost_level": int(row["boost_level"] or 0),
             "roles": roles[row["id"]], "members": members[row["id"]], "channels": channels[row["id"]],
         })
         found.append((row["id"], doc))
@@ -480,25 +485,26 @@ def _load_communities(conn, ids: list[str] | None = None) -> list[tuple[str, dic
 def _save_community(conn, community_id: str, doc: dict) -> None:
     known = {
         "id", "name", "icon", "invite_code", "owner", "agents_enabled", "created_at", "roles", "members", "channels",
-        "is_public", "category", "banner_url", "description",
+        "is_public", "category", "banner_url", "description", "boost_count", "boost_level",
     }
     extra = {key: value for key, value in doc.items() if key not in known}
     conn.execute(
         """
         insert into communities (id, name, icon, invite_code, owner, agents_enabled, created_at, extra,
-                                 is_public, category, banner_url, description)
-        values (%s, %s, %s, nullif(%s, ''), %s, %s, %s, %s, %s, %s, %s, %s)
+                                 is_public, category, banner_url, description, boost_count, boost_level)
+        values (%s, %s, %s, nullif(%s, ''), %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         on conflict (id) do update set
             name = excluded.name, icon = excluded.icon, invite_code = excluded.invite_code, owner = excluded.owner,
             agents_enabled = excluded.agents_enabled, created_at = excluded.created_at, extra = excluded.extra,
             is_public = excluded.is_public, category = excluded.category, banner_url = excluded.banner_url,
-            description = excluded.description
+            description = excluded.description, boost_count = excluded.boost_count, boost_level = excluded.boost_level
         """,
         (
             community_id, str(doc.get("name") or ""), str(doc.get("icon") or ""), str(doc.get("invite_code") or ""),
             str(doc.get("owner") or ""), bool(doc.get("agents_enabled")), _parse_ts(doc.get("created_at")), _jsonb(extra),
             bool(doc.get("is_public")), str(doc.get("category") or "Other"), str(doc.get("banner_url") or ""),
             str(doc.get("description") or ""),
+            max(0, int(doc.get("boost_count") or 0)), max(0, int(doc.get("boost_level") or 0)),
         ),
     )
     for table in ("community_roles", "community_members", "community_channels"):

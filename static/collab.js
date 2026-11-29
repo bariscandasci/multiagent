@@ -711,6 +711,20 @@
   window.bcdUnread = {
     get: (key) => unread.get(key) || 0,
     community: (id) => Array.from(unread.entries()).some(([key, count]) => count && key.startsWith(id + ":")),
+    markAllCommunities() {
+      unread.clear();
+      mentionChannels.clear();
+      paintUnread();
+    },
+    markCommunity(id) {
+      Array.from(unread.keys()).forEach((key) => {
+        if (id === "bcd" ? !key.includes(":") : key.startsWith(id + ":")) {
+          unread.delete(key);
+          mentionChannels.delete(key);
+        }
+      });
+      paintUnread();
+    },
   };
   // İlk kullanıcı etkileşiminde masaüstü bildirim izni istenir (tarayıcılar etkileşim olmadan izin sormaz).
   window.addEventListener("pointerdown", () => {
