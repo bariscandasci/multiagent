@@ -6,14 +6,80 @@
     zoom: 100, chatFont: 0, wallpaper: false, theme: "koyu-gece", customCss: "", unreadBadges: true,
     linkPreviews: true, reactions: true, spoilers: "click", emoticons: true,
   };
+  const THEME_CATS = {
+    classic: "Klasik & Minimal",
+    gamers: "Oyuncular",
+    developer: "Yazılım & Geliştirici",
+    music: "Müzik & Sanat",
+    education: "Eğitim & Odak",
+  };
   const THEMES = [
-    { id: "koyu-gece", name: "Klasik Koyu", colors: ["#1e1f22", "#2b2d31", "#313338", "#5865f2"] },
-    { id: "saf-siyah", name: "Saf Siyah (OLED)", colors: ["#000000", "#0a0a0a", "#050506", "#5865f2"] },
-    { id: "siber-neon", name: "Siber Neon", colors: ["#0b1020", "#12182b", "#1a1030", "#22d3ee"] },
-    { id: "acik", name: "Açık", colors: ["#e3e5e8", "#f2f3f5", "#ffffff", "#5865f2"] },
-    { id: "mor-lounge", name: "Mor Lounge", colors: ["#1a1326", "#231a33", "#2b2040", "#9b84ee"] },
+    {
+      id: "koyu-gece", name: "Klasik Koyu", cat: "classic",
+      colors: ["#1e1f22", "#2b2d31", "#313338", "#5865f2"],
+      vars: { rail: "#1e1f22", side: "#2b2d31", main: "#313338", dock: "#232428", raise: "#1e1f22", accent: "#5865f2", accentRgb: "88,101,242", line: "rgba(255,255,255,0.06)" },
+      pattern: "none",
+    },
+    {
+      id: "saf-siyah", name: "Saf Siyah (OLED)", cat: "classic",
+      colors: ["#000000", "#0a0a0a", "#050506", "#5865f2"],
+      vars: { rail: "#000000", side: "#0a0a0b", main: "#000000", dock: "#050506", raise: "#0e0e10", accent: "#5865f2", accentRgb: "88,101,242", line: "rgba(255,255,255,0.1)" },
+      pattern: "none",
+    },
+    {
+      id: "siber-neon", name: "Siber Neon (Espor)", cat: "gamers",
+      colors: ["#0b1020", "#12182b", "#1a1030", "#22d3ee"],
+      vars: { rail: "#0b1020", side: "#12182b", main: "#0f1424", dock: "#0b1020", raise: "#1a1030", accent: "#22d3ee", accentRgb: "34,211,238", line: "rgba(34,211,238,0.18)" },
+      pattern: "hex",
+    },
+    {
+      id: "zumrut-arena", name: "Zümrüt Arena", cat: "gamers",
+      colors: ["#0a120e", "#101a14", "#152018", "#22c55e"],
+      vars: { rail: "#070d0a", side: "#0f1712", main: "#101a14", dock: "#0a120e", raise: "#152018", accent: "#22c55e", accentRgb: "34,197,94", line: "rgba(34,197,94,0.16)" },
+      pattern: "grid",
+    },
+    {
+      id: "kizil-kusatma", name: "Kızıl Kuşatma", cat: "gamers",
+      colors: ["#140c0c", "#1c1212", "#241616", "#ef4444"],
+      vars: { rail: "#100a0a", side: "#181010", main: "#1c1212", dock: "#140c0c", raise: "#241616", accent: "#ef4444", accentRgb: "239,68,68", line: "rgba(239,68,68,0.16)" },
+      pattern: "carbon",
+    },
+    {
+      id: "terminal-matrix", name: "Terminal Matrix (Dev)", cat: "developer",
+      colors: ["#0b1220", "#111827", "#0f172a", "#34d399"],
+      vars: { rail: "#070d18", side: "#0b1220", main: "#0f172a", dock: "#0a1020", raise: "#111827", accent: "#34d399", accentRgb: "52,211,153", line: "rgba(52,211,153,0.14)" },
+      pattern: "dots",
+    },
+    {
+      id: "gece-ide", name: "Gece Yarısı IDE", cat: "developer",
+      colors: ["#1a1528", "#221c36", "#2a2344", "#c4b5fd"],
+      vars: { rail: "#141022", side: "#1c1730", main: "#221c36", dock: "#181428", raise: "#2a2344", accent: "#c4b5fd", accentRgb: "196,181,253", line: "rgba(196,181,253,0.14)" },
+      pattern: "soft",
+    },
+    {
+      id: "lofi-studio", name: "Lo-Fi Gece Stüdyosu", cat: "music",
+      colors: ["#2a1524", "#3a1c2e", "#4a2238", "#f59e0b"],
+      vars: { rail: "#1f101c", side: "#2a1524", main: "#321a2a", dock: "#241420", raise: "#3a1c2e", accent: "#f59e0b", accentRgb: "245,158,11", line: "rgba(245,158,11,0.16)" },
+      pattern: "stars",
+    },
+    {
+      id: "synthwave-80", name: "Synthwave 80'ler", cat: "music",
+      colors: ["#12082a", "#1a0f3a", "#241448", "#ec4899"],
+      vars: { rail: "#0d061f", side: "#160b30", main: "#1a0f3a", dock: "#12082a", raise: "#241448", accent: "#ec4899", accentRgb: "236,72,153", line: "rgba(236,72,153,0.18)" },
+      pattern: "horizon",
+    },
+    {
+      id: "odak-kutuphane", name: "Odak & Kütüphane", cat: "education",
+      colors: ["#1c1714", "#261f1a", "#322820", "#84a98c"],
+      vars: { rail: "#161210", side: "#201a16", main: "#261f1a", dock: "#1c1714", raise: "#322820", accent: "#84a98c", accentRgb: "132,169,140", line: "rgba(132,169,140,0.16)" },
+      pattern: "paper",
+    },
+    // Geriye dönük
+    { id: "acik", name: "Açık", cat: "classic", colors: ["#e3e5e8", "#f2f3f5", "#ffffff", "#5865f2"], vars: null, pattern: "none", hidden: true },
+    { id: "mor-lounge", name: "Mor Lounge", cat: "classic", colors: ["#1a1326", "#231a33", "#2b2040", "#9b84ee"], vars: null, pattern: "none", hidden: true },
   ];
-  const DISCOVER_THEMES = ["koyu-gece", "saf-siyah", "siber-neon"];
+  const SHOWCASE_THEMES = THEMES.filter((theme) => !theme.hidden);
+  let themeCatFilter = "all";
   const EMOTICONS = [
     [":'(", "😢"], [":-)", "😊"], [":)", "😊"], [":D", "😄"], [";)", "😉"], [":(", "🙁"], [":P", "😛"], [":p", "😛"],
     [":O", "😮"], [":o", "😮"], ["<3", "❤️"], ["XD", "😆"], [":|", "😐"], ["B)", "😎"], [":/", "😕"],
@@ -79,11 +145,42 @@
   window.bcdSetZoom = setZoom;
 
   let wallpaper = "";
+  function themeById(id) {
+    return THEMES.find((theme) => theme.id === id) || THEMES[0];
+  }
+
+  function applyThemeVars(theme) {
+    const root = document.documentElement;
+    root.dataset.theme = theme.id;
+    root.dataset.chatPattern = theme.pattern || "none";
+    const vars = theme.vars;
+    if (!vars) {
+      root.style.removeProperty("--bg-primary");
+      root.style.removeProperty("--bg-secondary");
+      root.style.removeProperty("--accent-color");
+      root.style.removeProperty("--bcd-accent-rgb");
+      return;
+    }
+    root.style.setProperty("--bg-primary", vars.main);
+    root.style.setProperty("--bg-secondary", vars.side);
+    root.style.setProperty("--accent-color", vars.accent);
+    root.style.setProperty("--bcd-rail", vars.rail);
+    root.style.setProperty("--bcd-side", vars.side);
+    root.style.setProperty("--bcd-main", vars.main);
+    root.style.setProperty("--bcd-dock", vars.dock);
+    root.style.setProperty("--bcd-raise", vars.raise);
+    root.style.setProperty("--bcd-line", vars.line);
+    root.style.setProperty("--bcd-accent", vars.accent);
+    root.style.setProperty("--bcd-accent-2", vars.accent);
+    root.style.setProperty("--bcd-accent-soft", "rgba(" + vars.accentRgb + ",0.16)");
+    root.style.setProperty("--bcd-accent-rgb", vars.accentRgb);
+  }
+
   function applyAll() {
     const root = document.documentElement;
     const body = document.body;
     applyZoom();
-    root.dataset.theme = prefs.theme;
+    applyThemeVars(themeById(prefs.theme));
     if (prefs.chatFont) root.style.setProperty("--chat-font-size", prefs.chatFont + "px");
     else root.style.removeProperty("--chat-font-size");
     if (!body) return;
@@ -287,49 +384,92 @@
   wireRange("look-chat-font", "chatFont", (value) => (value ? value + "px" : "Varsayılan"));
   wireSwitch("look-wallpaper", "wallpaper");
 
-  function setTheme(id) {
+  function setTheme(id, silent) {
     if (!THEMES.some((theme) => theme.id === id)) return;
     prefs.theme = id;
     save();
     applyAll();
     paintThemes();
     pushServer();
+    if (!silent && window.bcdToast) window.bcdToast(themeById(id).name + " uygulandı.", "success");
   }
   window.bcdSetTheme = setTheme;
+  window.bcdThemes = () => SHOWCASE_THEMES.slice();
+  window.bcdPaintThemes = () => paintThemes();
+
+  function themePreview(theme) {
+    const preview = document.createElement("div");
+    preview.className = "theme-preview pattern-" + (theme.pattern || "none");
+    preview.style.setProperty("--tp-rail", theme.colors[0]);
+    preview.style.setProperty("--tp-side", theme.colors[1]);
+    preview.style.setProperty("--tp-main", theme.colors[2]);
+    preview.style.setProperty("--tp-accent", theme.colors[3]);
+    preview.innerHTML =
+      '<aside class="tp-rail"><i></i><i></i><i></i></aside>' +
+      '<aside class="tp-side"><b></b><b></b><b class="on"></b></aside>' +
+      '<main class="tp-chat">' +
+      '<div class="tp-msg"><span></span><p><strong></strong><i></i></p></div>' +
+      '<div class="tp-msg me"><span></span><p><strong></strong><i></i></p></div>' +
+      '<div class="tp-msg"><span></span><p><strong></strong><i></i></p></div>' +
+      "</main>";
+    return preview;
+  }
+
+  function themeCard(theme) {
+    const active = prefs.theme === theme.id;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "theme-showcase-card" + (active ? " is-on" : "");
+    button.dataset.theme = theme.id;
+    button.dataset.cat = theme.cat;
+    button.setAttribute("role", "radio");
+    button.setAttribute("aria-checked", active ? "true" : "false");
+    const meta = document.createElement("div");
+    meta.className = "theme-showcase-meta";
+    const title = document.createElement("strong");
+    title.textContent = theme.name;
+    const tag = document.createElement("span");
+    tag.className = "theme-showcase-tag";
+    tag.textContent = THEME_CATS[theme.cat] || theme.cat;
+    const badge = document.createElement("em");
+    badge.className = "theme-showcase-badge";
+    badge.textContent = active ? "Aktif" : "Uygula";
+    meta.append(title, tag, badge);
+    button.append(themePreview(theme), meta);
+    button.addEventListener("click", () => setTheme(theme.id));
+    return button;
+  }
 
   // ---- Temalar ----
   function paintThemes() {
-    const paintGrid = (grid, ids) => {
-      if (!grid) return;
-      const list = ids ? THEMES.filter((theme) => ids.includes(theme.id)) : THEMES;
-      grid.replaceChildren(...list.map((theme) => {
-        const button = document.createElement("button");
-        button.type = "button";
-        button.className = "theme-card" + (prefs.theme === theme.id ? " is-on" : "");
-        button.dataset.theme = theme.id;
-        button.setAttribute("role", "radio");
-        button.setAttribute("aria-checked", prefs.theme === theme.id ? "true" : "false");
-        const swatch = document.createElement("span");
-        swatch.className = "theme-swatch";
-        theme.colors.forEach((color) => {
-          const part = document.createElement("i");
-          part.style.background = color;
-          swatch.append(part);
-        });
-        const label = document.createElement("strong");
-        label.textContent = theme.name;
-        button.append(swatch, label);
-        button.addEventListener("click", () => setTheme(theme.id));
-        return button;
-      }));
-    };
-    paintGrid($("theme-grid"));
-    paintGrid($("discover-theme-grid"), DISCOVER_THEMES);
+    const settingsGrid = $("theme-grid");
+    if (settingsGrid) {
+      settingsGrid.replaceChildren(...SHOWCASE_THEMES.map(themeCard));
+    }
+    const discoverGrid = $("discover-theme-grid");
+    if (discoverGrid) {
+      const list = themeCatFilter === "all"
+        ? SHOWCASE_THEMES
+        : SHOWCASE_THEMES.filter((theme) => theme.cat === themeCatFilter);
+      discoverGrid.replaceChildren(...list.map(themeCard));
+    }
+    document.querySelectorAll("#theme-category-bar .theme-cat").forEach((btn) => {
+      const on = btn.dataset.themeCat === themeCatFilter;
+      btn.classList.toggle("is-on", on);
+      btn.setAttribute("aria-selected", on ? "true" : "false");
+    });
     const editor = $("theme-css");
     if (editor && document.activeElement !== editor) editor.value = prefs.customCss;
     const count = $("theme-css-count");
     if (count) count.textContent = prefs.customCss.length + " / 20000";
   }
+
+  document.querySelectorAll("#theme-category-bar .theme-cat").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      themeCatFilter = btn.dataset.themeCat || "all";
+      paintThemes();
+    });
+  });
   const editor = $("theme-css");
   if (editor) {
     editor.addEventListener("input", () => {

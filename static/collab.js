@@ -5044,6 +5044,7 @@
     if (bodyNode) bodyNode.hidden = name !== "communities";
     if (bar) bar.hidden = name !== "communities";
     if (themes) themes.hidden = name !== "themes";
+    if (name === "themes" && window.bcdPaintThemes) window.bcdPaintThemes();
   }
 
   const discoverButton = document.getElementById("mode-discover");

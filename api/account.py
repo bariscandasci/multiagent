@@ -852,7 +852,11 @@ def profile_card(username: str, request: Request) -> dict:
 
 
 # ---- Uygulama tercihleri (tema, hızlı CSS): hesapta saklanır, yalnız sahibine uygulanır ----
-THEMES = ("koyu-gece", "saf-siyah", "acik", "mor-lounge")
+THEMES = (
+    "koyu-gece", "saf-siyah", "siber-neon", "zumrut-arena", "kizil-kusatma",
+    "terminal-matrix", "gece-ide", "lofi-studio", "synthwave-80", "odak-kutuphane",
+    "acik", "mor-lounge",  # geriye dönük uyumluluk
+)
 MAX_CSS = 20000
 
 

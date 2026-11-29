@@ -255,7 +255,7 @@
       .iso-bob, .iso-arm, .iso-screen, .role-dot { animation: none !important; }
     }
   </style>
-  <link rel="stylesheet" href="/style.css?v=20261129-09">
+  <link rel="stylesheet" href="/style.css?v=20261129-10">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Comic+Neue:wght@700&family=Orbitron:wght@700&family=Pacifico&family=Permanent+Marker&family=Press+Start+2P&family=Roboto+Mono:wght@700&family=UnifrakturCook:wght@700&display=swap">
 </head>
 <body data-mode="team" class="members-off">
@@ -900,9 +900,17 @@
           <div id="discover-themes" class="discover-body" hidden>
             <div class="discover-hero">
               <h2>Arayüz temaları</h2>
-              <p>Tek tıkla Klasik Koyu, Saf Siyah (OLED) veya Siber Neon görünümüne geç.</p>
+              <p>10 görsel tema: kategoriye göre süz, önizlemeyi incele, tek tıkla uygula. Sohbet arka planı da temaya özel dokuya geçer.</p>
             </div>
-            <div id="discover-theme-grid" class="theme-grid discover-theme-grid" role="radiogroup" aria-label="Arayüz teması"></div>
+            <div id="theme-category-bar" class="theme-category-bar" role="tablist" aria-label="Tema kategorileri">
+              <button type="button" class="theme-cat is-on" data-theme-cat="all" role="tab" aria-selected="true">Tümü (10)</button>
+              <button type="button" class="theme-cat" data-theme-cat="gamers" role="tab" aria-selected="false">Oyuncular</button>
+              <button type="button" class="theme-cat" data-theme-cat="developer" role="tab" aria-selected="false">Yazılım &amp; Geliştirici</button>
+              <button type="button" class="theme-cat" data-theme-cat="music" role="tab" aria-selected="false">Müzik &amp; Sanat</button>
+              <button type="button" class="theme-cat" data-theme-cat="education" role="tab" aria-selected="false">Eğitim &amp; Odak</button>
+              <button type="button" class="theme-cat" data-theme-cat="classic" role="tab" aria-selected="false">Klasik &amp; Minimal</button>
+            </div>
+            <div id="discover-theme-grid" class="theme-showcase" role="radiogroup" aria-label="Arayüz teması"></div>
           </div>
         </section>
 
@@ -1629,7 +1637,8 @@
 
         <section class="settings-pane" data-settings-pane="themes" role="tabpanel" hidden>
           <h2>Temalar</h2>
-          <div id="theme-grid" class="theme-grid" role="radiogroup" aria-label="Temel tema"></div>
+          <p class="settings-note">Keşfet vitrinindeki 10 tema burada da seçilebilir; sohbet arka plan dokusu ve vurgu rengi hesabında saklanır.</p>
+          <div id="theme-grid" class="theme-showcase theme-showcase-settings" role="radiogroup" aria-label="Temel tema"></div>
           <h3 class="acc-heading">Hızlı CSS</h3>
           <p class="settings-note">Yazdığın CSS anında bu sayfaya uygulanır; bu tarayıcıda ve hesabında saklanır, yalnız sana görünür.</p>
           <textarea id="theme-css" class="theme-css" rows="10" spellcheck="false" maxlength="20000" placeholder=".channel-log .msg strong { letter-spacing: 0.02em; }&#10;:root { --bcd-accent: #eb459e; }" aria-label="Hızlı CSS editörü"></textarea>
@@ -3392,7 +3401,7 @@
   <script src="/ui.js?v=20261128-1"></script>
   <script src="/sounds.js?v=20261128-1"></script>
   <script src="/chatflow.js?v=20261128-1"></script>
-  <script src="/collab.js?v=20261129-07"></script>
+  <script src="/collab.js?v=20261129-10"></script>
   <script src="/mobile.js?v=20261128-1"></script>
   <script src="/mentions.js?v=20261127-1"></script>
   <script src="/communities.js?v=20261129-09"></script>
@@ -3404,7 +3413,7 @@
   <script src="/sharepop.js?v=20261128-2"></script>
   <script src="/peercard.js?v=20261128-3"></script>
   <script src="/settings.js?v=20261129-07"></script>
-  <script src="/appsettings.js?v=20261129-09"></script>
+  <script src="/appsettings.js?v=20261129-10"></script>
   <script src="/account.js?v=20261129-07"></script>
   <script src="/profilecard.js?v=20261129-07"></script>
   <script src="/bots.js?v=20261128-1"></script>
