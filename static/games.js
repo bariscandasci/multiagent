@@ -321,6 +321,7 @@
     const handIds = new Set(hand.map((t) => t.id));
     const dealSeq = Number((state.public && state.public.deal_seq) || state.deal_seq || 0);
     const serverRack = Array.isArray(state.rack) ? state.rack : null;
+    // Yalnızca yeni el (deal) sunucu dizilimini uygular — ara güncellemelerde oyuncu slotları korunur
     const newHand = state.phase === "play" && (forceDeal || rackDealSeq !== dealSeq || rackDealSeq < 0);
     if (newHand) {
       rackSlots = Array(RACK_SIZE).fill(null);
@@ -334,10 +335,12 @@
       return;
     }
     if (state.phase !== "play") return;
+    // Atılan / açılan taş: kendi slotundan çıkar (diğer slotlar yerinde)
     for (let i = 0; i < RACK_SIZE; i += 1) {
       if (rackSlots[i] && !handIds.has(rackSlots[i].id)) rackSlots[i] = null;
     }
     const onRack = new Set(rackSlots.filter(Boolean).map((t) => t.id));
+    // Yeni çekilen taş: ilk boş yuva (sunucu rack sırasını dayatma)
     hand.forEach((tile) => {
       if (!onRack.has(tile.id)) {
         const idx = firstEmptySlot();
@@ -354,7 +357,7 @@
   }
 
   function insertTileAt(from, to) {
-    if (from === to || from < 0 || to < 0) return;
+    if (from === to || from < 0 || to < 0 || to >= RACK_SIZE) return;
     const tile = rackSlots[from];
     if (!tile) return;
     rackSlots[from] = null;
@@ -362,25 +365,50 @@
       rackSlots[to] = tile;
       return;
     }
+    // Dolu yuva: önce sağa kaydır, sağ doluysa sola
     let empty = -1;
-    if (to >= from) {
-      for (let i = to; i < RACK_SIZE; i += 1) if (!rackSlots[i]) { empty = i; break; }
-      if (empty < 0) for (let i = to - 1; i >= 0; i -= 1) if (!rackSlots[i]) { empty = i; break; }
-      if (empty > to) {
-        for (let i = empty; i > to; i -= 1) rackSlots[i] = rackSlots[i - 1];
-      } else if (empty >= 0 && empty < to) {
-        for (let i = empty; i < to; i += 1) rackSlots[i] = rackSlots[i + 1];
-      }
-    } else {
-      for (let i = to; i >= 0; i -= 1) if (!rackSlots[i]) { empty = i; break; }
-      if (empty < 0) for (let i = to; i < RACK_SIZE; i += 1) if (!rackSlots[i]) { empty = i; break; }
-      if (empty >= 0 && empty < to) {
-        for (let i = empty; i < to; i += 1) rackSlots[i] = rackSlots[i + 1];
-      } else if (empty > to) {
-        for (let i = empty; i > to; i -= 1) rackSlots[i] = rackSlots[i - 1];
-      }
+    for (let i = to + 1; i < RACK_SIZE; i += 1) {
+      if (!rackSlots[i]) { empty = i; break; }
     }
+    if (empty >= 0) {
+      for (let i = empty; i > to; i -= 1) rackSlots[i] = rackSlots[i - 1];
+      rackSlots[to] = tile;
+      return;
+    }
+    for (let i = to - 1; i >= 0; i -= 1) {
+      if (!rackSlots[i]) { empty = i; break; }
+    }
+    if (empty >= 0) {
+      for (let i = empty; i < to; i += 1) rackSlots[i] = rackSlots[i + 1];
+      rackSlots[to] = tile;
+      return;
+    }
+    // Hiç boş yoksa yer değiştir
+    const other = rackSlots[to];
     rackSlots[to] = tile;
+    rackSlots[from] = other;
+  }
+
+  function clearDropHighlight() {
+    okeyRack.querySelectorAll(".okey-well.is-drop-target, .okey-well.is-drop-shift").forEach((n) => {
+      n.classList.remove("is-drop-target", "is-drop-shift");
+    });
+    okeyDiscSE?.classList.remove("is-drop-target");
+    document.getElementById("okey-open-zone")?.classList.remove("is-drop-target");
+  }
+
+  function highlightDropTarget(clientX, clientY) {
+    clearDropHighlight();
+    const target = slotFromPoint(clientX, clientY);
+    if (typeof target === "number") {
+      const well = okeyRack.querySelector('.okey-well[data-slot="' + target + '"]');
+      if (!well) return;
+      const occupied = Boolean(rackSlots[target]) && (!drag || target !== drag.fromSlot);
+      well.classList.add(occupied ? "is-drop-shift" : "is-drop-target");
+      return;
+    }
+    if (target === "discard") okeyDiscSE?.classList.add("is-drop-target");
+    if (target === "open") document.getElementById("okey-open-zone")?.classList.add("is-drop-target");
   }
 
   function persistRack() {
@@ -592,6 +620,8 @@
         const node = well.firstElementChild;
         if (node) {
           node.dataset.slot = String(i);
+          node.draggable = false;
+          node.addEventListener("dragstart", (ev) => ev.preventDefault());
           node.addEventListener("pointerdown", onTilePointerDown);
           node.addEventListener("dblclick", (ev) => {
             ev.preventDefault();
@@ -605,6 +635,25 @@
     paintOpens(state);
   }
 
+  function positionGhost(clientX, clientY) {
+    const z = uiZoom();
+    okeyGhost.style.left = clientX / z + "px";
+    okeyGhost.style.top = clientY / z + "px";
+  }
+
+  function showGhost(tile) {
+    okeyGhost.hidden = false;
+    okeyGhost.classList.remove("hidden");
+    okeyGhost.innerHTML = tileHtml(tile);
+    okeyGhost.setAttribute("aria-hidden", "true");
+  }
+
+  function hideGhost() {
+    okeyGhost.hidden = true;
+    okeyGhost.classList.add("hidden");
+    okeyGhost.innerHTML = "";
+  }
+
   function onTilePointerDown(event) {
     if (event.button !== 0) return;
     const tileEl = event.currentTarget;
@@ -612,7 +661,10 @@
     const tile = rackSlots[slot];
     if (!tile) return;
     event.preventDefault();
-    tileEl.setPointerCapture(event.pointerId);
+    event.stopPropagation();
+    // Native HTML5 drag'i tamamen kapat
+    tileEl.draggable = false;
+    try { tileEl.setPointerCapture(event.pointerId); } catch (_) { /* */ }
     drag = {
       tileId: tile.id,
       fromSlot: slot,
@@ -620,14 +672,12 @@
       startX: event.clientX,
       startY: event.clientY,
       moved: false,
+      active: false,
       tile: tile,
+      tileEl: tileEl,
     };
-    okeyGhost.hidden = false;
-    okeyGhost.classList.remove("hidden");
-    okeyGhost.innerHTML = tileHtml(tile);
-    okeyGhost.style.left = event.clientX / uiZoom() + "px";
-    okeyGhost.style.top = event.clientY / uiZoom() + "px";
-    tileEl.classList.add("is-dragging");
+    hideGhost();
+    clearDropHighlight();
   }
 
   function uiZoom() {
@@ -636,43 +686,61 @@
 
   function onPointerMove(event) {
     if (!drag) return;
+    if (drag.pointerId != null && event.pointerId !== drag.pointerId) return;
     const dx = event.clientX - drag.startX;
     const dy = event.clientY - drag.startY;
-    if (Math.hypot(dx, dy) > 4) drag.moved = true;
-    okeyGhost.style.left = event.clientX / uiZoom() + "px";
-    okeyGhost.style.top = event.clientY / uiZoom() + "px";
+    const dist = Math.hypot(dx, dy);
+    if (!drag.active && dist > 4) {
+      drag.active = true;
+      drag.moved = true;
+      showGhost(drag.tile);
+      if (drag.tileEl) drag.tileEl.classList.add("is-dragging");
+      document.body.classList.add("is-okey-dragging");
+    }
+    if (!drag.active) return;
+    drag.moved = true;
+    positionGhost(event.clientX, event.clientY);
+    highlightDropTarget(event.clientX, event.clientY);
   }
 
   function slotFromPoint(x, y) {
+    // Hayalet pointer-events:none — altındaki yuvayı oku
     const el = document.elementFromPoint(x, y);
     if (!el) return null;
     const well = el.closest(".okey-well");
-    if (well && well.dataset.slot != null) return Number(well.dataset.slot);
+    if (well && okeyRack.contains(well) && well.dataset.slot != null) return Number(well.dataset.slot);
     if (el.closest("#okey-disc-se") || el.closest(".okey-my-discard")) return "discard";
     if (el.closest("#okey-finish-zone")) return "finish";
-    if (el.closest("#okey-open-zone")) return "open";
+    if (el.closest("#okey-open-zone") || el.closest("#okey-opens")) return "open";
     if (el.closest(".okey-left-take") || el.closest("#okey-disc-sw")) return "left";
     if (el.closest("#okey-stock")) return "stock";
     return null;
   }
 
-  function onPointerUp(event) {
+  function endPointerDrag(event) {
     if (!drag) return;
-    const target = slotFromPoint(event.clientX, event.clientY);
+    if (event && drag.pointerId != null && event.pointerId !== drag.pointerId) return;
     const from = drag.fromSlot;
     const tileId = drag.tileId;
-    okeyGhost.hidden = true;
-    okeyGhost.classList.add("hidden");
+    const tileEl = drag.tileEl;
+    const snap = drag.tile;
+    const wasDrag = drag.moved && drag.active;
+    const clientX = event ? event.clientX : drag.startX;
+    const clientY = event ? event.clientY : drag.startY;
+    try {
+      if (tileEl && drag.pointerId != null) tileEl.releasePointerCapture(drag.pointerId);
+    } catch (_) { /* */ }
+    hideGhost();
+    clearDropHighlight();
+    document.body.classList.remove("is-okey-dragging");
     document.querySelectorAll(".okey-tile.is-dragging").forEach((n) => n.classList.remove("is-dragging"));
-    const wasDrag = drag.moved;
     drag = null;
     if (!wasDrag) {
       if (paintPending) paintOkeyBoard();
       return;
     }
+    const target = slotFromPoint(clientX, clientY);
     if (target === "discard") {
-      const tileEl = okeyRack.querySelector('.okey-tile[data-id="' + tileId + '"]');
-      const snap = rackSlots[from];
       flyTileTo(tileEl, okeyDiscSE, snap || { id: tileId, c: "S", v: 1 }, () => discardTile(tileId));
       return;
     }
@@ -683,6 +751,7 @@
     if (target === "open") {
       send({ type: "game", action: "move", table_id: activeTable, step: "open" });
       playTileClick();
+      if (paintPending) paintOkeyBoard();
       return;
     }
     if (typeof target === "number" && target !== from) {
@@ -691,6 +760,10 @@
       playTileClick();
     }
     paintOkeyBoard();
+  }
+
+  function onPointerUp(event) {
+    endPointerDrag(event);
   }
 
   function discardTile(tileId) {

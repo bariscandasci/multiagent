@@ -2181,6 +2181,18 @@ body.chat-open[data-view="office"] #view-channels #message-search { width: 130px
   box-shadow: inset 0 2px 4px rgba(0,0,0,0.35); position: relative;
 }
 .okey-well.is-meld { box-shadow: inset 0 0 0 2px rgba(34, 197, 94, 0.55), inset 0 2px 4px rgba(0,0,0,0.35); }
+.okey-well.is-drop-target {
+  background: linear-gradient(180deg, #7a5230, #4f331a);
+  box-shadow: inset 0 0 0 2px rgba(240, 193, 75, 0.9), inset 0 2px 4px rgba(0,0,0,0.35);
+}
+.okey-well.is-drop-shift {
+  background: linear-gradient(180deg, #6b4a2e, #46301a);
+  box-shadow: inset 0 0 0 2px rgba(96, 165, 250, 0.95), inset 0 2px 4px rgba(0,0,0,0.35);
+}
+.okey-my-discard.is-drop-target,
+.okey-open-zone.is-drop-target {
+  box-shadow: inset 0 0 0 2px #22c55e, 0 0 18px rgba(34, 197, 94, 0.5) !important;
+}
 .okey-meld-badge {
   position: absolute; left: 50%; bottom: -0.35rem; transform: translateX(-50%);
   z-index: 3; min-width: 1.35rem; padding: 0.05rem 0.35rem; border-radius: 999px;
@@ -2193,11 +2205,18 @@ body.chat-open[data-view="office"] #view-channels #message-search { width: 130px
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   background: linear-gradient(180deg, #fffaf0, #efe0c0 55%, #e2d0a8);
   box-shadow: 0 3px 0 #c4b089, 0 6px 10px rgba(0,0,0,0.28), inset 0 1px 0 rgba(255,255,255,0.7);
-  user-select: none; touch-action: none;
+  user-select: none; -webkit-user-drag: none; touch-action: none;
   transition: transform 0.16s ease, box-shadow 0.16s ease;
 }
-.okey-tile.is-dragging { opacity: 0.35; }
+.okey-tile.is-dragging {
+  opacity: 0.32;
+  pointer-events: none;
+  cursor: grabbing;
+  box-shadow: none;
+}
 .okey-tile.is-sliding { transform: translateX(4px); }
+body.is-okey-dragging,
+body.is-okey-dragging * { cursor: grabbing !important; }
 .okey-tile b { font-size: 1.15rem; line-height: 1; font-weight: 900; }
 .okey-tile em { font-style: normal; font-size: 0.72rem; margin-top: 0.12rem; }
 .okey-tile.is-red b, .okey-tile.is-red em { color: #c62828; }
@@ -2251,11 +2270,16 @@ body.chat-open[data-view="office"] #view-channels #message-search { width: 130px
 }
 .okey-fly-tile .okey-tile { position: relative; inset: 0; width: 100%; height: 100%; }
 .okey-drag-ghost {
-  position: fixed; z-index: 120; width: 2.7rem; height: 3.5rem; pointer-events: none;
-  transform: translate(-50%, -60%); filter: drop-shadow(0 12px 18px rgba(0,0,0,0.45));
+  position: fixed; z-index: 9999; width: 2.7rem; height: 3.5rem; pointer-events: none;
+  transform: translate(-50%, -60%) scale(1.08);
+  filter: drop-shadow(0 12px 18px rgba(0,0,0,0.45));
+  transition: none; will-change: left, top;
 }
 .okey-drag-ghost.hidden { display: none !important; }
-.okey-drag-ghost .okey-tile { position: relative; inset: 0; width: 100%; height: 100%; }
+.okey-drag-ghost .okey-tile {
+  position: relative; inset: 0; width: 100%; height: 100%;
+  transition: none; cursor: grabbing; pointer-events: none;
+}
 .okey-board[data-kind="okey101"] .okey-open-zone { display: flex; }
 .okey-board:not([data-kind="okey101"]) .okey-open-zone { display: none; }
 @media (max-width: 900px) {

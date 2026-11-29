@@ -2386,13 +2386,13 @@ function handlePlayPointerMove(event) {
 }
 
 function okeyRackSlotsFromState(state) {
-  const slots = Array(28).fill(null);
+  const slots = Array(30).fill(null);
   if (Array.isArray(state.rack)) {
-    state.rack.slice(0, 28).forEach((tile, i) => { slots[i] = tile && tile.id ? tile.id : null; });
+    state.rack.slice(0, 30).forEach((tile, i) => { slots[i] = tile && tile.id ? tile.id : null; });
     return slots;
   }
   (state.hand || []).forEach((tile, i) => {
-    if (i < 28) slots[i] = tile.id;
+    if (i < 30) slots[i] = tile.id;
   });
   return slots;
 }
