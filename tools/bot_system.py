@@ -80,6 +80,9 @@ OFFICIAL_BOTS: list[dict[str, Any]] = [
         "color": "#9b59b6",
         "commands": [
             {"name": "/roller", "usage": "/roller", "desc": "Otomatik rol kurallarını listeler."},
+            {"name": "/roller katilim", "usage": "/roller katilim <rol>", "desc": "Yeni üyeye otomatik rol atar."},
+            {"name": "/roller tepki", "usage": "/roller tepki <emoji> <rol>", "desc": "Tepki paneli açar; emojiye basınca rol verir."},
+            {"name": "/roller sil", "usage": "/roller sil katilim|tepki <emoji>", "desc": "Kuralı kaldırır."},
         ],
         "permissions": ["Rolleri yönet"],
     },

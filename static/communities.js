@@ -252,14 +252,19 @@
       if (!has("manage_channels")) return toast("Kanal oluşturma yetkiniz yok.");
       if (window.openChannelModal) window.openChannelModal("text");
     }));
-    menu.append(menuItem("Kategori oluştur", () => {
-      toast("Kategori oluşturma yakında — şimdilik kanallar Metin / Ses başlıklarıyla gruplanır.");
+    menu.append(menuItem("Kategori oluştur", async () => {
+      if (communityId !== state.active) await select(communityId);
+      if (!has("manage_channels")) return toast("Kategori oluşturma yetkiniz yok.");
+      openCategoryModal();
     }));
 
-    menu.append(menuItem("Bildirim ayarları", () => toast("Bildirim tercihleri yakında.")));
-    menu.append(menuItem("Gizlilik ayarları", () => {
-      if (communityId !== state.active) select(communityId).then(() => openSettings("overview"));
-      else openSettings("overview");
+    menu.append(menuItem("Bildirim ayarları", async () => {
+      if (communityId !== state.active) await select(communityId);
+      openNotifyPanel();
+    }));
+    menu.append(menuItem("Gizlilik ayarları", async () => {
+      if (communityId !== state.active) await select(communityId);
+      openPrivacyPanel();
     }));
 
     const hideRow = el("label", "community-ctx-item");
@@ -407,6 +412,48 @@
     });
   });
 
+  function collapsedCats() {
+    try { return JSON.parse(localStorage.getItem("bcd-collapsed-cats") || "{}") || {}; } catch (_) { return {}; }
+  }
+  function setCatCollapsed(catId, on) {
+    const map = collapsedCats();
+    const key = state.active + ":" + catId;
+    if (on) map[key] = 1; else delete map[key];
+    try { localStorage.setItem("bcd-collapsed-cats", JSON.stringify(map)); } catch (_) { /* yok */ }
+  }
+  function isCatCollapsed(catId) {
+    const map = collapsedCats();
+    const key = state.active + ":" + catId;
+    if (key in map) return Boolean(map[key]);
+    const row = ((state.detail && state.detail.categories) || []).find((item) => item.id === catId);
+    return Boolean(row && row.collapsed);
+  }
+
+  function appendChannelRow(box, channel, mark) {
+    const row = el("div", "community-channel");
+    const button = el("button", "nav-btn");
+    button.type = "button";
+    button.dataset.channelNav = channel.key;
+    button.dataset.channelKind = channel.kind;
+    if (channel.kind === "voice") button.dataset.voiceNav = channel.key;
+    button.append(el("span", "ch", mark), document.createTextNode(" " + channel.label));
+    if (window.bcdApplyChannelLockMark) window.bcdApplyChannelLockMark(button, channel);
+    button.addEventListener("click", () => {
+      if (channel.kind === "text") {
+        if (window.openChannel) window.openChannel(channel.key);
+      } else if (window.joinVoice) {
+        window.joinVoice(channel.key, channel.label);
+      }
+    });
+    row.append(button);
+    box.append(row);
+    if (channel.kind === "voice") {
+      const roster = el("ul", "voice-roster");
+      roster.dataset.voiceRoster = channel.key;
+      box.append(roster);
+    }
+  }
+
   function paintChannelList() {
     const defaults = document.getElementById("default-channels");
     const box = document.getElementById("community-channels");
@@ -418,7 +465,21 @@
     box.hidden = isDefault;
     box.replaceChildren();
     if (isDefault || !detail) return;
-    [["text", "Metin Kanalları", "#"], ["voice", "Sesli Kanallar", "🔊"]].forEach(([kind, title, mark]) => {
+
+    const categories = Array.isArray(detail.categories) ? detail.categories.slice() : [];
+    const channels = Array.isArray(detail.channels) ? detail.channels : [];
+    const byCat = new Map();
+    categories.forEach((cat) => byCat.set(cat.id, []));
+    const uncategorized = [];
+    channels.forEach((channel) => {
+      const cid = channel.category_id || "";
+      if (cid && byCat.has(cid)) byCat.get(cid).push(channel);
+      else uncategorized.push(channel);
+    });
+
+    const paintKindGroup = (list, title, mark, kind) => {
+      const filtered = list.filter((channel) => channel.kind === kind);
+      if (!filtered.length && !has("manage_channels")) return;
       const head = el("p", "side-kicker", title + " ");
       if (has("manage_channels")) {
         const add = el("button", "channel-add", "+");
@@ -428,34 +489,142 @@
         head.append(add);
       }
       box.append(head);
-      detail.channels.filter((channel) => channel.kind === kind).forEach((channel) => {
-        const row = el("div", "community-channel");
-        const button = el("button", "nav-btn");
-        button.type = "button";
-        button.dataset.channelNav = channel.key;
-        button.dataset.channelKind = kind;
-        if (kind === "voice") button.dataset.voiceNav = channel.key;
-        button.append(el("span", "ch", mark), document.createTextNode(" " + channel.label));
-        if (window.bcdApplyChannelLockMark) window.bcdApplyChannelLockMark(button, channel);
-        button.addEventListener("click", () => {
-          if (kind === "text") {
-            if (window.openChannel) window.openChannel(channel.key);
-          } else if (window.joinVoice) {
-            window.joinVoice(channel.key, channel.label);
-          }
+      filtered.forEach((channel) => appendChannelRow(box, channel, mark));
+    };
+
+    if (categories.length) {
+      categories.forEach((cat) => {
+        const wrap = el("div", "channel-category");
+        const head = el("button", "channel-category-head", "");
+        head.type = "button";
+        const collapsed = isCatCollapsed(cat.id);
+        head.append(
+          el("span", "channel-category-caret", collapsed ? "▸" : "▾"),
+          el("span", "", String(cat.name || "").toLocaleUpperCase("tr")),
+        );
+        head.addEventListener("click", () => {
+          setCatCollapsed(cat.id, !isCatCollapsed(cat.id));
+          paintChannelList();
         });
-        row.append(button);
-        box.append(row);
-        if (kind === "voice") {
-          // Katılımcılar (avatar, ad, mikrofon / kulaklık durumu) varsayılan sunucudaki sesli
-          // kanallarla aynı satırla collab.js tarafından doldurulur ve ses durumu değiştikçe güncellenir.
-          const roster = el("ul", "voice-roster");
-          roster.dataset.voiceRoster = channel.key;
-          box.append(roster);
+        wrap.append(head);
+        if (!collapsed) {
+          const body = el("div", "channel-category-body");
+          (byCat.get(cat.id) || []).forEach((channel) => {
+            appendChannelRow(body, channel, channel.kind === "voice" ? "🔊" : "#");
+          });
+          if (!(byCat.get(cat.id) || []).length) {
+            body.append(el("p", "community-hint", "Bu kategoride kanal yok."));
+          }
+          wrap.append(body);
         }
+        box.append(wrap);
       });
-    });
+      if (uncategorized.length) {
+        paintKindGroup(uncategorized, "Metin Kanalları", "#", "text");
+        paintKindGroup(uncategorized, "Sesli Kanallar", "🔊", "voice");
+      } else if (has("manage_channels")) {
+        const tools = el("div", "cs-actions");
+        tools.style.padding = "0.35rem 0.45rem";
+        const addText = el("button", "channel-add", "+ Kanal");
+        addText.type = "button";
+        addText.addEventListener("click", () => window.openChannelModal && window.openChannelModal("text"));
+        tools.append(addText);
+        box.append(tools);
+      }
+    } else {
+      paintKindGroup(channels, "Metin Kanalları", "#", "text");
+      paintKindGroup(channels, "Sesli Kanallar", "🔊", "voice");
+    }
     if (window.bcdFillVoiceRosters) window.bcdFillVoiceRosters();
+  }
+
+  function openCategoryModal() {
+    const card = modal("Kategori oluştur");
+    const name = el("input");
+    name.maxLength = 40;
+    name.required = true;
+    name.placeholder = "Örn. Duyurular";
+    const form = el("form", "community-form");
+    const save = el("button", "community-primary", "Oluştur");
+    save.type = "submit";
+    form.append(field("Kategori adı", name), save);
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      try {
+        await api("/api/communities/" + state.active + "/categories", {
+          method: "POST",
+          body: { name: name.value },
+        });
+        closePanels();
+        await refresh();
+        if (window.bcdToast) window.bcdToast("Kategori oluşturuldu.", "success");
+        else toast("Kategori oluşturuldu.");
+      } catch (error) { toast(error.message); }
+    });
+    card.append(form);
+    name.focus();
+  }
+
+  function openNotifyPanel() {
+    const settings = (state.detail && state.detail.my_settings) || { notify: "all" };
+    const card = modal("Bildirim ayarları");
+    const list = el("div", "cs-invite-card");
+    list.append(el("p", "", "Bu topluluk için bildirim düzeyi"));
+    [
+      ["all", "Tüm mesajlar"],
+      ["mentions", "Sadece @bahsetmeler"],
+      ["mute", "Sessiz"],
+    ].forEach(([value, label]) => {
+      const row = el("label", "cs-switch");
+      const input = el("input");
+      input.type = "radio";
+      input.name = "bcd-notify";
+      input.value = value;
+      input.checked = (settings.notify || "all") === value;
+      row.append(el("span", "", label), input);
+      list.append(row);
+    });
+    const save = el("button", "community-primary", "Kaydet");
+    save.type = "button";
+    save.addEventListener("click", async () => {
+      const picked = list.querySelector('input[name="bcd-notify"]:checked');
+      try {
+        const next = await api("/api/communities/" + state.active + "/me/settings", {
+          method: "PATCH",
+          body: { notify: picked ? picked.value : "all" },
+        });
+        if (state.detail) state.detail.my_settings = Object.assign({}, state.detail.my_settings || {}, next);
+        closePanels();
+        if (window.bcdToast) window.bcdToast("Bildirim ayarı kaydedildi.", "success");
+      } catch (error) { toast(error.message); }
+    });
+    card.append(list, el("div", "cs-actions", [save]));
+  }
+
+  function openPrivacyPanel() {
+    const settings = (state.detail && state.detail.my_settings) || { allow_dm: true, show_activity: true };
+    const card = modal("Gizlilik ayarları");
+    const list = el("div", "cs-invite-card");
+    const dm = switchRow("Sunucu içi DM izni", settings.allow_dm !== false, () => {});
+    const activity = switchRow("Aktivite durumumu göster", settings.show_activity !== false, () => {});
+    list.append(dm, activity);
+    const save = el("button", "community-primary", "Kaydet");
+    save.type = "button";
+    save.addEventListener("click", async () => {
+      try {
+        const next = await api("/api/communities/" + state.active + "/me/settings", {
+          method: "PATCH",
+          body: {
+            allow_dm: dm.querySelector("input").checked,
+            show_activity: activity.querySelector("input").checked,
+          },
+        });
+        if (state.detail) state.detail.my_settings = Object.assign({}, state.detail.my_settings || {}, next);
+        closePanels();
+        if (window.bcdToast) window.bcdToast("Gizlilik ayarı kaydedildi.", "success");
+      } catch (error) { toast(error.message); }
+    });
+    card.append(list, el("div", "cs-actions", [save]));
   }
 
   // ---- Üye listesi: rollere göre gruplu, rütbe sırasıyla ----

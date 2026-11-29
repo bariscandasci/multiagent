@@ -178,8 +178,26 @@
     const modal = document.getElementById("channel-modal");
     const select = document.getElementById("channel-kind");
     const error = document.getElementById("channel-error");
+    const catWrap = document.getElementById("channel-category-wrap");
+    const catSelect = document.getElementById("channel-category");
     if (select && kind) select.value = kind;
     if (error) error.textContent = "";
+    if (catWrap && catSelect) {
+      const detail = window.bcdCommunities && window.bcdCommunities.detail ? window.bcdCommunities.detail() : null;
+      const cats = (detail && detail.categories) || [];
+      catSelect.replaceChildren();
+      const empty = document.createElement("option");
+      empty.value = "";
+      empty.textContent = "Kategorisiz";
+      catSelect.append(empty);
+      cats.forEach((cat) => {
+        const opt = document.createElement("option");
+        opt.value = cat.id;
+        opt.textContent = cat.name;
+        catSelect.append(opt);
+      });
+      catWrap.hidden = !cats.length;
+    }
     if (modal) modal.classList.remove("hidden");
     const input = document.getElementById("channel-name");
     if (input) input.focus();
@@ -203,14 +221,18 @@
       const error = document.getElementById("channel-error");
       const name = document.getElementById("channel-name").value;
       const kind = document.getElementById("channel-kind").value;
+      const category = document.getElementById("channel-category");
+      const category_id = category && !category.closest("[hidden]") ? category.value : "";
       try {
         const community = window.bcdCommunities ? window.bcdCommunities.active() : "bcd";
         const target = community && community !== "bcd" ? "/api/communities/" + encodeURIComponent(community) + "/channels" : "/api/channels";
+        const payload = { name, kind };
+        if (category_id) payload.category_id = category_id;
         const response = await fetch(target, {
           method: "POST",
           credentials: "same-origin",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ name, kind }),
+          body: JSON.stringify(payload),
         });
         const body = await response.json().catch(() => ({}));
         if (!response.ok) {

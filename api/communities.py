@@ -32,6 +32,22 @@ class UpdateBody(BaseModel):
 class ChannelBody(BaseModel):
     name: str = Field(min_length=1, max_length=40)
     kind: str = "text"
+    category_id: str = Field(default="", max_length=24)
+
+
+class CategoryBody(BaseModel):
+    name: str = Field(min_length=2, max_length=40)
+
+
+class CategoryPatchBody(BaseModel):
+    name: str | None = Field(default=None, max_length=40)
+    collapsed: bool | None = None
+
+
+class MySettingsBody(BaseModel):
+    notify: str | None = Field(default=None, max_length=16)
+    allow_dm: bool | None = None
+    show_activity: bool | None = None
 
 
 class RoleBody(BaseModel):
@@ -142,13 +158,60 @@ async def remove_bot(community_id: str, bot_id: str, request: Request) -> dict:
 
 @router.post("/{community_id}/channels")
 async def add_channel(community_id: str, body: ChannelBody, request: Request) -> dict:
-    row = _call(store.add_channel, effective_account(request.scope), community_id, body.name, body.kind)
+    row = _call(
+        store.add_channel,
+        effective_account(request.scope),
+        community_id,
+        body.name,
+        body.kind,
+        body.category_id or None,
+    )
     if row["kind"] == "text":
         from api.presence import get_hub
 
         get_hub().ensure_text_channel(row["key"])
     await _notify(community_id)
     return row
+
+
+@router.post("/{community_id}/categories")
+async def add_category(community_id: str, body: CategoryBody, request: Request) -> dict:
+    row = _call(store.add_category, effective_account(request.scope), community_id, body.name)
+    await _notify(community_id)
+    return row
+
+
+@router.patch("/{community_id}/categories/{category_id}")
+async def patch_category(community_id: str, category_id: str, body: CategoryPatchBody, request: Request) -> dict:
+    row = _call(
+        store.patch_category,
+        effective_account(request.scope),
+        community_id,
+        category_id,
+        body.name,
+        body.collapsed,
+    )
+    await _notify(community_id)
+    return row
+
+
+@router.delete("/{community_id}/categories/{category_id}")
+async def delete_category(community_id: str, category_id: str, request: Request) -> dict:
+    _call(store.remove_category, effective_account(request.scope), community_id, category_id)
+    await _notify(community_id)
+    return {"deleted": True}
+
+
+@router.patch("/{community_id}/me/settings")
+async def patch_my_settings(community_id: str, body: MySettingsBody, request: Request) -> dict:
+    return _call(
+        store.update_my_settings,
+        effective_account(request.scope),
+        community_id,
+        body.notify,
+        body.allow_dm,
+        body.show_activity,
+    )
 
 
 @router.delete("/{community_id}/channels/{name}")

@@ -974,12 +974,14 @@ class PresenceHub:
         who = username or "~" + str(self.peers[peer_id].get("name") or peer_id)
         reactions = {key: list(value) for key, value in (item.get("reactions") or {}).items()}
         people = reactions.get(emoji, [])
+        added = False
         if who in people:
             people.remove(who)
         else:
             if emoji not in reactions and len(reactions) >= 20:
                 return None
             people.append(who)
+            added = True
         if people:
             reactions[emoji] = people
         else:
@@ -988,6 +990,16 @@ class PresenceHub:
         from api.db import update_message
 
         store_later(update_message, channel, item["mid"], {"reactions": reactions})
+        if added and username:
+            try:
+                from tools.bot_system import installed_ids
+                from tools.communities import apply_reaction_role, split_channel_key
+
+                community_id, _ = split_channel_key(channel)
+                if "bcd-role" in installed_ids(community_id):
+                    apply_reaction_role(community_id, channel, item["mid"], emoji, username)
+            except Exception:
+                pass
         return {"type": "message_updated", "channel": channel, "mid": item["mid"], "reactions": reactions}
 
     def _media(self, peer_id: str, payload: dict[str, Any]) -> dict[str, Any] | None:

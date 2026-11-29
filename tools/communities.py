@@ -143,6 +143,9 @@ def _normalize(doc: dict) -> dict:
     doc.setdefault("channels", [])
     doc.setdefault("bots", [])
     doc.setdefault("installed_bots", [])
+    doc.setdefault("categories", [])
+    doc.setdefault("member_settings", {})
+    doc.setdefault("role_rules", {"join_role": "", "reactions": []})
     builtin = {role["id"]: role for role in BUILTIN_ROLES}
     custom = [role for role in doc["roles"] if isinstance(role, dict) and role.get("id") not in builtin]
     doc["roles"] = [dict(role) for role in BUILTIN_ROLES] + custom
@@ -152,6 +155,45 @@ def _normalize(doc: dict) -> dict:
     ]
     doc["bots"] = [item for item in doc["bots"] if isinstance(item, dict) and item.get("id")]
     doc["installed_bots"] = [item for item in doc["installed_bots"] if isinstance(item, dict) and item.get("id")]
+    cats = []
+    for item in doc.get("categories") or []:
+        if not isinstance(item, dict) or not item.get("id") or not item.get("name"):
+            continue
+        cats.append({
+            "id": str(item["id"])[:24],
+            "name": str(item["name"]).strip()[:40],
+            "collapsed": bool(item.get("collapsed")),
+        })
+    doc["categories"] = cats
+    rules = doc.get("role_rules") if isinstance(doc.get("role_rules"), dict) else {}
+    reactions = rules.get("reactions") if isinstance(rules.get("reactions"), list) else []
+    doc["role_rules"] = {
+        "join_role": str(rules.get("join_role") or "").strip()[:20],
+        "reactions": [
+            {
+                "mid": str(row.get("mid") or "")[:40],
+                "emoji": str(row.get("emoji") or "")[:16],
+                "role_id": str(row.get("role_id") or "")[:20],
+                "channel": str(row.get("channel") or "")[:80],
+            }
+            for row in reactions
+            if isinstance(row, dict) and row.get("emoji") and row.get("role_id")
+        ][:40],
+    }
+    prefs = doc.get("member_settings") if isinstance(doc.get("member_settings"), dict) else {}
+    cleaned_prefs = {}
+    for key, value in prefs.items():
+        if not isinstance(value, dict):
+            continue
+        notify = str(value.get("notify") or "all")
+        if notify not in {"all", "mentions", "mute"}:
+            notify = "all"
+        cleaned_prefs[str(key)] = {
+            "notify": notify,
+            "allow_dm": bool(value.get("allow_dm", True)),
+            "show_activity": bool(value.get("show_activity", True)),
+        }
+    doc["member_settings"] = cleaned_prefs
     return doc
 
 
@@ -175,6 +217,7 @@ def _access_view(row: dict) -> dict:
     out["is_locked"] = bool(row.get("is_locked"))
     out["allowed_roles"] = [str(item) for item in roles if str(item or "").strip()]
     out["max_users"] = max(0, limit)
+    out["category_id"] = str(row.get("category_id") or "").strip()[:24]
     return out
 
 
@@ -463,12 +506,19 @@ def detail(community_id: str, account: dict | None) -> dict:
         # Yetkisiz üye yalnız kendini görür; tam liste API yanıtına konmaz.
         me = _fold((account or {}).get("username") or "")
         members = [row for row in people if _fold(row.get("username")) == me] if me else []
+    me_key = _fold((account or {}).get("username") or "")
+    my_settings = (doc.get("member_settings") or {}).get(me_key) or {
+        "notify": "all", "allow_dm": True, "show_activity": True,
+    }
     view.update({
         "channels": _channels(doc),
+        "categories": list(doc.get("categories") or []),
         "roles": [_role_view(role) for role in sorted(doc["roles"], key=lambda item: -item["rank"])],
         "members": members,
         "members_hidden": not can_view,
         "permission_labels": PERMISSION_LABELS,
+        "my_settings": my_settings,
+        "role_rules": dict(doc.get("role_rules") or {"join_role": "", "reactions": []}),
     })
     managing = can(doc, account, "manage_server")
     view["bots"] = [_bot_view(bot, managing) for bot in doc["bots"]]
@@ -577,6 +627,7 @@ def join(account: dict | None, code: str) -> dict:
             with json_lock(_path(doc["id"])):
                 if member_role(doc, account) is None:
                     doc["members"].append({"username": account["username"], "role": "member", "joined_at": _now()})
+                    apply_join_role(doc, account["username"])
                     _save(doc)
             return summary(doc, account)
     raise CommunityError(404, "Bu davet koduyla bir topluluk bulunamadı.")
@@ -710,6 +761,7 @@ def join_public(account: dict | None, community_id: str) -> dict:
         joining = doc["id"] != DEFAULT_ID and member_role(doc, account) is None
         if joining:
             doc["members"].append({"username": account["username"], "role": "member", "joined_at": _now()})
+            apply_join_role(doc, account["username"])
         if joining or created:
             _save(doc)
     return summary(doc, account)
@@ -737,7 +789,180 @@ def set_agents(account: dict | None, community_id: str, enabled: bool) -> dict:
     return summary(doc, account)
 
 
-def add_channel(account: dict | None, community_id: str, name: str, kind: str) -> dict:
+def _category_id(doc: dict, category_id: str | None) -> str:
+    wanted = str(category_id or "").strip()
+    if not wanted:
+        return ""
+    known = {item["id"] for item in doc.get("categories") or []}
+    if wanted not in known:
+        raise CommunityError(422, "Kategori bulunamadı.")
+    return wanted
+
+
+def add_category(account: dict | None, community_id: str, name: str) -> dict:
+    doc, _ = _require(load(community_id), account, "manage_channels")
+    if doc["id"] == DEFAULT_ID:
+        raise CommunityError(403, "Ana toplulukta kategori yönetilmez.")
+    label = _label(name, "Kategori adı", 2, 40)
+    with json_lock(_path(doc["id"])):
+        doc = load(doc["id"]) or doc
+        if len(doc.get("categories") or []) >= 20:
+            raise CommunityError(403, "Kategori sınırına ulaşıldı.")
+        row = {"id": "cat-" + secrets.token_hex(4), "name": label, "collapsed": False}
+        doc.setdefault("categories", []).append(row)
+        _save(doc)
+    return row
+
+
+def patch_category(account: dict | None, community_id: str, category_id: str, name: str | None = None, collapsed: bool | None = None) -> dict:
+    doc, _ = _require(load(community_id), account, "manage_channels")
+    with json_lock(_path(doc["id"])):
+        doc = load(doc["id"]) or doc
+        row = next((item for item in doc.get("categories") or [] if item["id"] == category_id), None)
+        if row is None:
+            raise CommunityError(404, "Kategori bulunamadı.")
+        if name is not None:
+            row["name"] = _label(name, "Kategori adı", 2, 40)
+        if collapsed is not None:
+            row["collapsed"] = bool(collapsed)
+        _save(doc)
+        return dict(row)
+
+
+def remove_category(account: dict | None, community_id: str, category_id: str) -> None:
+    doc, _ = _require(load(community_id), account, "manage_channels")
+    with json_lock(_path(doc["id"])):
+        doc = load(doc["id"]) or doc
+        before = len(doc.get("categories") or [])
+        doc["categories"] = [item for item in doc.get("categories") or [] if item["id"] != category_id]
+        if len(doc["categories"]) == before:
+            raise CommunityError(404, "Kategori bulunamadı.")
+        for channel in doc.get("channels") or []:
+            if channel.get("category_id") == category_id:
+                channel["category_id"] = ""
+        _save(doc)
+
+
+def update_my_settings(
+    account: dict | None,
+    community_id: str,
+    notify: str | None = None,
+    allow_dm: bool | None = None,
+    show_activity: bool | None = None,
+) -> dict:
+    user = _require_account(account)
+    doc, _ = _require(load(community_id), user)
+    key = _fold(user["username"])
+    with json_lock(_path(doc["id"])):
+        doc = load(doc["id"]) or doc
+        current = dict((doc.get("member_settings") or {}).get(key) or {
+            "notify": "all", "allow_dm": True, "show_activity": True,
+        })
+        if notify is not None:
+            value = str(notify).strip().lower()
+            if value not in {"all", "mentions", "mute"}:
+                raise CommunityError(422, "Bildirim ayarı geçersiz.")
+            current["notify"] = value
+        if allow_dm is not None:
+            current["allow_dm"] = bool(allow_dm)
+        if show_activity is not None:
+            current["show_activity"] = bool(show_activity)
+        doc.setdefault("member_settings", {})[key] = current
+        _save(doc)
+        return dict(current)
+
+
+def apply_join_role(doc: dict, username: str) -> None:
+    """Yeni üyeye role_rules.join_role atanır (varsa)."""
+    role_id = str((doc.get("role_rules") or {}).get("join_role") or "").strip()
+    if not role_id or role_id in {"owner", "member"}:
+        return
+    if not any(role.get("id") == role_id for role in doc.get("roles") or []):
+        return
+    for member in doc.get("members") or []:
+        if _fold(member.get("username")) == _fold(username) and member.get("role") != "owner":
+            member["role"] = role_id
+            return
+
+
+def apply_reaction_role(community_id: str, channel: str, mid: str, emoji: str, username: str) -> str | None:
+    """Tepki kuralına uyan rolü üyeye verir; atanan rol id'sini döner."""
+    doc = load(community_id)
+    if doc is None or not username:
+        return None
+    rules = (doc.get("role_rules") or {}).get("reactions") or []
+    match = next(
+        (
+            row for row in rules
+            if row.get("emoji") == emoji
+            and (not row.get("mid") or row.get("mid") == mid)
+            and (not row.get("channel") or row.get("channel") == channel)
+        ),
+        None,
+    )
+    if not match:
+        return None
+    role_id = str(match.get("role_id") or "")
+    if not role_id or role_id == "owner":
+        return None
+    if not any(role.get("id") == role_id for role in doc.get("roles") or []):
+        return None
+    with json_lock(_path(doc["id"])):
+        fresh = load(doc["id"]) or doc
+        for member in fresh.get("members") or []:
+            if _fold(member.get("username")) == _fold(username) and member.get("role") != "owner":
+                if member.get("role") == role_id:
+                    return role_id
+                member["role"] = role_id
+                _save(fresh)
+                return role_id
+        # Ana toplulukta members listesi olmayabilir
+        if fresh["id"] == DEFAULT_ID:
+            return None
+    return None
+
+
+def set_role_rules(
+    account: dict | None,
+    community_id: str,
+    join_role: str | None = None,
+    reactions: list | None = None,
+) -> dict:
+    doc, _ = _require(load(community_id), account, "manage_roles")
+    with json_lock(_path(doc["id"])):
+        doc = load(doc["id"]) or doc
+        rules = dict(doc.get("role_rules") or {"join_role": "", "reactions": []})
+        if join_role is not None:
+            value = str(join_role or "").strip()
+            if value and value != "member" and not any(role.get("id") == value for role in doc["roles"]):
+                raise CommunityError(422, "Katılım rolü bulunamadı.")
+            if value == "owner":
+                raise CommunityError(422, "Kurucu rolü otomatik atanamaz.")
+            rules["join_role"] = "" if value in {"", "member"} else value
+        if reactions is not None:
+            cleaned = []
+            for row in reactions:
+                if not isinstance(row, dict):
+                    continue
+                role_id = str(row.get("role_id") or "").strip()
+                emoji = str(row.get("emoji") or "").strip()[:16]
+                if not role_id or not emoji or role_id == "owner":
+                    continue
+                if not any(role.get("id") == role_id for role in doc["roles"]):
+                    raise CommunityError(422, f"Bilinmeyen rol: {role_id}")
+                cleaned.append({
+                    "mid": str(row.get("mid") or "")[:40],
+                    "emoji": emoji,
+                    "role_id": role_id,
+                    "channel": str(row.get("channel") or "")[:80],
+                })
+            rules["reactions"] = cleaned[:40]
+        doc["role_rules"] = rules
+        _save(doc)
+        return dict(rules)
+
+
+def add_channel(account: dict | None, community_id: str, name: str, kind: str, category_id: str | None = None) -> dict:
     doc, _ = _require(load(community_id), account, "manage_channels")
     if doc["id"] == DEFAULT_ID:
         from api.db import create_channel
@@ -748,7 +973,7 @@ def add_channel(account: dict | None, community_id: str, name: str, kind: str) -
             raise CommunityError(409, "Bu kanal zaten var.") from exc
         except ValueError as exc:
             raise CommunityError(422, str(exc)) from exc
-        return {**row, "key": row["name"]}
+        return {**row, "key": row["name"], "category_id": ""}
     label = _label(name, "Kanal adı", 2, 40)
     slug = _slug(label)
     stored = "voice" if str(kind).casefold() in {"voice", "sesli"} else "text" if str(kind).casefold() in {"text", "metin"} else ""
@@ -756,12 +981,16 @@ def add_channel(account: dict | None, community_id: str, name: str, kind: str) -
         raise CommunityError(422, "Kanal türü metin veya sesli olmalı.")
     if not CHANNEL_RE.fullmatch(slug):
         raise CommunityError(422, "Kanal adı en az 2 harf veya rakam içermeli.")
+    cat = _category_id(doc, category_id)
     with json_lock(_path(doc["id"])):
         if any(item["name"] == slug for item in doc["channels"]):
             raise CommunityError(409, "Bu kanal zaten var.")
         if len(doc["channels"]) >= MAX_CHANNELS:
             raise CommunityError(403, "Kanal sınırına ulaşıldı.")
-        row = {"name": slug, "label": label, "kind": stored, "is_locked": False, "allowed_roles": [], "max_users": 0}
+        row = {
+            "name": slug, "label": label, "kind": stored, "is_locked": False,
+            "allowed_roles": [], "max_users": 0, "category_id": cat,
+        }
         doc["channels"].append(row)
         _save(doc)
     return {**_access_view(row), "key": channel_key(doc["id"], slug)}
@@ -802,11 +1031,13 @@ def patch_channel(
     is_locked: bool | None = None,
     allowed_roles: object = None,
     max_users: object = None,
+    category_id: object = None,
 ) -> dict:
     """Kanal adı ve/veya erişim ayarlarını (kilit, roller, limit) günceller."""
     doc, _ = _require(load(community_id), account, "manage_channels")
     text = None if label is None else _channel_label(label)
     roles = None if allowed_roles is None else _clean_roles(allowed_roles, doc)
+    cat = None if category_id is None else _category_id(doc, str(category_id))
     limit = None
     if max_users is not None:
         try:
@@ -815,7 +1046,7 @@ def patch_channel(
             raise CommunityError(422, "Kullanıcı limiti sayı olmalı.") from exc
         if limit < 0 or limit > 99:
             raise CommunityError(422, "Kullanıcı limiti 0–99 arasında olmalı (0 = sınırsız).")
-    if text is None and is_locked is None and roles is None and limit is None:
+    if text is None and is_locked is None and roles is None and limit is None and cat is None:
         raise CommunityError(422, "Güncellenecek alan yok.")
     if doc["id"] == DEFAULT_ID:
         from api.db import rename_channel as rename_row
@@ -848,6 +1079,8 @@ def patch_channel(
             row["allowed_roles"] = roles
         if limit is not None:
             row["max_users"] = limit
+        if cat is not None:
+            row["category_id"] = cat
         _save(doc)
     return {**_access_view(row), "key": channel_key(doc["id"], name)}
 

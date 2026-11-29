@@ -7,11 +7,13 @@
     linkPreviews: true, reactions: true, spoilers: "click", emoticons: true,
   };
   const THEMES = [
-    { id: "koyu-gece", name: "Koyu Gece", colors: ["#1e1f22", "#2b2d31", "#313338", "#5865f2"] },
-    { id: "saf-siyah", name: "Saf Siyah", colors: ["#000000", "#0a0a0a", "#000000", "#5865f2"] },
+    { id: "koyu-gece", name: "Klasik Koyu", colors: ["#1e1f22", "#2b2d31", "#313338", "#5865f2"] },
+    { id: "saf-siyah", name: "Saf Siyah (OLED)", colors: ["#000000", "#0a0a0a", "#050506", "#5865f2"] },
+    { id: "siber-neon", name: "Siber Neon", colors: ["#0b1020", "#12182b", "#1a1030", "#22d3ee"] },
     { id: "acik", name: "Açık", colors: ["#e3e5e8", "#f2f3f5", "#ffffff", "#5865f2"] },
     { id: "mor-lounge", name: "Mor Lounge", colors: ["#1a1326", "#231a33", "#2b2040", "#9b84ee"] },
   ];
+  const DISCOVER_THEMES = ["koyu-gece", "saf-siyah", "siber-neon"];
   const EMOTICONS = [
     [":'(", "😢"], [":-)", "😊"], [":)", "😊"], [":D", "😄"], [";)", "😉"], [":(", "🙁"], [":P", "😛"], [":p", "😛"],
     [":O", "😮"], [":o", "😮"], ["<3", "❤️"], ["XD", "😆"], [":|", "😐"], ["B)", "😎"], [":/", "😕"],
@@ -285,11 +287,22 @@
   wireRange("look-chat-font", "chatFont", (value) => (value ? value + "px" : "Varsayılan"));
   wireSwitch("look-wallpaper", "wallpaper");
 
+  function setTheme(id) {
+    if (!THEMES.some((theme) => theme.id === id)) return;
+    prefs.theme = id;
+    save();
+    applyAll();
+    paintThemes();
+    pushServer();
+  }
+  window.bcdSetTheme = setTheme;
+
   // ---- Temalar ----
   function paintThemes() {
-    const grid = $("theme-grid");
-    if (grid) {
-      grid.replaceChildren(...THEMES.map((theme) => {
+    const paintGrid = (grid, ids) => {
+      if (!grid) return;
+      const list = ids ? THEMES.filter((theme) => ids.includes(theme.id)) : THEMES;
+      grid.replaceChildren(...list.map((theme) => {
         const button = document.createElement("button");
         button.type = "button";
         button.className = "theme-card" + (prefs.theme === theme.id ? " is-on" : "");
@@ -306,16 +319,12 @@
         const label = document.createElement("strong");
         label.textContent = theme.name;
         button.append(swatch, label);
-        button.addEventListener("click", () => {
-          prefs.theme = theme.id;
-          save();
-          applyAll();
-          paintThemes();
-          pushServer();
-        });
+        button.addEventListener("click", () => setTheme(theme.id));
         return button;
       }));
-    }
+    };
+    paintGrid($("theme-grid"));
+    paintGrid($("discover-theme-grid"), DISCOVER_THEMES);
     const editor = $("theme-css");
     if (editor && document.activeElement !== editor) editor.value = prefs.customCss;
     const count = $("theme-css-count");

@@ -255,7 +255,7 @@
       .iso-bob, .iso-arm, .iso-screen, .role-dot { animation: none !important; }
     }
   </style>
-  <link rel="stylesheet" href="/style.css?v=20261129-08">
+  <link rel="stylesheet" href="/style.css?v=20261129-09">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Comic+Neue:wght@700&family=Orbitron:wght@700&family=Pacifico&family=Permanent+Marker&family=Press+Start+2P&family=Roboto+Mono:wght@700&family=UnifrakturCook:wght@700&display=swap">
 </head>
 <body data-mode="team" class="members-off">
@@ -348,7 +348,7 @@
           <div id="pane-discover" class="hidden discover-pane">
             <p class="discover-pane-title">Keşfet</p>
             <button class="nav-btn is-on" type="button" data-discover-tab="communities"><i data-lucide="compass" class="h-4 w-4"></i> Topluluklar</button>
-            <button class="nav-btn" type="button" data-discover-tab="themes"><i data-lucide="palette" class="h-4 w-4"></i> Temalar <span class="discover-soon">ÇOK YAKINDA</span></button>
+            <button class="nav-btn" type="button" data-discover-tab="themes"><i data-lucide="palette" class="h-4 w-4"></i> Temalar</button>
           </div>
           <div id="pane-dm" class="hidden">
             <p class="side-kicker">Ana Sayfa</p>
@@ -898,11 +898,11 @@
             <div id="discover-grid" class="discover-grid"></div>
           </div>
           <div id="discover-themes" class="discover-body" hidden>
-            <div class="discover-soon-card">
-              <i data-lucide="palette" class="h-8 w-8" aria-hidden="true"></i>
-              <h2>Temalar yakında geliyor</h2>
-              <p>Arayüz renk temaları ve topluluk görünüm paketleri üzerinde çalışıyoruz.</p>
+            <div class="discover-hero">
+              <h2>Arayüz temaları</h2>
+              <p>Tek tıkla Klasik Koyu, Saf Siyah (OLED) veya Siber Neon görünümüne geç.</p>
             </div>
+            <div id="discover-theme-grid" class="theme-grid discover-theme-grid" role="radiogroup" aria-label="Arayüz teması"></div>
           </div>
         </section>
 
@@ -1107,6 +1107,11 @@
         <select id="channel-kind" name="kind" class="mt-1 w-full rounded-lg bg-[#121316] px-3 py-2">
           <option value="text">Metin Kanalı</option>
           <option value="voice">Sesli Kanal</option>
+        </select>
+      </label>
+      <label id="channel-category-wrap" class="block text-sm" hidden>Kategori
+        <select id="channel-category" name="category_id" class="mt-1 w-full rounded-lg bg-[#121316] px-3 py-2">
+          <option value="">Kategorisiz</option>
         </select>
       </label>
       <p id="channel-error" class="text-sm text-red-300" role="status"></p>
@@ -3390,7 +3395,7 @@
   <script src="/collab.js?v=20261129-07"></script>
   <script src="/mobile.js?v=20261128-1"></script>
   <script src="/mentions.js?v=20261127-1"></script>
-  <script src="/communities.js?v=20261129-08"></script>
+  <script src="/communities.js?v=20261129-09"></script>
   <script src="/channels.js?v=20261128-2"></script>
   <script src="/chatshare.js?v=20261128-4"></script>
   <script src="/music.js?v=20261128-2"></script>
@@ -3399,12 +3404,12 @@
   <script src="/sharepop.js?v=20261128-2"></script>
   <script src="/peercard.js?v=20261128-3"></script>
   <script src="/settings.js?v=20261129-07"></script>
-  <script src="/appsettings.js?v=20261128-3"></script>
+  <script src="/appsettings.js?v=20261129-09"></script>
   <script src="/account.js?v=20261129-07"></script>
   <script src="/profilecard.js?v=20261129-07"></script>
   <script src="/bots.js?v=20261128-1"></script>
   <script src="/minigames.js?v=20261128-3"></script>
   <script type="module" src="/office.js?v=20261129-02"></script>
-  <script src="/app.js?v=20261128-7"></script>
+  <script src="/app.js?v=20261129-09"></script>
 </body>
 </html>

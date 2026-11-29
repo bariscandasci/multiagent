@@ -744,6 +744,16 @@ body.room-live.office-channels-off .office-channels-toggle { right: 12.5rem; }
   .community-settings-shell { grid-template-columns: 1fr; height: auto; max-height: calc(100vh / var(--app-zoom, 1) - 2rem); }
   .cs-grid, .cs-roles { grid-template-columns: 1fr; }
 }
+.channel-category { margin: 0.35rem 0 0.55rem; }
+.channel-category-head {
+  display: flex; align-items: center; gap: 0.35rem; width: 100%; border: 0; background: transparent;
+  color: #949ba4; font: inherit; font-size: 0.68rem; font-weight: 800; letter-spacing: 0.04em;
+  text-transform: uppercase; padding: 0.2rem 0.45rem; cursor: pointer; text-align: left;
+}
+.channel-category-head:hover { color: #dbdee1; }
+.channel-category-caret { width: 0.9rem; color: #80848e; }
+.channel-category-body { padding-left: 0.15rem; }
+.discover-theme-grid { margin-top: 1rem; }
 .community-channel { position: relative; display: flex; align-items: center; }
 .community-channel .nav-btn { flex: 1; min-width: 0; }
 .community-channel-remove {
@@ -2785,6 +2795,13 @@ button.settings-chip.is-on { border-color: var(--bcd-accent, #5865f2); backgroun
 html[data-theme="saf-siyah"] { --bcd-rail: #000; --bcd-side: #0a0a0b; --bcd-main: #000; --bcd-dock: #050506; --bcd-raise: #0e0e10; --bcd-line: rgba(255,255,255,0.08); }
 html[data-theme="saf-siyah"] .stage-bar { background: rgba(0,0,0,0.82); }
 html[data-theme="saf-siyah"] .settings-shell, html[data-theme="saf-siyah"] .settings-body { background: #000; }
+html[data-theme="siber-neon"] {
+  --bcd-rail: #0b1020; --bcd-side: #12182b; --bcd-main: #0f1424; --bcd-dock: #0b1020; --bcd-raise: #1a1030;
+  --bcd-line: rgba(34,211,238,0.14); --bcd-accent: #22d3ee; --bcd-accent-rgb: 34, 211, 238;
+}
+html[data-theme="siber-neon"] .stage-bar { background: rgba(11,16,32,0.88); box-shadow: 0 0 24px rgba(34,211,238,0.12); }
+html[data-theme="siber-neon"] .settings-shell, html[data-theme="siber-neon"] .settings-body { background: #0f1424; }
+html[data-theme="siber-neon"] .nav-btn.is-on, html[data-theme="siber-neon"] .community-primary { box-shadow: 0 0 16px rgba(34,211,238,0.25); }
 html[data-theme="mor-lounge"] { --bcd-rail: #1a1326; --bcd-side: #231a33; --bcd-main: #2b2040; --bcd-dock: #1d1530; --bcd-raise: #1a1326; --bcd-line: rgba(196,181,253,0.1); }
 html[data-theme="mor-lounge"] .stage-bar { background: rgba(35,26,51,0.8); }
 html[data-theme="mor-lounge"] .settings-shell, html[data-theme="mor-lounge"] .settings-body { background: #2b2040; }

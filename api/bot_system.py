@@ -306,11 +306,7 @@ async def _handle_chat(hub, peer_id: str, chat: dict[str, Any]) -> None:
         await _cmd_support(hub, channel, cmd, arg, display)
         return
     if cmd == "roller" and "bcd-role" in installed:
-        await bot_say(
-            hub, channel, "BCD Rol", "bcd-role",
-            "Otomatik rol kuralları yakında; şimdilik sunucu ayarlarından rol yönetin.",
-            {"kind": "role", "title": "🎭 BCD Rol", "description": "Tepki rolleri ve eşik kuralları yakında."},
-        )
+        await _cmd_roller(hub, channel, community_id, username, role, arg)
         return
     if cmd == "play" and "bcd-music" in installed:
         await bot_say(
@@ -340,6 +336,135 @@ async def _try_custom_commands(hub, channel: str, installed: set[str], text: str
                     {"kind": "custom", "title": bot.get("name") or "Bot", "description": str(cmd.get("response") or "")},
                 )
                 return
+
+
+def _role_by_name(doc: dict, token: str) -> dict | None:
+    wanted = str(token or "").strip().casefold()
+    if not wanted:
+        return None
+    for role in doc.get("roles") or []:
+        if str(role.get("id") or "").casefold() == wanted or str(role.get("name") or "").casefold() == wanted:
+            return role
+    return None
+
+
+async def _cmd_roller(hub, channel: str, community_id: str, username: str, role: str, arg: str) -> None:
+    from tools.communities import set_role_rules
+
+    doc = load(community_id)
+    if not doc:
+        return
+    account = {"username": username, "role": role}
+    rules = dict(doc.get("role_rules") or {"join_role": "", "reactions": []})
+    roles_by_id = {str(item.get("id")): item for item in doc.get("roles") or []}
+    parts = str(arg or "").split()
+    action = (parts[0].casefold() if parts else "")
+
+    def _list_text() -> str:
+        join_id = rules.get("join_role") or ""
+        join_name = (roles_by_id.get(join_id) or {}).get("name") if join_id else "— (varsayılan Üye)"
+        lines = [f"Katılım rolü: {join_name}"]
+        reacts = rules.get("reactions") or []
+        if not reacts:
+            lines.append("Tepki kuralları: yok")
+        else:
+            lines.append("Tepki kuralları:")
+            for row in reacts:
+                rname = (roles_by_id.get(row.get("role_id")) or {}).get("name") or row.get("role_id")
+                mid = row.get("mid") or "her mesaj"
+                lines.append(f"· {row.get('emoji')} → {rname} ({mid})")
+        lines.append("Komutlar: /roller katilim <rol> · /roller tepki <emoji> <rol> · /roller sil katilim|tepki <emoji>")
+        return "\n".join(lines)
+
+    if not action:
+        await bot_say(
+            hub, channel, "BCD Rol", "bcd-role", _list_text(),
+            {"kind": "role", "title": "🎭 Otomatik Roller", "description": _list_text()},
+        )
+        return
+
+    if not can(doc, account, "manage_roles"):
+        await bot_say(
+            hub, channel, "BCD Rol", "bcd-role", "Rol kuralları için manage_roles yetkisi gerekli.",
+            {"kind": "role", "title": "Yetki yok", "description": "manage_roles izni gerekli."},
+        )
+        return
+
+    if action in {"katilim", "katılım", "join"}:
+        token = " ".join(parts[1:]).strip()
+        if not token or token in {"sil", "kaldır", "kaldir", "-"}:
+            rules = set_role_rules(account, community_id, join_role="")
+            text = "Katılım rolü kaldırıldı; yeni üyeler Üye olarak kalır."
+        else:
+            found = _role_by_name(doc, token)
+            if not found:
+                await bot_say(
+                    hub, channel, "BCD Rol", "bcd-role", f"Rol bulunamadı: {token}",
+                    {"kind": "role", "title": "Rol yok", "description": token},
+                )
+                return
+            rules = set_role_rules(account, community_id, join_role=found["id"])
+            text = f"Yeni üyeler otomatik olarak **{found['name']}** rolünü alacak."
+        await bot_say(
+            hub, channel, "BCD Rol", "bcd-role", text,
+            {"kind": "role", "title": "Katılım rolü", "description": text.replace("**", "")},
+        )
+        return
+
+    if action in {"tepki", "react", "reaction"}:
+        if len(parts) < 3:
+            await bot_say(
+                hub, channel, "BCD Rol", "bcd-role", "Kullanım: /roller tepki <emoji> <rol>",
+                {"kind": "role", "title": "Kullanım", "description": "/roller tepki ✅ Moderatör"},
+            )
+            return
+        emoji = parts[1]
+        found = _role_by_name(doc, " ".join(parts[2:]))
+        if not found:
+            await bot_say(
+                hub, channel, "BCD Rol", "bcd-role", "Rol bulunamadı.",
+                {"kind": "role", "title": "Rol yok", "description": " ".join(parts[2:])},
+            )
+            return
+        # Panel mesajı oluştur; tepki kuralı bu mid'e bağlanır.
+        panel = await bot_say(
+            hub, channel, "BCD Rol", "bcd-role",
+            f"{emoji} tepkisine basarak **{found['name']}** rolünü alabilirsiniz.",
+            {
+                "kind": "role",
+                "title": "🎭 Tepki rolü",
+                "description": f"{emoji} → {found['name']}",
+                "fields": [{"name": "Emoji", "value": emoji}, {"name": "Rol", "value": found["name"]}],
+            },
+        )
+        mid = str((panel or {}).get("mid") or "")
+        reacts = [row for row in (rules.get("reactions") or []) if not (row.get("emoji") == emoji and row.get("mid") == mid)]
+        reacts.append({"mid": mid, "emoji": emoji, "role_id": found["id"], "channel": channel})
+        set_role_rules(account, community_id, reactions=reacts)
+        return
+
+    if action in {"sil", "kaldır", "kaldir", "remove"}:
+        target = (parts[1].casefold() if len(parts) > 1 else "")
+        if target in {"katilim", "katılım", "join"}:
+            set_role_rules(account, community_id, join_role="")
+            text = "Katılım rolü silindi."
+        elif target in {"tepki", "react"} and len(parts) > 2:
+            emoji = parts[2]
+            reacts = [row for row in (rules.get("reactions") or []) if row.get("emoji") != emoji]
+            set_role_rules(account, community_id, reactions=reacts)
+            text = f"{emoji} tepki kuralı silindi."
+        else:
+            text = "Kullanım: /roller sil katilim | /roller sil tepki <emoji>"
+        await bot_say(
+            hub, channel, "BCD Rol", "bcd-role", text,
+            {"kind": "role", "title": "Kural güncellendi", "description": text},
+        )
+        return
+
+    await bot_say(
+        hub, channel, "BCD Rol", "bcd-role", _list_text(),
+        {"kind": "role", "title": "🎭 Otomatik Roller", "description": _list_text()},
+    )
 
 
 async def _cmd_help(hub, channel: str, installed: set[str]) -> None:
