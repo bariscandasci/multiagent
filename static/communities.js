@@ -527,8 +527,13 @@
       if (has("manage_channels")) {
         const add = el("button", "channel-add", "+");
         add.type = "button";
+        add.dataset.channelKind = kind;
         add.setAttribute("aria-label", title + " ekle");
-        add.addEventListener("click", () => window.openChannelModal && window.openChannelModal(kind));
+        add.addEventListener("click", (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          if (window.openChannelModal) window.openChannelModal(kind);
+        });
         head.append(add);
       }
       box.append(head);
@@ -570,7 +575,12 @@
         tools.style.padding = "0.35rem 0.45rem";
         const addText = el("button", "channel-add", "+ Kanal");
         addText.type = "button";
-        addText.addEventListener("click", () => window.openChannelModal && window.openChannelModal("text"));
+        addText.dataset.channelKind = "text";
+        addText.addEventListener("click", (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          if (window.openChannelModal) window.openChannelModal("text");
+        });
         tools.append(addText);
         box.append(tools);
       }

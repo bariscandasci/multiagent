@@ -203,10 +203,15 @@
     if (input) input.focus();
   }
 
-  // Sol çubuktaki + artık topluluk oluştur/katıl penceresini açar (communities.js).
+  // Yalnız kategori başlığındaki "+" (channel-add) yeni kanal modalını açar.
+  // data-channel-kind kanal satırlarında da var; onlara bağlanmamalı.
   window.openChannelModal = openChannelModal;
-  document.querySelectorAll("[data-channel-kind]").forEach((button) => {
-    button.addEventListener("click", () => openChannelModal(button.dataset.channelKind || "text"));
+  document.querySelectorAll(".channel-add[data-channel-kind], button.channel-add").forEach((button) => {
+    button.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      openChannelModal(button.dataset.channelKind || "text");
+    });
   });
   const channelCancel = document.getElementById("channel-cancel");
   if (channelCancel) {

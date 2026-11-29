@@ -2878,8 +2878,9 @@
     document.getElementById("office-exit").addEventListener("click", leaveOfficeView);
     document.getElementById("meet-exit").addEventListener("click", leaveOfficeView);
     document.getElementById("nav-command").addEventListener("click", () => showView("command"));
-    document.getElementById("nav-office").addEventListener("click", () => {
-      if (window.joinVoice) window.joinVoice();
+    document.getElementById("nav-office").addEventListener("click", (event) => {
+      event.stopPropagation();
+      if (window.joinVoice) window.joinVoice("room", "Genel");
       else showView("voice");
     });
     document.getElementById("nav-crm").addEventListener("click", () => showView("crm"));
@@ -3516,7 +3517,7 @@
   <script src="/collab.js?v=20261130-3"></script>
   <script src="/mobile.js?v=20261128-1"></script>
   <script src="/mentions.js?v=20261127-1"></script>
-  <script src="/communities.js?v=20261130-3"></script>
+  <script src="/communities.js?v=20261130-4"></script>
   <script src="/channels.js?v=20261130-3"></script>
   <script src="/chatshare.js?v=20261128-4"></script>
   <script src="/music.js?v=20261128-2"></script>
@@ -3536,6 +3537,6 @@
   <script src="/bots.js?v=20261129-14"></script>
   <script src="/minigames.js?v=20261128-3"></script>
   <script type="module" src="/office.js?v=20261129-29"></script>
-  <script src="/app.js?v=20261129-09"></script>
+  <script src="/app.js?v=20261130-4"></script>
 </body>
 </html>
