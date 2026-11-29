@@ -539,7 +539,7 @@
     spotify: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm4.6 14.4a.75.75 0 0 1-1.03.25c-2.82-1.73-6.38-2.12-10.56-1.16a.75.75 0 1 1-.33-1.46c4.5-1.03 8.4-.59 11.5 1.32a.75.75 0 0 1 .42 1.05Zm1.23-2.74a.9.9 0 0 1-1.24.3c-3.23-1.98-8.15-2.56-11.97-1.4a.9.9 0 1 1-.52-1.72c4.3-1.3 9.67-.66 13.33 1.58a.9.9 0 0 1 .4 1.24Zm.1-2.86c-3.87-2.3-10.25-2.51-13.93-1.39a1.05 1.05 0 1 1-.61-2.01c4.22-1.28 11.2-1.03 15.6 1.6a1.05 1.05 0 1 1-1.06 1.8Z"/></svg>',
   };
   let activityPrefs = { show_activity: true, custom_games: [] };
-  let connectStatus = { connectable: { steam: true }, setup: {}, oauth: {} };
+  let connectStatus = { connectable: { steam: true }, oauth: {} };
   let oauthPopup = null;
   let oauthWatch = 0;
 
@@ -673,40 +673,6 @@
     await saveActivity({ custom_games: next });
   }
 
-  function hideConnectSetup() {
-    const box = $("acc-connect-setup");
-    if (box) box.hidden = true;
-  }
-
-  function showConnectSetup(provider) {
-    const setup = (connectStatus.setup && connectStatus.setup[provider]) || {};
-    const panel = $("acc-connect-setup");
-    if (!panel) return;
-    const icon = $("acc-connect-setup-icon");
-    if (icon) {
-      icon.dataset.provider = provider;
-      icon.innerHTML = PROVIDER_SVG[provider] || "";
-    }
-    const title = $("acc-connect-setup-title");
-    if (title) title.textContent = (setup.name || provider) + " bağlantısı";
-    const noteEl = $("acc-connect-setup-note");
-    if (noteEl) {
-      noteEl.textContent = setup.note
-        || ((setup.name || provider) + " için geliştirici API anahtarları henüz tanımlı değil. Resmi giriş ekranı açılmadan hesap bağlanmaz.");
-    }
-    const envList = $("acc-connect-setup-env");
-    if (envList) {
-      envList.replaceChildren(...(setup.env || []).map((key) => el("li", { text: key })));
-    }
-    const docs = $("acc-connect-setup-docs");
-    if (docs) {
-      docs.href = setup.docs_url || "#";
-      docs.textContent = setup.docs_label || "Geliştirici sayfası";
-      docs.hidden = !setup.docs_url;
-    }
-    panel.hidden = false;
-  }
-
   function renderConnections() {
     const box = $("acc-connections");
     if (!box || !view) return;
@@ -809,7 +775,6 @@
       auth: "Oturum doğrulanamadı. Tekrar giriş yapıp deneyin.",
       error: "Bağlantı tamamlanamadı.",
       invalid: "Yetkilendirme doğrulaması başarısız.",
-      config: "Bu platform için API anahtarı tanımlı değil.",
       unknown: "Bilinmeyen sağlayıcı.",
     };
     note("acc-connections-note", messages[code] || "Bağlantı tamamlanamadı.", true);
@@ -820,46 +785,27 @@
       credentials: "same-origin",
     });
     const data = await response.json().catch(() => ({}));
-    if (response.status === 503 || data.configured === false) {
-      const err = new Error("not-configured");
-      err.status = 503;
-      err.setup = data.setup || (connectStatus.setup && connectStatus.setup[provider]);
-      throw err;
-    }
     if (!response.ok || !data.url) {
-      const detail = typeof data.detail === "string" ? data.detail : "Yetkilendirme adresi alınamadı.";
+      const detail = typeof data.detail === "string" ? data.detail : "Giriş sayfası açılamadı.";
       throw new Error(detail);
     }
-    return String(data.url);
+    return { url: String(data.url), oauth: Boolean(data.oauth) };
   }
 
   async function startProviderConnect(provider) {
-    hideConnectSetup();
     clearOauthWatch();
     try { if (oauthPopup && !oauthPopup.closed) oauthPopup.close(); } catch (_) { /* yok */ }
     oauthPopup = null;
 
-    const connectable = connectStatus.connectable || {};
-    if (provider !== "steam" && connectable[provider] === false) {
-      showConnectSetup(provider);
-      note("acc-connections-note", "Bu platform için API anahtarı tanımlı değil.", true);
-      return;
-    }
-
     note("acc-connections-note", "Resmi giriş ekranı açılıyor…");
-    let url;
+    let dest;
     try {
-      url = await fetchConnectUrl(provider);
+      dest = await fetchConnectUrl(provider);
     } catch (error) {
-      if (error.status === 503 || error.message === "not-configured") {
-        if (error.setup) connectStatus.setup = Object.assign({}, connectStatus.setup, { [provider]: error.setup });
-        showConnectSetup(provider);
-        note("acc-connections-note", "API anahtarı tanımlı değil — kurulum kartına bakın.", true);
-        return;
-      }
       note("acc-connections-note", error.message || "Bağlantı başlatılamadı.", true);
       return;
     }
+    const url = dest.url;
 
     const desktop = window.bcdDesktop;
     const openAuth = desktop && typeof desktop.openSteamAuth === "function" ? desktop.openSteamAuth
@@ -990,13 +936,6 @@
   });
   window.addEventListener("bcd:activity-detect", (event) => paintDetectBox(event.detail || null));
   on("acc-game-add", "click", addCustomGame);
-  on("acc-connect-setup-close", "click", hideConnectSetup);
-  const setupPanel = $("acc-connect-setup");
-  if (setupPanel) {
-    setupPanel.addEventListener("click", (event) => {
-      if (event.target === setupPanel) hideConnectSetup();
-    });
-  }
 
   // OAuth / OpenID: asla iframe — Electron popup veya sistem tarayıcısı / window.open.
   window.addEventListener("message", (event) => {

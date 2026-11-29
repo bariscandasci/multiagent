@@ -567,12 +567,13 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     from api.account import router as account_router
     from api.bot_system import router as bots_router
     from api.communities import router as communities_router
-    from api.connections import auth_connect_router, router as connections_router
+    from api.connections import auth_callback_router, auth_connect_router, router as connections_router
     from api.social import router as social_router
 
     app.include_router(account_router)
     app.include_router(connections_router)
     app.include_router(auth_connect_router)
+    app.include_router(auth_callback_router)
     app.include_router(communities_router)
     app.include_router(social_router)
     app.include_router(bots_router)

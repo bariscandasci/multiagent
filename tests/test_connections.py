@@ -125,9 +125,9 @@ def test_steam_openid_and_custom_games(monkeypatch, tmp_path):
         status = ada.get("/api/connections/status").json()
         assert status["steam_api"] is False
         assert status["connectable"]["steam"] is True
+        assert status["connectable"]["github"] is True
         assert "güvenle" in status["guide"]["security"].casefold() or "resmi" in status["guide"]["security"].casefold()
-        assert status["setup"]["github"]["configured"] is False
-        assert "GITHUB_CLIENT_ID" in status["setup"]["github"]["env"]
+        assert "setup" not in status or not status.get("setup")
 
         login = ada.get("/api/connections/steam/login?format=json&popup=1")
         assert login.status_code == 200, login.text
@@ -156,18 +156,25 @@ def test_steam_openid_and_custom_games(monkeypatch, tmp_path):
         ada.__exit__(None, None, None)
 
 
-def test_oauth_login_requires_client_id(monkeypatch, tmp_path):
+def test_oauth_falls_back_to_public_login_without_keys(monkeypatch, tmp_path):
     _lock(monkeypatch, tmp_path)
     app = create_app(Orchestrator())
     ada = _person(app, "ada")
     try:
+        # Anahtar yoksa teknik 503 / modal yok — resmi giriş sayfası
         res = ada.get("/api/connections/spotify/login", follow_redirects=False)
-        assert res.status_code == 503
+        assert res.status_code in {200, 307, 302}
         auth = ada.get("/auth/connect/spotify?format=json&popup=1")
-        assert auth.status_code == 503
+        assert auth.status_code == 200, auth.text
         body = auth.json()
-        assert body["configured"] is False
-        assert "SPOTIFY_CLIENT_ID" in body["setup"]["env"]
+        assert "accounts.spotify.com" in body["url"]
+        assert body.get("oauth") is False
+        assert "setup" not in body
+        assert "CLIENT_ID" not in str(body)
+
+        github = ada.get("/auth/connect/github?format=json&popup=1").json()
+        assert "github.com/login" in github["url"]
+        assert github.get("oauth") is False
     finally:
         ada.__exit__(None, None, None)
 
@@ -182,9 +189,10 @@ def test_oauth_login_redirects_when_configured(monkeypatch, tmp_path):
         res = ada.get("/auth/connect/github?format=json&popup=1")
         assert res.status_code == 200, res.text
         body = res.json()
-        assert body["configured"] is True
+        assert body["oauth"] is True
         assert "github.com/login/oauth/authorize" in body["url"]
         assert "client_id=gh-client" in body["url"]
+        assert "/auth/callback/github" in body["url"] or "redirect_uri=" in body["url"]
     finally:
         ada.__exit__(None, None, None)
 

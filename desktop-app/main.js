@@ -189,9 +189,9 @@ function oauthReturnInfo(raw) {
     if (/\/api\/connections\/steam\/callback/i.test(url.pathname) && url.searchParams.get("openid.claimed_id")) {
       return { provider: "steam", status: "connected" };
     }
-    const oauthCb = url.pathname.match(/\/api\/connections\/([a-z0-9_-]+)\/callback/i);
+    const oauthCb = url.pathname.match(/\/(?:api\/connections\/([a-z0-9_-]+)\/callback|auth\/callback\/([a-z0-9_-]+))/i);
     if (oauthCb && url.searchParams.get("code")) {
-      return { provider: oauthCb[1].toLowerCase(), status: "pending" };
+      return { provider: (oauthCb[1] || oauthCb[2] || "oauth").toLowerCase(), status: "pending" };
     }
   } catch (_) { /* yok */ }
   const steamMatch = text.match(/[?&]steam=(connected|ok|auth|error|invalid)\b/i);
