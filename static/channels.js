@@ -97,7 +97,7 @@
   tools.className = "channel-tools";
   tools.hidden = true;
   tools.innerHTML =
-    '<button type="button" data-act="lock" title="Odayı kilitle / aç" aria-label="Odayı kilitle">' + ICON_UNLOCK + "</button>" +
+    '<button type="button" data-act="lock" title="Kanalı kilitle / aç" aria-label="Kanalı kilitle">' + ICON_UNLOCK + "</button>" +
     '<button type="button" data-act="access" title="Kanal izinleri" aria-label="Kanal izinleri">' + ICON_GEAR + "</button>" +
     '<button type="button" data-act="edit" title="Kanal adını düzenle" aria-label="Kanal adını düzenle">' + ICON_EDIT + "</button>" +
     '<button type="button" data-act="delete" title="Kanalı kapat / sil" aria-label="Kanalı kapat / sil">' + ICON_TRASH + "</button>";
@@ -108,12 +108,11 @@
   function syncLockTool(info) {
     const lockBtn = tools.querySelector('[data-act="lock"]');
     if (!lockBtn) return;
-    const voice = info && info.kind === "voice";
-    lockBtn.hidden = !voice;
-    if (!voice) return;
+    lockBtn.hidden = false;
     const locked = Boolean(info && info.is_locked);
+    const voice = info && info.kind === "voice";
     lockBtn.innerHTML = locked ? ICON_LOCK : ICON_UNLOCK;
-    lockBtn.title = locked ? "Kilidi aç" : "Odayı kilitle";
+    lockBtn.title = locked ? "Kilidi aç" : (voice ? "Odayı kilitle" : "Kanalı kilitle");
     lockBtn.setAttribute("aria-label", lockBtn.title);
     lockBtn.classList.toggle("is-locked-tool", locked);
   }
@@ -173,11 +172,17 @@
   window.addEventListener("resize", () => hideTools(true));
 
   async function toggleLock(info) {
-    if (info.kind !== "voice") return;
     try {
       const next = !info.is_locked;
-      await api("/api/channels/" + encodeURIComponent(info.key), { method: "PATCH", body: { is_locked: next } });
-      toast(next ? "Oda kilitlendi." : "Oda kilidi açıldı.");
+      const row = await api("/api/channels/" + encodeURIComponent(info.key), { method: "PATCH", body: { is_locked: next } });
+      info.is_locked = Boolean(row && "is_locked" in row ? row.is_locked : next);
+      if (info.button && window.bcdApplyChannelLockMark) {
+        window.bcdApplyChannelLockMark(info.button, { is_locked: info.is_locked }, { animate: true });
+      }
+      const voice = info.kind === "voice";
+      toast(info.is_locked
+        ? (voice ? "Oda kilitlendi." : "Kanal kilitlendi.")
+        : (voice ? "Oda kilidi açıldı." : "Kanal kilidi açıldı."));
     } catch (error) {
       toast(error.message, true);
     }
@@ -210,8 +215,9 @@
     const lockItem = menu.querySelector('[data-act="lock"]');
     const lockLabel = menu.querySelector("[data-lock-label]");
     if (lockItem && lockLabel) {
-      lockItem.hidden = menuFor.kind !== "voice";
-      lockLabel.textContent = menuFor.is_locked ? "Kilidi Aç" : "Odayı Kilitle";
+      lockItem.hidden = false;
+      const voice = menuFor.kind === "voice";
+      lockLabel.textContent = menuFor.is_locked ? "Kilidi Aç" : (voice ? "Odayı Kilitle" : "Kanalı Kilitle");
       const lockIco = lockItem.querySelector("[data-lock-ico]");
       if (lockIco) lockIco.innerHTML = menuFor.is_locked ? ICON_UNLOCK : ICON_LOCK;
     }

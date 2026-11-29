@@ -2349,18 +2349,17 @@
       button.className = "nav-btn";
       button.dataset.extraChannel = item.name;
       button.dataset.channelKind = item.kind === "voice" ? "voice" : "text";
-      const mark = (window.bcdTopics && window.bcdTopics.channelIcon)
-        ? window.bcdTopics.channelIcon(item.kind === "voice" ? "voice" : "text")
-        : (() => { const s = document.createElement("span"); s.className = "ch"; s.textContent = item.kind === "voice" ? "🔊" : "#"; return s; })();
       const name = document.createElement("span");
       name.className = "ch-name";
       name.textContent = item.label || item.name;
+      button.append(name);
       if (item.kind === "voice") {
         const count = document.createElement("span");
         count.className = "ml-auto text-[11px] text-zinc-500";
         count.dataset.voiceCount = item.name;
         button.dataset.voiceNav = item.name;
-        button.append(mark, name, count);
+        button.append(count);
+        ensureChannelIcon(button, "voice");
         applyChannelLockMark(button, item);
         button.addEventListener("click", () => { if (window.joinVoice) window.joinVoice(item.name, item.label || item.name); });
         const roster = document.createElement("ul");
@@ -2374,7 +2373,7 @@
         }
       } else {
         button.dataset.channelNav = item.name;
-        button.append(mark, name);
+        ensureChannelIcon(button, "text");
         applyChannelLockMark(button, item);
         button.addEventListener("click", () => openChannel(item.name));
         if (textCursor) {
@@ -2418,9 +2417,47 @@
     if (lock) button.append(lock);
   }
 
-  function applyChannelLockMark(button, row) {
+  function ensureChannelIcon(button, kind) {
+    if (!button) return;
+    const voice = kind === "voice";
+    const stale = button.querySelector("span.ch:not(.ch-ico)");
+    if (stale) stale.remove();
+    let ico = button.querySelector(".ch-ico");
+    if (!ico) {
+      if (window.bcdTopics && window.bcdTopics.channelIcon) ico = window.bcdTopics.channelIcon(voice ? "voice" : "text");
+      else {
+        ico = document.createElement("span");
+        ico.className = "ch-ico " + (voice ? "is-voice" : "is-text");
+        ico.setAttribute("aria-hidden", "true");
+        ico.textContent = voice ? "🔊" : "#";
+      }
+      const name = button.querySelector(".ch-name");
+      if (name) button.insertBefore(ico, name);
+      else button.prepend(ico);
+    } else {
+      ico.classList.toggle("is-voice", voice);
+      ico.classList.toggle("is-text", !voice);
+    }
+    if (!button.querySelector(".ch-name")) {
+      const name = document.createElement("span");
+      name.className = "ch-name";
+      const texts = [];
+      Array.from(button.childNodes).forEach((node) => {
+        if (node.nodeType === Node.TEXT_NODE && node.textContent.trim()) {
+          texts.push(node.textContent.trim());
+          node.remove();
+        }
+      });
+      name.textContent = texts.join(" ") || "";
+      ico.after(name);
+    }
+  }
+
+  function applyChannelLockMark(button, row, opts) {
     if (!button) return;
     const locked = Boolean(row && row.is_locked);
+    const animate = Boolean(opts && opts.animate);
+    const wasLocked = button.dataset.channelLocked === "1";
     button.classList.toggle("is-channel-locked", locked);
     button.dataset.channelLocked = locked ? "1" : "0";
     if (row && Number(row.max_users) > 0) button.dataset.maxUsers = String(row.max_users);
@@ -2432,14 +2469,26 @@
         badge.className = "channel-lock-badge";
         badge.title = "Kilitli";
         badge.setAttribute("aria-label", "Kilitli");
-        badge.innerHTML = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+        badge.innerHTML = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>';
         button.append(badge);
       }
+      if (animate || !wasLocked) {
+        badge.classList.remove("is-unlocking");
+        badge.classList.add("is-locking");
+        window.setTimeout(() => badge && badge.classList.remove("is-locking"), 480);
+      }
     } else if (badge) {
-      badge.remove();
+      if (animate || wasLocked) {
+        badge.classList.remove("is-locking");
+        badge.classList.add("is-unlocking");
+        window.setTimeout(() => { if (badge && badge.parentNode) badge.remove(); }, 320);
+      } else {
+        badge.remove();
+      }
     }
   }
   window.bcdApplyChannelLockMark = applyChannelLockMark;
+  window.bcdEnsureChannelIcon = ensureChannelIcon;
 
   function paintDefaultNav() {
     Object.keys(DEFAULT_NAV).forEach((name) => {
@@ -2448,7 +2497,9 @@
       const row = catalog.find((item) => item.name === name);
       button.hidden = !row;
       if (row) {
+        button.dataset.channelKind = row.kind === "voice" ? "voice" : "text";
         setNavLabel(button, row.label || name);
+        ensureChannelIcon(button, row.kind === "voice" ? "voice" : "text");
         applyChannelLockMark(button, row);
       }
     });
@@ -3546,10 +3597,38 @@
     say(item.channel, answer, true, "Yönetici");
   }
 
+  function textAccessHint(key) {
+    const text = String(key || "");
+    let row = null;
+    if (text.includes(":")) {
+      const detail = window.bcdCommunityDetail ? window.bcdCommunityDetail(text.split(":")[0]) : null;
+      row = detail && (detail.channels || []).find((item) => item.key === text);
+    } else {
+      row = catalog.find((item) => item.name === text);
+    }
+    if (!row) return "";
+    const canManage = Boolean(window.bcdCanManageChannels && window.bcdCanManageChannels());
+    const myRole = window.bcdMyRoleId ? String(window.bcdMyRoleId() || "") : "";
+    const roles = Array.isArray(row.allowed_roles) ? row.allowed_roles : [];
+    if (roles.length && !canManage && myRole !== "owner" && !roles.includes(myRole)) {
+      return "Bu metin kanalına erişim yetkiniz yok.";
+    }
+    if (row.is_locked && !canManage && myRole !== "owner") {
+      return "Bu metin kanalı şu an kilitli.";
+    }
+    return "";
+  }
+
   function openChannel(name, userNavigation = true) {
     stopTyping();
     const asked = String(name || "genel");
-    channel = /^((c-[a-f0-9]{10}):)?[a-z0-9][a-z0-9-]{0,31}$/.test(asked) ? asked : "genel";
+    const wanted = /^((c-[a-f0-9]{10}):)?[a-z0-9][a-z0-9-]{0,31}$/.test(asked) ? asked : "genel";
+    const blocked = textAccessHint(wanted);
+    if (blocked && userNavigation) {
+      toast(blocked, "error");
+      return;
+    }
+    channel = wanted;
     if (replyTarget && replyTarget.channel !== channel) { replyTarget = null; paintReplyBar(); }
     paintChannelHeader();
     paintTyping();
@@ -3570,9 +3649,14 @@
   function paintChannelNav() {
     document.querySelectorAll("[data-channel-nav]").forEach((button) => {
       const on = button.dataset.channelNav === channel;
-      button.className = on
-        ? "nav-btn is-on"
-        : "nav-btn";
+      button.classList.toggle("is-on", on);
+      button.classList.toggle("is-channel-locked", button.dataset.channelLocked === "1");
+      const kind = button.dataset.channelKind || (button.dataset.voiceNav ? "voice" : "text");
+      ensureChannelIcon(button, kind);
+    });
+    document.querySelectorAll("#pane-team .nav-btn[data-voice-nav], #nav-office").forEach((button) => {
+      ensureChannelIcon(button, "voice");
+      button.classList.toggle("is-channel-locked", button.dataset.channelLocked === "1");
     });
   }
 

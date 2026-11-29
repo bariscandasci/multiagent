@@ -21,6 +21,7 @@
     newestSeen: "",
     pendingNew: 0,
     me: "",
+    composerTopic: "",
   };
   let pollTimer = 0;
   let mediaAttachment = "";
@@ -119,20 +120,20 @@
     if (!wrap) return;
     wrap.replaceChildren();
     TOPIC_ITEMS.slice(0, 8).forEach((topic) => {
-      const btn = topicBadge(topic.id, { tag: "button", className: "feed-topic-chip topic-badge", size: 13 });
+      const on = state.composerTopic === topic.id;
+      const btn = topicBadge(topic.id, {
+        tag: "button",
+        className: "feed-topic-chip topic-badge" + (on ? " is-on" : ""),
+        size: 13,
+      });
       btn.type = "button";
       btn.dataset.topic = topic.id;
-      btn.addEventListener("click", () => {
-        wrap.querySelectorAll(".feed-topic-chip").forEach((n) => n.classList.remove("is-on"));
-        btn.classList.add("is-on");
-      });
       wrap.append(btn);
     });
   }
 
   function selectedComposerTopic() {
-    const on = document.querySelector("#feed-topic-picker .feed-topic-chip.is-on");
-    return on ? on.dataset.topic : "";
+    return state.composerTopic || "";
   }
 
   function paintSideTopics() {
@@ -146,13 +147,21 @@
         size: 15,
       });
       btn.type = "button";
-      btn.addEventListener("click", () => {
-        state.topic = state.topic === topic.id ? "" : topic.id;
-        paintSideTopics();
-        refresh();
-      });
+      btn.dataset.topic = topic.id;
       grid.append(btn);
     });
+  }
+
+  function setFeedTopic(topicId) {
+    const next = state.topic === topicId ? "" : String(topicId || "");
+    state.topic = next;
+    paintSideTopics();
+    refresh();
+  }
+
+  function setComposerTopic(topicId) {
+    state.composerTopic = state.composerTopic === topicId ? "" : String(topicId || "");
+    paintComposerTopics();
   }
 
   function paintSuggestions() {
@@ -468,11 +477,20 @@
   function paintFeed() {
     const list = document.getElementById("feed-list");
     if (!list) return;
-    if (!state.posts.length) {
-      list.replaceChildren(el("p", "feed-empty", "Henüz gönderi yok. İlk paylaşımı sen yap!"));
+    const posts = state.topic
+      ? state.posts.filter((post) => String(post.topic || "") === state.topic)
+      : state.posts;
+    if (!posts.length) {
+      list.replaceChildren(el(
+        "p",
+        "feed-empty",
+        state.topic
+          ? ("“" + state.topic + "” konusunda henüz gönderi yok. İlk paylaşımı sen yap!")
+          : "Henüz gönderi yok. İlk paylaşımı sen yap!"
+      ));
       return;
     }
-    list.replaceChildren(...state.posts.map(postCard));
+    list.replaceChildren(...posts.map(postCard));
   }
 
   function paintTabs() {
@@ -549,6 +567,8 @@
       input.value = "";
       if (link) link.value = "";
       mediaAttachment = "";
+      state.composerTopic = "";
+      paintComposerTopics();
       const preview = document.getElementById("feed-media-preview");
       if (preview) { preview.hidden = true; preview.replaceChildren(); }
       state.posts.unshift(post);
@@ -592,6 +612,27 @@
 
   function bind() {
     paintComposerTopics();
+    paintSideTopics();
+    const sideGrid = document.getElementById("feed-topics-grid");
+    if (sideGrid && !sideGrid.dataset.bound) {
+      sideGrid.dataset.bound = "1";
+      sideGrid.addEventListener("click", (event) => {
+        const btn = event.target.closest("[data-topic]");
+        if (!btn || !sideGrid.contains(btn)) return;
+        event.preventDefault();
+        setFeedTopic(btn.dataset.topic);
+      });
+    }
+    const composerWrap = document.getElementById("feed-topic-picker");
+    if (composerWrap && !composerWrap.dataset.bound) {
+      composerWrap.dataset.bound = "1";
+      composerWrap.addEventListener("click", (event) => {
+        const btn = event.target.closest("[data-topic]");
+        if (!btn || !composerWrap.contains(btn)) return;
+        event.preventDefault();
+        setComposerTopic(btn.dataset.topic);
+      });
+    }
     document.querySelectorAll("[data-feed-nav]").forEach((btn) => {
       btn.addEventListener("click", () => setPanel(btn.dataset.feedNav));
     });

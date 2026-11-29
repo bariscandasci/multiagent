@@ -117,13 +117,17 @@ def _seed_rows() -> list[dict]:
     stamp = _now()
     samples = [
         ("seed-tech-1", "bcd", "Yeni nesil AI ofis botları ile 3D masaüstü deneyimi hızlanıyor. #Teknoloji", "Teknoloji", ""),
-        ("seed-dev-1", "bcd", "Python + FastAPI ile gerçek zamanlı çoklu ajan orkestrasyonu yazdık. Tip ipuçları ve testler şart!", "Yazılım", ""),
+        ("seed-futbol-1", "bcd", "Derbi gecesi tribün coşkusu: son dakika golüyle stadyum inledi. #Futbol", "Futbol", ""),
+        ("seed-basket-1", "bcd", "Son saniye üçlüğüyle maç uzatmaya gitti — basketbol gecesi efsane.", "Basketbol", ""),
+        ("seed-voley-1", "bcd", "Smaç, blok, liberonun kurtarışı… Voleybol seti nefeste bitti.", "Voleybol", ""),
+        ("seed-cs2-1", "bcd", "Mirage A execute sonrası clutch. CS2 ranked bugün ateşli.", "CS2", ""),
+        ("seed-lol-1", "bcd", "Baron steal + elder ile teamfight çevrildi. LoL ranked hikayesi.", "LoL", ""),
         ("seed-game-1", "bcd", "101 Okey masasında botlarla oturup oynuyoruz — taşlar artık 3D ıstakada. Kim meydan okur?", "Oyun", ""),
-        ("seed-music-1", "bcd", "Ofiste lo-fi radyo açıkken kod yazmak başka bir şey. Bugünün çalma listesi: odak + kahve ☕", "Müzik", ""),
-        ("seed-edu-1", "bcd", "Ekip içi bilgi bankasına yeni mimari notları eklendi. Öğrenmek için #Eğitim kanalına bakın.", "Eğitim", ""),
+        ("seed-music-1", "bcd", "Ofiste lo-fi radyo açıkken kod yazmak başka bir şey. Bugünün çalma listesi: odak + kahve.", "Müzik", ""),
+        ("seed-film-1", "bcd", "Bu haftanın dizi & film önerisi: kısa ama yoğun bir bilimkurgu dizisi.", "Dizi & Film", ""),
+        ("seed-car-1", "bcd", "Pist günü notları: lastik sıcaklığı ve çizgi disiplini her şeyi değiştiriyor. #Araba", "Araba", ""),
         ("seed-fun-1", "bcd", "Bugünün mizahı: 'sadece küçük bir refactor' diyerek 47 dosya değiştirmek.", "Mizah", ""),
-        ("seed-3d-1", "bcd", "3D Ofis'te Watch-Together + ses kanalları aynı anda akıyor. Sanal masada buluşalım!", "3D Ofis", ""),
-        ("seed-design-1", "bcd", "Arayüz temaları keşfet sekmesinde: 20 tema, desenli duvar kağıtları ve tek tıkla uygulama.", "Tasarım", ""),
+        ("seed-pets-1", "bcd", "Ofis masasında uyuyan kedi, stand-up toplantısının gerçek patronu. #Hayvanlar", "Hayvanlar", ""),
     ]
     rows = []
     for pid, author, text, topic, media in samples:
