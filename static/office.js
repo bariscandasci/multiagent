@@ -1664,25 +1664,24 @@ function enterTableCamera(slotId) {
     0,
     founder.position.z - def.z,
   );
-  const seatDist = Math.max(1.35, seatOff.length());
   const seatDir = seatOff.lengthSq() > 0.0001 ? seatOff.normalize() : new THREE.Vector3(0, 0, 1);
-  // Referans: oturmuş 1. şahıs — kendi ıstaka ön planda, masa ortasına bakış
+  // Referans: ıstakanın GERİSİNDEN / ÜZERİNDEN yeşil çuhaya bak — rack kadrajı doldurmasın
   const eye = new THREE.Vector3(
-    def.x + seatDir.x * (seatDist * 0.88),
-    masaY + 0.58,
-    def.z + seatDir.z * (seatDist * 0.88),
+    def.x + seatDir.x * 1.72,
+    masaY + 1.05,
+    def.z + seatDir.z * 1.72,
   );
   const look = new THREE.Vector3(
-    def.x - seatDir.x * 0.12,
-    masaY + 0.1,
-    def.z - seatDir.z * 0.12,
+    def.x - seatDir.x * 0.08,
+    masaY + 0.02,
+    def.z - seatDir.z * 0.08,
   );
   tableCam = {
     position: eye.clone(),
     basePos: eye.clone(),
     target: look.clone(),
     slotId,
-    zoom: 0.92,
+    zoom: 1,
     seatDir: seatDir.clone(),
   };
   tableCamActive = true;
@@ -1694,7 +1693,8 @@ function enterTableCamera(slotId) {
   setFounderFirstPerson(true);
   camMode = "table";
   camBlend = { fromPos: camera.position.clone(), fromQuat: camera.quaternion.clone(), t: 0 };
-  setLeaveTableVisible(true);
+  // Okey HUD açıkken ayrı leave butonu gösterme (toolbar'da Masadan Kalk var)
+  setLeaveTableVisible(false);
   if (typeof paintCameraHud === "function") paintCameraHud();
 }
 
@@ -1999,10 +1999,12 @@ function buildOkeyPlay(group, state) {
     const yaw = seatAngles[seatIndex];
     const isYou = seatIndex === you;
     const rackG = new THREE.Group();
-    const dist = isYou ? 0.98 : 0.94;
-    rackG.position.set(Math.sin(yaw) * dist, 0.88, Math.cos(yaw) * dist);
+    // Kendi ıstaka biraz daha içerde — kamera üzerinden baksın, arkayı doldurmasın
+    const dist = isYou ? 0.82 : 0.9;
+    rackG.position.set(Math.sin(yaw) * dist, 0.86, Math.cos(yaw) * dist);
     rackG.rotation.y = yaw + Math.PI; // masanın ortasına bak
-    rackG.rotation.x = isYou ? -0.22 : -0.12;
+    rackG.rotation.x = isYou ? -0.16 : -0.1;
+    if (isYou) rackG.scale.set(0.92, 0.92, 0.92);
     group.add(rackG);
     const slots = buildOkeyRackShell(rackG, woodMat, isYou);
 
@@ -2279,27 +2281,28 @@ function syncTableOccupants(slotId, state) {
     const chair = chairs.find((c) => c.userData.gameSeat === seatIndex);
     if (!chair) return;
     const fig = new THREE.Group();
-    fig.position.copy(chair.position);
+    // Sandalye oturma noktasının biraz üstünde / içe
+    fig.position.set(chair.position.x * 0.92, 0, chair.position.z * 0.92);
     fig.rotation.y = chair.rotation.y;
     const color = palette[seatIndex % palette.length];
     const body = new THREE.Mesh(
-      new THREE.CapsuleGeometry(0.16, 0.42, 6, 10),
+      new THREE.CapsuleGeometry(0.15, 0.38, 6, 10),
       new THREE.MeshStandardMaterial({ color, roughness: 0.55 }),
     );
-    body.position.set(0, 0.72, 0.06);
+    body.position.set(0, 0.68, 0.02);
     body.castShadow = true;
     fig.add(body);
     const head = new THREE.Mesh(
-      new THREE.SphereGeometry(0.14, 12, 10),
+      new THREE.SphereGeometry(0.13, 12, 10),
       new THREE.MeshStandardMaterial({ color: 0xffe0bd, roughness: 0.55 }),
     );
-    head.position.set(0, 1.12, 0.06);
+    head.position.set(0, 1.05, 0.02);
     fig.add(head);
     const tag = document.createElement("div");
     tag.className = "game-seat-tag";
     tag.textContent = player.name || (player.bot ? "Bot" : "Oyuncu");
     const label = new CSS2DObject(tag);
-    label.position.set(0, 1.42, 0.06);
+    label.position.set(0, 1.28, 0.02);
     fig.add(label);
     og.add(fig);
   });

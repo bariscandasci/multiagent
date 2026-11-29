@@ -2076,9 +2076,8 @@ body.is-okey-hud .camera-hud {
 }
 body.is-okey-hud #game-leave-table,
 body.is-okey-hud .game-leave-table {
-  display: block !important;
-  top: 4.5rem; bottom: auto; right: 0.75rem; transform: none; z-index: 72;
-  max-width: 9.5rem; font-size: 0.78rem; padding: 0.5rem 0.7rem;
+  display: none !important;
+  pointer-events: none !important;
 }
 .game-seat-tag {
   padding: 0.2rem 0.45rem; border-radius: 999px;
@@ -2102,21 +2101,23 @@ body.is-okey-hud .game-leave-table {
   justify-content: center;
   background: transparent;
   pointer-events: none;
-  overflow: visible;
+  overflow: hidden;
   padding: 0;
+  box-sizing: border-box;
 }
 .okey-board.is-hud .okey-felt {
-  width: 100%;
-  max-width: 1180px;
+  width: min(100%, 1100px);
+  max-width: calc(100% - 1rem);
   height: auto;
   max-height: none;
   margin: 0 auto;
   background: transparent;
   box-shadow: none;
   border-radius: 0;
-  padding: 0 0.45rem 0.35rem;
-  overflow: visible;
+  padding: 0 0.5rem 0.4rem;
+  overflow: hidden;
   pointer-events: none;
+  box-sizing: border-box;
 }
 .okey-board.is-hud .okey-corner,
 .okey-board.is-hud .okey-center,
@@ -2127,12 +2128,30 @@ body.is-okey-hud .game-leave-table {
 .okey-board.is-hud .okey-self {
   position: relative;
   left: 0; right: 0; bottom: 0;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
   pointer-events: auto;
   z-index: 20;
-  padding: 0.45rem 0.35rem 0.55rem;
+  padding: 0.4rem 0.4rem 0.5rem;
   border-radius: 18px 18px 0 0;
-  background: linear-gradient(180deg, rgba(8,12,10,0.15), rgba(8,12,10,0.72) 35%, rgba(6,10,8,0.88));
+  background: linear-gradient(180deg, rgba(8,12,10,0.12), rgba(8,12,10,0.78) 40%, rgba(6,10,8,0.92));
   box-shadow: 0 -10px 30px rgba(0,0,0,0.35);
+}
+.okey-board.is-hud .okey-rack-wrap {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  min-width: 0;
+}
+.okey-board.is-hud .okey-rack {
+  min-width: 0;
+  width: 100%;
+}
+.okey-board.is-hud .okey-toolbar {
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: 100%;
 }
 .okey-felt {
   position: relative;

@@ -174,9 +174,9 @@
     const root = document.getElementById("game-root");
     if (root) root.classList.toggle("is-okey-open", Boolean(on));
     if (okeyBoard) okeyBoard.classList.toggle("is-hud", Boolean(on));
-    // Masadan kalk butonu 3D'de kalsın (HUD üstünü kapatmasın diye sağda)
+    // Overlay leave butonu gizle — HUD toolbar'daki "Masadan Kalk" yeterli
     if (typeof window.bcdSetLeaveTableVisible === "function") {
-      window.bcdSetLeaveTableVisible(Boolean(on));
+      window.bcdSetLeaveTableVisible(false);
     }
   }
 
@@ -774,7 +774,9 @@
     hideJoinBar();
     // Ayrı tam ekran masa YOK — 3D masada otur, ıstaka alt HUD
     const slotKey = activeSlot || offered || "masa1";
-    const seatKey = slotKey + ":" + String(state.you != null ? state.you : 0);
+    // Kamera/POV v21: her el başında bir kez oturt (yenileme için deal_seq)
+    const deal = Number((state.public && state.public.deal_seq) || state.deal_seq || 0);
+    const seatKey = slotKey + ":" + String(state.you != null ? state.you : 0) + ":d" + deal + ":v21";
     if (typeof window.bcdSitAtGameTable === "function" && seatedForTable !== seatKey) {
       window.bcdSitAtGameTable(slotKey, state.you != null ? state.you : 0);
       seatedForTable = seatKey;
