@@ -2065,25 +2065,74 @@ body.chat-open[data-view="office"] #view-channels #message-search { width: 130px
   pointer-events: auto;
 }
 
-/* Okey 2D açıkken 3D overlay butonlarını tamamen gizle */
-body.is-okey-board-open #game-leave-table,
-body.is-okey-board-open .game-leave-table,
-body.is-okey-board-open #office-return,
-body.is-okey-board-open #office-exit,
-body.is-okey-board-open .office-exit,
-body.is-okey-board-open #camera-hud,
-body.is-okey-board-open .camera-hud {
+/* HUD Okey: ofis görünür; yalnızca odadan çık / camera gizle (masadan kalk kalsın) */
+body.is-okey-hud #office-return,
+body.is-okey-hud #office-exit,
+body.is-okey-hud .office-exit,
+body.is-okey-hud #camera-hud,
+body.is-okey-hud .camera-hud {
   display: none !important;
   pointer-events: none !important;
 }
+body.is-okey-hud #game-leave-table,
+body.is-okey-hud .game-leave-table {
+  display: block !important;
+  top: auto; bottom: 11.5rem; right: 0.75rem; transform: none; z-index: 72;
+}
+.game-seat-tag {
+  padding: 0.2rem 0.45rem; border-radius: 999px;
+  background: rgba(15, 23, 42, 0.88); color: #f8fafc;
+  font-size: 0.68rem; font-weight: 800; white-space: nowrap;
+  border: 1px solid rgba(255,255,255,0.12);
+  box-shadow: 0 6px 14px rgba(0,0,0,0.35);
+  pointer-events: none;
+}
 
-/* ---- 2D Klasik Okey Masası ---- */
+/* ---- Okey: tam ekran (eski) / masa HUD ---- */
 .okey-board {
   position: absolute; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center;
   padding: 0.35rem; overflow: hidden; box-sizing: border-box;
   background: rgba(4, 8, 6, 0.42);
 }
 .okey-board.hidden { display: none !important; }
+/* 3D masada oturunca: yeşil tahta yok, sadece alt ıstaka */
+.okey-board.is-hud {
+  align-items: flex-end;
+  justify-content: center;
+  background: transparent;
+  pointer-events: none;
+  overflow: visible;
+  padding: 0;
+}
+.okey-board.is-hud .okey-felt {
+  width: 100%;
+  max-width: 1180px;
+  height: auto;
+  max-height: none;
+  margin: 0 auto;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+  padding: 0 0.45rem 0.35rem;
+  overflow: visible;
+  pointer-events: none;
+}
+.okey-board.is-hud .okey-corner,
+.okey-board.is-hud .okey-center,
+.okey-board.is-hud .okey-opens,
+.okey-board.is-hud .okey-finish-zone {
+  display: none !important;
+}
+.okey-board.is-hud .okey-self {
+  position: relative;
+  left: 0; right: 0; bottom: 0;
+  pointer-events: auto;
+  z-index: 20;
+  padding: 0.45rem 0.35rem 0.55rem;
+  border-radius: 18px 18px 0 0;
+  background: linear-gradient(180deg, rgba(8,12,10,0.15), rgba(8,12,10,0.72) 35%, rgba(6,10,8,0.88));
+  box-shadow: 0 -10px 30px rgba(0,0,0,0.35);
+}
 .okey-felt {
   position: relative;
   width: 100%;

@@ -1765,7 +1765,8 @@ window.bcdLockTableControls = (on) => {
 };
 window.bcdOkeyBoardOpen = () => {
   const board = document.getElementById("okey-board");
-  return Boolean(board && !board.hidden);
+  // HUD modunda ofis/3D etkileşim açık kalsın (tam ekran modal sayılmaz)
+  return Boolean(board && !board.hidden && !board.classList.contains("is-hud"));
 };
 
 // ---- 3D masa üstü oynanış ----
@@ -1778,29 +1779,38 @@ const playPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.92);
 const playHit = new THREE.Vector3();
 
 function tileFaceTexture(tile, okeyHint) {
-  const colorMap = { K: "#dc2626", M: "#2563eb", S: "#1e293b", L: "#d97706", J: "#d97706" };
+  const colorMap = { K: "#dc2626", M: "#2563eb", S: "#111827", L: "#d97706", J: "#d97706" };
   const isFake = Boolean(tile && tile.joker);
   const isReal = Boolean(tile && tile.is_okey) && !isFake;
   const faceC = isFake && okeyHint ? okeyHint.c : (tile && tile.c);
   const faceV = isFake && okeyHint ? okeyHint.v : (tile && tile.v);
-  const ink = colorMap[faceC] || "#1e293b";
+  const ink = colorMap[faceC] || "#111827";
   return canvasTexture(160, 220, (ctx, w, h) => {
     const g = ctx.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, "#fffdf8");
-    g.addColorStop(0.45, "#f4ead2");
-    g.addColorStop(1, "#e0cfa8");
+    g.addColorStop(0, "#ffffff");
+    g.addColorStop(0.4, "#fbf7f0");
+    g.addColorStop(1, "#ebe1d0");
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = "rgba(120,90,40,0.28)";
-    ctx.lineWidth = 5;
-    ctx.strokeRect(5, 5, w - 10, h - 10);
+    ctx.strokeStyle = "rgba(120,90,40,0.22)";
+    ctx.lineWidth = 4;
+    ctx.strokeRect(6, 6, w - 12, h - 12);
     ctx.fillStyle = ink;
-    ctx.font = "800 82px Georgia, serif";
+    ctx.font = "900 88px Trebuchet MS, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(String(faceV || ""), w / 2, h * 0.38);
-    ctx.font = "900 42px Georgia, serif";
-    ctx.fillText("•", w / 2, h * 0.68);
+    ctx.fillText(String(faceV || ""), w / 2, h * 0.36);
+    // Gri çukur (dimple)
+    const dx = w / 2;
+    const dy = h * 0.68;
+    const rg = ctx.createRadialGradient(dx - 3, dy - 3, 1, dx, dy, 14);
+    rg.addColorStop(0, "#d8d4cc");
+    rg.addColorStop(0.55, "#9a958c");
+    rg.addColorStop(1, "#6f6a62");
+    ctx.fillStyle = rg;
+    ctx.beginPath();
+    ctx.arc(dx, dy, 12, 0, Math.PI * 2);
+    ctx.fill();
     if (isReal) {
       ctx.fillStyle = "#ea580c";
       ctx.beginPath();
@@ -1812,8 +1822,8 @@ function tileFaceTexture(tile, okeyHint) {
       ctx.strokeStyle = ink;
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.moveTo(w * 0.28, h * 0.82);
-      ctx.lineTo(w * 0.72, h * 0.82);
+      ctx.moveTo(w * 0.28, h * 0.84);
+      ctx.lineTo(w * 0.72, h * 0.84);
       ctx.stroke();
     }
     if (isFake) {
@@ -1857,8 +1867,16 @@ function cardFaceTexture(card) {
   });
 }
 
+function clearTableOccupants(slotId) {
+  const meta = slotId ? gameTableMeta[slotId] : null;
+  if (!meta || !meta.occupantGroup) return;
+  if (meta.occupantGroup.parent) meta.occupantGroup.parent.remove(meta.occupantGroup);
+  meta.occupantGroup = null;
+}
+
 function clearGamePlay() {
   clearPlayHover();
+  if (playSurface && playSurface.slotId) clearTableOccupants(playSurface.slotId);
   if (playSurface && playSurface.group && playSurface.group.parent) {
     playSurface.group.parent.remove(playSurface.group);
   }
@@ -1936,7 +1954,7 @@ function buildOkeyPlay(group, state) {
   const hand = state.hand || [];
   const okeyFace = pub.okey || null;
   const rackTiles = Array.isArray(state.rack) ? state.rack.slice(0, 30) : null;
-  const okeyMat = standard(0x6b4423, { roughness: 0.55 });
+  const okeyMat = standard(0xb08958, { roughness: 0.62 });
   // 2 katlı ahşap ıstaka: üst 15 + alt 15 = 30 yuva
   const rackBody = makeBeveledBox(2.05, 0.1, 0.56, okeyMat);
   rackBody.position.set(0, 0.86, 0.92);
@@ -2178,15 +2196,59 @@ function syncGamePlay(state, slotId) {
     selectedTileId: keepTile || null,
   };
   if (state.phase !== "play") return;
-  // Klasik Okey + 101: asıl oynanış 2D DOM ıstakada; 3D sadece görsel masa (açık board varken etkileşim kapalı).
-  const board = document.getElementById("okey-board");
   if (state.kind === "okey" || state.kind === "okey101") {
-    if (board && !board.hidden) return;
-    if (state.kind === "okey101") buildOkeyPlay(group, state);
+    buildOkeyPlay(group, state);
+    syncTableOccupants(slotId, state);
     return;
   }
-  else if (state.kind === "pisti") buildPistiPlay(group, state);
+  if (state.kind === "pisti") buildPistiPlay(group, state);
   else if (state.kind === "tavla") buildTavlaPlay(group, state);
+}
+
+function syncTableOccupants(slotId, state) {
+  const meta = gameTableMeta[slotId];
+  if (!meta || !meta.group) return;
+  if (meta.occupantGroup) {
+    meta.group.remove(meta.occupantGroup);
+    meta.occupantGroup = null;
+  }
+  const og = new THREE.Group();
+  og.name = "table-occupants";
+  const chairs = seats.filter((seat) => seat.userData && seat.userData.gameTable === slotId);
+  const palette = [0x2dd4bf, 0xf59e0b, 0x818cf8, 0xf472b6, 0x34d399];
+  (state.players || []).forEach((player, seatIndex) => {
+    if (!player) return;
+    // Yerel oyuncu zaten founder ile oturuyor
+    if (state.you != null && seatIndex === state.you && !player.bot) return;
+    const chair = chairs.find((c) => c.userData.gameSeat === seatIndex);
+    if (!chair) return;
+    const fig = new THREE.Group();
+    fig.position.copy(chair.position);
+    fig.rotation.y = chair.rotation.y;
+    const color = palette[seatIndex % palette.length];
+    const body = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.16, 0.42, 6, 10),
+      new THREE.MeshStandardMaterial({ color, roughness: 0.55 }),
+    );
+    body.position.set(0, 0.72, 0.06);
+    body.castShadow = true;
+    fig.add(body);
+    const head = new THREE.Mesh(
+      new THREE.SphereGeometry(0.14, 12, 10),
+      new THREE.MeshStandardMaterial({ color: 0xffe0bd, roughness: 0.55 }),
+    );
+    head.position.set(0, 1.12, 0.06);
+    fig.add(head);
+    const tag = document.createElement("div");
+    tag.className = "game-seat-tag";
+    tag.textContent = player.name || (player.bot ? "Bot" : "Oyuncu");
+    const label = new CSS2DObject(tag);
+    label.position.set(0, 1.42, 0.06);
+    fig.add(label);
+    og.add(fig);
+  });
+  meta.group.add(og);
+  meta.occupantGroup = og;
 }
 
 function playOwner(object) {
@@ -2225,9 +2287,8 @@ function swapOkeyTiles(tileA, tileB) {
 
 function handlePlayPointerDown(event) {
   if (!tableCamActive || !playSurface || !camera) return false;
-  // 2D Okey tahtası açıkken 3D pointer etkileşimini kapat (kamera/WASD çakışmasın)
-  const board = document.getElementById("okey-board");
-  if (board && !board.hidden) return false;
+  // Tam ekran 2D modal açıksa 3D etkileşim kapalı; HUD ıstaka iken masa tıklanabilir
+  if (typeof window.bcdOkeyBoardOpen === "function" && window.bcdOkeyBoardOpen()) return false;
   if (!setPointerFromEvent(event)) return false;
   playRay.setFromCamera(playPointer, camera);
   const targets = interactiveGameMeshes.length ? interactiveGameMeshes : playSurface.group.children;

@@ -164,14 +164,19 @@
   let lastHandSig = "";
   let animatingArrange = false;
   let selectedTileId = "";
+  let seatedForTable = "";
+  let lastPlaySyncSig = "";
 
   function setOkeyBoardOpen(on) {
+    // HUD modu: ofis/masa görünür kalır; yalnızca alt ıstaka DOM'da
     document.body.classList.toggle("is-okey-board-open", Boolean(on));
+    document.body.classList.toggle("is-okey-hud", Boolean(on));
     const root = document.getElementById("game-root");
     if (root) root.classList.toggle("is-okey-open", Boolean(on));
-    // 3D "Odaya Dön" overlay'si 2D masanın üstüne binmesin
+    if (okeyBoard) okeyBoard.classList.toggle("is-hud", Boolean(on));
+    // Masadan kalk butonu 3D'de kalsın (HUD üstünü kapatmasın diye sağda)
     if (typeof window.bcdSetLeaveTableVisible === "function") {
-      window.bcdSetLeaveTableVisible(false);
+      window.bcdSetLeaveTableVisible(Boolean(on));
     }
   }
 
@@ -767,10 +772,30 @@
     setOkeyBoardOpen(true);
     showHud(false);
     hideJoinBar();
-    if (typeof window.bcdClearGamePlay === "function") window.bcdClearGamePlay();
+    // Ayrı tam ekran masa YOK — 3D masada otur, ıstaka alt HUD
+    const slotKey = activeSlot || offered || "masa1";
+    const seatKey = slotKey + ":" + String(state.you != null ? state.you : 0);
+    if (typeof window.bcdSitAtGameTable === "function" && seatedForTable !== seatKey) {
+      window.bcdSitAtGameTable(slotKey, state.you != null ? state.you : 0);
+      seatedForTable = seatKey;
+    }
     if (typeof window.bcdLockTableControls === "function") window.bcdLockTableControls(true);
 
     syncRackFromHand(state, false);
+    if (typeof window.bcdSyncGamePlay === "function") {
+      const pub = state.public || {};
+      const playSig = [
+        state.turn, pub.turn_phase, pub.stock_left,
+        (state.hand || []).map((t) => t.id).join(","),
+        rackSlots.map((t) => (t && t.id) || "").join(","),
+        JSON.stringify(pub.discards || {}),
+        ((pub.opens || []).length),
+      ].join("|");
+      if (playSig !== lastPlaySyncSig) {
+        lastPlaySyncSig = playSig;
+        window.bcdSyncGamePlay(Object.assign({}, state, { rack: rackSlots.slice() }), slotKey);
+      }
+    }
     const ring = seatRing(state);
     const pub = state.public || {};
     const myTurn = state.turn === state.you;
@@ -1353,6 +1378,8 @@
     okeyBoard.classList.add("hidden");
     setOkeyBoardOpen(false);
     selectedTileId = "";
+    seatedForTable = "";
+    lastPlaySyncSig = "";
     rackDealSeq = -1;
     rackSlots = Array(RACK_SIZE).fill(null);
     if (typeof window.bcdClearGamePlay === "function") window.bcdClearGamePlay();
