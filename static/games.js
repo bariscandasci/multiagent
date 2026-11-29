@@ -807,7 +807,7 @@
     // Taşlar yalnız 3D ıstakada — DOM rack çizilmez
     const slotKey = activeSlot || offered || "masa1";
     const deal = Number((state.public && state.public.deal_seq) || state.deal_seq || 0);
-    const seatKey = slotKey + ":" + String(state.you != null ? state.you : 0) + ":d" + deal + ":v22";
+    const seatKey = slotKey + ":" + String(state.you != null ? state.you : 0) + ":d" + deal + ":v25";
     if (typeof window.bcdSitAtGameTable === "function" && seatedForTable !== seatKey) {
       window.bcdSitAtGameTable(slotKey, state.you != null ? state.you : 0);
       seatedForTable = seatKey;
