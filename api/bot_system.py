@@ -45,6 +45,9 @@ class CustomBody(BaseModel):
     name: str = Field(min_length=2, max_length=32)
     description: str = Field(default="", max_length=400)
     avatar: str = Field(default="🤖", max_length=8)
+    banner: str = Field(default="", max_length=120)
+    system_prompt: str = Field(default="", max_length=800)
+    permissions: list[str] = Field(default_factory=list)
     commands: list[dict] = Field(default_factory=list)
     auto_replies: list[dict] = Field(default_factory=list)
     publish: bool = False
@@ -134,6 +137,9 @@ def create_custom(body: CustomBody, request: Request) -> dict:
         body.commands,
         body.auto_replies,
         body.publish,
+        body.banner,
+        body.system_prompt,
+        body.permissions,
     )
 
 
@@ -153,7 +159,9 @@ def bot_detail(bot_id: str) -> dict:
     if not bot:
         raise HTTPException(status_code=404, detail="Bot bulunamadı.")
     safe = {k: v for k, v in bot.items() if k != "token"}
-    return {"bot": safe}
+    safe.setdefault("permissions", list(bots.STANDARD_PERMS))
+    safe.setdefault("data_access", list(bots.DATA_ACCESS))
+    return {"bot": safe, "similar": bots.similar_bots(bot_id, 3)}
 
 
 async def bot_say(
@@ -229,9 +237,12 @@ async def _handle_chat(hub, peer_id: str, chat: dict[str, Any]) -> None:
         )
         return
 
-    # XP (seviye botu)
+    # XP (seviye botu) — mesaj + sesli odadaysa ek XP
     if "bcd-level" in installed and text and not text.startswith(("/", "!")):
         bots.award_xp(community_id, username)
+        peer = hub.peers.get(peer_id) or {}
+        if peer.get("voice"):
+            bots.award_voice_xp(community_id, username)
 
     # Özel bot otomatik yanıtları
     for bot_id in installed:
@@ -255,8 +266,8 @@ async def _handle_chat(hub, peer_id: str, chat: dict[str, Any]) -> None:
         if mentioned is not None:
             reply = bots.ai_reply(mentioned, display)
             await bot_say(
-                hub, channel, "BCD AI Asistan", "bcd-ai", reply,
-                {"kind": "ai", "title": "🤖 BCD AI Asistan", "description": reply},
+                hub, channel, "BCD AI Studio", "bcd-ai", reply,
+                {"kind": "ai", "title": "🤖 BCD AI Studio", "description": reply},
             )
             return
 
@@ -295,24 +306,52 @@ async def _handle_chat(hub, peer_id: str, chat: dict[str, Any]) -> None:
     if cmd == "çekiliş" and "bcd-giveaway" in installed:
         await _cmd_giveaway(hub, peer_id, channel, username, display, arg)
         return
-    if cmd == "sor" and "bcd-ai" in installed:
-        reply = bots.ai_reply(arg, display)
+    if cmd in {"sor", "ozet"} and "bcd-ai" in installed:
+        prompt = arg if cmd == "sor" else (arg or "Son sohbeti kısaca özetle")
+        reply = bots.ai_reply(prompt, display)
         await bot_say(
-            hub, channel, "BCD AI Asistan", "bcd-ai", reply,
-            {"kind": "ai", "title": "🤖 BCD AI Asistan", "description": reply},
+            hub, channel, "BCD AI Studio", "bcd-ai", reply,
+            {"kind": "ai", "title": "🤖 BCD AI Studio", "description": reply},
         )
         return
-    if cmd in {"ticket", "kapat"} and "bcd-support" in installed:
-        await _cmd_support(hub, channel, cmd, arg, display)
+    if cmd in {"ticket", "ticket-kur", "kapat"} and "bcd-support" in installed:
+        await _cmd_support(hub, channel, community_id, username, role, cmd, arg, display)
         return
-    if cmd == "roller" and "bcd-role" in installed:
-        await _cmd_roller(hub, channel, community_id, username, role, arg)
+    if cmd in {"roller", "rol-paneli"} and ("bcd-role" in installed or "bcd-bot" in installed):
+        roller_arg = arg if cmd == "roller" else ("tepki " + arg).strip()
+        await _cmd_roller(hub, channel, community_id, username, role, roller_arg)
+        return
+    if cmd == "hosgeldin" and ("bcd-bot" in installed or "bcd-mod" in installed):
+        await _cmd_welcome(hub, channel, display)
+        return
+    if cmd in {"kadro", "yoklama"} and "bcd-roster" in installed:
+        await _cmd_roster(hub, channel, community_id, cmd)
+        return
+    if cmd in {"gunluk", "bakiye"} and "bcd-economy" in installed:
+        await _cmd_economy(hub, channel, community_id, username, display, cmd)
+        return
+    if cmd == "guard" and "bcd-guard" in installed:
+        await bot_say(
+            hub, channel, "BCD Guard", "bcd-guard",
+            "Koruma aktif: davet spam ve şüpheli link süzgeci açık.",
+            {"kind": "guard", "title": "🔒 Guard durumu", "description": "Anti-raid ve link filtresi çalışıyor. Yeni üye patlamasında otomatik yavaş mod önerilir."},
+        )
+        return
+    if cmd == "istatistik" and "bcd-statup" in installed:
+        await _cmd_stats(hub, channel, community_id)
+        return
+    if cmd in {"yayin-ekle", "yayinlar"} and "bcd-stream" in installed:
+        await bot_say(
+            hub, channel, "Stream Notify", "bcd-stream",
+            "Yayın takibi kaydedildi." if cmd == "yayin-ekle" else "Takip listesi boş — /yayin-ekle twitch kanaladiniz",
+            {"kind": "stream", "title": "📡 Stream Notify", "description": arg or "Henüz bağlı yayıncı yok."},
+        )
         return
     if cmd == "play" and "bcd-music" in installed:
         await bot_say(
-            hub, channel, "BCD Müzik/Radyo", "bcd-music",
-            "Müzik için sesli kanala katılıp `/play` yerine Müzik Botu panelini veya `!play` komutunu kullanın.",
-            {"kind": "music", "title": "🎵 BCD Müzik/Radyo", "description": "Sesli kanaldayken müzik komutları aktif olur."},
+            hub, channel, "BCD Music", "bcd-music",
+            "Müzik için sesli kanala katılıp Müzik Botu panelini veya `!play` komutunu kullanın.",
+            {"kind": "music", "title": "🎵 BCD Music", "description": "Sesli kanaldayken müzik komutları aktif olur."},
         )
         return
 
@@ -668,39 +707,157 @@ async def _end_giveaway_later(hub, mid: str, delay: float) -> None:
     )
 
 
-async def _cmd_support(hub, channel, cmd, arg, display) -> None:
-    if cmd == "ticket":
-        subject = arg or "Genel destek"
+async def _cmd_support(hub, channel, community_id, username, role, cmd, arg, display) -> None:
+    if cmd == "ticket-kur":
         await bot_say(
             hub, channel, "BCD Destek", "bcd-support",
-            f"🎫 Destek bileti açıldı: {subject}",
+            "Destek paneli hazır. Aşağıdaki butona basarak talep açın.",
             {
-                "kind": "ticket",
-                "title": "🎫 Yeni ticket",
-                "description": f"{display} bir destek talebi oluşturdu.\nKonu: {subject}",
-                "fields": [{"name": "Durum", "value": "Açık"}, {"name": "Oluşturan", "value": display}],
+                "kind": "ticket_panel",
+                "title": "🎫 Destek Talebi",
+                "description": "Bir sorunuz veya şikayetiniz mi var? Butona basarak yalnızca sizin ve yetkililerin görebileceği bir destek kanalı açılır.",
+                "actions": [{"id": "ticket_open", "label": "Destek Talebi Aç"}],
             },
         )
-    else:
+        return
+    if cmd == "ticket":
+        await _open_ticket_channel(hub, channel, community_id, username, display, arg or "Genel destek")
+        return
+    await bot_say(
+        hub, channel, "BCD Destek", "bcd-support", "Ticket kapatıldı.",
+        {"kind": "ticket", "title": "Ticket kapatıldı", "description": f"{display} destek talebini kapattı. Transcript alındı (özet kanal geçmişinde)."},
+    )
+
+
+async def _open_ticket_channel(hub, source_channel, community_id, username, display, subject) -> None:
+    from tools.communities import add_channel, load as load_community
+
+    doc = load_community(community_id)
+    ticket_name = "destek-" + re.sub(r"[^a-z0-9]+", "-", (username or "uye").casefold())[:18].strip("-") or "destek"
+    channel_key = source_channel
+    try:
+        if doc and doc.get("owner"):
+            row = add_channel({"username": doc["owner"], "role": "founder"}, community_id, ticket_name, "text")
+            channel_key = row.get("key") or channel_key
+            hub.ensure_text_channel(channel_key)
+    except Exception:
+        channel_key = source_channel
+    await bot_say(
+        hub, channel_key, "BCD Destek", "bcd-support",
+        f"🎫 Destek bileti: {subject}",
+        {
+            "kind": "ticket",
+            "title": "🎫 Yeni ticket",
+            "description": f"{display} bir destek talebi oluşturdu.\nKonu: {subject}\nKanal: #{ticket_name}",
+            "fields": [
+                {"name": "Durum", "value": "Açık"},
+                {"name": "Oluşturan", "value": display},
+            ],
+            "actions": [{"id": "ticket_close", "label": "Kapat"}],
+        },
+    )
+    if channel_key != source_channel:
         await bot_say(
-            hub, channel, "BCD Destek", "bcd-support", "Ticket kapatıldı.",
-            {"kind": "ticket", "title": "Ticket kapatıldı", "description": f"{display} destek talebini kapattı."},
+            hub, source_channel, "BCD Destek", "bcd-support",
+            f"{display} için #{ticket_name} açıldı.",
+            {"kind": "ticket", "title": "Ticket açıldı", "description": f"Konu: {subject}"},
         )
+
+
+async def _cmd_welcome(hub, channel, display) -> None:
+    await bot_say(
+        hub, channel, "BCD Bot", "bcd-bot",
+        f"Hoş geldin {display}! Kuralları oku, rollerini seç ve sohbete katıl.",
+        {
+            "kind": "welcome",
+            "title": f"👋 Hoş geldin, {display}!",
+            "description": "Topluluğumuza katıldığın için teşekkürler. Kanalları keşfet, sesli odalara uğra ve bot komutları için `/yardım` yaz.",
+        },
+    )
+
+
+async def _cmd_roster(hub, channel, community_id, cmd) -> None:
+    online = list(hub.online_usernames()) if hasattr(hub, "online_usernames") else []
+    if cmd == "yoklama":
+        voice = []
+        for peer in getattr(hub, "peers", {}).values():
+            if peer.get("voice") and peer.get("name"):
+                voice.append(str(peer.get("name")))
+        desc = "\n".join(f"• {name}" for name in voice[:20]) if voice else "Sesli odada kimse yok."
+        title = "🔊 Ses odası yoklaması"
+    else:
+        desc = "\n".join(f"• {name}" for name in online[:20]) if online else "Çevrimiçi üye görünmüyor."
+        title = "📋 Saatlik kadro"
+    await bot_say(
+        hub, channel, "BCD Roster", "bcd-roster", title,
+        {"kind": "roster", "title": title, "description": desc},
+    )
+
+
+async def _cmd_economy(hub, channel, community_id, username, display, cmd) -> None:
+    bal = bots.economy_balance(community_id, username)
+    if cmd == "gunluk":
+        ok, bal, gained = bots.economy_daily(community_id, username)
+        if not ok:
+            await bot_say(
+                hub, channel, "BCD Economy", "bcd-economy",
+                "Günlük ödülü zaten aldınız. Yarın tekrar deneyin.",
+                {"kind": "economy", "title": "🪙 Günlük ödül", "description": f"Bakiye: {bal} 💰"},
+            )
+            return
+        await bot_say(
+            hub, channel, "BCD Economy", "bcd-economy",
+            f"+{gained} 💰 kazandınız!",
+            {"kind": "economy", "title": "🪙 Günlük ödül", "description": f"{display} +{gained} aldı.\nBakiye: {bal} 💰"},
+        )
+        return
+    await bot_say(
+        hub, channel, "BCD Economy", "bcd-economy",
+        f"Bakiye: {bal} 💰",
+        {"kind": "economy", "title": "🪙 Bakiye", "description": f"{display}: {bal} 💰"},
+    )
+
+
+async def _cmd_stats(hub, channel, community_id) -> None:
+    rows = bots.leaderboard(community_id, 5)
+    top = "\n".join(f"#{r['rank']} {r['username']} · {r['xp']} XP" for r in rows) if rows else "Henüz veri yok."
+    online = len(hub.online_usernames()) if hasattr(hub, "online_usernames") else 0
+    await bot_say(
+        hub, channel, "StatUp", "bcd-statup", "Haftalık özet",
+        {
+            "kind": "stats",
+            "title": "📊 Sunucu istatistikleri",
+            "description": f"Çevrimiçi: {online}\n\nXP liderleri:\n{top}",
+        },
+    )
+
+
+async def maybe_welcome_member(hub, community_id: str, display: str) -> None:
+    """Yeni üye katılınca BCD Bot / Mod kuruluysa hoş geldin kartı."""
+    installed = bots.installed_ids(community_id)
+    if "bcd-bot" not in installed and "bcd-mod" not in installed:
+        return
+    channel = bots.first_text_channel(community_id)
+    if not channel:
+        return
+    await _cmd_welcome(hub, channel, display)
 
 
 async def handle_bot_action(hub, peer_id: str, payload: dict[str, Any]) -> None:
-    """Embed butonları (çekiliş katıl vb.)."""
+    """Embed butonları (çekiliş katıl, ticket aç/kapat)."""
     action = str(payload.get("action") or "")
     mid = str(payload.get("mid") or "")
     channel = str(payload.get("channel") or "")
-    username, _ = hub._viewer(peer_id)
-    if not username or not mid:
+    username, role = hub._viewer(peer_id)
+    display = str((hub.peers.get(peer_id) or {}).get("name") or username or "Üye")
+    if not username:
         return
     if action == "giveaway_join":
+        if not mid:
+            return
         ok, msg, count = bots.join_giveaway(mid, username)
         await hub.send_to(peer_id, {"type": "bot_notice", "text": msg, "ok": ok})
         if ok:
-            # Katılımcı sayısını duyur (hafif)
             await bot_say(
                 hub, channel or (bots.giveaway_of(mid) or {}).get("channel") or "",
                 "BCD Çekiliş", "bcd-giveaway",
@@ -711,3 +868,14 @@ async def handle_bot_action(hub, peer_id: str, payload: dict[str, Any]) -> None:
                     "description": f"{username} katıldı. Toplam: {count}",
                 },
             )
+        return
+    if action == "ticket_open":
+        community_id, _ = split_channel_key(channel)
+        await _open_ticket_channel(hub, channel, community_id, username, display, "Panel talebi")
+        await hub.send_to(peer_id, {"type": "bot_notice", "text": "Destek talebiniz açıldı.", "ok": True})
+        return
+    if action == "ticket_close":
+        await bot_say(
+            hub, channel, "BCD Destek", "bcd-support", "Ticket kapatıldı.",
+            {"kind": "ticket", "title": "Ticket kapatıldı", "description": f"{display} talebi kapattı."},
+        )

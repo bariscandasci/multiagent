@@ -1,4 +1,4 @@
-/* Bot Sistemi: dizin, detay modalı, kurulum, geliştirici portalı, komut autocomplete */
+/* Bot Sistemi: mağaza, detay sayfası, kurulum, geliştirici stüdyosu, komut autocomplete */
 (function () {
   "use strict";
 
@@ -8,6 +8,7 @@
     query: "",
     category: "",
     selected: null,
+    similar: [],
     commands: [],
     acIndex: -1,
   };
@@ -22,6 +23,14 @@
   function api(path, opts) {
     const fn = window.apiFetch || fetch;
     return fn(path, opts);
+  }
+
+  function bannerStyle(bot) {
+    const raw = String(bot.banner || bot.color || "#5865f2");
+    if (raw.includes("gradient") || raw.startsWith("#") || raw.startsWith("rgb")) {
+      return raw.includes("gradient") ? raw : "linear-gradient(135deg, " + raw + ", #1e1f22)";
+    }
+    return "linear-gradient(135deg, " + raw + ", #1e1f22)";
   }
 
   function showBots() {
@@ -49,12 +58,12 @@
   }
 
   function paintGrids() {
-    paintGrid("bots-official-grid", state.official);
-    paintGrid("bots-community-grid", state.community);
+    paintGrid("bots-official-grid", state.official, false);
+    paintGrid("bots-community-grid", state.community, true);
     if (window.lucide && window.lucide.createIcons) window.lucide.createIcons();
   }
 
-  function paintGrid(id, bots) {
+  function paintGrid(id, bots, rich) {
     const grid = document.getElementById(id);
     if (!grid) return;
     grid.replaceChildren();
@@ -62,22 +71,25 @@
       grid.append(el("p", "bots-empty", id.includes("community") ? "Henüz yayınlanmış topluluk botu yok." : "Resmi bot bulunamadı."));
       return;
     }
-    bots.forEach((bot) => grid.append(card(bot)));
+    bots.forEach((bot) => grid.append(card(bot, rich)));
   }
 
-  function card(bot) {
-    const article = el("article", "bot-card");
+  function card(bot, rich) {
+    const article = el("article", "bot-card" + (rich ? " is-rich" : ""));
     article.tabIndex = 0;
     article.setAttribute("role", "button");
     const banner = el("div", "bot-card-banner");
-    banner.style.background = "linear-gradient(135deg, " + (bot.banner || bot.color || "#5865f2") + ", #1e1f22)";
+    banner.style.background = bannerStyle(bot);
     const icon = el("span", "bot-card-icon", bot.icon || "🤖");
     const body = el("div", "bot-card-body");
     body.append(
       el("h3", "bot-card-name", bot.name || "Bot"),
-      el("span", "bot-card-tag" + (bot.kind === "official" ? " is-official" : " is-indie"), bot.tag || (bot.kind === "official" ? "Resmi Bot" : "Bağımsız geliştirici")),
+      el("span", "bot-card-tag" + (bot.kind === "official" ? " is-official" : " is-indie"), bot.tag || (bot.kind === "official" ? "Resmi Bot" : "Topluluk Botu")),
       el("p", "bot-card-desc", bot.short || bot.description || "")
     );
+    if (bot.servers) {
+      body.append(el("p", "bot-card-servers", Number(bot.servers).toLocaleString("tr-TR") + " sunucu"));
+    }
     article.append(banner, icon, body);
     article.addEventListener("click", () => openDetail(bot));
     article.addEventListener("keydown", (e) => {
@@ -91,20 +103,31 @@
 
   async function openDetail(bot) {
     let full = bot;
+    let similar = [];
     try {
       const res = await api("/api/bots/" + encodeURIComponent(bot.id));
-      if (res.ok) full = (await res.json()).bot || bot;
+      if (res.ok) {
+        const data = await res.json();
+        full = data.bot || bot;
+        similar = data.similar || [];
+      }
     } catch (_) { /* katalog verisi yeterli */ }
     state.selected = full;
+    state.similar = similar;
     const modal = document.getElementById("bot-detail-modal");
     if (!modal) return;
-    document.getElementById("bot-detail-banner").style.background =
-      "linear-gradient(135deg, " + (full.banner || full.color || "#5865f2") + ", #111216)";
+    document.getElementById("bot-detail-banner").style.background = bannerStyle(full);
     document.getElementById("bot-detail-icon").textContent = full.icon || "🤖";
     document.getElementById("bot-detail-name").textContent = full.name || "Bot";
     document.getElementById("bot-detail-tag").textContent = full.tag || "";
     document.getElementById("bot-detail-tag").className =
       "bot-card-tag" + (full.kind === "official" ? " is-official" : " is-indie");
+    const servers = document.getElementById("bot-detail-servers");
+    if (servers) {
+      servers.textContent = full.servers
+        ? Number(full.servers).toLocaleString("tr-TR") + " aktif sunucu"
+        : "";
+    }
     document.getElementById("bot-detail-desc").textContent = full.description || full.short || "";
     const cmds = document.getElementById("bot-detail-commands");
     cmds.replaceChildren();
@@ -115,7 +138,44 @@
     });
     const perms = document.getElementById("bot-detail-perms");
     perms.replaceChildren();
-    (full.permissions || []).forEach((p) => perms.append(el("li", "", p)));
+    (full.permissions || []).forEach((p) => {
+      const li = el("li", "", "");
+      li.append(el("span", "bot-perm-check", "✓"), document.createTextNode(" " + p));
+      perms.append(li);
+    });
+    const privacy = document.getElementById("bot-detail-privacy");
+    if (privacy) {
+      privacy.replaceChildren();
+      (full.data_access || []).forEach((item) => {
+        const card = el("article", "bot-privacy-card");
+        card.append(
+          el("strong", "", item.title || "Veri"),
+          el("p", "", item.desc || "")
+        );
+        privacy.append(card);
+      });
+    }
+    const similarBox = document.getElementById("bot-detail-similar");
+    if (similarBox) {
+      similarBox.replaceChildren();
+      (similar.length ? similar : state.community.concat(state.official).filter((b) => b.id !== full.id).slice(0, 3))
+        .slice(0, 3)
+        .forEach((item) => {
+          const mini = el("button", "bot-similar-card", "");
+          mini.type = "button";
+          const ban = el("div", "bot-similar-banner");
+          ban.style.background = bannerStyle(item);
+          mini.append(
+            ban,
+            el("span", "bot-similar-icon", item.icon || "🤖"),
+            el("strong", "", item.name || "Bot"),
+            el("span", "", item.short || "")
+          );
+          mini.addEventListener("click", () => openDetail(item));
+          similarBox.append(mini);
+        });
+    }
+    document.getElementById("bot-install-panel").hidden = true;
     modal.hidden = false;
     modal.classList.remove("hidden");
   }
@@ -125,6 +185,21 @@
     if (!modal) return;
     modal.hidden = true;
     modal.classList.add("hidden");
+  }
+
+  async function copyShareLink() {
+    const bot = state.selected;
+    if (!bot) return;
+    const url = location.origin + "/?bot=" + encodeURIComponent(bot.id);
+    try {
+      await navigator.clipboard.writeText(url);
+      const btn = document.getElementById("bot-detail-share");
+      if (btn) {
+        const prev = btn.textContent;
+        btn.textContent = "Kopyalandı";
+        setTimeout(() => { btn.textContent = prev; }, 1200);
+      }
+    } catch (_) { /* sessiz */ }
   }
 
   async function openInstallPicker() {
@@ -168,7 +243,7 @@
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.detail || "Kurulum başarısız");
-      if (note) note.textContent = (data.bot && data.bot.name ? data.bot.name : "Bot") + " sunucuya eklendi.";
+      if (note) note.textContent = (data.bot && data.bot.name ? data.bot.name : "Bot") + " topluluğa eklendi.";
       if (window.bcdCommunities && window.bcdCommunities.refresh) window.bcdCommunities.refresh();
       refreshChannelCommands();
       setTimeout(() => {
@@ -184,6 +259,7 @@
     const modal = document.getElementById("bot-create-modal");
     if (!modal) return;
     document.getElementById("bot-create-form").reset();
+    document.getElementById("bot-create-avatar").value = "🤖";
     document.getElementById("bot-create-result").hidden = true;
     modal.hidden = false;
     modal.classList.remove("hidden");
@@ -215,9 +291,12 @@
     const name = document.getElementById("bot-create-name").value.trim();
     const description = document.getElementById("bot-create-desc").value.trim();
     const avatar = document.getElementById("bot-create-avatar").value.trim() || "🤖";
+    const banner = (document.getElementById("bot-create-banner") || {}).value || "";
+    const system_prompt = (document.getElementById("bot-create-prompt") || {}).value || "";
     const publish = document.getElementById("bot-create-publish").checked;
     const rawCmds = document.getElementById("bot-create-commands").value.trim();
     const rawAuto = document.getElementById("bot-create-auto").value.trim();
+    const permissions = [...document.querySelectorAll('input[name="bot-perm"]:checked')].map((n) => n.value);
     const commands = [];
     rawCmds.split("\n").forEach((line) => {
       const [trigger, ...rest] = line.split("=");
@@ -231,7 +310,7 @@
     const res = await api("/api/bots/custom", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, description, avatar, commands, auto_replies, publish }),
+      body: JSON.stringify({ name, description, avatar, banner, system_prompt, permissions, commands, auto_replies, publish }),
     });
     const data = await res.json().catch(() => ({}));
     const out = document.getElementById("bot-create-result");
@@ -244,14 +323,13 @@
     out.innerHTML = "";
     out.append(
       el("strong", "", "Bot oluşturuldu: " + data.name),
-      el("p", "", "Token (bir kez gösterilir):"),
+      el("p", "", "Webhook / API token (bir kez gösterilir):"),
       el("code", "bot-token", data.token || ""),
-      el("p", "", data.published ? "Topluluk Botları vitrininde yayınlandı." : "Taslak olarak kaydedildi; istediğinizde yayınlayabilirsiniz.")
+      el("p", "", data.published ? "Topluluk Botları vitrininde yayınlandı." : "Taslak kaydedildi. «Topluluğa ekle» ile sunucuna ekleyebilirsin.")
     );
     loadCatalog();
   }
 
-  // ---- Autocomplete ----
   async function refreshChannelCommands() {
     const ch = window.officeChannel || (window.bcdCollab && window.bcdCollab.channel) || "genel";
     try {
@@ -348,6 +426,16 @@
     }
   }
 
+  function bindFilters() {
+    document.getElementById("bots-filters")?.addEventListener("click", (e) => {
+      const btn = e.target.closest(".bots-filter");
+      if (!btn) return;
+      state.category = btn.getAttribute("data-filter") || "";
+      document.querySelectorAll(".bots-filter").forEach((n) => n.classList.toggle("is-on", n === btn));
+      loadCatalog();
+    });
+  }
+
   function bind() {
     const tab = document.getElementById("nav-bots");
     if (tab) tab.addEventListener("click", showBots);
@@ -356,19 +444,17 @@
     document.getElementById("bots-docs-btn")?.addEventListener("click", openDocs);
     document.getElementById("bot-detail-close")?.addEventListener("click", closeDetail);
     document.getElementById("bot-detail-add")?.addEventListener("click", openInstallPicker);
+    document.getElementById("bot-detail-share")?.addEventListener("click", copyShareLink);
     document.getElementById("bot-install-cancel")?.addEventListener("click", () => {
       document.getElementById("bot-install-panel").hidden = true;
     });
     document.getElementById("bot-create-close")?.addEventListener("click", closeCreate);
     document.getElementById("bot-docs-close")?.addEventListener("click", closeDocs);
     document.getElementById("bot-create-form")?.addEventListener("submit", submitCreate);
+    bindFilters();
 
     document.getElementById("bots-search")?.addEventListener("input", (e) => {
       state.query = e.target.value.trim();
-      loadCatalog();
-    });
-    document.getElementById("bots-category")?.addEventListener("change", (e) => {
-      state.category = e.target.value;
       loadCatalog();
     });
 
@@ -383,6 +469,14 @@
       if (event.detail && event.detail.channel) window.officeChannel = event.detail.channel;
       refreshChannelCommands();
     });
+
+    const params = new URLSearchParams(location.search);
+    const deep = params.get("bot");
+    if (deep) {
+      showBots();
+      openDetail({ id: deep });
+    }
+
     refreshChannelCommands();
   }
 

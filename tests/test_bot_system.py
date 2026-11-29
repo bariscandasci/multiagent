@@ -1,4 +1,4 @@
-"""Bot Sistemi: katalog, kurulum, komut motoru (mod/XP/çekiliş/AI) ve özel bot."""
+"""Bot Sistemi: katalog, kurulum, komut motoru (mod/XP/çekiliş/ticket/AI) ve özel bot."""
 
 import time
 
@@ -17,7 +17,9 @@ def _lock(monkeypatch, tmp_path):
     monkeypatch.setattr(bots, "CUSTOM_DIR", tmp_path / "custom_bots")
     monkeypatch.setattr(bots, "XP_DIR", tmp_path / "bot_xp")
     monkeypatch.setattr(bots, "MOD_DIR", tmp_path / "bot_mod")
+    monkeypatch.setattr(bots, "ECON_DIR", tmp_path / "bot_economy")
     monkeypatch.setattr(bots, "XP_COOLDOWN_SEC", 0)
+    monkeypatch.setattr(bots, "XP_VOICE_COOLDOWN_SEC", 0)
     bots.reset_runtime()
 
 
@@ -39,7 +41,7 @@ def _until(ws, kind, **match):
     raise AssertionError(kind + " gelmedi: " + str(match))
 
 
-def test_catalog_has_seven_official_bots(monkeypatch, tmp_path):
+def test_catalog_has_seven_official_and_community(monkeypatch, tmp_path):
     _lock(monkeypatch, tmp_path)
     app = create_app(Orchestrator())
     ada = _person(app, "ada")
@@ -47,8 +49,19 @@ def test_catalog_has_seven_official_bots(monkeypatch, tmp_path):
         data = ada.get("/api/bots/catalog").json()
         assert len(data["official"]) == 7
         ids = {bot["id"] for bot in data["official"]}
-        assert ids == {"bcd-mod", "bcd-level", "bcd-role", "bcd-support", "bcd-giveaway", "bcd-music", "bcd-ai"}
-        assert data["community"] == []
+        assert ids == {
+            "bcd-bot", "bcd-roster", "bcd-mod", "bcd-role",
+            "bcd-support", "bcd-giveaway", "bcd-level",
+        }
+        community_ids = {bot["id"] for bot in data["community"]}
+        assert {"bcd-music", "bcd-guard", "bcd-stream", "bcd-statup", "bcd-economy", "bcd-ai"} <= community_ids
+        assert "filters" in data
+        filtered = ada.get("/api/bots/catalog?category=Moderasyon").json()
+        assert all("Moderasyon" in (b.get("filter") or b.get("category") or "") for b in filtered["official"] + filtered["community"])
+        detail = ada.get("/api/bots/bcd-level").json()
+        assert detail["bot"]["id"] == "bcd-level"
+        assert len(detail["bot"]["permissions"]) >= 8
+        assert detail["similar"]
     finally:
         ada.__exit__(None, None, None)
 
@@ -71,14 +84,11 @@ def test_install_join_message_and_commands(monkeypatch, tmp_path):
 
         cmds = ada.get(f"/api/bots/commands?community_id={cid}").json()["commands"]
         names = {c["name"] for c in cmds}
-        assert "/seviye" in names and "/sıralama" in names
+        assert "/seviye" in names and ("/sıralama" in names or "/siralama" in names)
 
         with ada.websocket_connect("/ws/office") as ws:
             ws.send_json({"type": "hello", "name": "Ada"})
             ws.receive_json()
-            # Kurulum katılım mesajı kanalda olmalı (geçmiş veya canlı)
-            join = None
-            # Yeni komut: /seviye
             ws.send_json({"type": "chat", "channel": channel, "text": "merhaba xp"})
             _until(ws, "chat", channel=channel, text="merhaba xp")
             ws.send_json({"type": "chat", "channel": channel, "text": "/seviye"})
@@ -87,7 +97,7 @@ def test_install_join_message_and_commands(monkeypatch, tmp_path):
             assert card["embed"]["kind"] == "rank"
             assert "Seviye" in card["embed"]["title"]
 
-            ws.send_json({"type": "chat", "channel": channel, "text": "/sıralama"})
+            ws.send_json({"type": "chat", "channel": channel, "text": "/siralama"})
             board = None
             for _ in range(20):
                 event = ws.receive_json()
@@ -95,6 +105,15 @@ def test_install_join_message_and_commands(monkeypatch, tmp_path):
                     board = event
                     break
             assert board is not None
+
+            ws.send_json({"type": "chat", "channel": channel, "text": "/yardim"})
+            help_card = None
+            for _ in range(20):
+                event = ws.receive_json()
+                if event.get("type") == "chat" and (event.get("embed") or {}).get("kind") == "help":
+                    help_card = event
+                    break
+            assert help_card is not None
     finally:
         ada.__exit__(None, None, None)
 
@@ -115,8 +134,7 @@ def test_mod_clear_warn_mute(monkeypatch, tmp_path):
             for i in range(3):
                 ws.send_json({"type": "chat", "channel": channel, "text": f"msg-{i}"})
                 _until(ws, "chat", channel=channel, text=f"msg-{i}")
-            ws.send_json({"type": "chat", "channel": channel, "text": "/temizle 2"})
-            # komut + silme olayları + bot yanıtı
+            ws.send_json({"type": "chat", "channel": channel, "text": "/sil 2"})
             seen_delete = 0
             mod_card = None
             for _ in range(25):
@@ -152,7 +170,7 @@ def test_mod_clear_warn_mute(monkeypatch, tmp_path):
         ada.__exit__(None, None, None)
 
 
-def test_giveaway_and_ai(monkeypatch, tmp_path):
+def test_giveaway_ticket_and_ai(monkeypatch, tmp_path):
     _lock(monkeypatch, tmp_path)
     app = create_app(Orchestrator())
     ada = _person(app, "ada")
@@ -162,11 +180,12 @@ def test_giveaway_and_ai(monkeypatch, tmp_path):
         channel = f"{cid}:genel"
         assert ada.post("/api/bots/install", json={"community_id": cid, "bot_id": "bcd-giveaway"}).status_code == 200
         assert ada.post("/api/bots/install", json={"community_id": cid, "bot_id": "bcd-ai"}).status_code == 200
+        assert ada.post("/api/bots/install", json={"community_id": cid, "bot_id": "bcd-support"}).status_code == 200
 
         with ada.websocket_connect("/ws/office") as ws:
             ws.send_json({"type": "hello", "name": "Ada"})
             ws.receive_json()
-            ws.send_json({"type": "chat", "channel": channel, "text": "/çekiliş 5s Nitro"})
+            ws.send_json({"type": "chat", "channel": channel, "text": "/cekilis 5s Nitro"})
             give = None
             for _ in range(20):
                 event = ws.receive_json()
@@ -180,7 +199,6 @@ def test_giveaway_and_ai(monkeypatch, tmp_path):
             notice = _until(ws, "bot_notice")
             assert notice["ok"] is True
 
-            # Süre bitince sonuç
             end = None
             deadline = time.time() + 8
             while time.time() < deadline and end is None:
@@ -191,11 +209,35 @@ def test_giveaway_and_ai(monkeypatch, tmp_path):
             blob = ((end.get("embed") or {}).get("description") or "") + " " + (end.get("text") or "")
             assert "ada" in blob.casefold()
 
+            ws.send_json({"type": "chat", "channel": channel, "text": "/ticket-kur"})
+            panel = None
+            for _ in range(20):
+                event = ws.receive_json()
+                if event.get("type") == "chat" and (event.get("embed") or {}).get("kind") == "ticket_panel":
+                    panel = event
+                    break
+            assert panel is not None
+            assert any(a.get("id") == "ticket_open" for a in (panel.get("embed") or {}).get("actions") or [])
+
+            ws.send_json({"type": "bot_action", "action": "ticket_open", "mid": panel["mid"], "channel": channel})
+            ticket_notice = None
+            ticket_chat = None
+            for _ in range(25):
+                event = ws.receive_json()
+                if event.get("type") == "bot_notice":
+                    ticket_notice = event
+                if event.get("type") == "chat" and (event.get("embed") or {}).get("kind") == "ticket":
+                    ticket_chat = event
+                if ticket_notice and ticket_chat:
+                    break
+            assert ticket_notice and ticket_notice.get("ok") is True
+            assert ticket_chat is not None
+
             ws.send_json({"type": "chat", "channel": channel, "text": "/sor Merhaba, komutlar neler?"})
             ai = None
             for _ in range(20):
                 event = ws.receive_json()
-                if event.get("type") == "chat" and event.get("name") == "BCD AI Asistan":
+                if event.get("type") == "chat" and event.get("name") == "BCD AI Studio":
                     ai = event
                     break
             assert ai is not None
@@ -213,6 +255,9 @@ def test_custom_bot_publish_and_reply(monkeypatch, tmp_path):
             "name": "EchoBot",
             "description": "Yanıt botu",
             "avatar": "🔁",
+            "banner": "linear-gradient(135deg,#111,#5865f2)",
+            "system_prompt": "Kısa ve net yanıt ver.",
+            "permissions": ["Mesaj gönder", "Kanal görüntüle"],
             "commands": [{"name": "/echo", "response": "Echo OK"}],
             "auto_replies": [{"trigger": "ping", "response": "pong"}],
             "publish": True,

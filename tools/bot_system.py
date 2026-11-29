@@ -25,141 +25,310 @@ ROOT = Path(__file__).resolve().parents[1]
 CUSTOM_DIR = ROOT / "data" / "custom_bots"
 XP_DIR = ROOT / "data" / "bot_xp"
 MOD_DIR = ROOT / "data" / "bot_mod"
+ECON_DIR = ROOT / "data" / "bot_economy"
 
 XP_PER_MESSAGE = 15
+XP_PER_VOICE = 8
 XP_COOLDOWN_SEC = 45
+XP_VOICE_COOLDOWN_SEC = 120
 LEVEL_BASE = 100
+DAILY_REWARD = 150
+
+STANDARD_PERMS = [
+    "Kanal görüntüle", "Bağlantıları yerleştir", "Mesaj geçmişini oku", "Tepki ekle",
+    "Konuş", "Mesaj gönder", "Dosya ekle", "Harici emojileri kullan", "Sese bağlan", "Ses etkinliğini kullan",
+]
+DATA_ACCESS = [
+    {"title": "Mesaj metni", "desc": "Komutları işlemek ve otomatik yanıt vermek için gönderdiğiniz mesajları okur."},
+    {"title": "Üye listesi", "desc": "Rol atama, sıralama ve destek taleplerinde üye adlarını görür."},
+    {"title": "Çevrimiçi durum ve etkinlik", "desc": "Ses odası yoklaması ve aktiflik istatistikleri için durum bilgisini kullanabilir."},
+]
 
 OFFICIAL_BOTS: list[dict[str, Any]] = [
+    {
+        "id": "bcd-bot",
+        "name": "BCD Bot",
+        "tag": "Resmi Bot",
+        "kind": "official",
+        "category": "Moderasyon",
+        "filter": "Moderasyon",
+        "short": "Hoş geldin, otomatik rol, tepki rolleri ve XP iskeleti.",
+        "description": "Yeni üyelere hoş geldin kartı, otomatik rol, tepkiyle rol panelleri ve seviye botuyla birlikte çalışan temel otomasyon paketi.",
+        "banner": "linear-gradient(135deg,#5865f2,#9b59b6)",
+        "icon": "✨",
+        "color": "#5865f2",
+        "servers": 12840,
+        "commands": [
+            {"name": "/yardım", "usage": "/yardım", "desc": "Kurulu bot komutlarını listeler."},
+            {"name": "/hosgeldin", "usage": "/hosgeldin", "desc": "Hoş geldin kartı önizlemesi."},
+            {"name": "/rol-paneli", "usage": "/rol-paneli <emoji> <rol>", "desc": "Tepkiyle rol paneli oluşturur."},
+        ],
+        "permissions": STANDARD_PERMS,
+        "data_access": DATA_ACCESS,
+    },
+    {
+        "id": "bcd-roster",
+        "name": "BCD Roster",
+        "tag": "Resmi Bot",
+        "kind": "official",
+        "category": "Seviye & Ekonomi",
+        "filter": "Seviye & Ekonomi",
+        "short": "Saatlik kadro, aktif üye sırası ve ses odası yoklaması.",
+        "description": "Sesli kanallardaki aktif üyeleri listeler, saatlik etkinlik kadrosu çıkarır ve yoklama kartı üretir.",
+        "banner": "linear-gradient(135deg,#0ea5e9,#6366f1)",
+        "icon": "📋",
+        "color": "#38bdf8",
+        "servers": 4120,
+        "commands": [
+            {"name": "/kadro", "usage": "/kadro", "desc": "Çevrimiçi / aktif üye kadrosu."},
+            {"name": "/yoklama", "usage": "/yoklama", "desc": "Sesli odalardaki üyeleri listeler."},
+        ],
+        "permissions": STANDARD_PERMS,
+        "data_access": DATA_ACCESS,
+    },
     {
         "id": "bcd-mod",
         "name": "BCD Mod",
         "tag": "Resmi Bot",
         "kind": "official",
         "category": "Moderasyon",
-        "short": "Uyarı, susturma ve mesaj temizleme ile sunucu düzenini korur.",
-        "description": "Moderasyon komutlarıyla sohbeti yönetin: mesaj silme, uyarı ve susturma.",
-        "banner": "#c0392b",
+        "filter": "Moderasyon",
+        "short": "Ban, susturma, uyarı, temizleme ve denetim kaydı.",
+        "description": "Moderasyon komutlarıyla sohbeti yönetin: mesaj silme, uyarı, susturma ve denetim özeti.",
+        "banner": "linear-gradient(135deg,#c0392b,#e74c3c)",
         "icon": "🛡️",
         "color": "#e74c3c",
+        "servers": 15600,
         "commands": [
-            {"name": "/temizle", "usage": "/temizle <sayı>", "desc": "Son N mesajı siler (1–100)."},
+            {"name": "/sil", "usage": "/sil <sayı>", "desc": "Son N mesajı siler (1–100)."},
+            {"name": "/temizle", "usage": "/temizle <sayı>", "desc": "/sil ile aynı."},
             {"name": "/uyar", "usage": "/uyar @kullanıcı <sebep>", "desc": "Üyeye uyarı kaydı ekler."},
             {"name": "/sustur", "usage": "/sustur @kullanıcı", "desc": "Üyeyi metin kanalında susturur."},
             {"name": "/yardım", "usage": "/yardım", "desc": "Komut listesini gösterir."},
         ],
-        "permissions": ["Mesajları yönet", "Üyeleri yönet"],
-    },
-    {
-        "id": "bcd-level",
-        "name": "BCD Seviye",
-        "tag": "Resmi Bot",
-        "kind": "official",
-        "category": "XP & Sıralama",
-        "short": "Mesaj başına XP, seviye kartı ve sunucu sıralaması.",
-        "description": "Aktif üyeleri XP ile ödüllendirir; /seviye ve /sıralama ile ilerlemeyi gösterir.",
-        "banner": "#27ae60",
-        "icon": "📈",
-        "color": "#2ecc71",
-        "commands": [
-            {"name": "/seviye", "usage": "/seviye", "desc": "Rank kartı ve ilerleme çubuğu."},
-            {"name": "/sıralama", "usage": "/sıralama", "desc": "Sunucu XP liderlik tablosu."},
-        ],
-        "permissions": ["Mesajları oku"],
+        "permissions": STANDARD_PERMS,
+        "data_access": DATA_ACCESS,
     },
     {
         "id": "bcd-role",
         "name": "BCD Rol",
         "tag": "Resmi Bot",
         "kind": "official",
-        "category": "Otomatik Rol",
-        "short": "Tepki ve kurallarla otomatik rol atama.",
-        "description": "Üyelere tepki veya eşik kurallarıyla otomatik rol verir.",
-        "banner": "#8e44ad",
+        "category": "Moderasyon",
+        "filter": "Moderasyon",
+        "short": "Otomatik rol ve emoji tepkisiyle rol panelleri.",
+        "description": "Katılım rolü ve tepki panelleriyle üyelere self-serve rol verir. /rol-paneli veya /roller tepki kullanın.",
+        "banner": "linear-gradient(135deg,#8e44ad,#9b59b6)",
         "icon": "🎭",
         "color": "#9b59b6",
+        "servers": 9340,
         "commands": [
             {"name": "/roller", "usage": "/roller", "desc": "Otomatik rol kurallarını listeler."},
-            {"name": "/roller katilim", "usage": "/roller katilim <rol>", "desc": "Yeni üyeye otomatik rol atar."},
-            {"name": "/roller tepki", "usage": "/roller tepki <emoji> <rol>", "desc": "Tepki paneli açar; emojiye basınca rol verir."},
-            {"name": "/roller sil", "usage": "/roller sil katilim|tepki <emoji>", "desc": "Kuralı kaldırır."},
+            {"name": "/rol-paneli", "usage": "/rol-paneli <emoji> <rol>", "desc": "Tepki rol paneli açar."},
+            {"name": "/roller katilim", "usage": "/roller katilim <rol>", "desc": "Yeni üyeye otomatik rol."},
+            {"name": "/roller tepki", "usage": "/roller tepki <emoji> <rol>", "desc": "Tepki paneli."},
         ],
-        "permissions": ["Rolleri yönet"],
+        "permissions": STANDARD_PERMS,
+        "data_access": DATA_ACCESS,
     },
     {
         "id": "bcd-support",
         "name": "BCD Destek",
         "tag": "Resmi Bot",
         "kind": "official",
-        "category": "Ticket",
-        "short": "Destek bileti açma ve kapatma.",
-        "description": "Kullanıcıların destek talebi açmasını sağlar.",
-        "banner": "#2980b9",
+        "category": "Destek & Çekiliş",
+        "filter": "Destek & Çekiliş",
+        "short": "Butonla ticket kanalı, transcript ve kapatma.",
+        "description": "/ticket-kur ile Destek Talebi Aç paneli bırakın; basıldığında özel destek kanalı açılır. /kapat ile kapatın.",
+        "banner": "linear-gradient(135deg,#2980b9,#3498db)",
         "icon": "🎫",
         "color": "#3498db",
+        "servers": 7210,
         "commands": [
-            {"name": "/ticket", "usage": "/ticket <konu>", "desc": "Yeni destek bileti açar."},
-            {"name": "/kapat", "usage": "/kapat", "desc": "Açık bileti kapatır."},
+            {"name": "/ticket-kur", "usage": "/ticket-kur", "desc": "Destek paneli kartı bırakır."},
+            {"name": "/ticket", "usage": "/ticket <konu>", "desc": "Manuel destek bileti açar."},
+            {"name": "/kapat", "usage": "/kapat", "desc": "Açık bileti kapatır / duyurur."},
         ],
-        "permissions": ["Kanalları yönet"],
+        "permissions": STANDARD_PERMS,
+        "data_access": DATA_ACCESS,
     },
     {
         "id": "bcd-giveaway",
         "name": "BCD Çekiliş",
         "tag": "Resmi Bot",
         "kind": "official",
-        "category": "Çekiliş",
-        "short": "Süre ve ödülle çekiliş başlatır, kazananı seçer.",
-        "description": "/çekiliş ile süre ve ödül tanımlayın; katılanlardan rastgele kazanan seçilir.",
-        "banner": "#d35400",
+        "category": "Destek & Çekiliş",
+        "filter": "Destek & Çekiliş",
+        "short": "Süreli çekiliş, Katıl butonu ve otomatik kazanan.",
+        "description": "/cekilis veya /çekiliş ile geri sayımlı çekiliş başlatın; süre bitince kazanan otomatik seçilir.",
+        "banner": "linear-gradient(135deg,#d35400,#e67e22)",
         "icon": "🎉",
         "color": "#e67e22",
+        "servers": 11020,
         "commands": [
-            {"name": "/çekiliş", "usage": "/çekiliş <süre> <ödül>", "desc": "Çekiliş başlatır (örn. 1m, 30s)."},
+            {"name": "/cekilis", "usage": "/cekilis <süre> <ödül>", "desc": "Çekiliş başlatır (örn. 1m, 30s)."},
+            {"name": "/çekiliş", "usage": "/çekiliş <süre> <ödül>", "desc": "Aynı komut (Türkçe)."},
         ],
-        "permissions": ["Mesajları yönet"],
+        "permissions": STANDARD_PERMS,
+        "data_access": DATA_ACCESS,
     },
     {
-        "id": "bcd-music",
-        "name": "BCD Müzik/Radyo",
+        "id": "bcd-level",
+        "name": "BCD Seviye",
         "tag": "Resmi Bot",
         "kind": "official",
-        "category": "Müzik",
-        "short": "Sesli kanallarda müzik ve radyo komutları.",
-        "description": "Müzik Botu ile entegre; /play ve ilgili komutlar sesli kanalda çalışır.",
-        "banner": "#16a085",
-        "icon": "🎵",
-        "color": "#1abc9c",
+        "category": "Seviye & Ekonomi",
+        "filter": "Seviye & Ekonomi",
+        "short": "Mesaj/ses XP, sıralama tablosu ve seviye kartı.",
+        "description": "Mesaj attıkça XP kazanın; /siralama ile liderlik tablosu, /seviye ile kendi kartınız.",
+        "banner": "linear-gradient(135deg,#27ae60,#2ecc71)",
+        "icon": "📈",
+        "color": "#2ecc71",
+        "servers": 18900,
         "commands": [
-            {"name": "/play", "usage": "/play <şarkı>", "desc": "YouTube üzerinden çalar (Müzik Botu)."},
-            {"name": "/yardım", "usage": "/yardım", "desc": "Müzik komutlarını listeler."},
+            {"name": "/seviye", "usage": "/seviye", "desc": "Rank kartı ve ilerleme çubuğu."},
+            {"name": "/siralama", "usage": "/siralama", "desc": "Sunucu XP liderlik tablosu."},
+            {"name": "/sıralama", "usage": "/sıralama", "desc": "Aynı komut (Türkçe)."},
         ],
-        "permissions": ["Sesli kanalı kullan"],
-    },
-    {
-        "id": "bcd-ai",
-        "name": "BCD AI Asistan",
-        "tag": "Resmi Bot",
-        "kind": "official",
-        "category": "AI",
-        "short": "Sorularınıza bağlama uygun akıllı yanıt üretir.",
-        "description": "/sor veya @AI Asistan ile sohbet kanalında yardım alın.",
-        "banner": "#2c3e50",
-        "icon": "🤖",
-        "color": "#5865f2",
-        "commands": [
-            {"name": "/sor", "usage": "/sor <mesaj>", "desc": "AI asistana soru sorar."},
-            {"name": "@AI Asistan", "usage": "@AI Asistan <mesaj>", "desc": "Etiketleyerek soru sorun."},
-        ],
-        "permissions": ["Mesajları oku"],
+        "permissions": STANDARD_PERMS,
+        "data_access": DATA_ACCESS,
     },
 ]
 
-_BY_ID = {bot["id"]: bot for bot in OFFICIAL_BOTS}
+FEATURED_COMMUNITY_BOTS: list[dict[str, Any]] = [
+    {
+        "id": "bcd-music",
+        "name": "BCD Music",
+        "tag": "Topluluk Botu",
+        "kind": "community",
+        "published": True,
+        "category": "Müzik",
+        "filter": "Müzik",
+        "short": "Sesli kanalda müzik ve radyo.",
+        "description": "Sesli kanala katılıp Müzik Botu paneli veya /play ile şarkı çalın.",
+        "banner": "linear-gradient(135deg,#16a085,#1abc9c)",
+        "icon": "🎵",
+        "color": "#1abc9c",
+        "servers": 22100,
+        "commands": [
+            {"name": "/play", "usage": "/play <şarkı>", "desc": "YouTube üzerinden çalar."},
+            {"name": "/yardım", "usage": "/yardım", "desc": "Müzik komutları."},
+        ],
+        "permissions": STANDARD_PERMS,
+        "data_access": DATA_ACCESS,
+    },
+    {
+        "id": "bcd-guard",
+        "name": "BCD Guard",
+        "tag": "Topluluk Botu",
+        "kind": "community",
+        "published": True,
+        "category": "Moderasyon",
+        "filter": "Moderasyon",
+        "short": "Anti-raid ve link koruması.",
+        "description": "Şüpheli davet spam’i ve istenmeyen linkleri süzerek sunucuyu korur. /guard durum ile özet alın.",
+        "banner": "linear-gradient(135deg,#1f2937,#ef4444)",
+        "icon": "🔒",
+        "color": "#f87171",
+        "servers": 6400,
+        "commands": [
+            {"name": "/guard", "usage": "/guard durum", "desc": "Koruma durum özeti."},
+        ],
+        "permissions": STANDARD_PERMS,
+        "data_access": DATA_ACCESS,
+    },
+    {
+        "id": "bcd-stream",
+        "name": "Stream Notify",
+        "tag": "Topluluk Botu",
+        "kind": "community",
+        "published": True,
+        "category": "Destek & Çekiliş",
+        "filter": "Destek & Çekiliş",
+        "short": "Kick / Twitch / YouTube canlı yayın bildirimi.",
+        "description": "Bağlı yayıncı hesapları canlıya geçince kanala bildirim kartı düşürür. /yayin-ekle ile kanal bağlayın.",
+        "banner": "linear-gradient(135deg,#7c3aed,#ec4899)",
+        "icon": "📡",
+        "color": "#c084fc",
+        "servers": 3800,
+        "commands": [
+            {"name": "/yayin-ekle", "usage": "/yayin-ekle <platform> <ad>", "desc": "Yayıncı takibi ekler."},
+            {"name": "/yayinlar", "usage": "/yayinlar", "desc": "Takip listesi."},
+        ],
+        "permissions": STANDARD_PERMS,
+        "data_access": DATA_ACCESS,
+    },
+    {
+        "id": "bcd-statup",
+        "name": "StatUp",
+        "tag": "Topluluk Botu",
+        "kind": "community",
+        "published": True,
+        "category": "Seviye & Ekonomi",
+        "filter": "Seviye & Ekonomi",
+        "short": "Sunucu analiz ve grafik özeti.",
+        "description": "Mesaj ve ses aktivitesini özetler. /istatistik ile haftalık özet kartı alın.",
+        "banner": "linear-gradient(135deg,#0f766e,#22d3ee)",
+        "icon": "📊",
+        "color": "#2dd4bf",
+        "servers": 2950,
+        "commands": [
+            {"name": "/istatistik", "usage": "/istatistik", "desc": "Haftalık aktivite özeti."},
+        ],
+        "permissions": STANDARD_PERMS,
+        "data_access": DATA_ACCESS,
+    },
+    {
+        "id": "bcd-economy",
+        "name": "BCD Economy",
+        "tag": "Topluluk Botu",
+        "kind": "community",
+        "published": True,
+        "category": "Seviye & Ekonomi",
+        "filter": "Seviye & Ekonomi",
+        "short": "Sanal para, günlük ödül ve market.",
+        "description": "Sunucu içi ekonomi: /gunluk ödül, /bakiye ve basit market alışverişi.",
+        "banner": "linear-gradient(135deg,#ca8a04,#facc15)",
+        "icon": "🪙",
+        "color": "#fbbf24",
+        "servers": 5100,
+        "commands": [
+            {"name": "/gunluk", "usage": "/gunluk", "desc": "Günlük ödül alır."},
+            {"name": "/bakiye", "usage": "/bakiye", "desc": "Bakiyeyi gösterir."},
+        ],
+        "permissions": STANDARD_PERMS,
+        "data_access": DATA_ACCESS,
+    },
+    {
+        "id": "bcd-ai",
+        "name": "BCD AI Studio",
+        "tag": "Topluluk Botu",
+        "kind": "community",
+        "published": True,
+        "category": "Yapay Zeka",
+        "filter": "Yapay Zeka",
+        "short": "LangGraph destekli özet, çeviri ve kod asistanı.",
+        "description": "/sor, /ozet ve @AI Asistan ile kanal içinde yardım alın.",
+        "banner": "linear-gradient(135deg,#1e3a5f,#5865f2)",
+        "icon": "🤖",
+        "color": "#818cf8",
+        "servers": 8700,
+        "commands": [
+            {"name": "/sor", "usage": "/sor <mesaj>", "desc": "AI asistana soru sorar."},
+            {"name": "/ozet", "usage": "/ozet", "desc": "Son mesajları özetler."},
+            {"name": "@AI Asistan", "usage": "@AI Asistan <mesaj>", "desc": "Etiketleyerek sorun."},
+        ],
+        "permissions": STANDARD_PERMS,
+        "data_access": DATA_ACCESS,
+    },
+]
+
+_BY_ID = {bot["id"]: bot for bot in OFFICIAL_BOTS + FEATURED_COMMUNITY_BOTS}
 
 # Bellek içi: susturma, XP soğuma, aktif çekilişler
 _muted: dict[str, dict[str, float]] = {}  # community -> user -> until
 _xp_cool: dict[str, float] = {}  # community:user -> last award
+_xp_voice_cool: dict[str, float] = {}  # community:user -> last voice award
 _giveaways: dict[str, dict[str, Any]] = {}  # mid -> giveaway state
 
 
@@ -178,8 +347,35 @@ def _fold(value: str) -> str:
     return str(value or "").casefold()
 
 
-def official_catalog() -> list[dict[str, Any]]:
-    return [dict(bot) for bot in OFFICIAL_BOTS]
+def _match_filter(bot: dict[str, Any], query: str, category: str) -> bool:
+    q = _fold(query)
+    cat = _fold(category)
+    if q:
+        blob = " ".join(str(bot.get(key) or "") for key in ("name", "short", "description", "category", "filter"))
+        if q not in _fold(blob):
+            return False
+    if cat and cat not in {"all", "tümü", "tumu", ""}:
+        aliases = {
+            "moderasyon": ("moderasyon",),
+            "müzik": ("müzik", "muzik"),
+            "muzik": ("müzik", "muzik"),
+            "seviye & ekonomi": ("seviye", "ekonomi", "xp"),
+            "destek & çekiliş": ("destek", "çekiliş", "cekilis", "ticket"),
+            "yapay zeka": ("yapay", "ai", "zeka"),
+        }
+        hay = _fold(str(bot.get("filter") or bot.get("category") or ""))
+        wanted = aliases.get(cat, (cat,))
+        if not any(token in hay or hay in token for token in wanted) and cat not in hay:
+            return False
+    return True
+
+
+def official_catalog(query: str = "", category: str = "") -> list[dict[str, Any]]:
+    return [dict(bot) for bot in OFFICIAL_BOTS if _match_filter(bot, query, category)]
+
+
+def featured_catalog(query: str = "", category: str = "") -> list[dict[str, Any]]:
+    return [dict(bot) for bot in FEATURED_COMMUNITY_BOTS if _match_filter(bot, query, category)]
 
 
 def get_bot(bot_id: str) -> dict[str, Any] | None:
@@ -216,21 +412,23 @@ def community_catalog(query: str = "", category: str = "") -> list[dict[str, Any
         bot = _load_custom(str(payload.get("id") or name))
         if not bot:
             continue
-        rows.append(bot)
-    q = _fold(query)
-    cat = _fold(category)
-    if q:
-        rows = [b for b in rows if q in _fold(b.get("name", "")) or q in _fold(b.get("short", "")) or q in _fold(b.get("description", ""))]
-    if cat and cat not in {"all", "tümü", ""}:
-        rows = [b for b in rows if _fold(b.get("category", "")) == cat]
+        bot.setdefault("filter", bot.get("category") or "Topluluk")
+        if _match_filter(bot, query, category):
+            rows.append(bot)
     rows.sort(key=lambda b: _fold(b.get("name", "")))
     return rows
 
 
 def catalog(query: str = "", category: str = "") -> dict[str, Any]:
+    featured = featured_catalog(query, category)
+    custom = community_catalog(query, category)
+    # Öne çıkan + kullanıcı botları; id çakışmasında featured öncelikli
+    seen = {bot["id"] for bot in featured}
+    community = featured + [bot for bot in custom if bot.get("id") not in seen]
     return {
-        "official": official_catalog(),
-        "community": community_catalog(query, category),
+        "official": official_catalog(query, category),
+        "community": community,
+        "filters": ["Tümü", "Moderasyon", "Müzik", "Seviye & Ekonomi", "Destek & Çekiliş", "Yapay Zeka"],
     }
 
 
@@ -333,6 +531,9 @@ def create_custom(
     commands: list | None = None,
     auto_replies: list | None = None,
     publish: bool = False,
+    banner: str = "",
+    system_prompt: str = "",
+    permissions: list | None = None,
 ) -> dict[str, Any]:
     user = _require_account(account)
     label = str(name or "").strip()
@@ -356,21 +557,30 @@ def create_custom(
         reply = str(item.get("response") or "").strip()[:500]
         if trigger and reply:
             replies.append({"trigger": trigger, "response": reply})
+    prompt = str(system_prompt or "").strip()[:800]
+    if prompt and not any(c["name"].casefold() in {"/sor", "!sor"} for c in cmds):
+        cmds.append({"name": "/sor", "response": prompt[:200], "desc": "Sistem promptuna göre yanıtlar"})
+    perms = [str(p)[:60] for p in (permissions or []) if str(p).strip()][:12] or list(STANDARD_PERMS[:6])
+    banner_css = str(banner or "").strip()[:120] or "linear-gradient(135deg,#5865f2,#9b59b6)"
     row = {
         "id": bot_id,
         "name": label,
         "tag": "Bağımsız geliştirici",
         "kind": "community",
-        "category": str((commands and "Özel") or "Topluluk")[:40],
+        "category": "Topluluk",
+        "filter": "Topluluk",
         "short": (description or "Özel topluluk botu.")[:120],
         "description": (description or "")[:400],
-        "banner": "#5865f2",
+        "system_prompt": prompt,
+        "banner": banner_css,
         "icon": (avatar or "🤖")[:8],
         "color": "#5865f2",
+        "servers": 1,
         "commands": [{"name": c["name"], "usage": c["name"], "desc": c.get("desc") or c["response"][:80]} for c in cmds],
         "custom_commands": cmds,
         "auto_replies": replies,
-        "permissions": ["Mesajları oku"],
+        "permissions": perms,
+        "data_access": DATA_ACCESS,
         "owner": user["username"],
         "token": token,
         "published": bool(publish),
@@ -485,6 +695,16 @@ def xp_progress(xp: int) -> dict[str, Any]:
     return {"level": level, "xp": int(xp), "into": left, "need": need, "pct": int(100 * left / need) if need else 0}
 
 
+def _bump_xp(community_id: str, username: str, amount: int) -> dict[str, Any]:
+    store = _xp_store(community_id)
+    row = store.setdefault(_fold(username), {"username": username, "xp": 0})
+    row["username"] = username
+    row["xp"] = int(row.get("xp") or 0) + max(0, int(amount))
+    store[_fold(username)] = row
+    _save_xp(community_id, store)
+    return xp_progress(row["xp"])
+
+
 def award_xp(community_id: str, username: str) -> dict[str, Any] | None:
     if not username:
         return None
@@ -493,13 +713,54 @@ def award_xp(community_id: str, username: str) -> dict[str, Any] | None:
     if now - _xp_cool.get(key, 0) < XP_COOLDOWN_SEC:
         return None
     _xp_cool[key] = now
-    store = _xp_store(community_id)
-    row = store.setdefault(_fold(username), {"username": username, "xp": 0})
+    return _bump_xp(community_id, username, XP_PER_MESSAGE)
+
+
+def award_voice_xp(community_id: str, username: str) -> dict[str, Any] | None:
+    """Sesli odada kalan üyeler için daha seyrek XP."""
+    if not username:
+        return None
+    key = f"{community_id}:{_fold(username)}"
+    now = _now()
+    if now - _xp_voice_cool.get(key, 0) < XP_VOICE_COOLDOWN_SEC:
+        return None
+    _xp_voice_cool[key] = now
+    return _bump_xp(community_id, username, XP_PER_VOICE)
+
+
+# ---- Ekonomi ----
+
+def _econ_path(community_id: str) -> Path:
+    return ECON_DIR / f"{community_id}.json"
+
+
+def _econ_store(community_id: str) -> dict[str, Any]:
+    ECON_DIR.mkdir(parents=True, exist_ok=True)
+    data = read_json(_econ_path(community_id))
+    return data if isinstance(data, dict) else {}
+
+
+def economy_balance(community_id: str, username: str) -> int:
+    store = _econ_store(community_id)
+    row = store.get(_fold(username)) or {}
+    return int(row.get("coins") or 0)
+
+
+def economy_daily(community_id: str, username: str) -> tuple[bool, int, int]:
+    """(ok, balance, gained). ok=False ise bugün zaten alınmış."""
+    store = _econ_store(community_id)
+    key = _fold(username)
+    row = store.get(key) or {"username": username, "coins": 0, "daily_at": ""}
+    day = time.strftime("%Y-%m-%d", time.gmtime())
+    if str(row.get("daily_at") or "") == day:
+        return False, int(row.get("coins") or 0), 0
     row["username"] = username
-    row["xp"] = int(row.get("xp") or 0) + XP_PER_MESSAGE
-    store[_fold(username)] = row
-    _save_xp(community_id, store)
-    return xp_progress(row["xp"])
+    row["coins"] = int(row.get("coins") or 0) + DAILY_REWARD
+    row["daily_at"] = day
+    store[key] = row
+    ECON_DIR.mkdir(parents=True, exist_ok=True)
+    save_json_safe(_econ_path(community_id), store)
+    return True, int(row["coins"]), DAILY_REWARD
 
 
 def get_xp(community_id: str, username: str) -> dict[str, Any]:
@@ -636,10 +897,12 @@ def parse_command(text: str) -> tuple[str, str] | None:
         "cekilis": "çekiliş",
         "yardim": "yardım",
         "temizle": "temizle",
+        "sil": "temizle",
         "uyar": "uyar",
         "sustur": "sustur",
         "seviye": "seviye",
         "sor": "sor",
+        "ozet": "ozet",
         "help": "yardım",
         "rank": "seviye",
         "leaderboard": "sıralama",
@@ -648,6 +911,19 @@ def parse_command(text: str) -> tuple[str, str] | None:
         "warn": "uyar",
         "mute": "sustur",
         "ban": "sustur",
+        "ticket-kur": "ticket-kur",
+        "ticketkur": "ticket-kur",
+        "rol-paneli": "rol-paneli",
+        "rolpaneli": "rol-paneli",
+        "hosgeldin": "hosgeldin",
+        "kadro": "kadro",
+        "yoklama": "yoklama",
+        "gunluk": "gunluk",
+        "bakiye": "bakiye",
+        "guard": "guard",
+        "istatistik": "istatistik",
+        "yayin-ekle": "yayin-ekle",
+        "yayinlar": "yayinlar",
     }
     name = aliases.get(name, name)
     return name, match.group(3).strip()
@@ -698,8 +974,23 @@ def progress_bar(pct: int, width: int = 12) -> str:
     return "█" * filled + "░" * (width - filled)
 
 
+def similar_bots(bot_id: str, limit: int = 3) -> list[dict[str, Any]]:
+    bot = get_bot(bot_id)
+    if not bot:
+        return []
+    cat = _fold(bot.get("filter") or bot.get("category") or "")
+    pool = [dict(b) for b in OFFICIAL_BOTS + FEATURED_COMMUNITY_BOTS if b["id"] != bot_id]
+    same = [b for b in pool if cat and cat in _fold(b.get("filter") or b.get("category") or "")]
+    rest = [b for b in pool if b not in same]
+    out = (same + rest)[: max(1, min(limit, 6))]
+    for item in out:
+        item.pop("data_access", None)
+    return out
+
+
 def reset_runtime() -> None:
     """Testler için bellek durumunu temizler."""
     _muted.clear()
     _xp_cool.clear()
+    _xp_voice_cool.clear()
     _giveaways.clear()

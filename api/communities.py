@@ -96,8 +96,17 @@ def create_community(body: CreateBody, request: Request) -> dict:
 
 @router.post("/join")
 async def join_community(body: JoinBody, request: Request) -> dict:
-    joined = _call(store.join, effective_account(request.scope), body.invite_code)
+    account = effective_account(request.scope)
+    joined = _call(store.join, account, body.invite_code)
     await _notify(joined["id"])
+    try:
+        from api.bot_system import maybe_welcome_member, spawn as bot_spawn
+        from api.presence import get_hub
+
+        display = str((account or {}).get("name") or (account or {}).get("username") or "Üye")
+        bot_spawn(maybe_welcome_member(get_hub(), joined["id"], display))
+    except Exception:
+        pass
     return joined
 
 
@@ -110,8 +119,17 @@ def discover(request: Request) -> dict:
 
 @router.post("/{community_id}/join-public")
 async def join_public(community_id: str, request: Request) -> dict:
-    joined = _call(store.join_public, effective_account(request.scope), community_id)
+    account = effective_account(request.scope)
+    joined = _call(store.join_public, account, community_id)
     await _notify(joined["id"])
+    try:
+        from api.bot_system import maybe_welcome_member, spawn as bot_spawn
+        from api.presence import get_hub
+
+        display = str((account or {}).get("name") or (account or {}).get("username") or "Üye")
+        bot_spawn(maybe_welcome_member(get_hub(), joined["id"], display))
+    except Exception:
+        pass
     return joined
 
 

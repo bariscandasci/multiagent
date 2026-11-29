@@ -255,7 +255,7 @@
       .iso-bob, .iso-arm, .iso-screen, .role-dot { animation: none !important; }
     }
   </style>
-  <link rel="stylesheet" href="/style.css?v=20261129-12">
+  <link rel="stylesheet" href="/style.css?v=20261129-13">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Comic+Neue:wght@700&family=Orbitron:wght@700&family=Pacifico&family=Permanent+Marker&family=Press+Start+2P&family=Roboto+Mono:wght@700&family=UnifrakturCook:wght@700&display=swap">
 </head>
 <body data-mode="team" class="members-off">
@@ -1002,7 +1002,7 @@
         <section id="view-bots" class="hidden bots-stage" aria-label="Bot Sistemi">
           <header class="bots-bar">
             <div>
-              <p class="bots-kicker">BCD Bot Dizini</p>
+              <p class="bots-kicker">BCD Bot Mağazası</p>
               <h2>Bot Sistemi</h2>
             </div>
             <div class="bots-bar-actions">
@@ -1012,27 +1012,27 @@
           </header>
           <div class="bots-toolbar">
             <label class="bots-search">
-              <input id="bots-search" type="search" placeholder="Bot ara" aria-label="Bot ara" autocomplete="off">
+              <input id="bots-search" type="search" placeholder="Bot ara…" aria-label="Bot ara" autocomplete="off">
             </label>
-            <select id="bots-category" aria-label="Kategori">
-              <option value="">Tüm kategoriler</option>
-              <option value="Moderasyon">Moderasyon</option>
-              <option value="XP & Sıralama">XP & Sıralama</option>
-              <option value="Çekiliş">Çekiliş</option>
-              <option value="AI">AI</option>
-              <option value="Müzik">Müzik</option>
-              <option value="Ticket">Ticket</option>
-              <option value="Topluluk">Topluluk</option>
-            </select>
+            <div id="bots-filters" class="bots-filters" role="tablist" aria-label="Kategori filtreleri">
+              <button type="button" class="bots-filter is-on" data-filter="">Tümü</button>
+              <button type="button" class="bots-filter" data-filter="Moderasyon">Moderasyon</button>
+              <button type="button" class="bots-filter" data-filter="Müzik">Müzik</button>
+              <button type="button" class="bots-filter" data-filter="Seviye &amp; Ekonomi">Seviye &amp; Ekonomi</button>
+              <button type="button" class="bots-filter" data-filter="Destek &amp; Çekiliş">Destek &amp; Çekiliş</button>
+              <button type="button" class="bots-filter" data-filter="Yapay Zeka">Yapay Zeka</button>
+            </div>
           </div>
           <p id="bots-status" class="bots-status" role="status"></p>
           <div class="bots-section">
-            <h3>Resmi Sistem Botları</h3>
+            <h3>BCD Resmi Botları</h3>
+            <p class="bots-section-sub">BCD Ofis'in yaptığı ve çalıştırdığı botlar</p>
             <div id="bots-official-grid" class="bots-grid"></div>
           </div>
           <div class="bots-section">
-            <h3>Topluluk Botları</h3>
-            <div id="bots-community-grid" class="bots-grid"></div>
+            <h3>Topluluk &amp; AI Botları</h3>
+            <p class="bots-section-sub">Topluluk botları</p>
+            <div id="bots-community-grid" class="bots-grid bots-grid-rich"></div>
           </div>
         </section>
 
@@ -3335,43 +3335,69 @@
   </div>
   <!-- Bot Sistemi: detay / kurulum / oluştur / belgeler -->
   <div id="bot-detail-modal" class="bot-modal hidden" hidden role="dialog" aria-modal="true" aria-labelledby="bot-detail-name">
-    <div class="bot-modal-card">
+    <div class="bot-modal-card bot-detail-card">
       <div id="bot-detail-banner" class="bot-detail-banner"></div>
       <button id="bot-detail-close" class="bot-modal-close" type="button" aria-label="Kapat">×</button>
       <span id="bot-detail-icon" class="bot-detail-icon">🤖</span>
       <div class="bot-detail-body">
-        <h2 id="bot-detail-name">Bot</h2>
-        <span id="bot-detail-tag" class="bot-card-tag">Resmi Bot</span>
+        <div class="bot-detail-head">
+          <div>
+            <h2 id="bot-detail-name">Bot</h2>
+            <span id="bot-detail-tag" class="bot-card-tag">Resmi Bot</span>
+            <p id="bot-detail-servers" class="bot-detail-servers"></p>
+          </div>
+          <div class="bot-detail-actions">
+            <button id="bot-detail-add" class="bots-btn primary" type="button">Topluluğa ekle</button>
+            <button id="bot-detail-share" class="bots-btn" type="button" title="Bağlantıyı kopyala">Paylaş</button>
+          </div>
+        </div>
+        <h3>Genel Bakış</h3>
         <p id="bot-detail-desc" class="bot-detail-desc"></p>
         <h3>Komutlar</h3>
         <ul id="bot-detail-commands" class="bot-cmd-list"></ul>
-        <h3>İzinler</h3>
-        <ul id="bot-detail-perms" class="bot-perm-list"></ul>
+        <h3>İstenen İzinler</h3>
+        <ul id="bot-detail-perms" class="bot-perm-list bot-perm-grid"></ul>
+        <h3>Veri Erişimi &amp; Gizlilik</h3>
+        <div id="bot-detail-privacy" class="bot-privacy-grid"></div>
         <div id="bot-install-panel" class="bot-install-panel" hidden>
-          <p class="bots-kicker">Sunucu seç</p>
+          <p class="bots-kicker">Hangi sunucuya eklensin?</p>
           <div id="bot-install-list"></div>
           <p id="bot-install-note" class="bots-status" role="status"></p>
           <button id="bot-install-cancel" class="bots-btn" type="button">İptal</button>
         </div>
-        <button id="bot-detail-add" class="bots-btn primary bot-add-btn" type="button">Sunucuya Ekle</button>
+        <h3>Bunlar da ilgini çekebilir</h3>
+        <div id="bot-detail-similar" class="bot-similar-grid"></div>
       </div>
     </div>
   </div>
   <div id="bot-create-modal" class="bot-modal hidden" hidden role="dialog" aria-modal="true" aria-labelledby="bot-create-title">
     <div class="bot-modal-card bot-create-card">
       <button id="bot-create-close" class="bot-modal-close" type="button" aria-label="Kapat">×</button>
-      <h2 id="bot-create-title">Kendi botunu yap</h2>
-      <p class="bot-detail-desc">Özel komutlar, otomatik yanıtlar ve bot token’ı oluşturun. İsterseniz Topluluk Botları vitrininde yayınlayın.</p>
+      <h2 id="bot-create-title">Geliştirici Stüdyosu</h2>
+      <p class="bot-detail-desc">Kendi botunu oluştur: avatar, banner, sistem promptu, özel komutlar ve API token. Doğrudan sunucuna ekleyebilirsin.</p>
       <form id="bot-create-form" class="bot-create-form">
         <label>Bot adı<input id="bot-create-name" required maxlength="32" placeholder="Örn. MerhabaBot"></label>
-        <label>Avatar (emoji)<input id="bot-create-avatar" maxlength="8" placeholder="🤖" value="🤖"></label>
+        <div class="bot-create-row">
+          <label>Avatar (emoji)<input id="bot-create-avatar" maxlength="8" placeholder="🤖" value="🤖"></label>
+          <label>Banner (CSS gradyan)<input id="bot-create-banner" maxlength="120" placeholder="linear-gradient(135deg,#5865f2,#9b59b6)"></label>
+        </div>
         <label>Açıklama<textarea id="bot-create-desc" maxlength="400" rows="2" placeholder="Kısa açıklama"></textarea></label>
+        <label>Sistem promptu / kişilik<textarea id="bot-create-prompt" maxlength="800" rows="2" placeholder="Sen yardımcı bir topluluk asistanısın…"></textarea></label>
         <label>Özel komutlar <span class="hint">satır: /selam=Merhaba!</span>
           <textarea id="bot-create-commands" rows="3" placeholder="/selam=Merhaba dünyalı!"></textarea>
         </label>
         <label>Otomatik yanıtlar <span class="hint">satır: tetik=yanıt</span>
           <textarea id="bot-create-auto" rows="2" placeholder="yardım=Komutlar için /selam yazın"></textarea>
         </label>
+        <fieldset class="bot-create-perms">
+          <legend>İzinler</legend>
+          <label class="bot-check"><input type="checkbox" name="bot-perm" value="Mesaj gönder" checked> Mesaj gönder</label>
+          <label class="bot-check"><input type="checkbox" name="bot-perm" value="Mesaj geçmişini oku" checked> Mesaj geçmişini oku</label>
+          <label class="bot-check"><input type="checkbox" name="bot-perm" value="Tepki ekle" checked> Tepki ekle</label>
+          <label class="bot-check"><input type="checkbox" name="bot-perm" value="Sese bağlan"> Sese bağlan</label>
+          <label class="bot-check"><input type="checkbox" name="bot-perm" value="Dosya ekle"> Dosya ekle</label>
+          <label class="bot-check"><input type="checkbox" name="bot-perm" value="Kanal görüntüle" checked> Kanal görüntüle</label>
+        </fieldset>
         <label class="bot-check"><input id="bot-create-publish" type="checkbox"> Topluluk Botları vitrininde yayınla</label>
         <button class="bots-btn primary" type="submit">Bot oluştur &amp; token üret</button>
       </form>
@@ -3385,17 +3411,18 @@
       <div class="bot-docs-body">
         <h3>Komut önekleri</h3>
         <p>Metin kanallarında <code>/</code> veya <code>!</code> yazınca kurulu botların komutları önerilir.</p>
-        <h3>Resmi botlar</h3>
+        <h3>Canlı komutlar</h3>
         <ul>
-          <li><strong>BCD Mod</strong> — <code>/temizle</code>, <code>/uyar</code>, <code>/sustur</code></li>
-          <li><strong>BCD Seviye</strong> — mesaj XP, <code>/seviye</code>, <code>/sıralama</code></li>
-          <li><strong>BCD Çekiliş</strong> — <code>/çekiliş &lt;süre&gt; &lt;ödül&gt;</code></li>
-          <li><strong>BCD AI Asistan</strong> — <code>/sor</code> veya <code>@AI Asistan</code></li>
+          <li><strong>BCD Mod</strong> — <code>/sil</code>, <code>/uyar</code>, <code>/sustur</code></li>
+          <li><strong>BCD Seviye</strong> — mesaj/ses XP, <code>/seviye</code>, <code>/siralama</code></li>
+          <li><strong>BCD Çekiliş</strong> — <code>/cekilis &lt;süre&gt; &lt;ödül&gt;</code></li>
+          <li><strong>BCD Destek</strong> — <code>/ticket-kur</code> panel + butonla kanal</li>
+          <li><strong>BCD AI Studio</strong> — <code>/sor</code>, <code>/ozet</code>, <code>@AI Asistan</code></li>
         </ul>
         <h3>Özel bot</h3>
-        <p>«Kendi botunu yap» ile komut = yanıt kuralları tanımlayın; üretilen token’ı güvenli saklayın. Yayınlayınca Topluluk Botları grid’inde görünür.</p>
+        <p>«Kendi botunu yap» ile sistem promptu, komut = yanıt kuralları ve izinler tanımlayın; üretilen webhook/API token’ı güvenli saklayın.</p>
         <h3>Kurulum</h3>
-        <p>Bot kartından «Sunucuya Ekle» → yönetici olduğunuz sunucuyu seçin. Bot üye listesinde BOT rozetiyle görünür ve kanala katılım mesajı düşer.</p>
+        <p>Bot kartından «Topluluğa ekle» → yönetici olduğunuz sunucuyu seçin. Bot kanala katılım mesajı düşer ve komutlar anında çalışır.</p>
       </div>
     </div>
   </div>
@@ -3417,7 +3444,7 @@
   <script src="/appsettings.js?v=20261129-12"></script>
   <script src="/account.js?v=20261129-07"></script>
   <script src="/profilecard.js?v=20261129-07"></script>
-  <script src="/bots.js?v=20261128-1"></script>
+  <script src="/bots.js?v=20261129-13"></script>
   <script src="/minigames.js?v=20261128-3"></script>
   <script type="module" src="/office.js?v=20261129-02"></script>
   <script src="/app.js?v=20261129-09"></script>
