@@ -576,6 +576,7 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
         user_api_router,
     )
     from api.social import router as social_router
+    from api.feed import router as feed_router
 
     app.include_router(account_router)
     app.include_router(connections_router)
@@ -586,6 +587,7 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     app.include_router(auth_oauth_router)
     app.include_router(communities_router)
     app.include_router(social_router)
+    app.include_router(feed_router)
     app.include_router(bots_router)
     runner = orchestrator or get_orchestrator()
     try:
@@ -695,6 +697,10 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     @app.get("/social.js", include_in_schema=False)
     def social_client() -> FileResponse:
         return FileResponse(ROOT / "static" / "social.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
+    @app.get("/feed.js", include_in_schema=False)
+    def feed_client() -> FileResponse:
+        return FileResponse(ROOT / "static" / "feed.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
 
     @app.get("/communities.js", include_in_schema=False)
     def communities_script() -> FileResponse:

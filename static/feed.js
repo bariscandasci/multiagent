@@ -1,0 +1,583 @@
+(function () {
+  // Akış & Keşfet: 3 sütunlu sosyal medya görünümü.
+  const TOPICS = ["Teknoloji", "Yazılım", "Oyun", "Müzik", "Eğitim", "Mizah", "Tasarım", "3D Ofis", "Spor", "Bilim"];
+  const state = {
+    tab: "all",
+    sort: "new",
+    topic: "",
+    posts: [],
+    suggestions: { users: [], servers: [], topics: TOPICS },
+    panel: "feed",
+    newestSeen: "",
+    pendingNew: 0,
+    me: "",
+  };
+  let pollTimer = 0;
+  let mediaAttachment = "";
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (Array.isArray(text)) text.forEach((child) => { if (child) node.append(child); });
+    else if (text instanceof Node) node.append(text);
+    else if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  async function api(path, options) {
+    const init = Object.assign({ credentials: "same-origin" }, options || {});
+    if (init.body && typeof init.body !== "string" && !(init.body instanceof FormData)) {
+      init.body = JSON.stringify(init.body);
+      init.headers = Object.assign({ "content-type": "application/json" }, init.headers || {});
+    }
+    const response = await fetch(path, init);
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(body.detail || "İşlem yapılamadı.");
+    return body;
+  }
+
+  function toast(msg) {
+    if (window.bcdToast) window.bcdToast(msg, "success");
+  }
+
+  function timeAgo(iso) {
+    if (!iso) return "";
+    const t = Date.parse(iso);
+    if (!t) return iso;
+    const sec = Math.max(0, Math.floor((Date.now() - t) / 1000));
+    if (sec < 60) return "az önce";
+    if (sec < 3600) return Math.floor(sec / 60) + " dk";
+    if (sec < 86400) return Math.floor(sec / 3600) + " sa";
+    return Math.floor(sec / 86400) + " g";
+  }
+
+  function avatarNode(person) {
+    const face = el("span", "avatar feed-avatar");
+    if (window.bcdAvatar) window.bcdAvatar(face, { name: person.name || person.username, avatarUrl: person.avatar });
+    else face.textContent = String(person.name || person.username || "?").charAt(0).toUpperCase();
+    return face;
+  }
+
+  function setPanel(name) {
+    state.panel = name;
+    document.querySelectorAll("[data-feed-nav]").forEach((btn) => {
+      btn.classList.toggle("is-on", btn.dataset.feedNav === name);
+    });
+    const notes = document.getElementById("feed-notes-panel");
+    const main = document.getElementById("feed-main-col");
+    if (notes) notes.hidden = name !== "notes";
+    if (main) main.hidden = name === "notes";
+    if (name === "notes") loadNotes();
+    if (name === "feed" || name === "mine") {
+      state.tab = name === "mine" ? "mine" : "all";
+      refresh();
+    }
+    if (name === "communities" && window.showView) {
+      window.showView("discover");
+      document.querySelectorAll("[data-discover-tab]").forEach((b) => {
+        const on = b.dataset.discoverTab === "communities";
+        b.classList.toggle("is-on", on);
+      });
+      const body = document.getElementById("discover-body");
+      const themes = document.getElementById("discover-themes");
+      if (body) body.hidden = false;
+      if (themes) themes.hidden = true;
+      if (window.bcdLoadDiscover) window.bcdLoadDiscover();
+    }
+    if (name === "themes" && window.showView) {
+      window.showView("discover");
+      document.querySelectorAll("[data-discover-tab]").forEach((b) => {
+        const on = b.dataset.discoverTab === "themes";
+        b.classList.toggle("is-on", on);
+      });
+      const body = document.getElementById("discover-body");
+      const themes = document.getElementById("discover-themes");
+      if (body) body.hidden = true;
+      if (themes) themes.hidden = false;
+      if (window.bcdPaintThemes) window.bcdPaintThemes();
+    }
+    if (name === "bots" && window.showView) window.showView("bots");
+  }
+
+  function paintComposerTopics() {
+    const wrap = document.getElementById("feed-topic-picker");
+    if (!wrap) return;
+    wrap.replaceChildren();
+    TOPICS.slice(0, 7).forEach((topic) => {
+      const btn = el("button", "feed-topic-chip", "#" + topic);
+      btn.type = "button";
+      btn.dataset.topic = topic;
+      btn.addEventListener("click", () => {
+        wrap.querySelectorAll(".feed-topic-chip").forEach((n) => n.classList.remove("is-on"));
+        btn.classList.add("is-on");
+      });
+      wrap.append(btn);
+    });
+  }
+
+  function selectedComposerTopic() {
+    const on = document.querySelector("#feed-topic-picker .feed-topic-chip.is-on");
+    return on ? on.dataset.topic : "";
+  }
+
+  function paintSideTopics() {
+    const grid = document.getElementById("feed-topics-grid");
+    if (!grid) return;
+    grid.replaceChildren();
+    (state.suggestions.topics || TOPICS).forEach((topic) => {
+      const btn = el("button", "feed-side-topic" + (state.topic === topic ? " is-on" : ""), topic);
+      btn.type = "button";
+      btn.addEventListener("click", () => {
+        state.topic = state.topic === topic ? "" : topic;
+        paintSideTopics();
+        refresh();
+      });
+      grid.append(btn);
+    });
+  }
+
+  function paintSuggestions() {
+    const servers = document.getElementById("feed-suggested-servers");
+    const users = document.getElementById("feed-suggested-users");
+    if (servers) {
+      servers.replaceChildren();
+      (state.suggestions.servers || []).forEach((server) => {
+        const row = el("div", "feed-suggest-row");
+        const icon = el("span", "feed-server-icon");
+        if (server.icon && /^att-/.test(server.icon)) {
+          const img = el("img");
+          img.src = "/api/attachments/" + server.icon;
+          img.alt = "";
+          icon.append(img);
+        } else icon.textContent = String(server.name || "?").charAt(0).toUpperCase();
+        const meta = el("div", "feed-suggest-meta");
+        const name = el("strong", "", server.name || "Topluluk");
+        if (server.verified) name.append(el("em", "feed-verified", "✓"));
+        meta.append(name);
+        meta.append(el("span", "", (server.online || 0) + " çevrimiçi · " + (server.members || 0) + " üye"));
+        const join = el("button", "feed-join-btn", server.joined ? "Açık" : "Katıl");
+        join.type = "button";
+        join.disabled = Boolean(server.joined || server.example);
+        join.title = server.example ? "Örnek vitrin kartı" : "";
+        join.addEventListener("click", async () => {
+          if (server.example || !server.id) return toast("Bu bir örnek vitrin kartı.");
+          try {
+            if (server.joined) {
+              if (window.bcdCommunities) await window.bcdCommunities.select(server.id);
+              if (window.showView) window.showView("channels");
+              return;
+            }
+            await api("/api/communities/" + encodeURIComponent(server.id) + "/join-public", { method: "POST" });
+            toast(server.name + " topluluğuna katıldınız.");
+            if (window.bcdCommunities) {
+              await window.bcdCommunities.refresh();
+              await window.bcdCommunities.select(server.id);
+            }
+            if (window.showView) window.showView("channels");
+          } catch (error) {
+            toast(error.message);
+          }
+        });
+        row.append(icon, meta, join);
+        servers.append(row);
+      });
+    }
+    if (users) {
+      users.replaceChildren();
+      (state.suggestions.users || []).forEach((user) => {
+        const row = el("div", "feed-suggest-row");
+        row.append(avatarNode(user));
+        const meta = el("div", "feed-suggest-meta");
+        meta.append(el("strong", "", user.name || user.username));
+        meta.append(el("span", "", user.bio || user.title || "@" + user.username));
+        const follow = el("button", "feed-follow-btn" + (user.following ? " is-on" : ""), user.following ? "Takip ediliyor" : "+ Takip et");
+        follow.type = "button";
+        follow.addEventListener("click", async () => {
+          try {
+            if (user.following) {
+              await api("/api/feed/follow/" + encodeURIComponent(user.username), { method: "DELETE" });
+              user.following = false;
+            } else {
+              await api("/api/feed/follow/" + encodeURIComponent(user.username), { method: "POST" });
+              user.following = true;
+            }
+            paintSuggestions();
+            paintFeed();
+          } catch (error) { toast(error.message); }
+        });
+        row.append(meta, follow);
+        users.append(row);
+      });
+    }
+  }
+
+  function mediaBlock(post) {
+    if (!post.media_url) return null;
+    if (post.media_kind === "video" || /\.(mp4|webm)(\?|$)/i.test(post.media_url)) {
+      const video = el("video", "feed-media");
+      video.src = post.media_url;
+      video.controls = true;
+      return video;
+    }
+    const img = el("img", "feed-media");
+    img.src = post.media_url;
+    img.alt = "";
+    img.loading = "lazy";
+    img.addEventListener("click", () => openLightbox(post.media_url));
+    return img;
+  }
+
+  function openLightbox(url) {
+    const overlay = el("div", "feed-lightbox");
+    const img = el("img");
+    img.src = url;
+    overlay.append(img);
+    overlay.addEventListener("click", () => overlay.remove());
+    document.body.append(overlay);
+  }
+
+  function youtubeEmbed(url) {
+    const m = String(url || "").match(/(?:youtu\.be\/|v=)([\w-]{6,})/);
+    if (!m) return null;
+    const frame = el("iframe", "feed-yt");
+    frame.src = "https://www.youtube.com/embed/" + m[1];
+    frame.allow = "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture";
+    frame.allowFullscreen = true;
+    frame.title = "YouTube";
+    return frame;
+  }
+
+  function inviteCard(post) {
+    if (!post.invite_code && !post.community_id) return null;
+    const card = el("div", "feed-invite-card");
+    card.append(el("strong", "", "Topluluk daveti"));
+    card.append(el("p", "", post.invite_code ? ("Kod: " + post.invite_code) : "Herkese açık topluluğa katıl"));
+    const btn = el("button", "feed-join-btn", "Katıl");
+    btn.type = "button";
+    btn.addEventListener("click", async () => {
+      try {
+        if (post.invite_code) {
+          const joined = await api("/api/communities/join", { method: "POST", body: { invite_code: post.invite_code } });
+          if (window.bcdCommunities) {
+            await window.bcdCommunities.refresh();
+            await window.bcdCommunities.select(joined.id);
+          }
+        } else if (post.community_id) {
+          await api("/api/communities/" + encodeURIComponent(post.community_id) + "/join-public", { method: "POST" });
+          if (window.bcdCommunities) {
+            await window.bcdCommunities.refresh();
+            await window.bcdCommunities.select(post.community_id);
+          }
+        }
+        if (window.showView) window.showView("channels");
+      } catch (error) { toast(error.message); }
+    });
+    card.append(btn);
+    return card;
+  }
+
+  function postCard(post) {
+    const card = el("article", "feed-card");
+    card.dataset.id = post.id;
+    const head = el("header", "feed-card-head");
+    head.append(avatarNode(post.author || {}));
+    const who = el("div", "feed-card-who");
+    who.append(el("strong", "", (post.author && post.author.name) || "Üye"));
+    who.append(el("span", "", "@" + ((post.author && post.author.username) || "?") + " · " + timeAgo(post.created_at)));
+    head.append(who);
+    if (post.topic) head.append(el("em", "feed-badge", "#" + post.topic));
+    const follow = el("button", "feed-follow-btn" + (post.following_author ? " is-on" : ""), post.following_author ? "Takip ediliyor" : "+ Takip et");
+    follow.type = "button";
+    follow.addEventListener("click", async () => {
+      const u = post.author && post.author.username;
+      if (!u) return;
+      try {
+        if (post.following_author) await api("/api/feed/follow/" + encodeURIComponent(u), { method: "DELETE" });
+        else await api("/api/feed/follow/" + encodeURIComponent(u), { method: "POST" });
+        post.following_author = !post.following_author;
+        paintFeed();
+        loadSuggestions();
+      } catch (error) { toast(error.message); }
+    });
+    head.append(follow);
+    card.append(head);
+    if (post.text) card.append(el("p", "feed-card-text", post.text));
+    const media = mediaBlock(post);
+    if (media) card.append(media);
+    if (post.link_url) {
+      const yt = youtubeEmbed(post.link_url);
+      if (yt) card.append(yt);
+      else {
+        const link = el("a", "feed-link-card", post.link_url);
+        link.href = post.link_url;
+        link.target = "_blank";
+        link.rel = "noopener";
+        card.append(link);
+      }
+    }
+    const inv = inviteCard(post);
+    if (inv) card.append(inv);
+
+    const bar = el("div", "feed-card-bar");
+    const like = el("button", "feed-action" + (post.liked ? " is-on" : ""), "♥ " + (post.likes || 0));
+    like.type = "button";
+    like.addEventListener("click", async () => {
+      try {
+        const result = await api("/api/feed/" + encodeURIComponent(post.id) + "/like", { method: "POST" });
+        post.liked = result.liked;
+        post.likes = result.likes;
+        like.textContent = "♥ " + post.likes;
+        like.classList.toggle("is-on", post.liked);
+      } catch (error) { toast(error.message); }
+    });
+    const comment = el("button", "feed-action", "💬 " + (post.comments || 0));
+    comment.type = "button";
+    const share = el("button", "feed-action", "↗ Paylaş");
+    share.type = "button";
+    share.addEventListener("click", async () => {
+      const url = location.origin + "/app?feed=" + encodeURIComponent(post.id);
+      try {
+        await navigator.clipboard.writeText(url);
+        toast("Bağlantı kopyalandı.");
+      } catch (_) { toast(url); }
+    });
+    const views = el("span", "feed-views", "👁 " + (post.views || 0));
+    bar.append(like, comment, share, views);
+    card.append(bar);
+
+    const thread = el("div", "feed-comments");
+    thread.hidden = true;
+    const list = el("div", "feed-comment-list");
+    const form = el("form", "feed-comment-form");
+    const input = el("input");
+    input.type = "text";
+    input.maxLength = 1000;
+    input.placeholder = "Yorum yaz…";
+    input.required = true;
+    const send = el("button", "", "Gönder");
+    send.type = "submit";
+    form.append(input, send);
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      try {
+        const created = await api("/api/feed/" + encodeURIComponent(post.id) + "/comments", {
+          method: "POST",
+          body: { text: input.value },
+        });
+        input.value = "";
+        post.comments = (post.comments || 0) + 1;
+        comment.textContent = "💬 " + post.comments;
+        list.append(renderComment(created));
+      } catch (error) { toast(error.message); }
+    });
+    thread.append(list, form);
+    comment.addEventListener("click", async () => {
+      thread.hidden = !thread.hidden;
+      if (!thread.hidden && !list.childElementCount) {
+        try {
+          const body = await api("/api/feed/" + encodeURIComponent(post.id) + "/comments");
+          list.replaceChildren(...(body.comments || []).map(renderComment));
+        } catch (error) { toast(error.message); }
+      }
+    });
+    card.append(thread);
+
+    card.addEventListener("mouseenter", () => {
+      api("/api/feed/" + encodeURIComponent(post.id) + "/view", { method: "POST" }).then((r) => {
+        post.views = r.views;
+        views.textContent = "👁 " + post.views;
+      }).catch(() => {});
+    }, { once: true });
+
+    return card;
+  }
+
+  function renderComment(row) {
+    const item = el("div", "feed-comment");
+    item.append(avatarNode(row.author || {}));
+    const body = el("div");
+    body.append(el("strong", "", (row.author && row.author.name) || "Üye"));
+    body.append(el("p", "", row.text || ""));
+    item.append(body);
+    return item;
+  }
+
+  function paintFeed() {
+    const list = document.getElementById("feed-list");
+    if (!list) return;
+    if (!state.posts.length) {
+      list.replaceChildren(el("p", "feed-empty", "Henüz gönderi yok. İlk paylaşımı sen yap!"));
+      return;
+    }
+    list.replaceChildren(...state.posts.map(postCard));
+  }
+
+  function paintTabs() {
+    document.querySelectorAll("[data-feed-tab]").forEach((btn) => {
+      btn.classList.toggle("is-on", btn.dataset.feedTab === state.tab);
+    });
+    document.querySelectorAll("[data-feed-sort]").forEach((btn) => {
+      btn.classList.toggle("is-on", btn.dataset.feedSort === state.sort);
+    });
+  }
+
+  async function refresh() {
+    paintTabs();
+    try {
+      const body = await api("/api/feed?tab=" + encodeURIComponent(state.tab)
+        + "&sort=" + encodeURIComponent(state.sort)
+        + (state.topic ? "&topic=" + encodeURIComponent(state.topic) : ""));
+      state.posts = body.posts || [];
+      if (state.posts[0]) state.newestSeen = state.posts[0].created_at;
+      state.pendingNew = 0;
+      const pill = document.getElementById("feed-new-pill");
+      if (pill) pill.hidden = true;
+      paintFeed();
+    } catch (error) {
+      const list = document.getElementById("feed-list");
+      if (list) list.replaceChildren(el("p", "feed-empty", error.message));
+    }
+  }
+
+  async function loadSuggestions() {
+    try {
+      state.suggestions = await api("/api/feed/meta/suggestions");
+      paintSideTopics();
+      paintSuggestions();
+    } catch (_) {
+      paintSideTopics();
+    }
+  }
+
+  async function loadNotes() {
+    const area = document.getElementById("feed-notes-text");
+    if (!area) return;
+    try {
+      const body = await api("/api/feed/meta/notes");
+      area.value = body.text || "";
+    } catch (error) {
+      area.placeholder = error.message;
+    }
+  }
+
+  async function publish() {
+    const input = document.getElementById("feed-composer-text");
+    const link = document.getElementById("feed-link-url");
+    if (!input) return;
+    try {
+      const post = await api("/api/feed", {
+        method: "POST",
+        body: {
+          text: input.value,
+          topic: selectedComposerTopic(),
+          media_url: mediaAttachment,
+          media_kind: mediaAttachment ? "image" : "",
+          link_url: (link && link.value) || "",
+        },
+      });
+      input.value = "";
+      if (link) link.value = "";
+      mediaAttachment = "";
+      const preview = document.getElementById("feed-media-preview");
+      if (preview) { preview.hidden = true; preview.replaceChildren(); }
+      state.posts.unshift(post);
+      paintFeed();
+      toast("Gönderi paylaşıldı.");
+    } catch (error) { toast(error.message); }
+  }
+
+  async function uploadMedia(file) {
+    const form = new FormData();
+    form.append("file", file, file.name);
+    const body = await api("/api/attachments", { method: "POST", body: form });
+    mediaAttachment = body.id;
+    const preview = document.getElementById("feed-media-preview");
+    if (preview) {
+      preview.hidden = false;
+      preview.replaceChildren();
+      const img = el("img");
+      img.src = "/api/attachments/" + body.id;
+      preview.append(img);
+    }
+  }
+
+  function pollNew() {
+    if (document.body.dataset.view !== "feed") return;
+    api("/api/feed?tab=" + encodeURIComponent(state.tab) + "&sort=new"
+      + (state.topic ? "&topic=" + encodeURIComponent(state.topic) : ""))
+      .then((body) => {
+        const newest = (body.posts && body.posts[0] && body.posts[0].created_at) || "";
+        if (newest && state.newestSeen && newest > state.newestSeen) {
+          state.pendingNew = (body.posts || []).filter((p) => p.created_at > state.newestSeen).length;
+          const pill = document.getElementById("feed-new-pill");
+          if (pill && state.pendingNew) {
+            pill.hidden = false;
+            pill.textContent = "↑ Yeni gönderileri göster (" + state.pendingNew + ")";
+          }
+        }
+      })
+      .catch(() => {});
+  }
+
+  function bind() {
+    paintComposerTopics();
+    document.querySelectorAll("[data-feed-nav]").forEach((btn) => {
+      btn.addEventListener("click", () => setPanel(btn.dataset.feedNav));
+    });
+    document.querySelectorAll("[data-feed-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.tab = btn.dataset.feedTab;
+        if (state.tab === "discover") state.topic = state.topic || "";
+        refresh();
+      });
+    });
+    document.querySelectorAll("[data-feed-sort]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.sort = btn.dataset.feedSort;
+        refresh();
+      });
+    });
+    document.getElementById("feed-refresh")?.addEventListener("click", refresh);
+    document.getElementById("feed-new-pill")?.addEventListener("click", refresh);
+    document.getElementById("feed-publish")?.addEventListener("click", publish);
+    document.getElementById("feed-media-btn")?.addEventListener("click", () => {
+      document.getElementById("feed-media-input")?.click();
+    });
+    document.getElementById("feed-media-input")?.addEventListener("change", async (event) => {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      try { await uploadMedia(file); } catch (error) { toast(error.message); }
+      event.target.value = "";
+    });
+    document.getElementById("feed-emoji-btn")?.addEventListener("click", () => {
+      const input = document.getElementById("feed-composer-text");
+      if (!input) return;
+      input.value += " 😊";
+      input.focus();
+    });
+    document.getElementById("feed-notes-save")?.addEventListener("click", async () => {
+      const area = document.getElementById("feed-notes-text");
+      try {
+        await api("/api/feed/meta/notes", { method: "PUT", body: { text: area.value } });
+        toast("Notlar kaydedildi.");
+      } catch (error) { toast(error.message); }
+    });
+  }
+
+  window.bcdFeed = {
+    show() {
+      setPanel(state.panel === "notes" ? "notes" : (state.tab === "mine" ? "mine" : "feed"));
+      if (state.panel !== "notes") refresh();
+      loadSuggestions();
+      if (pollTimer) window.clearInterval(pollTimer);
+      pollTimer = window.setInterval(pollNew, 20000);
+    },
+    open() {
+      if (window.showView) window.showView("feed");
+    },
+    refresh,
+  };
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bind);
+  else bind();
+})();
