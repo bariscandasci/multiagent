@@ -149,7 +149,7 @@ def test_virtual_office_tab_is_on_the_home_page():
     assert "Kamerayı Sıfırla" in page
     assert "Sunum Ekranı" in page
     assert 'src="/sharepop.js?v=20261128-2"' in page
-    assert 'src="/office.js?v=20261129-27"' in page
+    assert 'src="/office.js?v=20261129-28"' in page
     assert 'src="/minigames.js?v=20261128-3"' in page
     assert 'src="/bots.js?v=20261128-1"' in page
     assert "YÖNETİM" in page

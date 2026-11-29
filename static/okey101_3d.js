@@ -367,11 +367,10 @@ export function createOkey101Rack(ctx) {
 
   function resolveTarget(event) {
     const el = document.elementFromPoint(event.clientX, event.clientY);
-    if (el && el.closest) {
-      if (el.closest("[data-drop='discard']")) return { kind: "discard" };
-      const meld = el.closest(".o101-meld");
-      if (meld) return { kind: "meld", owner: meld.dataset.owner, index: Number(meld.dataset.index) };
-      if (el !== canvas && el.closest(".o101-seat, .o101-toolbar, .o101-bar")) return null;
+    if (el && el !== canvas && callbacks.resolveDom) {
+      const hit = callbacks.resolveDom(el);
+      if (hit === false) return null; // katman öğesi üstünde ama geçerli hedef değil
+      if (hit) return hit;
     }
     if (!setRay(event)) return null;
     const index = slotAtRay();

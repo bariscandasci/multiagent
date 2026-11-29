@@ -63,6 +63,7 @@
     '        <button type="button" id="okey-btn-bots" hidden>Bot Ekle</button>',
     '        <button type="button" id="okey-btn-indicator">Gösterge Göster</button>',
     '        <button type="button" id="okey-btn-finish">Bitir</button>',
+    '        <button type="button" id="okey-btn-view" hidden>Eski Istaka</button>',
     '        <button type="button" id="okey-btn-leave">Masadan Kalk</button>',
     "      </div>",
     "    </div>",
@@ -550,6 +551,120 @@
       : ("Sıra: " + (((state.players || [])[state.turn] || {}).name || "—") + timerText);
   }
 
+  // ---- Ortak 3D ıstaka (static/okey101_3d.js): kamera oturma açısında, taşlar 3D; kenarlar ince 2D katman ----
+  let rackMode = false;
+  let preferLegacy = false;
+  let lastDragAt = 0;
+  let lastDrop = null;
+  const rack3d = () => window.bcdOkey101Rack || null;
+
+  function rackCanDiscard() {
+    const st = states[activeTable];
+    return Boolean(st && st.phase === "play" && st.turn === st.you && (st.public || {}).turn_phase === "discard");
+  }
+
+  function clearRackMarks() {
+    document.querySelectorAll("#okey-board .is-drop-target").forEach((n) => n.classList.remove("is-drop-target"));
+  }
+
+  const rackCallbacks = {
+    canStart: () => Boolean(states[activeTable]) && states[activeTable].phase === "play",
+    onBegin: (id) => {
+      lastDragAt = Date.now();
+      selectedTileId = id;
+    },
+    onHover: (target) => {
+      clearRackMarks();
+      if (target && target.kind === "discard") okeyDiscSE.classList.add("is-drop-target");
+      else if (target && target.kind === "finish") okeyFinishZone.classList.add("is-drop-target");
+    },
+    onDrop: (id, target) => {
+      lastDragAt = Date.now();
+      lastDrop = { id, target };
+      clearRackMarks();
+      if (target && target.kind === "discard") {
+        discardTile(id);
+      } else if (target && target.kind === "finish") {
+        requestFinish(id);
+      } else if (target && target.kind === "slot") {
+        const from = rackSlots.findIndex((t) => t && t.id === id);
+        if (from >= 0 && from !== target.index) {
+          insertTileAt(from, target.index);
+          persistRack();
+          playTileClick();
+        }
+      }
+      paintOkeyBoard();
+    },
+    onCancel: () => { clearRackMarks(); paintOkeyBoard(); },
+    resolveDom: (el) => {
+      if (el.closest("#okey-disc-se")) return { kind: "discard" };
+      if (el.closest("#okey-finish-zone")) return { kind: "finish" };
+      return el.closest(".okey-corner, .okey-center, .okey-toolbar, .okey-self-meta") ? false : null;
+    },
+    onDouble: (id) => {
+      if (Date.now() - lastDragAt > 700) discardTile(id);
+    },
+  };
+
+  function enableRackMode() {
+    if (rackMode) return true;
+    const r = rack3d();
+    if (preferLegacy || !r || !r.available() || !r.mount()) return false;
+    r.setCallbacks(rackCallbacks);
+    rackMode = true;
+    okeyBoard.classList.add("is-rack3d");
+    document.body.classList.add("is-okey-rack3d");
+    lastPlaySyncSig = "";
+    return true;
+  }
+
+  function disableRackMode() {
+    if (!rackMode) return;
+    rackMode = false;
+    const r = rack3d();
+    if (r) {
+      r.cancelDrag();
+      r.unmount();
+    }
+    okeyBoard.classList.remove("is-rack3d");
+    document.body.classList.remove("is-okey-rack3d");
+    clearRackMarks();
+    lastPlaySyncSig = "";
+  }
+
+  function paintRackOverlay(state) {
+    const ring = seatRing(state);
+    const pub = state.public || {};
+    const myTurn = state.turn === state.you;
+    const phase = pub.turn_phase || "";
+    const canDraw = myTurn && phase === "draw";
+    const chips = { top: ring.top, right: ring.right, left: ring.left, you: ring.you };
+    Object.keys(chips).forEach((rel) => {
+      paintSeatChip(okeyBoard.querySelector('.okey-seat-chip[data-rel="' + rel + '"]'), state, chips[rel]);
+    });
+    paintDiscardPile(okeyDiscNW, state, ring.top, null);
+    paintDiscardPile(okeyDiscNE, state, ring.right, null);
+    const leftPile = ((pub.discards || {})[String(ring.left)] || []);
+    paintDiscardPile(okeyDiscSW, state, ring.left, { takeable: canDraw && leftPile.length > 0 });
+    paintDiscardPile(okeyDiscSE, state, ring.you, null);
+    okeyDiscSW.disabled = !(canDraw && leftPile.length > 0);
+    okeyBoard.querySelector(".okey-corner-sw").classList.toggle("is-hot", canDraw && leftPile.length > 0);
+    okeyBoard.querySelector(".okey-corner-se").classList.toggle("is-hot", rackCanDiscard());
+    okeyStock.classList.toggle("is-hot", canDraw);
+    okeyStock.disabled = !canDraw;
+    const left = okeyStock.querySelector("strong");
+    if (left) left.textContent = String(pub.stock_left != null ? pub.stock_left : "");
+    okeyIndicator.innerHTML = pub.indicator ? tileHtml(pub.indicator) : "";
+    okeyFinishZone.disabled = !rackCanDiscard();
+    const viewBtn = document.getElementById("okey-btn-view");
+    if (viewBtn) {
+      const can = Boolean(rack3d() && rack3d().available());
+      viewBtn.hidden = !can && !preferLegacy;
+      viewBtn.textContent = preferLegacy ? "Yeni Istaka" : "Eski Istaka";
+    }
+  }
+
   function paintOkeyBoard() {
     const state = states[activeTable];
     if (!state || !isOkeyKind(state) || state.phase !== "play") {
@@ -575,12 +690,21 @@
     const deal = Number((state.public && state.public.deal_seq) || state.deal_seq || 0);
     const seatKey = slotKey + ":" + String(state.you != null ? state.you : 0) + ":d" + deal + ":v25";
     if (typeof window.bcdSitAtGameTable === "function" && seatedForTable !== seatKey) {
+      disableRackMode();
       window.bcdSitAtGameTable(slotKey, state.you != null ? state.you : 0);
       seatedForTable = seatKey;
     }
+    if (!rackMode) enableRackMode();
     if (typeof window.bcdLockTableControls === "function") window.bcdLockTableControls(true);
 
     syncRackFromHand(state, false);
+    if (rackMode) {
+      paintRackOverlay(state);
+      rack3d().setRack(rackSlots, (state.public || {}).okey || null, null);
+    } else {
+      const viewBtn = document.getElementById("okey-btn-view");
+      if (viewBtn) viewBtn.hidden = !(rack3d() && rack3d().available()) && !preferLegacy;
+    }
     if (typeof window.bcdSyncGamePlay === "function") {
       const pubSync = state.public || {};
       const playSig = [
@@ -589,10 +713,11 @@
         rackSlots.map((t) => (t && t.id) || "").join(","),
         JSON.stringify(pubSync.discards || {}),
         ((pubSync.opens || []).length),
+        rackMode ? "r" : "l",
       ].join("|");
       if (playSig !== lastPlaySyncSig) {
         lastPlaySyncSig = playSig;
-        window.bcdSyncGamePlay(Object.assign({}, state, { rack: rackSlots.slice() }), slotKey);
+        window.bcdSyncGamePlay(Object.assign({}, state, { rack: rackSlots.slice(), rack3d: rackMode }), slotKey);
       }
     }
     const pub = state.public || {};
@@ -936,6 +1061,7 @@
   function paintHud() {
     const state = states[activeTable];
     if (state && state.kind === "okey101") return; // tam ekran masa (okey101.js) kendi arayüzünü çizer
+    if (!state || state.phase !== "play") disableRackMode();
     if (!state) {
       showHud(false);
       okeyBoard.hidden = true;
@@ -1076,6 +1202,7 @@
   }
 
   function leavePlay() {
+    disableRackMode();
     if (window.bcdOkey101) window.bcdOkey101.close();
     if (activeTable) send({ type: "game", action: "leave", table_id: activeTable });
     showHud(false);
@@ -1111,6 +1238,13 @@
   document.getElementById("okey-btn-discard")?.addEventListener("click", () => discardTile(selectedTileId));
   document.getElementById("okey-btn-finish").addEventListener("click", () => requestFinish());
   document.getElementById("okey-btn-leave").addEventListener("click", leavePlay);
+  document.getElementById("okey-btn-view")?.addEventListener("click", () => {
+    preferLegacy = !preferLegacy;
+    if (preferLegacy) disableRackMode();
+    lastPlaySyncSig = "";
+    paintOkeyBoard();
+  });
+  window.bcdOkeyRack = { mode: () => (rackMode ? "rack3d" : "legacy"), debug: () => ({ lastDrop, st: (states[activeTable] ? { turn: states[activeTable].turn, you: states[activeTable].you, ph: (states[activeTable].public || {}).turn_phase, hand: (states[activeTable].hand || []).length, disc: (states[activeTable].public || {}).discards } : null), rackSlots: rackSlots.map((t) => (t && t.id) || null), selectedTileId }) };
   document.getElementById("okey-btn-bots")?.addEventListener("click", () => {
     send({ type: "game", action: "add_bot", table_id: activeTable });
   });
@@ -1149,6 +1283,7 @@
   window.bcdGameOpen = (tableId) => beginPlay(tableId);
   window.bcdOpenTableSetup = openSetup;
   window.bcdOnLeaveGameTable = () => {
+    disableRackMode();
     if (activeTable) send({ type: "game", action: "leave", table_id: activeTable });
     showHud(false);
     okeyBoard.hidden = true;

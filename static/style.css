@@ -2173,6 +2173,33 @@ body.is-okey-hud .game-leave-table {
   backdrop-filter: blur(8px);
   pointer-events: auto;
 }
+/* Ortak 3D ıstaka (okey101_3d.js): kenarlar ince, şeffaf 2D katman; alt %40 3D ıstakaya ayrılır */
+#game-root .okey-board.is-rack3d,
+#game-root .okey-board.is-rack3d .okey-felt { pointer-events: none; }
+.okey-board.is-rack3d { align-items: stretch; }
+.okey-board.is-rack3d .okey-felt {
+  width: 100%; max-width: none; height: 100%; margin: 0; padding: 0;
+  border-radius: 0; overflow: visible;
+}
+.okey-board.is-rack3d .okey-corner,
+.okey-board.is-rack3d .okey-center { display: flex !important; }
+.okey-board.is-rack3d .okey-finish-zone { display: block !important; }
+.okey-board.is-rack3d .okey-corner-sw,
+.okey-board.is-rack3d .okey-corner-se { top: 24%; }
+.okey-board.is-rack3d .okey-my-discard { margin-bottom: 1.3rem; }
+.okey-board.is-rack3d .okey-corner-nw { left: 9.5rem; }
+.okey-board.is-rack3d .okey-corner-ne { right: 17rem; }
+.okey-board.is-rack3d .okey-center { top: 37%; }
+.okey-board.is-rack3d .okey-self {
+  position: absolute; left: 50%; bottom: calc(40% + 0.5rem); right: auto;
+  transform: translateX(-50%); width: auto; max-width: calc(100% - 2rem); margin: 0;
+}
+.okey-board.is-rack3d .okey-discard-pile.is-drop-target,
+.okey-board.is-rack3d .okey-finish-zone.is-drop-target {
+  box-shadow: 0 0 0 3px #4ade80, 0 0 24px rgba(34, 197, 94, 0.85);
+}
+body.is-okey-rack3d #room-chat,
+body.is-okey-rack3d #meet-bar { display: none !important; }
 .okey-board.is-hud .okey-toolbar {
   flex-wrap: wrap;
   justify-content: center;

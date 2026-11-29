@@ -534,6 +534,12 @@
     onHover: (target) => dragHover(target),
     onDrop: (id, target) => handleDrop(id, target),
     onCancel: () => dragCancel(),
+    resolveDom: (el) => {
+      if (el.closest("[data-drop='discard']")) return { kind: "discard" };
+      const meld = el.closest(".o101-meld");
+      if (meld) return { kind: "meld", owner: meld.dataset.owner, index: Number(meld.dataset.index) };
+      return el.closest(".o101-seat, .o101-toolbar, .o101-bar") ? false : null;
+    },
     onDouble: (id) => {
       if (Date.now() - S.lastDragAt > 700) discardTile(id);
     },

@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { CSS2DObject, CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer.js";
 import { CSS3DObject, CSS3DRenderer } from "three/addons/renderers/CSS3DRenderer.js";
-import { createOkey101Rack } from "/okey101_3d.js?v=20261129-1";
+import { createOkey101Rack } from "/okey101_3d.js?v=20261129-2";
 
 const HOME = {
   position: new THREE.Vector3(1.2, 3.2, 6.4),
@@ -2351,7 +2351,7 @@ function syncGamePlay(state, slotId) {
   if (state.phase !== "play") return;
   if (state.kind === "okey101") return; // Okey 101 tam ekran masada oynanır (static/okey101.js); 3D'de taş çizilmez
   if (state.kind === "okey") {
-    buildOkeyPlay(group, state);
+    if (!state.rack3d) buildOkeyPlay(group, state); // rack3d: taşlar ortak 3D ıstakada (okey101_3d.js)
     syncTableOccupants(slotId, state);
     return;
   }
