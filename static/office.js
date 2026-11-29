@@ -1785,53 +1785,74 @@ function tileFaceTexture(tile, okeyHint) {
   const faceC = isFake && okeyHint ? okeyHint.c : (tile && tile.c);
   const faceV = isFake && okeyHint ? okeyHint.v : (tile && tile.v);
   const ink = colorMap[faceC] || "#111827";
-  return canvasTexture(160, 220, (ctx, w, h) => {
+  const label = faceV == null || faceV === "" ? "?" : String(faceV);
+  const tex = canvasTexture(256, 320, (ctx, w, h) => {
     const g = ctx.createLinearGradient(0, 0, 0, h);
     g.addColorStop(0, "#ffffff");
-    g.addColorStop(0.4, "#fbf7f0");
+    g.addColorStop(0.45, "#fbf7f0");
     g.addColorStop(1, "#ebe1d0");
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = "rgba(120,90,40,0.22)";
-    ctx.lineWidth = 4;
-    ctx.strokeRect(6, 6, w - 12, h - 12);
+    ctx.strokeStyle = "rgba(120,90,40,0.28)";
+    ctx.lineWidth = 6;
+    ctx.strokeRect(8, 8, w - 16, h - 16);
     ctx.fillStyle = ink;
-    ctx.font = "900 88px Trebuchet MS, sans-serif";
+    ctx.font = "900 140px Trebuchet MS, Arial Black, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(String(faceV || ""), w / 2, h * 0.36);
+    ctx.fillText(label, w / 2, h * 0.38);
     // Gri çukur (dimple)
     const dx = w / 2;
-    const dy = h * 0.68;
-    const rg = ctx.createRadialGradient(dx - 3, dy - 3, 1, dx, dy, 14);
+    const dy = h * 0.72;
+    const rg = ctx.createRadialGradient(dx - 4, dy - 4, 1, dx, dy, 22);
     rg.addColorStop(0, "#d8d4cc");
     rg.addColorStop(0.55, "#9a958c");
     rg.addColorStop(1, "#6f6a62");
     ctx.fillStyle = rg;
     ctx.beginPath();
-    ctx.arc(dx, dy, 12, 0, Math.PI * 2);
+    ctx.arc(dx, dy, 18, 0, Math.PI * 2);
     ctx.fill();
     if (isReal) {
       ctx.fillStyle = "#ea580c";
       ctx.beginPath();
-      ctx.arc(w - 28, 28, 15, 0, Math.PI * 2);
+      ctx.arc(w - 36, 36, 20, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = "#fff7ed";
-      ctx.font = "700 16px Georgia, serif";
-      ctx.fillText("★", w - 28, 29);
+      ctx.font = "700 22px Georgia, serif";
+      ctx.fillText("★", w - 36, 38);
       ctx.strokeStyle = ink;
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.moveTo(w * 0.28, h * 0.84);
-      ctx.lineTo(w * 0.72, h * 0.84);
+      ctx.moveTo(w * 0.26, h * 0.86);
+      ctx.lineTo(w * 0.74, h * 0.86);
       ctx.stroke();
     }
     if (isFake) {
       ctx.fillStyle = "#92400e";
-      ctx.font = "700 14px Georgia, serif";
-      ctx.fillText("OKEY", w / 2, 22);
+      ctx.font = "800 22px Georgia, serif";
+      ctx.fillText("OKEY", w / 2, 28);
     }
   });
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  return tex;
+}
+
+/** ExtrudeGeometry UV'leri bozduğu için taşlarda BoxGeometry + üst yüz texture */
+function makeOkeyTileMesh(tile, okeyFace) {
+  const map = tileFaceTexture(tile, okeyFace);
+  const faceMat = new THREE.MeshStandardMaterial({ map, roughness: 0.32, metalness: 0.03 });
+  const sideMat = new THREE.MeshStandardMaterial({ color: 0xf3eee4, roughness: 0.48 });
+  const backMat = new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.5 });
+  // Box materials: +x -x +y -y +z -z — değer üst yüzde (+Y)
+  const mesh = new THREE.Mesh(
+    new THREE.BoxGeometry(0.11, 0.038, 0.135),
+    [sideMat, sideMat, faceMat, sideMat, sideMat, backMat],
+  );
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
 }
 
 function cardFaceTexture(card) {
@@ -2011,14 +2032,14 @@ function buildOkeyPlay(group, state) {
     if (isYou) {
       rackG.updateMatrixWorld(true);
       const placeTileAtSlot = (tile, slot) => {
-        const map = tileFaceTexture(tile, okeyFace);
-        const mesh = makeBeveledBox(0.11, 0.04, 0.135, new THREE.MeshStandardMaterial({ map, roughness: 0.3, metalness: 0.04 }), 0.03, 2);
+        const mesh = makeOkeyTileMesh(tile, okeyFace);
         const local = new THREE.Vector3(slot.x, slot.y + 0.028, slot.z);
         rackG.localToWorld(local);
         group.worldToLocal(local);
         mesh.position.copy(local);
+        // Istaka yönüne hizala; hafif eğimle üst yüz (sayı) oyuncuya baksın
         mesh.rotation.y = yaw + Math.PI;
-        mesh.rotation.x = -0.22;
+        mesh.rotation.x = -0.28;
         mesh.userData.kind = "okey-tile";
         mesh.userData.tileId = tile.id;
         mesh.userData.slotIndex = slot.index;
@@ -2072,7 +2093,7 @@ function buildOkeyPlay(group, state) {
 
   if (pub.indicator) {
     const indPos = toLocal(-0.15, 0.12);
-    const ind = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.045, 0.15), new THREE.MeshStandardMaterial({ map: tileFaceTexture(pub.indicator, okeyFace), roughness: 0.4 }));
+    const ind = makeOkeyTileMesh(pub.indicator, okeyFace);
     ind.position.set(indPos.x, 0.95, indPos.z);
     ind.rotation.y = myYaw;
     ind.userData.kind = "okey-finish";
@@ -2100,10 +2121,7 @@ function buildOkeyPlay(group, state) {
     const yaw = seatAngles[seatIndex];
     const px = Math.sin(yaw) * 0.55;
     const pz = Math.cos(yaw) * 0.55;
-    const disc = new THREE.Mesh(
-      new THREE.BoxGeometry(0.1, 0.04, 0.14),
-      new THREE.MeshStandardMaterial({ map: tileFaceTexture(top, okeyFace), roughness: 0.4 }),
-    );
+    const disc = makeOkeyTileMesh(top, okeyFace);
     disc.position.set(px, 0.95, pz);
     disc.rotation.y = yaw + Math.PI;
     disc.castShadow = true;
