@@ -478,7 +478,7 @@
     } else {
       button.append(el("span", "ch", mark));
     }
-    button.append(document.createTextNode(channel.label));
+    button.append(el("span", "ch-name", channel.label));
     if (window.bcdApplyChannelLockMark) window.bcdApplyChannelLockMark(button, channel);
     button.addEventListener("click", () => {
       if (channel.kind === "text") {

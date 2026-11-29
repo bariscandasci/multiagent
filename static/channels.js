@@ -5,10 +5,12 @@
   const pane = document.getElementById("pane-team");
   if (!pane) return;
 
-  const ICON_EDIT = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
-  const ICON_TRASH = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>';
-  const ICON_SAVE = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
-  const ICON_GEAR = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9c.3.6.9 1 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>';
+  const ICON_EDIT = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
+  const ICON_TRASH = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>';
+  const ICON_SAVE = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
+  const ICON_GEAR = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>';
+  const ICON_LOCK = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+  const ICON_UNLOCK = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.3-1.6"/></svg>';
 
   function canManage() {
     return Boolean(window.bcdCanManageChannels && window.bcdCanManageChannels());
@@ -95,7 +97,7 @@
   tools.className = "channel-tools";
   tools.hidden = true;
   tools.innerHTML =
-    '<button type="button" data-act="lock" title="Odayı kilitle / aç" aria-label="Odayı kilitle">🔓</button>' +
+    '<button type="button" data-act="lock" title="Odayı kilitle / aç" aria-label="Odayı kilitle">' + ICON_UNLOCK + "</button>" +
     '<button type="button" data-act="access" title="Kanal izinleri" aria-label="Kanal izinleri">' + ICON_GEAR + "</button>" +
     '<button type="button" data-act="edit" title="Kanal adını düzenle" aria-label="Kanal adını düzenle">' + ICON_EDIT + "</button>" +
     '<button type="button" data-act="delete" title="Kanalı kapat / sil" aria-label="Kanalı kapat / sil">' + ICON_TRASH + "</button>";
@@ -110,7 +112,7 @@
     lockBtn.hidden = !voice;
     if (!voice) return;
     const locked = Boolean(info && info.is_locked);
-    lockBtn.textContent = locked ? "🔒" : "🔓";
+    lockBtn.innerHTML = locked ? ICON_LOCK : ICON_UNLOCK;
     lockBtn.title = locked ? "Kilidi aç" : "Odayı kilitle";
     lockBtn.setAttribute("aria-label", lockBtn.title);
     lockBtn.classList.toggle("is-locked-tool", locked);
@@ -187,7 +189,7 @@
   menu.hidden = true;
   menu.setAttribute("role", "menu");
   menu.innerHTML =
-    '<button type="button" role="menuitem" data-act="lock"><span data-lock-label>Odayı Kilitle</span></button>' +
+    '<button type="button" role="menuitem" data-act="lock"><span data-lock-ico>' + ICON_LOCK + '</span><span data-lock-label>Odayı Kilitle</span></button>' +
     '<button type="button" role="menuitem" data-act="access">' + ICON_GEAR + "<span>Kanal İzinleri</span></button>" +
     '<button type="button" role="menuitem" data-act="edit">' + ICON_EDIT + "<span>Kanal Adını Düzenle</span></button>" +
     '<button type="button" role="menuitem" data-act="delete" class="is-danger">' + ICON_TRASH + "<span>Kanalı Kapat / Sil</span></button>";
@@ -210,6 +212,8 @@
     if (lockItem && lockLabel) {
       lockItem.hidden = menuFor.kind !== "voice";
       lockLabel.textContent = menuFor.is_locked ? "Kilidi Aç" : "Odayı Kilitle";
+      const lockIco = lockItem.querySelector("[data-lock-ico]");
+      if (lockIco) lockIco.innerHTML = menuFor.is_locked ? ICON_UNLOCK : ICON_LOCK;
     }
     menu.hidden = false;
     const width = menu.offsetWidth;
@@ -243,9 +247,9 @@
     const form = document.createElement("form");
     form.className = "channel-edit";
     form.setAttribute("aria-label", "Kanal adını düzenle");
-    const mark = document.createElement("span");
-    mark.className = "ch";
-    mark.textContent = info.kind === "voice" ? "🔊" : "#";
+    const mark = (window.bcdTopics && window.bcdTopics.channelIcon)
+      ? window.bcdTopics.channelIcon(info.kind === "voice" ? "voice" : "text")
+      : (() => { const s = document.createElement("span"); s.className = "ch"; s.textContent = info.kind === "voice" ? "#" : "#"; return s; })();
     const input = document.createElement("input");
     input.type = "text";
     input.maxLength = 40;

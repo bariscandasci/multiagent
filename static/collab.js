@@ -2348,15 +2348,19 @@
       button.type = "button";
       button.className = "nav-btn";
       button.dataset.extraChannel = item.name;
-      const mark = document.createElement("span");
-      mark.className = "ch";
+      button.dataset.channelKind = item.kind === "voice" ? "voice" : "text";
+      const mark = (window.bcdTopics && window.bcdTopics.channelIcon)
+        ? window.bcdTopics.channelIcon(item.kind === "voice" ? "voice" : "text")
+        : (() => { const s = document.createElement("span"); s.className = "ch"; s.textContent = item.kind === "voice" ? "🔊" : "#"; return s; })();
+      const name = document.createElement("span");
+      name.className = "ch-name";
+      name.textContent = item.label || item.name;
       if (item.kind === "voice") {
-        mark.textContent = "🔊";
         const count = document.createElement("span");
         count.className = "ml-auto text-[11px] text-zinc-500";
         count.dataset.voiceCount = item.name;
         button.dataset.voiceNav = item.name;
-        button.append(mark, document.createTextNode(" " + (item.label || item.name)), count);
+        button.append(mark, name, count);
         applyChannelLockMark(button, item);
         button.addEventListener("click", () => { if (window.joinVoice) window.joinVoice(item.name, item.label || item.name); });
         const roster = document.createElement("ul");
@@ -2370,8 +2374,7 @@
         }
       } else {
         button.dataset.channelNav = item.name;
-        mark.textContent = "#";
-        button.append(mark, document.createTextNode(" " + (item.label || item.name)));
+        button.append(mark, name);
         applyChannelLockMark(button, item);
         button.addEventListener("click", () => openChannel(item.name));
         if (textCursor) {
@@ -2389,14 +2392,30 @@
   const DEFAULT_NAV = { genel: "nav-genel", projeler: "nav-projeler", room: "nav-office" };
 
   function setNavLabel(button, text) {
-    const mark = button.querySelector(".ch");
-    let node = mark ? mark.nextSibling : button.firstChild;
-    if (!node || node.nodeType !== Node.TEXT_NODE) {
-      node = document.createTextNode("");
-      if (mark) mark.after(node);
-      else button.prepend(node);
+    if (!button) return;
+    // Eski metin düğümlerini temizle; tek .ch-name kullan.
+    Array.from(button.childNodes).forEach((node) => {
+      if (node.nodeType === Node.TEXT_NODE) node.remove();
+    });
+    let mark = button.querySelector(".ch-ico, .ch");
+    if (!mark && window.bcdTopics && window.bcdTopics.channelIcon) {
+      const kind = button.dataset.channelKind || (button.id === "nav-office" || button.dataset.voiceNav ? "voice" : "text");
+      mark = window.bcdTopics.channelIcon(kind);
+      button.prepend(mark);
     }
-    node.textContent = " " + text + (button.id === "nav-office" ? " " : "");
+    let name = button.querySelector(".ch-name");
+    if (!name) {
+      name = document.createElement("span");
+      name.className = "ch-name";
+      if (mark) mark.after(name);
+      else button.prepend(name);
+    }
+    name.textContent = String(text || "").trim();
+    // Sayaç / kilit rozeti isimden sonra kalsın.
+    const count = button.querySelector("#room-count, [data-voice-count]");
+    if (count && count.previousElementSibling !== name) name.after(count);
+    const lock = button.querySelector(".channel-lock-badge");
+    if (lock) button.append(lock);
   }
 
   function applyChannelLockMark(button, row) {
@@ -2413,7 +2432,7 @@
         badge.className = "channel-lock-badge";
         badge.title = "Kilitli";
         badge.setAttribute("aria-label", "Kilitli");
-        badge.textContent = "🔒";
+        badge.innerHTML = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
         button.append(badge);
       }
     } else if (badge) {

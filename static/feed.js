@@ -282,8 +282,19 @@
   function inviteCard(post) {
     if (!post.invite_code && !post.community_id) return null;
     const card = el("div", "feed-invite-card");
-    card.append(el("strong", "", "Topluluk daveti"));
-    card.append(el("p", "", post.invite_code ? ("Kod: " + post.invite_code) : "Herkese açık topluluğa katıl"));
+    const logo = el("span", "feed-invite-logo");
+    const guess = (window.bcdTopics && window.bcdTopics.guessTopicFromText)
+      ? (window.bcdTopics.guessTopicFromText(post.text || post.topic || "") || "Oyun")
+      : "Oyun";
+    if (window.bcdTopics && window.bcdTopics.iconHtml) {
+      const tone = window.bcdTopics.toneOf(guess);
+      logo.style.background = tone.bg;
+      logo.style.color = tone.fg;
+      logo.innerHTML = window.bcdTopics.iconHtml(guess, 20);
+    } else logo.textContent = "✦";
+    const meta = el("div", "feed-invite-meta");
+    meta.append(el("strong", "", "Topluluk daveti"));
+    meta.append(el("p", "", post.invite_code ? ("Kod · " + post.invite_code) : "Herkese açık topluluğa katıl"));
     const btn = el("button", "feed-join-btn", "Katıl");
     btn.type = "button";
     btn.addEventListener("click", async () => {
@@ -304,8 +315,19 @@
         if (window.showView) window.showView("channels");
       } catch (error) { toast(error.message); }
     });
-    card.append(btn);
+    card.append(logo, meta, btn);
     return card;
+  }
+
+  function actionIcon(kind) {
+    const icons = {
+      heart: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.5-1.4 2-3 2-4.7A4.7 4.7 0 0 0 12 6a4.7 4.7 0 0 0-9 3.3c0 1.7.5 3.3 2 4.7l7 6.5Z"/></svg>',
+      heartOn: '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" stroke="currentColor" stroke-width="1.2"><path d="M19 14c1.5-1.4 2-3 2-4.7A4.7 4.7 0 0 0 12 6a4.7 4.7 0 0 0-9 3.3c0 1.7.5 3.3 2 4.7l7 6.5Z"/></svg>',
+      comment: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>',
+      share: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" x2="12" y1="2" y2="15"/></svg>',
+      eye: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>',
+    };
+    return icons[kind] || "";
   }
 
   function postCard(post) {
@@ -353,22 +375,24 @@
     const bar = el("div", "feed-card-bar");
     const like = el("button", "feed-action" + (post.liked ? " is-on" : ""));
     like.type = "button";
-    like.innerHTML = "<span>♡</span><em>" + (post.likes || 0) + "</em>";
+    like.title = "Beğen";
+    like.innerHTML = actionIcon(post.liked ? "heartOn" : "heart") + "<em>" + (post.likes || 0) + "</em>";
     like.addEventListener("click", async () => {
       try {
         const result = await api("/api/feed/" + encodeURIComponent(post.id) + "/like", { method: "POST" });
         post.liked = result.liked;
         post.likes = result.likes;
-        like.innerHTML = "<span>" + (post.liked ? "♥" : "♡") + "</span><em>" + post.likes + "</em>";
+        like.innerHTML = actionIcon(post.liked ? "heartOn" : "heart") + "<em>" + post.likes + "</em>";
         like.classList.toggle("is-on", post.liked);
       } catch (error) { toast(error.message); }
     });
     const comment = el("button", "feed-action");
     comment.type = "button";
-    comment.innerHTML = "<span>💬</span><em>" + (post.comments || 0) + "</em>";
+    comment.title = "Yorumlar";
+    comment.innerHTML = actionIcon("comment") + "<em>" + (post.comments || 0) + "</em>";
     const share = el("button", "feed-action");
     share.type = "button";
-    share.innerHTML = "<span>↗</span>";
+    share.innerHTML = actionIcon("share");
     share.title = "Paylaş / bağlantı kopyala";
     share.addEventListener("click", async () => {
       const url = location.origin + "/app?feed=" + encodeURIComponent(post.id);
@@ -377,7 +401,10 @@
         toast("Bağlantı kopyalandı.");
       } catch (_) { toast(url); }
     });
-    const views = el("span", "feed-views", "👁 " + formatCount(post.views || 0));
+    const views = el("button", "feed-action feed-views");
+    views.type = "button";
+    views.disabled = true;
+    views.innerHTML = actionIcon("eye") + "<em>" + formatCount(post.views || 0) + "</em>";
     bar.append(like, comment, share, views);
     card.append(bar);
 
@@ -402,7 +429,7 @@
         });
         input.value = "";
         post.comments = (post.comments || 0) + 1;
-        comment.innerHTML = "<span>💬</span><em>" + post.comments + "</em>";
+        comment.innerHTML = actionIcon("comment") + "<em>" + post.comments + "</em>";
         list.append(renderComment(created));
       } catch (error) { toast(error.message); }
     });
@@ -421,7 +448,7 @@
     card.addEventListener("mouseenter", () => {
       api("/api/feed/" + encodeURIComponent(post.id) + "/view", { method: "POST" }).then((r) => {
         post.views = r.views;
-        views.textContent = "👁 " + formatCount(post.views);
+        views.innerHTML = actionIcon("eye") + "<em>" + formatCount(post.views) + "</em>";
       }).catch(() => {});
     }, { once: true });
 

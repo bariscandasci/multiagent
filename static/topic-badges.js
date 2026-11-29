@@ -166,10 +166,14 @@
     node.style.setProperty("--topic-bg", tone.bg);
     node.style.setProperty("--topic-fg", tone.fg);
     node.style.setProperty("--topic-ring", tone.ring);
-    node.innerHTML = iconHtml(id, o.size || (o.compact ? 14 : 16));
+    const ico = document.createElement("span");
+    ico.className = "topic-ico";
+    ico.setAttribute("aria-hidden", "true");
+    ico.innerHTML = iconHtml(id, o.size || (o.compact ? 13 : 15));
+    node.append(ico);
     if (o.label !== false) {
       const text = document.createElement("em");
-      text.textContent = o.labelText != null ? o.labelText : (id.startsWith("#") ? id : id);
+      text.textContent = o.labelText != null ? o.labelText : id;
       node.append(text);
     }
     if (o.title) node.title = o.title;
