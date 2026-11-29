@@ -3,17 +3,17 @@
   const TOPIC_ITEMS = [
     { id: "Futbol", icon: "⚽" },
     { id: "Basketbol", icon: "🏀" },
-    { id: "Valorant", icon: "🔫" },
+    { id: "Valorant", icon: "🎯" },
     { id: "CS2", icon: "💥" },
-    { id: "LoL", icon: "🎮" },
-    { id: "Oyun", icon: "🕹" },
+    { id: "LoL", icon: "⚔" },
+    { id: "Oyun", icon: "🎮" },
     { id: "Müzik", icon: "🎵" },
     { id: "Dizi & Film", icon: "🎬" },
-    { id: "Yazılım", icon: "💻" },
-    { id: "Teknoloji", icon: "📡" },
+    { id: "Araba", icon: "🏎" },
+    { id: "Teknoloji", icon: "💡" },
     { id: "Mizah", icon: "😂" },
     { id: "Hayvanlar", icon: "🐾" },
-    { id: "Eğitim", icon: "📚" },
+    { id: "Yazılım", icon: "💻" },
     { id: "3D Ofis", icon: "🏢" },
   ];
   const TOPICS = TOPIC_ITEMS.map((t) => t.id);
@@ -145,10 +145,10 @@
     const grid = document.getElementById("feed-topics-grid");
     if (!grid) return;
     grid.replaceChildren();
-    TOPIC_ITEMS.forEach((topic) => {
+    TOPIC_ITEMS.slice(0, 12).forEach((topic) => {
       const btn = el("button", "feed-side-topic" + (state.topic === topic.id ? " is-on" : ""));
       btn.type = "button";
-      btn.append(el("span", "feed-side-topic-ico", topic.icon), document.createTextNode(topic.id));
+      btn.append(el("span", "feed-side-topic-ico", topic.icon), document.createTextNode(" " + topic.id));
       btn.addEventListener("click", () => {
         state.topic = state.topic === topic.id ? "" : topic.id;
         paintSideTopics();
@@ -176,7 +176,7 @@
         const name = el("strong", "", server.name || "Topluluk");
         if (server.verified) name.append(el("em", "feed-verified", "✓"));
         meta.append(name);
-        meta.append(el("span", "", (server.online || 0) + " çevrimiçi · " + (server.members || 0) + " üye"));
+        meta.append(el("span", "", formatCount(server.online || 0) + " / " + formatCount(server.members || 0)));
         const join = el("button", "feed-join-btn", server.joined ? "Açık" : "Katıl");
         join.type = "button";
         join.disabled = Boolean(server.joined || server.example);
@@ -211,8 +211,8 @@
         row.append(avatarNode(user));
         const meta = el("div", "feed-suggest-meta");
         meta.append(el("strong", "", user.name || user.username));
-        meta.append(el("span", "", user.bio || user.title || "@" + user.username));
-        const follow = el("button", "feed-follow-btn" + (user.following ? " is-on" : ""), user.following ? "Takip ediliyor" : "+ Takip et");
+        meta.append(el("span", "", user.bio || user.title || "İçerik üreticisi"));
+        const follow = el("button", "feed-follow-btn" + (user.following ? " is-on" : ""), user.following ? "Takipte" : "+ Takip et");
         follow.type = "button";
         follow.addEventListener("click", async () => {
           try {
@@ -308,7 +308,7 @@
     who.append(el("span", "", "@" + ((post.author && post.author.username) || "?") + " · " + timeAgo(post.created_at)));
     head.append(who);
     if (post.topic) head.append(el("em", "feed-badge", "#" + post.topic));
-    const follow = el("button", "feed-follow-btn" + (post.following_author ? " is-on" : ""), post.following_author ? "Takip ediliyor" : "+ Takip et");
+    const follow = el("button", "feed-follow-btn feed-follow-ghost" + (post.following_author ? " is-on" : ""), post.following_author ? "Takipte" : "Takip et");
     follow.type = "button";
     follow.addEventListener("click", async () => {
       const u = post.author && post.author.username;
@@ -367,7 +367,7 @@
         toast("Bağlantı kopyalandı.");
       } catch (_) { toast(url); }
     });
-    const views = el("span", "feed-views", formatCount(post.views || 0) + " görüntülenme");
+    const views = el("span", "feed-views", "👁 " + formatCount(post.views || 0));
     bar.append(like, comment, share, views);
     card.append(bar);
 
@@ -411,7 +411,7 @@
     card.addEventListener("mouseenter", () => {
       api("/api/feed/" + encodeURIComponent(post.id) + "/view", { method: "POST" }).then((r) => {
         post.views = r.views;
-        views.textContent = "👁 " + post.views;
+        views.textContent = "👁 " + formatCount(post.views);
       }).catch(() => {});
     }, { once: true });
 
@@ -439,13 +439,15 @@
   }
 
   function paintTabs() {
+    const discoverMode = state.tab === "all" && state.sort === "popular";
     document.querySelectorAll("[data-feed-tab]").forEach((btn) => {
       const t = btn.dataset.feedTab;
       let on = false;
-      if (t === "all") on = state.tab === "all" && state.sort === "new";
-      else if (t === "discover") on = state.tab === "all" && state.sort === "popular";
+      if (t === "all") on = state.tab === "all" && !discoverMode;
+      else if (t === "discover") on = discoverMode;
       else if (t === "following") on = state.tab === "following";
       else if (t === "mine") on = state.tab === "mine";
+      else if (t === "reels") on = false;
       btn.classList.toggle("is-on", on);
     });
     document.querySelectorAll("[data-feed-sort]").forEach((btn) => {
@@ -569,9 +571,18 @@
         refresh();
       });
     });
-    document.getElementById("feed-gif-btn")?.addEventListener("click", () => {
+    function showLinkField(placeholder) {
       const link = document.getElementById("feed-link-url");
-      if (link) { link.focus(); link.placeholder = "GIF / medya URL yapıştır"; }
+      if (!link) return;
+      link.hidden = false;
+      if (placeholder) link.placeholder = placeholder;
+      link.focus();
+    }
+    document.getElementById("feed-gif-btn")?.addEventListener("click", () => {
+      showLinkField("GIF / medya URL yapıştır");
+    });
+    document.getElementById("feed-code-btn")?.addEventListener("click", () => {
+      showLinkField("YouTube veya medya bağlantısı");
     });
     document.getElementById("feed-poll-btn")?.addEventListener("click", () => {
       toast("Anket özelliği yakında.");

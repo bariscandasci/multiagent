@@ -914,22 +914,21 @@
                   <textarea id="feed-composer-text" rows="2" maxlength="4000" placeholder="Neler oluyor?" aria-label="Gönderi metni"></textarea>
                 </div>
                 <div id="feed-media-preview" class="feed-media-preview" hidden></div>
-                <input id="feed-link-url" class="feed-link-input" type="url" placeholder="YouTube veya medya bağlantısı" aria-label="Bağlantı">
+                <input id="feed-link-url" class="feed-link-input" type="url" placeholder="YouTube, GIF veya medya URL" aria-label="Bağlantı" hidden>
                 <div id="feed-topic-picker" class="feed-topic-picker" aria-label="Konu seç"></div>
                 <div class="feed-composer-tools">
-                  <button id="feed-media-btn" type="button" title="Görsel / video">🖼</button>
+                  <button id="feed-media-btn" type="button" title="Görsel / video" aria-label="Görsel">🖼</button>
                   <input id="feed-media-input" type="file" accept="image/*,video/*" hidden>
-                  <button id="feed-emoji-btn" type="button" title="Emoji">😊</button>
-                  <button id="feed-gif-btn" type="button" title="GIF">GIF</button>
-                  <button id="feed-poll-btn" type="button" title="Anket">📊</button>
-                  <div class="feed-sorts" hidden>
-                    <button type="button" data-feed-sort="popular">Popüler</button>
-                    <button type="button" class="is-on" data-feed-sort="new">En Yeni</button>
-                  </div>
+                  <button id="feed-emoji-btn" type="button" title="Emoji" aria-label="Emoji">😊</button>
+                  <button id="feed-gif-btn" type="button" title="GIF" aria-label="GIF">GIF</button>
+                  <button id="feed-poll-btn" type="button" title="Anket" aria-label="Anket">📊</button>
+                  <button id="feed-code-btn" type="button" title="Kod / link" aria-label="Bağlantı">&lt;/&gt;</button>
                   <button id="feed-publish" class="feed-publish" type="button">Paylaş</button>
                 </div>
               </div>
-              <div class="feed-pill-row">
+              <div class="feed-sort-row">
+                <button type="button" data-feed-sort="popular">Popüler</button>
+                <button type="button" class="is-on" data-feed-sort="new">En yeni</button>
                 <button id="feed-new-pill" class="feed-new-pill" type="button" hidden>Yeni gönderileri göster</button>
               </div>
               <div id="feed-list" class="feed-list" aria-live="polite"></div>

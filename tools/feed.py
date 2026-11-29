@@ -11,8 +11,8 @@ from datetime import datetime, timezone
 
 TOPICS = (
     "Futbol", "Basketbol", "Valorant", "CS2", "LoL", "Oyun",
-    "Müzik", "Dizi & Film", "Yazılım", "Teknoloji", "Mizah", "Hayvanlar",
-    "Eğitim", "3D Ofis", "Tasarım", "Spor", "Bilim",
+    "Müzik", "Dizi & Film", "Araba", "Teknoloji", "Mizah", "Hayvanlar",
+    "Yazılım", "3D Ofis", "Tasarım", "Spor", "Bilim",
 )
 MAX_TEXT = 4000
 MAX_COMMENT = 1000
@@ -549,9 +549,10 @@ def suggestions(username: str | None, online: set[str] | None = None) -> dict:
         users.append({
             **_person(people, person["username"], online),
             "following": key in following,
-            "bio": str(person.get("title") or "BCD Ofis üyesi"),
+            "bio": "İçerik üreticisi",
+            "title": str(person.get("title") or "İçerik üreticisi"),
         })
-        if len(users) >= 8:
+        if len(users) >= 6:
             break
     # Önerilen sunucular — discover kartları + örnekler
     servers = []
@@ -574,17 +575,16 @@ def suggestions(username: str | None, online: set[str] | None = None) -> dict:
             })
     except Exception:
         servers = []
-    if len(servers) < 3:
-        demos = [
-            {"id": "demo-tech", "name": "Teknoloji Merkezi", "icon": "", "verified": True, "members": 1280, "online": 84, "joined": False, "description": "AI, bulut ve ürün sohbetleri", "category": "Technology", "example": True},
-            {"id": "demo-dev", "name": "Yazılım Atölyesi", "icon": "", "verified": True, "members": 960, "online": 61, "joined": False, "description": "Python, JS, mimari ve kod inceleme", "category": "Technology", "example": True},
-            {"id": "demo-game", "name": "Oyun Lobisi", "icon": "", "verified": False, "members": 2140, "online": 190, "joined": False, "description": "Okey, takım oyunları ve turnuvalar", "category": "Gaming", "example": True},
-        ]
-        have = {s["id"] for s in servers}
-        for demo in demos:
-            if demo["id"] not in have:
-                servers.append(demo)
-    return {"users": users, "servers": servers[:10], "topics": list(TOPICS)}
+    demos = [
+        {"id": "demo-valorant", "name": "Valorant Türkiye", "icon": "", "verified": True, "members": 45160, "online": 1089, "joined": False, "description": "Ranked, VCT ve takım bulma", "category": "Gaming", "example": True},
+        {"id": "demo-fb", "name": "Fenerbahçe SK", "icon": "", "verified": True, "members": 89200, "online": 4200, "joined": False, "description": "Maç günü, tribün ve haberler", "category": "Sports", "example": True},
+        {"id": "demo-tech", "name": "Teknoloji Merkezi", "icon": "", "verified": True, "members": 1280, "online": 84, "joined": False, "description": "AI, bulut ve ürün sohbetleri", "category": "Technology", "example": True},
+    ]
+    have = {s["id"] for s in servers}
+    for demo in demos:
+        if demo["id"] not in have and len(servers) < 6:
+            servers.append(demo)
+    return {"users": users, "servers": servers[:6], "topics": list(TOPICS)[:12]}
 
 
 def get_notes(username: str) -> dict:
