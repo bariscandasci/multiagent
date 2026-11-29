@@ -166,13 +166,27 @@ def test_classic_okey_rack_and_auto_arrange():
     games, table, human = _start_okey("okey", bots=3)
     state = games.public_state("okey", human)
     assert "rack" in state
-    assert len(state["rack"]) == 28
+    assert len(state["rack"]) == 30
     event = games.handle(human, _peer("Ali"), {"action": "move", "table_id": "okey", "step": "auto_arrange", "mode": "series"})
     assert not event.get("error")
     rack = games.public_state("okey", human)["rack"]
-    assert len(rack) == 28
+    assert len(rack) == 30
     filled = [t for t in rack if t]
     assert len(filled) == len(table["hands"][human])
+
+
+def test_okey101_rack_opening_preview_and_bots():
+    games, table, human = _start_okey("okey101", bots=3)
+    state = games.public_state("okey101", human)
+    assert "rack" in state
+    assert len(state["rack"]) == 30
+    assert "opening_preview" in state
+    assert state["opening_preview"]["goal"] == 101
+    event = games.handle(human, _peer("Ali"), {"action": "move", "table_id": "okey101", "step": "auto_arrange", "mode": "pairs"})
+    assert not event.get("error")
+    assert len(games.public_state("okey101", human)["rack"]) == 30
+    # Botlar sırada takılmasın
+    assert any(p and p.get("bot") for p in table["players"])
 
 
 def test_okey_timeout_draws_then_discards():

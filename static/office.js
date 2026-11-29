@@ -1757,6 +1757,16 @@ window.bcdLeaveGameTable = leaveGameTable;
 window.bcdSetGameTableLabel = setGameTableLabel;
 window.bcdOpenGameTableSetup = openGameTableSetup;
 window.bcdSetLeaveTableVisible = setLeaveTableVisible;
+window.bcdLockTableControls = (on) => {
+  if (on) {
+    held.f = held.b = held.l = held.r = false;
+    if (controls) controls.enabled = false;
+  }
+};
+window.bcdOkeyBoardOpen = () => {
+  const board = document.getElementById("okey-board");
+  return Boolean(board && !board.hidden);
+};
 
 // ---- 3D masa üstü oynanış ----
 let playSurface = null; // { slotId, kind, group, state }
@@ -1909,23 +1919,23 @@ function makeBeveledBox(w, h, d, mat, radius = 0.05, bevel = 2) {
 function buildOkeyPlay(group, state) {
   const pub = state.public || {};
   const hand = state.hand || [];
-  const rackTiles = Array.isArray(state.rack) ? state.rack.slice(0, 28) : null;
+  const rackTiles = Array.isArray(state.rack) ? state.rack.slice(0, 30) : null;
   const okeyMat = standard(0xd2b48c, { roughness: 0.45 });
-  // 2 katlı ahşap ıstaka: üst 14 + alt 14 = 28 yuva
-  const rackBody = makeBeveledBox(1.92, 0.1, 0.56, okeyMat);
+  // 2 katlı ahşap ıstaka: üst 15 + alt 15 = 30 yuva
+  const rackBody = makeBeveledBox(2.05, 0.1, 0.56, okeyMat);
   rackBody.position.set(0, 0.86, 0.92);
   rackBody.rotation.x = -0.28;
   group.add(rackBody);
-  addMesh(group, new THREE.BoxGeometry(1.92, 0.04, 0.04), okeyMat, 0, 0.94, 0.78, false).rotation.x = -0.28;
+  addMesh(group, new THREE.BoxGeometry(2.05, 0.04, 0.04), okeyMat, 0, 0.94, 0.78, false).rotation.x = -0.28;
   const slots = [];
   for (let row = 0; row < 2; row += 1) {
-    for (let col = 0; col < 14; col += 1) {
-      const index = row * 14 + col;
-      const x = -0.9 + col * 0.13;
+    for (let col = 0; col < 15; col += 1) {
+      const index = row * 15 + col;
+      const x = -0.98 + col * 0.132;
       const z = 0.72 + row * 0.2;
       const y = 0.95 + row * 0.05;
       slots.push({ x, y, z, index });
-      const well = addMesh(group, new THREE.BoxGeometry(0.115, 0.012, 0.16), standard(0x3a2418, { roughness: 0.7 }), x, y - 0.02, z, false);
+      const well = addMesh(group, new THREE.BoxGeometry(0.11, 0.012, 0.16), standard(0x3a2418, { roughness: 0.7 }), x, y - 0.02, z, false);
       well.rotation.x = -0.28;
       well.userData.kind = "okey-slot";
       well.userData.slotIndex = index;
@@ -2152,9 +2162,13 @@ function syncGamePlay(state, slotId) {
     selectedTileId: keepTile || null,
   };
   if (state.phase !== "play") return;
-  // Klasik Okey 2D DOM masasında oynanır; 3D mesh etkileşimi yok.
-  if (state.kind === "okey") return;
-  if (state.kind === "okey101") buildOkeyPlay(group, state);
+  // Klasik Okey + 101: asıl oynanış 2D DOM ıstakada; 3D sadece görsel masa (açık board varken etkileşim kapalı).
+  const board = document.getElementById("okey-board");
+  if (state.kind === "okey" || state.kind === "okey101") {
+    if (board && !board.hidden) return;
+    if (state.kind === "okey101") buildOkeyPlay(group, state);
+    return;
+  }
   else if (state.kind === "pisti") buildPistiPlay(group, state);
   else if (state.kind === "tavla") buildTavlaPlay(group, state);
 }
@@ -2195,6 +2209,9 @@ function swapOkeyTiles(tileA, tileB) {
 
 function handlePlayPointerDown(event) {
   if (!tableCamActive || !playSurface || !camera) return false;
+  // 2D Okey tahtası açıkken 3D pointer etkileşimini kapat (kamera/WASD çakışmasın)
+  const board = document.getElementById("okey-board");
+  if (board && !board.hidden) return false;
   if (!setPointerFromEvent(event)) return false;
   playRay.setFromCamera(playPointer, camera);
   const targets = interactiveGameMeshes.length ? interactiveGameMeshes : playSurface.group.children;
@@ -3689,7 +3706,7 @@ function officeVisible() {
 
 function updateFounder(time, reduced, dt) {
   if (!founder || !officeVisible()) return;
-  if (tableCamActive) {
+  if (tableCamActive || (typeof window.bcdOkeyBoardOpen === "function" && window.bcdOkeyBoardOpen())) {
     held.f = held.b = held.l = held.r = false;
     travel = null;
     poseFounder(time, false);
@@ -4697,7 +4714,8 @@ function keyFlag(code) {
 }
 
 window.addEventListener("keydown", (event) => {
-  if (tableCamActive) {
+  const okeyOpen = typeof window.bcdOkeyBoardOpen === "function" && window.bcdOkeyBoardOpen();
+  if (tableCamActive || okeyOpen) {
     const flagLock = keyFlag(event.code);
     if (flagLock) {
       held[flagLock] = false;
