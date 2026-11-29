@@ -1777,34 +1777,49 @@ const playPointer = new THREE.Vector2();
 const playPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.92);
 const playHit = new THREE.Vector3();
 
-function tileFaceTexture(tile) {
-  const colorMap = { K: "#c62828", M: "#1565c0", S: "#111111", L: "#e65100", J: "#6a1b9a" };
-  const mark = { K: "●", M: "●", S: "●", L: "☽", J: "✦" };
-  const ink = tile && tile.joker ? colorMap.J : colorMap[tile && tile.c] || "#111";
+function tileFaceTexture(tile, okeyHint) {
+  const colorMap = { K: "#dc2626", M: "#2563eb", S: "#1e293b", L: "#d97706", J: "#d97706" };
+  const isFake = Boolean(tile && tile.joker);
+  const isReal = Boolean(tile && tile.is_okey) && !isFake;
+  const faceC = isFake && okeyHint ? okeyHint.c : (tile && tile.c);
+  const faceV = isFake && okeyHint ? okeyHint.v : (tile && tile.v);
+  const ink = colorMap[faceC] || "#1e293b";
   return canvasTexture(160, 220, (ctx, w, h) => {
     const g = ctx.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, "#fffdf6");
-    g.addColorStop(1, "#e8dcc0");
+    g.addColorStop(0, "#fffdf8");
+    g.addColorStop(0.45, "#f4ead2");
+    g.addColorStop(1, "#e0cfa8");
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = "rgba(0,0,0,0.16)";
+    ctx.strokeStyle = "rgba(120,90,40,0.28)";
     ctx.lineWidth = 5;
     ctx.strokeRect(5, 5, w - 10, h - 10);
     ctx.fillStyle = ink;
-    ctx.font = "800 86px Georgia, serif";
+    ctx.font = "800 82px Georgia, serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(tile && tile.joker ? "★" : String((tile && tile.v) || ""), w / 2, h * 0.4);
-    ctx.font = "36px Georgia, serif";
-    ctx.fillText(tile && tile.joker ? "✦" : (mark[tile && tile.c] || "●"), w / 2, h * 0.72);
-    if (tile && (tile.is_okey || tile.joker)) {
-      ctx.fillStyle = "#d4af37";
+    ctx.fillText(String(faceV || ""), w / 2, h * 0.38);
+    ctx.font = "900 42px Georgia, serif";
+    ctx.fillText("•", w / 2, h * 0.68);
+    if (isReal) {
+      ctx.fillStyle = "#ea580c";
       ctx.beginPath();
-      ctx.arc(w - 30, 30, 16, 0, Math.PI * 2);
+      ctx.arc(w - 28, 28, 15, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = "#1a1208";
-      ctx.font = "18px Georgia, serif";
-      ctx.fillText("★", w - 30, 31);
+      ctx.fillStyle = "#fff7ed";
+      ctx.font = "700 16px Georgia, serif";
+      ctx.fillText("★", w - 28, 29);
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(w * 0.28, h * 0.82);
+      ctx.lineTo(w * 0.72, h * 0.82);
+      ctx.stroke();
+    }
+    if (isFake) {
+      ctx.fillStyle = "#92400e";
+      ctx.font = "700 14px Georgia, serif";
+      ctx.fillText("OKEY", w / 2, 22);
     }
   });
 }
@@ -1919,8 +1934,9 @@ function makeBeveledBox(w, h, d, mat, radius = 0.05, bevel = 2) {
 function buildOkeyPlay(group, state) {
   const pub = state.public || {};
   const hand = state.hand || [];
+  const okeyFace = pub.okey || null;
   const rackTiles = Array.isArray(state.rack) ? state.rack.slice(0, 30) : null;
-  const okeyMat = standard(0xd2b48c, { roughness: 0.45 });
+  const okeyMat = standard(0x6b4423, { roughness: 0.55 });
   // 2 katlı ahşap ıstaka: üst 15 + alt 15 = 30 yuva
   const rackBody = makeBeveledBox(2.05, 0.1, 0.56, okeyMat);
   rackBody.position.set(0, 0.86, 0.92);
@@ -1948,7 +1964,7 @@ function buildOkeyPlay(group, state) {
     if (!tile || !tile.id || used.has(tile.id)) return;
     used.add(tile.id);
     const slot = slots[Math.min(index, slots.length - 1)];
-    const map = tileFaceTexture(tile);
+    const map = tileFaceTexture(tile, okeyFace);
     const mat = new THREE.MeshStandardMaterial({ map, roughness: 0.32, metalness: 0.06 });
     const mesh = makeBeveledBox(0.112, 0.048, 0.155, mat);
     mesh.position.set(slot.x, slot.y + 0.02, slot.z);
@@ -1965,7 +1981,7 @@ function buildOkeyPlay(group, state) {
     if (!tile || used.has(tile.id)) return;
     const empty = slots.find((s) => !interactiveGameMeshes.some((m) => m.userData.kind === "okey-tile" && m.userData.slotIndex === s.index));
     const slot = empty || slots[slots.length - 1];
-    const map = tileFaceTexture(tile);
+    const map = tileFaceTexture(tile, okeyFace);
     const mesh = makeBeveledBox(0.112, 0.048, 0.155, new THREE.MeshStandardMaterial({ map, roughness: 0.32 }));
     mesh.position.set(slot.x, slot.y + 0.02, slot.z);
     mesh.rotation.x = -0.28;

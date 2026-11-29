@@ -263,104 +263,230 @@ def _can_partition_melds(tiles: list[dict[str, Any]]) -> bool:
     return ok((1 << n) - 1)
 
 
-def _meld_score(group: list[dict[str, Any]], okey: dict[str, Any]) -> int:
-    total = 0
-    for tile in group:
-        if tile.get("wild") and not tile.get("joker") and _is_real_okey(tile, okey):
-            # gerçek okey joker olarak kullanıldığında sayılmaz (0)
-            continue
-        if tile.get("joker") or tile.get("wild"):
-            # joker doldurduğu değer: grup set ise value, run ise slot
-            total += int(okey.get("v") or 0)
+def _is_real_okey_wild(tile: dict[str, Any], okey: dict[str, Any]) -> bool:
+    """Normalize edilmiş gerçek okey (joker olarak kullanılan gösterge+1)."""
+    if tile.get("joker"):
+        return False
+    if not tile.get("wild"):
+        return False
+    return tile.get("c") == okey.get("c") and int(tile.get("v") or 0) == int(okey.get("v") or -1)
+
+
+def _run_wild_face_values(group: list[dict[str, Any]]) -> list[int]:
+    """Serideki jokerlerin doldurduğu yüz değerleri (soldan sağa eksikler)."""
+    fixed = sorted(int(t["v"]) for t in group if not t.get("wild"))
+    wild_n = sum(1 for t in group if t.get("wild"))
+    if not fixed:
+        return [1] * wild_n
+    if set(fixed) <= {12, 13, 1} and 1 in fixed and 13 in fixed:
+        missing = [v for v in (12, 13, 1) if v not in fixed]
+        while len(missing) < wild_n:
+            missing.append(12)
+        return missing[:wild_n]
+    start, end = fixed[0], fixed[-1]
+    missing: list[int] = []
+    for a, b in zip(fixed, fixed[1:]):
+        missing.extend(range(a + 1, b))
+    extra = wild_n - len(missing)
+    left = start - 1
+    right = end + 1
+    while extra > 0:
+        if left >= 1:
+            missing.insert(0, left)
+            left -= 1
+            extra -= 1
+        elif right <= 13:
+            missing.append(right)
+            right += 1
+            extra -= 1
         else:
-            total += int(tile.get("v") or 0)
-    return total
+            break
+    return missing[:wild_n]
 
 
-def _quick_opening_preview(hand: list[dict[str, Any]], okey: dict[str, Any]) -> dict[str, Any]:
-    """UI için hızlı greedy per skoru — kombinatoryal arama yok."""
-    tiles = [_normalize_tile(dict(t), okey) for t in hand]
-    used: set[str] = set()
-    melds: list[list[dict[str, Any]]] = []
-
-    # Setler: aynı sayı, farklı renk
-    by_val: dict[int, list[dict[str, Any]]] = {}
-    for tile in tiles:
-        if tile.get("wild") or tile.get("id") in used:
-            continue
-        by_val.setdefault(int(tile.get("v") or 0), []).append(tile)
-    for value, group in sorted(by_val.items()):
-        colors: dict[str, dict[str, Any]] = {}
+def _meld_score(group: list[dict[str, Any]], okey: dict[str, Any]) -> int:
+    """Geçerli perin yüz değeri toplamı. Gerçek okey joker = 0; sahte okey doldurduğu sayı."""
+    if _is_set(group):
+        face = next((int(t["v"]) for t in group if not t.get("wild")), int(okey.get("v") or 0))
+        total = 0
         for tile in group:
-            if tile["id"] in used:
+            if _is_real_okey_wild(tile, okey):
                 continue
-            colors.setdefault(str(tile.get("c")), tile)
-        uniq = list(colors.values())
-        while len(uniq) >= 3:
-            pick = uniq[: min(4, len(uniq))]
-            melds.append(pick)
-            for tile in pick:
-                used.add(tile["id"])
-            uniq = [t for t in uniq if t["id"] not in used]
-
-    # Seriler: renk bazlı ardışık ≥3
-    by_color: dict[str, list[dict[str, Any]]] = {}
-    for tile in tiles:
-        if tile.get("wild") or tile.get("id") in used:
-            continue
-        by_color.setdefault(str(tile.get("c")), []).append(tile)
-    for color, group in by_color.items():
-        ordered = sorted(group, key=lambda t: int(t.get("v") or 0))
-        run: list[dict[str, Any]] = []
-        for tile in ordered:
-            if tile["id"] in used:
-                continue
-            if not run or int(tile["v"]) == int(run[-1]["v"]) + 1:
-                run.append(tile)
-            elif int(tile["v"]) == int(run[-1]["v"]):
-                continue
+            if tile.get("wild"):
+                total += face
             else:
-                if len(run) >= 3:
-                    melds.append(list(run))
-                    for item in run:
-                        used.add(item["id"])
-                run = [tile]
-        if len(run) >= 3:
-            melds.append(list(run))
-            for item in run:
-                used.add(item["id"])
+                total += int(tile.get("v") or 0)
+        return total
+    if _is_run(group):
+        wild_faces = _run_wild_face_values(group)
+        wi = 0
+        total = 0
+        for tile in group:
+            if _is_real_okey_wild(tile, okey):
+                wi += 1
+                continue
+            if tile.get("wild"):
+                total += wild_faces[wi] if wi < len(wild_faces) else int(okey.get("v") or 0)
+                wi += 1
+            else:
+                total += int(tile.get("v") or 0)
+        return total
+    return 0
 
-    # Çift sayısı (5 çift açılış)
-    pair_count = 0
-    by_key: dict[tuple[str, int], int] = {}
-    for tile in tiles:
-        if tile.get("wild"):
-            continue
-        key = (str(tile.get("c")), int(tile.get("v") or 0))
-        by_key[key] = by_key.get(key, 0) + 1
-    for count in by_key.values():
-        pair_count += count // 2
 
-    score = sum(_meld_score(g, okey) for g in melds)
-    ready = score >= 101 or pair_count >= 5
+def _is_pair_group(group: list[dict[str, Any]]) -> bool:
+    """Aynı renk+sayı çift (joker tek taşı tamamlayabilir)."""
+    if len(group) != 2:
+        return False
+    a, b = group
+    if a.get("wild") and b.get("wild"):
+        return True
+    if a.get("wild") or b.get("wild"):
+        return True
+    return str(a.get("c")) == str(b.get("c")) and int(a.get("v") or 0) == int(b.get("v") or 0)
+
+
+def _contiguous_rack_groups(rack: list[Any]) -> list[tuple[int, list[dict[str, Any]]]]:
+    """Her satırı (0–14, 15–29) boş yuvalara göre bitişik taş bloklarına ayır.
+
+    Dönen her öğe: (blok_bitiş_slotu, orijinal_taş_listesi) — rozet için son yuva.
+    """
+    out: list[tuple[int, list[dict[str, Any]]]] = []
+    for row_start in (0, RACK_COLS):
+        row = list(rack[row_start : row_start + RACK_COLS])
+        while len(row) < RACK_COLS:
+            row.append(None)
+        cur: list[dict[str, Any]] = []
+        cur_end = row_start
+        for col, tile in enumerate(row):
+            slot = row_start + col
+            if tile:
+                cur.append(tile)
+                cur_end = slot
+            else:
+                if cur:
+                    out.append((cur_end, cur))
+                    cur = []
+        if cur:
+            out.append((cur_end, cur))
+    return out
+
+
+def _tile_brief(tile: dict[str, Any]) -> dict[str, Any]:
     return {
-        "score": score,
-        "ready": ready,
-        "pairs": pair_count,
-        "melds": [
-            {
-                "score": _meld_score(g, okey),
-                "tiles": [{"id": t.get("id"), "c": t.get("c"), "v": t.get("v"), "joker": t.get("joker")} for t in g],
-            }
-            for g in melds
-        ],
-        "goal": 101,
+        "id": tile.get("id"),
+        "c": tile.get("c"),
+        "v": tile.get("v"),
+        "joker": bool(tile.get("joker")),
+        "is_okey": bool(tile.get("is_okey")),
     }
 
 
+def _score_rack_melds(rack: list[Any], okey: dict[str, Any]) -> dict[str, Any]:
+    """Istaka dizilimine göre yalnızca geçerli per/çiftleri puanla.
+
+    Tek taş veya geçersiz bloklar skor üretmez.
+    """
+    melds: list[dict[str, Any]] = []
+    pair_groups: list[list[dict[str, Any]]] = []
+    for end_slot, raw in _contiguous_rack_groups(rack):
+        if not raw:
+            continue
+        norm = [_normalize_tile(dict(t), okey) for t in raw]
+        if len(norm) >= 3 and _is_meld(norm):
+            sc = _meld_score(norm, okey)
+            melds.append(
+                {
+                    "score": sc,
+                    "end_slot": end_slot,
+                    "tiles": [_tile_brief(t) for t in raw],
+                }
+            )
+        elif _is_pair_group(norm):
+            pair_groups.append(raw)
+
+    score = sum(int(m["score"]) for m in melds)
+    pairs = len(pair_groups)
+    ready = score >= 101 or pairs >= 5
+    return {
+        "score": score,
+        "ready": ready,
+        "pairs": pairs,
+        "melds": melds,
+        "pair_groups": [[_tile_brief(t) for t in g] for g in pair_groups],
+        "goal": 101,
+        "mode": "pairs" if pairs >= 5 and score < 101 else "points",
+    }
+
+
+def _quick_opening_preview(
+    hand: list[dict[str, Any]],
+    okey: dict[str, Any],
+    rack: list[Any] | None = None,
+) -> dict[str, Any]:
+    """Canlı açılış önizlemesi — öncelik ıstaka yuvaları (boşluklara göre per)."""
+    if rack is not None and len(rack) >= RACK_SIZE:
+        slots = list(rack[:RACK_SIZE])
+        while len(slots) < RACK_SIZE:
+            slots.append(None)
+        # Eksik eldeki taşları ilk boşlara koyma: rack zaten senkron olmalı
+        preview = _score_rack_melds(slots, okey)
+        # pair_groups istemciye gerekmez
+        return {
+            "score": preview["score"],
+            "ready": preview["ready"],
+            "pairs": preview["pairs"],
+            "melds": preview["melds"],
+            "goal": 101,
+            "mode": preview["mode"],
+        }
+    # Rack yoksa: boşluksuz paket rack üzerinde aynı kurallar
+    packed = _empty_rack(RACK_SIZE)
+    for i, tile in enumerate(hand[:RACK_SIZE]):
+        packed[i] = tile
+    preview = _score_rack_melds(packed, okey)
+    return {
+        "score": preview["score"],
+        "ready": preview["ready"],
+        "pairs": preview["pairs"],
+        "melds": preview["melds"],
+        "goal": 101,
+        "mode": preview["mode"],
+    }
+
+
+def _find_opening_from_rack(
+    rack: list[Any],
+    okey: dict[str, Any],
+    min_score: int = 101,
+    min_pairs: int = 5,
+) -> list[list[dict[str, Any]]] | None:
+    preview = _score_rack_melds(rack, okey)
+    if preview["pairs"] >= min_pairs:
+        # Çift açılışı: bitişik çift bloklarından ilk min_pairs
+        groups: list[list[dict[str, Any]]] = []
+        for end_slot, raw in _contiguous_rack_groups(rack):
+            norm = [_normalize_tile(dict(t), okey) for t in raw]
+            if _is_pair_group(norm):
+                groups.append(list(raw))
+            if len(groups) >= min_pairs:
+                return groups[:min_pairs]
+        return groups if len(groups) >= min_pairs else None
+    if preview["score"] >= min_score:
+        groups = []
+        for end_slot, raw in _contiguous_rack_groups(rack):
+            norm = [_normalize_tile(dict(t), okey) for t in raw]
+            if len(norm) >= 3 and _is_meld(norm):
+                groups.append(list(raw))
+        if groups and sum(_meld_score([_normalize_tile(dict(t), okey) for t in g], okey) for g in groups) >= min_score:
+            return groups
+    return None
+
+
 def _find_opening(hand: list[dict[str, Any]], okey: dict[str, Any], min_score: int = 101, min_pairs: int = 5) -> list[list[dict[str, Any]]] | None:
-    """101 açılışı: seçilen perlerin skoru >= min_score veya en az min_pairs çift."""
+    """101 açılışı: rack yoksa elden çift / geçerli per ara."""
     tiles = [_normalize_tile(t, okey) for t in hand]
+    originals = {t["id"]: t for t in hand}
     # Çift açılışı
     normals = [t for t in tiles if not t.get("wild")]
     wilds = [t for t in tiles if t.get("wild")]
@@ -369,42 +495,32 @@ def _find_opening(hand: list[dict[str, Any]], okey: dict[str, Any], min_score: i
         by_key.setdefault((str(t["c"]), int(t["v"])), []).append(t)
     pairs: list[list[dict[str, Any]]] = []
     spare_wilds = list(wilds)
-    for key, group in by_key.items():
+    for _key, group in by_key.items():
         while len(group) >= 2:
-            pairs.append([group.pop(), group.pop()])
+            a, b = group.pop(), group.pop()
+            pairs.append([originals.get(a["id"], a), originals.get(b["id"], b)])
         if len(group) == 1 and spare_wilds:
-            pairs.append([group.pop(), spare_wilds.pop()])
+            a = group.pop()
+            w = spare_wilds.pop()
+            pairs.append([originals.get(a["id"], a), originals.get(w["id"], w)])
     while len(spare_wilds) >= 2:
-        pairs.append([spare_wilds.pop(), spare_wilds.pop()])
+        a, b = spare_wilds.pop(), spare_wilds.pop()
+        pairs.append([originals.get(a["id"], a), originals.get(b["id"], b)])
     if len(pairs) >= min_pairs:
         return pairs[:min_pairs]
 
-    # Hızlı greedy adaylar (3–4'lü); 5–6'lı tüm kombinasyonlar çok ağır
-    preview = _quick_opening_preview(hand, okey)
-    if preview.get("ready") and preview.get("score", 0) >= min_score:
-        groups = []
-        by_id = {t["id"]: t for t in tiles}
-        for meld in preview.get("melds") or []:
-            group = [by_id[t["id"]] for t in meld.get("tiles") or [] if t.get("id") in by_id]
-            if len(group) >= 3:
-                groups.append(group)
-        if groups and sum(_meld_score(g, okey) for g in groups) >= min_score:
-            return groups
-
     n = len(tiles)
     melds: list[tuple[tuple[int, ...], int]] = []
-    for size in (3, 4):
+    for size in (3, 4, 5, 6):
         for combo in itertools.combinations(range(n), size):
             group = [tiles[i] for i in combo]
             if _is_meld(group):
                 melds.append((combo, _meld_score(group, okey)))
-                if len(melds) > 80:
+                if len(melds) > 100:
                     break
-        if len(melds) > 80:
+        if len(melds) > 100:
             break
-    best: list[list[dict[str, Any]]] | None = None
-    best_score = -1
-    for r in range(1, min(5, len(melds)) + 1):
+    for r in range(1, min(6, len(melds)) + 1):
         for chosen in itertools.combinations(melds, r):
             used: set[int] = set()
             conflict = False
@@ -416,15 +532,12 @@ def _find_opening(hand: list[dict[str, Any]], okey: dict[str, Any], min_score: i
                     break
                 used.update(combo)
                 score += sc
-                groups.append([tiles[i] for i in combo])
+                groups.append([originals.get(tiles[i]["id"], tiles[i]) for i in combo])
             if conflict:
                 continue
             if score >= min_score:
                 return groups
-            if score >= min_score and score > best_score:
-                best_score = score
-                best = groups
-    return best
+    return None
 
 
 class TableGames:
@@ -472,12 +585,14 @@ class TableGames:
                     rack_ids = _pack_rack(view["hand"], RACK_SIZE)
                 by_id = {tile["id"]: tile for tile in view["hand"]}
                 view["rack"] = [by_id.get(tid) if tid else None for tid in rack_ids]
-            # 101: canlı per puan önizlemesi (hızlı greedy — _find_opening çok ağır)
+            # 101: canlı per puan — ıstaka boşluklarına göre yalnızca geçerli perler
             if table["kind"] == "okey101":
                 okey = (table.get("secret") or {}).get("okey") or (table.get("public") or {}).get("okey")
-                view["opening_preview"] = _quick_opening_preview(view["hand"], okey) if okey else {
-                    "score": 0, "ready": False, "melds": [], "goal": 101,
-                }
+                view["opening_preview"] = (
+                    _quick_opening_preview(view["hand"], okey, view.get("rack"))
+                    if okey
+                    else {"score": 0, "ready": False, "pairs": 0, "melds": [], "goal": 101, "mode": "points"}
+                )
         seat = self._seat_of(table, peer_id)
         if seat >= 0:
             view["you"] = seat
@@ -921,6 +1036,32 @@ class TableGames:
             pile = pub.setdefault("discards", {}).setdefault(str(left), [])
             if not pile:
                 return {"type": "game", "error": "Solda alınacak taş yok.", "_direct": True}
+            top = pile[-1]
+            # 101: açmadan önce yandan taş yalnızca el açabileceksek alınır
+            if table["kind"] == "okey101" and not secret["has_opened"].get(peer_id):
+                trial_hand = hand + [top]
+                trial_rack = list(secret.get("racks", {}).get(peer_id) or _pack_rack(hand, RACK_SIZE))
+                while len(trial_rack) < RACK_SIZE:
+                    trial_rack.append(None)
+                by_id = {t["id"]: t for t in trial_hand}
+                placed = False
+                for i, tid in enumerate(trial_rack):
+                    if tid is None:
+                        trial_rack[i] = top["id"]
+                        placed = True
+                        break
+                if not placed:
+                    trial_rack[0] = top["id"]
+                trial_tiles = [by_id.get(tid) if tid else None for tid in trial_rack]
+                preview = _score_rack_melds(trial_tiles, okey)
+                if not preview.get("ready"):
+                    # Alternatif: el açılış araması
+                    if not _find_opening(trial_hand, okey):
+                        return {
+                            "type": "game",
+                            "error": "Yandan taşı ancak el açabilecekken alabilirsiniz.",
+                            "_direct": True,
+                        }
             drawn = pile.pop()
             hand.append(drawn)
             if _uses_rack(table["kind"]):
@@ -936,7 +1077,14 @@ class TableGames:
                 return {"type": "game", "error": "Açılış yalnız 101 Okey'de.", "_direct": True}
             if secret["has_opened"].get(peer_id):
                 return {"type": "game", "error": "Zaten açtınız.", "_direct": True}
-            opening = _find_opening(hand, okey)
+            rack_ids = secret.get("racks", {}).get(peer_id)
+            opening = None
+            if rack_ids and len(rack_ids) == RACK_SIZE:
+                by_id = {t["id"]: t for t in hand}
+                rack_tiles = [by_id.get(tid) if tid else None for tid in rack_ids]
+                opening = _find_opening_from_rack(rack_tiles, okey)
+            if not opening:
+                opening = _find_opening(hand, okey)
             if not opening:
                 return {"type": "game", "error": "En az 101 puanlık per veya 5 çift gerekli.", "_direct": True}
             used_ids = {t["id"] for g in opening for t in g}
@@ -961,11 +1109,19 @@ class TableGames:
                     remain.append(tile)
             if len(matched) < 3:
                 return {"type": "game", "error": "Geçerli açılış bulunamadı.", "_direct": True}
-            secret["opened"][peer_id] = opening
+            secret["opened"][peer_id] = [[dict(t) for t in g] for g in opening]
             secret["has_opened"][peer_id] = True
             table["hands"][peer_id] = remain
             if _uses_rack(table["kind"]):
-                secret.setdefault("racks", {})[peer_id] = _pack_rack(remain, RACK_SIZE)
+                # Açılan taşları yuvalarından çıkar; kalanların yerini koru
+                old_rack = list(secret.get("racks", {}).get(peer_id) or _pack_rack(hand, RACK_SIZE))
+                new_rack = [(tid if tid and tid not in matched else None) for tid in old_rack]
+                while len(new_rack) < RACK_SIZE:
+                    new_rack.append(None)
+                for tile in remain:
+                    if tile["id"] not in {t for t in new_rack if t}:
+                        _place_tile_on_rack(new_rack, tile["id"])
+                secret.setdefault("racks", {})[peer_id] = new_rack[:RACK_SIZE]
             table["log"].append((table["players"][seat]["name"] if seat >= 0 else "Oyuncu") + " el açtı.")
             self._sync_okey_public(table)
             table["updated_at"] = _now()
@@ -984,11 +1140,15 @@ class TableGames:
             melds = secret["opened"][owner]
             if meld_index >= len(melds):
                 return {"type": "game", "error": "Per bulunamadı.", "_direct": True}
-            trial = list(melds[meld_index]) + [_normalize_tile(tile, okey)]
+            base = list(melds[meld_index])
+            trial = [_normalize_tile(dict(t), okey) for t in base] + [_normalize_tile(dict(tile), okey)]
             if not _is_meld(trial):
                 return {"type": "game", "error": "Bu per'e eklenemez.", "_direct": True}
             hand.remove(tile)
-            melds[meld_index] = trial
+            if _uses_rack(table["kind"]):
+                rack = secret.setdefault("racks", {}).setdefault(peer_id, _pack_rack(hand + [tile], RACK_SIZE))
+                _remove_tile_from_rack(rack, tile["id"])
+            melds[meld_index] = base + [dict(tile)]
             self._sync_okey_public(table)
             table["updated_at"] = _now()
             return {"type": "game", "action": "move", "table_id": table["id"], "state": self.public_state(table["id"], peer_id)}
@@ -1172,7 +1332,7 @@ class TableGames:
                 take({t["id"] for t in group})
                 uniq = [t for t in uniq if t["id"] not in {g["id"] for g in group}]
 
-        # Seriler: renk bazlı ardışık
+        # Seriler: renk bazlı ardışık (+ 12-13-1 wrap)
         by_color: dict[str, list[dict[str, Any]]] = {}
         for tile in normals:
             by_color.setdefault(str(tile["c"]), []).append(tile)
@@ -1192,6 +1352,13 @@ class TableGames:
             if len(run) >= 3:
                 groups.append(list(run))
                 take({t["id"] for t in run})
+            # 12-13-1: aynı renkte kalanlardan wrap dene
+            left = [t for t in normals if str(t["c"]) == color]
+            have = {int(t["v"]): t for t in left}
+            if 12 in have and 13 in have and 1 in have:
+                wrap = [have[12], have[13], have[1]]
+                groups.append(wrap)
+                take({t["id"] for t in wrap})
 
         leftovers = sorted(
             normals + wilds,
@@ -1549,12 +1716,18 @@ class TableGames:
 
     def _bot_tile_useful(self, hand: list[dict[str, Any]], tile: dict[str, Any], okey: dict[str, Any]) -> bool:
         trial = hand + [tile]
+        # 101: yandan taş el açmayı mümkün kılıyorsa al
+        if _find_opening(trial, okey):
+            return True
+        packed = _empty_rack(RACK_SIZE)
+        for i, t in enumerate(trial[:RACK_SIZE]):
+            packed[i] = t
+        if _score_rack_melds(packed, okey).get("ready"):
+            return True
         before = len(self._group_series(hand, okey))
         after = len(self._group_series(trial, okey))
-        # Daha az tekli grup = daha iyi
         if after < before:
             return True
-        # Eş veya aynı renk komşu
         for other in hand:
             if other.get("joker") or tile.get("joker") or _is_real_okey(other, okey) or _is_real_okey(tile, okey):
                 return True
@@ -1616,34 +1789,88 @@ class TableGames:
             return self._move_okey(table, peer_id, {"step": "discard", "tile_id": tile["id"]})
         return {"type": "game", "error": "Zaman aşımı uygulanamadı.", "_direct": True}
 
+    def _bot_try_attach(self, table: dict[str, Any], peer_id: str) -> bool:
+        """Açılmış 101 elinde işlek taş ekle."""
+        if table["kind"] != "okey101":
+            return False
+        secret = table["secret"]
+        if not secret["has_opened"].get(peer_id):
+            return False
+        hand = table["hands"].get(peer_id) or []
+        okey = secret["okey"]
+        attached = False
+        for owner, melds in list(secret.get("opened", {}).items()):
+            for idx, meld in enumerate(list(melds)):
+                for tile in list(hand):
+                    trial = list(meld) + [_normalize_tile(tile, okey)]
+                    if _is_meld(trial):
+                        result = self._move_okey(
+                            table,
+                            peer_id,
+                            {
+                                "step": "add_to_open",
+                                "tile_id": tile["id"],
+                                "meld": {"player": owner, "index": idx},
+                            },
+                        )
+                        if result and not result.get("error"):
+                            attached = True
+                            hand = table["hands"].get(peer_id) or []
+                            melds = secret["opened"].get(owner) or melds
+        return attached
+
     def _bot_okey(self, table: dict[str, Any], peer_id: str) -> None:
         pub = table["public"]
         hand = table["hands"].setdefault(peer_id, [])
         okey = table["secret"]["okey"]
+        secret = table["secret"]
         if pub.get("turn_phase") == "draw":
             left = self._prev_index(table)
             pile = pub.get("discards", {}).get(str(left)) or []
             top = pile[-1] if pile else None
+            took = False
             if top and self._bot_tile_useful(hand, top, okey):
-                self._move_okey(table, peer_id, {"step": "draw_discard"})
-            else:
+                result = self._move_okey(table, peer_id, {"step": "draw_discard"})
+                took = bool(result) and not result.get("error")
+            if not took:
                 self._move_okey(table, peer_id, {"step": "draw_stock"})
         if table["phase"] != "play" or self._current_player(table) is None or self._current_player(table)["id"] != peer_id:
             return
-        if table["kind"] == "okey101" and not table["secret"]["has_opened"].get(peer_id):
-            self._move_okey(table, peer_id, {"step": "open"})
+        hand = table["hands"].get(peer_id) or []
+        # 101: perleri diziip 101/5 çift tamamsa aç
+        if table["kind"] == "okey101" and not secret["has_opened"].get(peer_id):
+            self._move_okey(table, peer_id, {"step": "auto_arrange", "mode": "series"})
+            hand = table["hands"].get(peer_id) or []
+            rack_ids = secret.get("racks", {}).get(peer_id)
+            by_id = {t["id"]: t for t in hand}
+            rack_tiles = [by_id.get(tid) if tid else None for tid in (rack_ids or [])]
+            preview = _score_rack_melds(rack_tiles, okey) if len(rack_tiles) == RACK_SIZE else _quick_opening_preview(hand, okey)
+            if preview.get("ready"):
+                self._move_okey(table, peer_id, {"step": "open"})
+            elif preview.get("pairs", 0) >= 3:
+                self._move_okey(table, peer_id, {"step": "auto_arrange", "mode": "pairs"})
+                self._move_okey(table, peer_id, {"step": "open"})
         if table["phase"] != "play":
             return
+        if table["kind"] == "okey101" and secret["has_opened"].get(peer_id):
+            self._bot_try_attach(table, peer_id)
+        if table["phase"] != "play":
+            return
+        hand = table["hands"].get(peer_id) or []
         if pub.get("turn_phase") == "discard" and hand:
             for tile in list(hand):
                 remain = [t for t in hand if t["id"] != tile["id"]]
                 if table["kind"] == "okey" and _hand_can_finish_okey(remain, okey):
                     self._move_okey(table, peer_id, {"step": "finish", "tile_id": tile["id"]})
                     return
-            # Perleri koru: tek kalan / joker olmayan taşları tercih et
-            groups = self._group_series(hand, okey)
-            singles = [g[0] for g in groups if len(g) == 1 and not (g[0].get("joker") or _is_real_okey(g[0], okey))]
-            choice = singles[0] if singles else hand[-1]
+                if (
+                    table["kind"] == "okey101"
+                    and secret["has_opened"].get(peer_id)
+                    and (len(remain) == 0 or _hand_can_finish_okey(remain, okey))
+                ):
+                    self._move_okey(table, peer_id, {"step": "discard", "tile_id": tile["id"]})
+                    return
+            choice = self._worst_discard_tile(hand, okey)
             self._move_okey(table, peer_id, {"step": "discard", "tile_id": choice["id"]})
 
     def _bot_pisti(self, table: dict[str, Any], peer_id: str) -> None:
@@ -1702,7 +1929,7 @@ _games: TableGames | None = None
 def get_table_games() -> TableGames:
     global _games
     if _games is None:
-        _games = TableGames(bot_delay=0.7)
+        _games = TableGames(bot_delay=0.8)
     return _games
 
 

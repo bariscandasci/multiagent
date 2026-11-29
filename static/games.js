@@ -154,7 +154,7 @@
   let animatingArrange = false;
 
   const COLOR_CLASS = { K: "is-red", M: "is-blue", S: "is-black", L: "is-orange", J: "is-joker" };
-  const COLOR_MARK = { K: "☾", M: "☾", S: "☾", L: "☾", J: "✦" };
+  const COLOR_DOT = { K: "#dc2626", M: "#2563eb", S: "#1e293b", L: "#d97706", J: "#d97706" };
 
   const GAME_OPTS = [
     { id: "okey", label: "Okey", players: 4, icon: "🀄" },
@@ -246,14 +246,175 @@
     }, 1600);
   }
 
+  function activeOkey() {
+    const st = states[activeTable];
+    return (st && st.public && st.public.okey) || { c: "K", v: 1 };
+  }
+
   function tileHtml(tile) {
     if (!tile) return "";
-    const cls = COLOR_CLASS[tile.joker ? "J" : tile.c] || "is-black";
-    const star = tile.is_okey || tile.joker ? '<i class="okey-star">★</i>' : "";
-    const val = tile.joker ? "★" : String(tile.v);
-    const mark = tile.joker ? "✦" : (COLOR_MARK[tile.c] || "●");
-    return '<div class="okey-tile ' + cls + '" data-id="' + tile.id + '">'
-      + star + '<b>' + val + "</b><em>" + mark + "</em></div>";
+    const okey = activeOkey();
+    const isFake = Boolean(tile.joker);
+    const isReal = Boolean(tile.is_okey) && !isFake;
+    // Sahte okey: gerçek okey'in sayı/rengi; gerçek okey: kendi yüzü + yıldız
+    const faceC = isFake ? okey.c : tile.c;
+    const faceV = isFake ? okey.v : tile.v;
+    const cls = [
+      "okey-tile",
+      COLOR_CLASS[faceC] || "is-black",
+      isReal ? "is-real-okey" : "",
+      isFake ? "is-fake-okey" : "",
+    ].filter(Boolean).join(" ");
+    const star = isReal ? '<i class="okey-star" aria-hidden="true">★</i>' : "";
+    const line = isReal ? '<i class="okey-okey-line" aria-hidden="true"></i>' : "";
+    const dotColor = COLOR_DOT[faceC] || "#1e293b";
+    const label = isFake
+      ? '<span class="okey-fake-tag">Okey</span>'
+      : "";
+    return '<div class="' + cls + '" data-id="' + tile.id + '">'
+      + star + line
+      + "<b>" + String(faceV) + "</b>"
+      + '<em class="okey-dot" style="color:' + dotColor + '">•</em>'
+      + label
+      + "</div>";
+  }
+
+  function normalizeLocal(tile, okey) {
+    const out = Object.assign({}, tile);
+    if (out.joker) {
+      out.c = okey.c;
+      out.v = okey.v;
+      out.wild = true;
+      return out;
+    }
+    if (out.c === okey.c && out.v === okey.v) {
+      out.wild = true;
+      return out;
+    }
+    out.wild = false;
+    return out;
+  }
+
+  function isLocalRun(group) {
+    if (group.length < 3) return false;
+    const colors = new Set(group.filter((t) => !t.wild).map((t) => t.c));
+    if (colors.size > 1) return false;
+    const wilds = group.filter((t) => t.wild);
+    const fixed = group.filter((t) => !t.wild).map((t) => Number(t.v)).sort((a, b) => a - b);
+    if (!fixed.length) return wilds.length >= 3;
+    if (fixed.every((v) => v === 12 || v === 13 || v === 1) && fixed.includes(1) && fixed.includes(13)) {
+      return group.length >= 3 && group.length <= 3 + wilds.length;
+    }
+    if (fixed[fixed.length - 1] - fixed[0] + 1 > group.length) return false;
+    if (fixed.length !== new Set(fixed).size) return false;
+    let gaps = 0;
+    for (let i = 1; i < fixed.length; i += 1) gaps += fixed[i] - fixed[i - 1] - 1;
+    return gaps <= wilds.length;
+  }
+
+  function isLocalSet(group) {
+    if (group.length !== 3 && group.length !== 4) return false;
+    const values = new Set(group.filter((t) => !t.wild).map((t) => Number(t.v)));
+    if (values.size > 1) return false;
+    const colors = group.filter((t) => !t.wild).map((t) => t.c);
+    return colors.length === new Set(colors).size;
+  }
+
+  function isLocalMeld(group) {
+    return isLocalSet(group) || isLocalRun(group);
+  }
+
+  function isLocalPair(group) {
+    if (group.length !== 2) return false;
+    const a = group[0];
+    const b = group[1];
+    if (a.wild || b.wild) return true;
+    return a.c === b.c && Number(a.v) === Number(b.v);
+  }
+
+  function localMeldScore(group, okey) {
+    if (isLocalSet(group)) {
+      const face = Number((group.find((t) => !t.wild) || okey).v) || 0;
+      let total = 0;
+      group.forEach((t) => {
+        if (t.wild && !t.joker && t.c === okey.c && Number(t.v) === Number(okey.v)) return;
+        total += t.wild ? face : Number(t.v) || 0;
+      });
+      return total;
+    }
+    if (isLocalRun(group)) {
+      const fixed = group.filter((t) => !t.wild).map((t) => Number(t.v)).sort((a, b) => a - b);
+      const wildN = group.filter((t) => t.wild).length;
+      let missing = [];
+      if (fixed.length && fixed.every((v) => v === 12 || v === 13 || v === 1) && fixed.includes(1) && fixed.includes(13)) {
+        missing = [12, 13, 1].filter((v) => !fixed.includes(v));
+      } else if (fixed.length) {
+        for (let i = 1; i < fixed.length; i += 1) {
+          for (let v = fixed[i - 1] + 1; v < fixed[i]; v += 1) missing.push(v);
+        }
+        let extra = wildN - missing.length;
+        let left = fixed[0] - 1;
+        let right = fixed[fixed.length - 1] + 1;
+        while (extra > 0) {
+          if (left >= 1) { missing.unshift(left); left -= 1; extra -= 1; }
+          else if (right <= 13) { missing.push(right); right += 1; extra -= 1; }
+          else break;
+        }
+      }
+      let wi = 0;
+      let total = 0;
+      group.forEach((t) => {
+        if (t.wild && !t.joker && t.c === okey.c && Number(t.v) === Number(okey.v)) { wi += 1; return; }
+        if (t.wild) { total += missing[wi] || Number(okey.v) || 0; wi += 1; }
+        else total += Number(t.v) || 0;
+      });
+      return total;
+    }
+    return 0;
+  }
+
+  function scoreRackLocal(slots, okey) {
+    const melds = [];
+    let pairs = 0;
+    for (let row = 0; row < 2; row += 1) {
+      const start = row * RACK_COLS;
+      let cur = [];
+      let endSlot = start;
+      for (let col = 0; col < RACK_COLS; col += 1) {
+        const slot = start + col;
+        const tile = slots[slot];
+        if (tile) {
+          cur.push(tile);
+          endSlot = slot;
+        } else if (cur.length) {
+          const norm = cur.map((t) => normalizeLocal(t, okey));
+          if (norm.length >= 3 && isLocalMeld(norm)) {
+            melds.push({ score: localMeldScore(norm, okey), end_slot: endSlot, tiles: cur.slice() });
+          } else if (isLocalPair(norm)) {
+            pairs += 1;
+          }
+          cur = [];
+        }
+      }
+      if (cur.length) {
+        const norm = cur.map((t) => normalizeLocal(t, okey));
+        if (norm.length >= 3 && isLocalMeld(norm)) {
+          melds.push({ score: localMeldScore(norm, okey), end_slot: endSlot, tiles: cur.slice() });
+        } else if (isLocalPair(norm)) {
+          pairs += 1;
+        }
+      }
+    }
+    const score = melds.reduce((s, m) => s + m.score, 0);
+    const ready = score >= 101 || pairs >= 5;
+    return {
+      score,
+      pairs,
+      ready,
+      melds,
+      goal: 101,
+      mode: pairs >= 5 && score < 101 ? "pairs" : "points",
+    };
   }
 
   function firstEmptySlot() {
@@ -481,35 +642,54 @@
   function paintMeldBadges(state) {
     const meter = document.getElementById("okey-meld-meter");
     const openScore = document.getElementById("okey-open-score");
-    const preview = state.opening_preview;
+    const btnOpen = document.getElementById("okey-btn-open");
+    const hudOpen = document.getElementById("game-hud-open");
     if (!meter) return;
-    if (state.kind !== "okey101" || !preview) {
+    if (state.kind !== "okey101") {
       meter.hidden = true;
       if (openScore) openScore.textContent = "0 / 101";
+      if (btnOpen) btnOpen.disabled = true;
       return;
     }
+    const okey = (state.public && state.public.okey) || activeOkey();
+    // Canlı hesap: oyuncunun koyduğu slot düzeni (sunucu greedy'sini yok say)
+    const preview = scoreRackLocal(rackSlots, okey);
     meter.hidden = false;
     meter.classList.toggle("is-ready", Boolean(preview.ready));
-    meter.textContent = (preview.score || 0) + " / " + (preview.goal || 101);
-    if (openScore) openScore.textContent = (preview.score || 0) + " / " + (preview.goal || 101);
-    // Per rozetlerini ıstaka altındaki gruplara koy
-    const melds = preview.melds || [];
-    melds.forEach((meld) => {
-      const ids = (meld.tiles || []).map((t) => t.id);
-      if (!ids.length) return;
-      let firstWell = null;
+    let label;
+    if (preview.mode === "pairs" || (preview.pairs >= 5 && preview.score < 101)) {
+      label = preview.pairs + " / 5 Çift";
+    } else {
+      label = preview.score + " / " + (preview.goal || 101);
+    }
+    meter.textContent = label;
+    if (openScore) openScore.textContent = label;
+    const canOpen = Boolean(preview.ready) && !(state.secret_opened || (state.public && state.public.opens || []).some((r) => r.player === ((state.players || [])[state.you] || {}).id));
+    const already = ((state.public && state.public.opens) || []).some((row) => {
+      const me = (state.players || [])[state.you];
+      return me && row.player === me.id;
+    });
+    if (btnOpen) {
+      btnOpen.hidden = false;
+      btnOpen.disabled = !preview.ready || already;
+    }
+    if (hudOpen) hudOpen.disabled = !preview.ready || already;
+    // Yalnızca geçerli perlerin son yuvasına rozet
+    (preview.melds || []).forEach((meld) => {
+      const end = typeof meld.end_slot === "number" ? meld.end_slot : -1;
+      const ids = new Set((meld.tiles || []).map((t) => t.id));
       rackSlots.forEach((tile, i) => {
-        if (tile && ids.includes(tile.id)) {
+        if (tile && ids.has(tile.id)) {
           const well = okeyRack.querySelector('.okey-well[data-slot="' + i + '"]');
-          if (well && !firstWell) firstWell = well;
           if (well) well.classList.add("is-meld");
         }
       });
-      if (firstWell && !firstWell.querySelector(".okey-meld-badge")) {
+      const well = end >= 0 ? okeyRack.querySelector('.okey-well[data-slot="' + end + '"]') : null;
+      if (well && !well.querySelector(".okey-meld-badge")) {
         const badge = document.createElement("span");
         badge.className = "okey-meld-badge";
         badge.textContent = String(meld.score || 0);
-        firstWell.appendChild(badge);
+        well.appendChild(badge);
       }
     });
   }
@@ -525,9 +705,11 @@
     }
     box.hidden = false;
     opens.forEach((row) => {
-      (row.melds || []).forEach((meld) => {
+      (row.melds || []).forEach((meld, meldIndex) => {
         const card = document.createElement("div");
         card.className = "okey-open-meld";
+        card.dataset.owner = row.player || "";
+        card.dataset.meldIndex = String(meldIndex);
         const label = document.createElement("span");
         label.textContent = row.name || "Oyuncu";
         card.append(label);
@@ -599,10 +781,7 @@
     const btnOpen = document.getElementById("okey-btn-open");
     const btnBots = document.getElementById("okey-btn-bots");
     const btnInd = document.getElementById("okey-btn-indicator");
-    if (btnOpen) {
-      btnOpen.hidden = !is101;
-      btnOpen.disabled = !(state.opening_preview && state.opening_preview.ready);
-    }
+    if (btnOpen) btnOpen.hidden = !is101;
     if (btnBots) {
       const empty = (state.players || []).filter((p) => !p).length;
       btnBots.hidden = empty === 0 || state.phase === "play";
@@ -711,6 +890,14 @@
     if (well && okeyRack.contains(well) && well.dataset.slot != null) return Number(well.dataset.slot);
     if (el.closest("#okey-disc-se") || el.closest(".okey-my-discard")) return "discard";
     if (el.closest("#okey-finish-zone")) return "finish";
+    const openMeld = el.closest(".okey-open-meld");
+    if (openMeld && openMeld.dataset.owner != null) {
+      return {
+        kind: "attach",
+        player: openMeld.dataset.owner,
+        index: Number(openMeld.dataset.meldIndex || 0),
+      };
+    }
     if (el.closest("#okey-open-zone") || el.closest("#okey-opens")) return "open";
     if (el.closest(".okey-left-take") || el.closest("#okey-disc-sw")) return "left";
     if (el.closest("#okey-stock")) return "stock";
@@ -748,7 +935,25 @@
       send({ type: "game", action: "move", table_id: activeTable, step: "finish", tile_id: tileId });
       return;
     }
+    if (target && target.kind === "attach") {
+      send({
+        type: "game",
+        action: "move",
+        table_id: activeTable,
+        step: "add_to_open",
+        tile_id: tileId,
+        meld: { player: target.player, index: target.index },
+      });
+      playTileClick();
+      return;
+    }
     if (target === "open") {
+      const preview = scoreRackLocal(rackSlots, activeOkey());
+      if (!preview.ready) {
+        showFlash("En az 101 puan veya 5 çift gerekli.");
+        if (paintPending) paintOkeyBoard();
+        return;
+      }
       send({ type: "game", action: "move", table_id: activeTable, step: "open" });
       playTileClick();
       if (paintPending) paintOkeyBoard();
