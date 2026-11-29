@@ -56,9 +56,15 @@
     '    <div class="okey-self">',
     '      <div class="okey-self-meta"><span id="okey-turn-hint"></span><span id="okey-meld-meter" class="okey-meld-meter" hidden></span></div>',
     '      <div class="okey-rack-wrap">',
-    '        <button type="button" id="okey-btn-series" class="okey-sort-btn" title="Seri Diz"><span class="okey-sort-ico" aria-hidden="true">1 2 3</span><em>Seri</em></button>',
+    '        <button type="button" id="okey-btn-series" class="okey-sort-btn" title="Seri Diz">',
+    '          <span class="okey-sort-ico okey-sort-ico-series" aria-hidden="true"><i>1</i><i>2</i><i>3</i></span>',
+    '          <em>SORT</em>',
+    "        </button>",
     '        <div id="okey-rack" class="okey-rack" aria-label="Istaka"></div>',
-    '        <button type="button" id="okey-btn-pairs" class="okey-sort-btn" title="Çift Diz"><span class="okey-sort-ico" aria-hidden="true">5 5</span><em>Çift</em></button>',
+    '        <button type="button" id="okey-btn-pairs" class="okey-sort-btn" title="Çift Diz">',
+    '          <span class="okey-sort-ico okey-sort-ico-pairs" aria-hidden="true"><i>5</i><i>5</i><i>5</i></span>',
+    '          <em>SORT</em>',
+    "        </button>",
     "      </div>",
     '      <div class="okey-toolbar">',
     '        <button type="button" id="okey-btn-discard">Taş At</button>',
@@ -283,14 +289,12 @@
     ].filter(Boolean).join(" ");
     const star = isReal ? '<i class="okey-star" aria-hidden="true">★</i>' : "";
     const line = isReal ? '<i class="okey-okey-line" aria-hidden="true"></i>' : "";
-    const dotColor = COLOR_DOT[faceC] || "#1e293b";
-    const label = isFake
-      ? '<span class="okey-fake-tag">Okey</span>'
-      : "";
+    const label = isFake ? '<span class="okey-fake-tag">Okey</span>' : "";
+    // Referans: sayı renkli, altında gri çukur (dimple)
     return '<div class="' + cls + '" data-id="' + tile.id + '">'
       + star + line
       + "<b>" + String(faceV) + "</b>"
-      + '<em class="okey-dot" style="color:' + dotColor + '">•</em>'
+      + '<span class="okey-dimple" aria-hidden="true"></span>'
       + label
       + "</div>";
   }

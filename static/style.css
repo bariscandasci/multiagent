@@ -2069,6 +2069,8 @@ body.chat-open[data-view="office"] #view-channels #message-search { width: 130px
 body.is-okey-board-open #game-leave-table,
 body.is-okey-board-open .game-leave-table,
 body.is-okey-board-open #office-return,
+body.is-okey-board-open #office-exit,
+body.is-okey-board-open .office-exit,
 body.is-okey-board-open #camera-hud,
 body.is-okey-board-open .camera-hud {
   display: none !important;
@@ -2199,49 +2201,88 @@ body.is-okey-board-open .camera-hud {
 .okey-rack-wrap {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 0.35rem;
+  align-items: stretch;
+  gap: 0.45rem;
   width: 100%;
   pointer-events: auto;
   z-index: 14;
 }
 .okey-sort-btn {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 0.15rem; min-width: 3.1rem; height: 4.6rem; padding: 0.35rem 0.4rem;
-  border: 1px solid rgba(255,255,255,0.12); border-radius: 12px; cursor: pointer;
-  background: linear-gradient(180deg, rgba(20,28,40,0.95), rgba(10,14,22,0.95));
+  gap: 0.28rem; min-width: 3.35rem; align-self: center; height: 5.4rem; padding: 0.4rem 0.35rem;
+  border: 1px solid rgba(255,255,255,0.1); border-radius: 14px; cursor: pointer;
+  background: linear-gradient(180deg, #2a3140 0%, #171b24 55%, #0f1218 100%);
   color: #f8fafc; font-weight: 800; pointer-events: auto;
+  box-shadow: 0 8px 18px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.08);
 }
-.okey-sort-btn em { font-style: normal; font-size: 0.68rem; opacity: 0.9; }
+.okey-sort-btn:hover { filter: brightness(1.08); }
+.okey-sort-btn em {
+  font-style: normal; font-size: 0.62rem; letter-spacing: 0.08em; opacity: 0.92;
+  font-weight: 800;
+}
 .okey-sort-ico {
-  display: grid; place-items: center; width: 2.35rem; height: 2.1rem; border-radius: 8px;
-  background: linear-gradient(180deg, #fffaf0, #e8d7b4); color: #1e293b;
-  font-size: 0.58rem; font-weight: 900; letter-spacing: -0.02em;
-  box-shadow: 0 2px 0 #c4b089;
+  display: flex; align-items: center; justify-content: center; gap: 0.08rem;
+  width: 2.55rem; height: 2.35rem; border-radius: 8px; padding: 0.15rem;
+  background: linear-gradient(180deg, #ffffff 0%, #f3ebe0 70%, #e7d8c2 100%);
+  box-shadow: 0 2px 0 #cbb896, inset 0 1px 0 rgba(255,255,255,0.9);
 }
+.okey-sort-ico i {
+  font-style: normal; font-size: 0.62rem; font-weight: 900; line-height: 1;
+  color: #1e293b;
+  width: 0.72rem; height: 0.95rem; border-radius: 0.18rem;
+  display: grid; place-items: center;
+  background: linear-gradient(180deg, #fff, #efe4d2);
+  box-shadow: 0 1px 0 rgba(0,0,0,0.12);
+}
+.okey-sort-ico-series i:nth-child(1) { color: #2563eb; }
+.okey-sort-ico-series i:nth-child(2) { color: #dc2626; }
+.okey-sort-ico-series i:nth-child(3) { color: #d97706; }
+.okey-sort-ico-pairs i { color: #2563eb; }
 .okey-rack {
-  display: grid; grid-template-columns: repeat(15, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(2.85rem, 3.35rem));
-  gap: 0.18rem; padding: 0.45rem 0.5rem 0.55rem; border-radius: 12px;
+  display: grid;
+  grid-template-columns: repeat(15, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(3.05rem, 3.55rem));
+  gap: 0.28rem 0.2rem;
+  padding: 0.55rem 0.55rem 0.7rem;
+  border-radius: 16px;
   width: 100%; box-sizing: border-box; min-width: 0;
   background:
-    radial-gradient(120% 80% at 18% 0%, rgba(255,255,255,0.16), transparent 50%),
-    linear-gradient(180deg, #c4a574 0%, #a67c52 40%, #8b6914 78%, #6b4423 100%);
-  border: 2px solid #5a3a1c;
+    linear-gradient(180deg, rgba(255,255,255,0.14), transparent 28%),
+    repeating-linear-gradient(
+      90deg,
+      rgba(90, 55, 25, 0.05) 0 1px,
+      transparent 1px 7px
+    ),
+    linear-gradient(180deg, #d2b48c 0%, #c4a574 22%, #b08958 55%, #8f6a3d 100%);
+  border: 2px solid #6b4423;
   box-shadow:
-    inset 0 2px 0 rgba(255,255,255,0.22),
-    inset 0 -5px 10px rgba(0,0,0,0.28),
-    0 12px 28px rgba(0,0,0,0.4);
+    inset 0 2px 0 rgba(255,255,255,0.28),
+    inset 0 -6px 12px rgba(70, 40, 15, 0.28),
+    0 14px 32px rgba(0,0,0,0.42);
   pointer-events: auto;
   touch-action: none;
   position: relative;
   z-index: 15;
 }
+/* İki katlı raf dudağı */
+.okey-rack::before,
+.okey-rack::after {
+  content: "";
+  position: absolute; left: 0.4rem; right: 0.4rem; height: 0.34rem;
+  border-radius: 0.2rem;
+  background: linear-gradient(180deg, #8b5a2b, #5c3a1a);
+  box-shadow: 0 2px 4px rgba(0,0,0,0.25), inset 0 1px 0 rgba(255,255,255,0.15);
+  pointer-events: none; z-index: 1;
+}
+.okey-rack::before { top: calc(50% - 0.12rem); }
+.okey-rack::after { bottom: 0.22rem; }
 .okey-rack.is-arranging .okey-tile { transition: transform 0.18s ease; }
 .okey-well {
-  border-radius: 0.4rem;
-  background: linear-gradient(180deg, #3f2714, #2a180d);
-  box-shadow: inset 0 3px 5px rgba(0,0,0,0.55), inset 0 -1px 0 rgba(255,255,255,0.05);
+  border-radius: 0.35rem;
+  background: linear-gradient(180deg, rgba(70, 42, 20, 0.55), rgba(45, 26, 12, 0.72));
+  box-shadow: inset 0 2px 4px rgba(0,0,0,0.35);
   position: relative;
+  z-index: 2;
 }
 .okey-well.is-meld { box-shadow: inset 0 0 0 2px rgba(34, 197, 94, 0.55), inset 0 2px 4px rgba(0,0,0,0.35); }
 .okey-well.is-drop-target {
@@ -2266,20 +2307,21 @@ body.is-okey-board-open .camera-hud {
   pointer-events: none;
 }
 .okey-tile {
-  position: absolute; inset: 0.08rem; border-radius: 0.38rem; cursor: grab;
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  position: absolute; inset: 0.06rem; border-radius: 0.42rem; cursor: grab;
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+  padding-top: 0.28rem;
   background:
-    linear-gradient(160deg, #fffdf8 0%, #f4ead2 42%, #e8d7b4 78%, #dcc9a0 100%);
+    linear-gradient(165deg, #ffffff 0%, #fbf7f0 38%, #f2e8d8 78%, #e8dcc8 100%);
   box-shadow:
-    0 1px 0 rgba(255,255,255,0.85) inset,
-    0 -2px 0 rgba(160,130,80,0.55) inset,
-    0 3px 0 #c4b089,
-    0 7px 12px rgba(0,0,0,0.32);
+    0 1px 0 rgba(255,255,255,0.95) inset,
+    0 -1px 0 rgba(180,150,110,0.35) inset,
+    0 2px 0 #d2c0a0,
+    0 5px 10px rgba(0,0,0,0.28);
   user-select: none; -webkit-user-drag: none; touch-action: none;
-  transition: transform 0.16s ease, box-shadow 0.16s ease;
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
 }
 .okey-tile.is-dragging {
-  opacity: 0.32;
+  opacity: 0.28;
   pointer-events: none;
   cursor: grabbing;
   box-shadow: none;
@@ -2287,26 +2329,30 @@ body.is-okey-board-open .camera-hud {
 .okey-tile.is-selected {
   box-shadow:
     0 0 0 2px #f0c14b,
-    0 1px 0 rgba(255,255,255,0.85) inset,
-    0 3px 0 #c4b089,
+    0 1px 0 rgba(255,255,255,0.95) inset,
+    0 2px 0 #d2c0a0,
     0 8px 14px rgba(0,0,0,0.35);
-  transform: translateY(-2px);
+  transform: translateY(-3px);
 }
 .okey-tile.is-sliding { transform: translateX(4px); }
 body.is-okey-dragging,
 body.is-okey-dragging * { cursor: grabbing !important; }
 .okey-tile b {
-  font-size: 1.05rem; line-height: 1; font-weight: 900;
-  font-family: "Segoe UI", "Trebuchet MS", sans-serif;
-  text-shadow: 0 1px 0 rgba(255,255,255,0.35);
+  font-size: clamp(0.95rem, 1.7vw, 1.22rem); line-height: 1; font-weight: 900;
+  font-family: "Trebuchet MS", "Segoe UI", sans-serif;
+  letter-spacing: -0.02em;
 }
-.okey-tile .okey-dot {
-  font-style: normal; font-size: 0.95rem; line-height: 0.7; margin-top: 0.08rem;
-  font-weight: 900;
+.okey-dimple {
+  width: 0.55rem; height: 0.55rem; margin-top: 0.42rem; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #d4d0c8, #9a958c 70%, #7a756c);
+  box-shadow:
+    inset 0 1px 2px rgba(0,0,0,0.35),
+    0 1px 0 rgba(255,255,255,0.55);
+  flex-shrink: 0;
 }
 .okey-tile.is-red b { color: #dc2626; }
 .okey-tile.is-blue b { color: #2563eb; }
-.okey-tile.is-black b { color: #1e293b; }
+.okey-tile.is-black b { color: #111827; }
 .okey-tile.is-orange b { color: #d97706; }
 .okey-tile.is-joker b { color: #d97706; }
 .okey-star {
@@ -2394,8 +2440,13 @@ body.is-okey-dragging * { cursor: grabbing !important; }
 @media (max-width: 900px) {
   .okey-corner-sw, .okey-corner-se { top: 36%; }
   .okey-self { left: 0.3rem; right: 0.3rem; }
-  .okey-sort-btn { min-width: 2.6rem; height: 4.1rem; }
-  .okey-rack { grid-template-rows: repeat(2, minmax(2.55rem, 3rem)); }
+  .okey-sort-btn { min-width: 2.75rem; height: 4.6rem; }
+  .okey-rack {
+    grid-template-rows: repeat(2, minmax(2.7rem, 3.15rem));
+    gap: 0.22rem 0.14rem;
+    padding: 0.4rem 0.4rem 0.55rem;
+  }
+  .okey-dimple { width: 0.45rem; height: 0.45rem; margin-top: 0.28rem; }
 }
 .game-join-bar {
   position: absolute; right: 1rem; bottom: 5.2rem; z-index: 45; display: flex; align-items: center; gap: 0.55rem;
