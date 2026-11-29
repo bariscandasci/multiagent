@@ -331,7 +331,18 @@
         </header>
         <div class="channel-scroll">
           <div id="pane-team">
-            <button id="goal-level" class="goal" type="button"><span>Hedef: Seviye 1</span><span class="goal-bar" aria-hidden="true"><span></span></span></button>
+            <button id="goal-level" class="goal boost-bar" type="button" aria-haspopup="dialog" aria-expanded="false">
+              <span class="boost-bar-row">
+                <span class="boost-bar-left"><i class="boost-crystal" aria-hidden="true"></i><span id="boost-bar-label">Hedef: Seviye 1</span></span>
+                <span class="boost-bar-cta" id="boost-bar-cta">Takviye et ›</span>
+              </span>
+              <span class="boost-bar-track" aria-hidden="true">
+                <span class="boost-bar-seg" data-goal="2"></span>
+                <span class="boost-bar-seg" data-goal="7"></span>
+                <span class="boost-bar-seg" data-goal="14"></span>
+              </span>
+            </button>
+            <div id="boost-hover-card" class="boost-hover-card" hidden></div>
             <button id="week-rank" class="nav-btn goal-link" type="button">Sıralama · Bu hafta</button>
             <div id="community-channels" class="community-channels" hidden></div>
             <div id="default-channels">
@@ -3435,10 +3446,10 @@
   <script src="/ui.js?v=20261128-1"></script>
   <script src="/sounds.js?v=20261128-1"></script>
   <script src="/chatflow.js?v=20261128-1"></script>
-  <script src="/collab.js?v=20261129-10"></script>
+  <script src="/collab.js?v=20261129-26"></script>
   <script src="/mobile.js?v=20261128-1"></script>
   <script src="/mentions.js?v=20261127-1"></script>
-  <script src="/communities.js?v=20261129-09"></script>
+  <script src="/communities.js?v=20261129-26"></script>
   <script src="/channels.js?v=20261128-2"></script>
   <script src="/chatshare.js?v=20261128-4"></script>
   <script src="/music.js?v=20261128-2"></script>
@@ -3447,7 +3458,7 @@
   <script src="/okey101_drag.js?v=20261129-1"></script>
   <script src="/okey101.js?v=20261129-3"></script>
   <script src="/games.js?v=20261129-28"></script>
-  <script src="/social.js?v=20261128-8"></script>
+  <script src="/social.js?v=20261129-26"></script>
   <script src="/sharepop.js?v=20261128-2"></script>
   <script src="/peercard.js?v=20261128-3"></script>
   <script src="/settings.js?v=20261129-07"></script>

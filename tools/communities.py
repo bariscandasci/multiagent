@@ -37,6 +37,34 @@ MAX_ROLES = 20
 # 3D odada bot masası için ayrılmış yer sayısı.
 MAX_BOTS = 8
 BOT_COLORS = ("#7dd3fc", "#c4b5fd", "#86efac", "#fca5a5", "#fcd34d", "#f9a8d4", "#a5b4fc", "#5eead4")
+# Topluluk takviye eşikleri: Seviye 1/2/3
+BOOST_GOALS = (2, 7, 14)
+MAX_BOOST_LEVEL = 3
+
+
+def boost_level_for(count: int) -> int:
+    level = 0
+    for index, goal in enumerate(BOOST_GOALS, start=1):
+        if int(count or 0) >= goal:
+            level = index
+    return min(level, MAX_BOOST_LEVEL)
+
+
+def boost_view(doc: dict) -> dict:
+    count = max(0, int(doc.get("boost_count") or 0))
+    level = boost_level_for(count)
+    next_goal = BOOST_GOALS[level] if level < MAX_BOOST_LEVEL else BOOST_GOALS[-1]
+    prev_goal = BOOST_GOALS[level - 1] if level > 0 else 0
+    span = max(1, next_goal - prev_goal)
+    progress = 1.0 if level >= MAX_BOOST_LEVEL else max(0.0, min(1.0, (count - prev_goal) / span))
+    return {
+        "boost_count": count,
+        "boost_level": level,
+        "boost_goals": list(BOOST_GOALS),
+        "boost_next": next_goal if level < MAX_BOOST_LEVEL else None,
+        "boost_progress": round(progress, 4),
+        "boosters": list(doc.get("boosters") or [])[-40:],
+    }
 
 PERMISSIONS = ("manage_server", "manage_channels", "manage_roles", "kick_members", "delete_messages", "view_members")
 PERMISSION_LABELS = {
@@ -146,6 +174,26 @@ def _normalize(doc: dict) -> dict:
     doc.setdefault("categories", [])
     doc.setdefault("member_settings", {})
     doc.setdefault("role_rules", {"join_role": "", "reactions": []})
+    try:
+        doc["boost_count"] = max(0, int(doc.get("boost_count") or 0))
+    except (TypeError, ValueError):
+        doc["boost_count"] = 0
+    doc["boost_level"] = boost_level_for(doc["boost_count"])
+    boosters = doc.get("boosters") if isinstance(doc.get("boosters"), list) else []
+    cleaned_boosters = []
+    for row in boosters[-80:]:
+        if not isinstance(row, dict):
+            continue
+        user = str(row.get("username") or "").strip()[:40]
+        if not user:
+            continue
+        cleaned_boosters.append({
+            "username": user,
+            "name": str(row.get("name") or user).strip()[:60],
+            "at": str(row.get("at") or "")[:40],
+            "amount": max(1, int(row.get("amount") or 1)),
+        })
+    doc["boosters"] = cleaned_boosters
     builtin = {role["id"]: role for role in BUILTIN_ROLES}
     custom = [role for role in doc["roles"] if isinstance(role, dict) and role.get("id") not in builtin]
     doc["roles"] = [dict(role) for role in BUILTIN_ROLES] + custom
@@ -433,7 +481,7 @@ def _role_view(role: dict) -> dict:
 
 def summary(doc: dict, account: dict | None) -> dict:
     role = member_role(doc, account)
-    return {
+    view = {
         "id": doc["id"],
         "name": doc["name"],
         "icon": doc.get("icon") or "",
@@ -447,6 +495,8 @@ def summary(doc: dict, account: dict | None) -> dict:
         "role": _role_view(role) if role else None,
         "permissions": [perm for perm in PERMISSIONS if can(doc, account, perm)],
     }
+    view.update(boost_view(doc))
+    return view
 
 
 def _channels(doc: dict) -> list[dict]:
@@ -631,6 +681,31 @@ def join(account: dict | None, code: str) -> dict:
                     _save(doc)
             return summary(doc, account)
     raise CommunityError(404, "Bu davet koduyla bir topluluk bulunamadı.")
+
+
+def apply_boost(account: dict | None, community_id: str, amount: int = 1) -> dict:
+    """Üye takviye basar; seviye atlanırsa leveled_up=True döner."""
+    user = _require_account(account)
+    doc, _ = _require(load(community_id), user)
+    add = max(1, min(14, int(amount or 1)))
+    with json_lock(_path(doc["id"])):
+        doc = _normalize(load(community_id) or doc)
+        before = int(doc.get("boost_level") or 0)
+        doc["boost_count"] = max(0, int(doc.get("boost_count") or 0)) + add
+        doc["boost_level"] = boost_level_for(doc["boost_count"])
+        boosters = list(doc.get("boosters") or [])
+        boosters.append({
+            "username": user["username"],
+            "name": str(user.get("name") or user["username"]),
+            "at": datetime.now(timezone.utc).isoformat(),
+            "amount": add,
+        })
+        doc["boosters"] = boosters[-80:]
+        _save(doc)
+    view = summary(doc, user)
+    view["leveled_up"] = doc["boost_level"] > before
+    view["previous_level"] = before
+    return view
 
 
 def update(

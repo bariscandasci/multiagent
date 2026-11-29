@@ -50,6 +50,10 @@ class MySettingsBody(BaseModel):
     show_activity: bool | None = None
 
 
+class BoostBody(BaseModel):
+    amount: int = Field(default=1, ge=1, le=14)
+
+
 class RoleBody(BaseModel):
     name: str = Field(min_length=1, max_length=24)
     color: str = Field(default="", max_length=7)
@@ -145,6 +149,39 @@ async def update_community(community_id: str, body: UpdateBody, request: Request
         body.is_public, body.category, body.description, body.banner_url,
     )
     await _notify(community_id)
+    return result
+
+
+@router.post("/{community_id}/boost")
+async def boost_community(community_id: str, body: BoostBody, request: Request) -> dict:
+    account = effective_account(request.scope)
+    result = _call(store.apply_boost, account, community_id, body.amount)
+    await _notify(community_id)
+    if result.get("leveled_up"):
+        try:
+            from api.bot_system import bot_say
+            from api.presence import get_hub
+            from tools.bot_system import first_text_channel
+
+            hub = get_hub()
+            channel = first_text_channel(community_id)
+            level = int(result.get("boost_level") or 0)
+            name = str(result.get("name") or "Topluluk")
+            if channel and level:
+                await bot_say(
+                    hub,
+                    channel,
+                    "BCD Takviye",
+                    "bcd-boost",
+                    f"🎉 {name} Seviye {level}'e yükseldi! Takviyeler için teşekkürler.",
+                    {
+                        "kind": "boost",
+                        "title": f"Seviye {level} açıldı",
+                        "description": f"{result.get('boost_count', 0)} takviye ile yeni avantajlar aktif.",
+                    },
+                )
+        except Exception:
+            pass
     return result
 
 

@@ -5,11 +5,44 @@
   const ACTIVE_KEY = "bcd-community";
   const MUTE_KEY = "bcd-community-mutes";
   const HIDE_MUTED_KEY = "bcd-hide-muted-channels";
+  const BOOST_INV_KEY = "bcd-boost-inventory";
+  const GLOBAL_MUTE_KEY = "bcd-communities-global-mute";
   const SETTINGS_CATEGORIES = ["Education", "Technology", "Gaming", "Community"];
+  const BOOST_GOALS = [2, 7, 14];
+  const BOOST_PERKS = {
+    1: [
+      ["Hareketli sunucu logosu", true],
+      ["720p / 60fps yayın ve kamera", true],
+      ["24 ses paneli yuvası", true],
+      ["128 kbps ses kalitesi", true],
+      ["1.000 emoji kapasitesi", true],
+      ["3D Ofis'te +2 ekstra AI Oda Botu", true],
+      ["500 kanal / 250 rol", false],
+    ],
+    2: [
+      ["1080p / 60fps yayın", true],
+      ["256 kbps ses kalitesi", true],
+      ["İki renkli rol gradyanı", true],
+      ["50 MB dosya yükleme limiti", true],
+      ["3D Ofis özel tema & duvar ekranı paketi", true],
+      ["600 kanal / 300 rol", false],
+    ],
+    3: [
+      ["384 kbps stüdyo ses", true],
+      ["Hareketli sunucu afişi", true],
+      ["Özel kalıcı davet URL'si", true],
+      ["Sunucu etiketi ve rozeti", true],
+      ["Sunucu bildirim sesi", true],
+      ["Sunucu duvar kağıdı", true],
+      ["100 MB dosya yükleme", true],
+      ["750 kanal / 350 rol", false],
+    ],
+  };
   const state = { list: [], active: DEFAULT_ID, detail: null, online: new Set(), activities: {} };
   let tipNode = null;
   let tipTimer = 0;
   let ctxNode = null;
+  let boostHoverTimer = 0;
 
   function readActive() {
     try { return localStorage.getItem(ACTIVE_KEY) || DEFAULT_ID; } catch (error) { return DEFAULT_ID; }
@@ -258,6 +291,10 @@
       openCategoryModal();
     }));
 
+    menu.append(menuItem("Topluluğa takviye yap", async () => {
+      if (communityId !== state.active) await select(communityId);
+      openBoostModal();
+    }));
     menu.append(menuItem("Bildirim ayarları", async () => {
       if (communityId !== state.active) await select(communityId);
       openNotifyPanel();
@@ -764,6 +801,179 @@
     return row;
   }
 
+  function boostInventory() {
+    try { return Math.max(0, Number(localStorage.getItem(BOOST_INV_KEY) || 0) || 0); } catch (_) { return 0; }
+  }
+  function setBoostInventory(n) {
+    try { localStorage.setItem(BOOST_INV_KEY, String(Math.max(0, n | 0))); } catch (_) { /* yok */ }
+  }
+  function boostInfo(source) {
+    const d = source || state.detail || {};
+    const count = Math.max(0, Number(d.boost_count) || 0);
+    const level = Math.max(0, Math.min(3, Number(d.boost_level) || 0));
+    const goals = Array.isArray(d.boost_goals) && d.boost_goals.length ? d.boost_goals : BOOST_GOALS;
+    const next = level >= 3 ? goals[2] : goals[level];
+    return { count, level, goals, next, name: d.name || "Topluluk" };
+  }
+  function levelTitle(level) {
+    if (!level) return "Henüz seviye yok";
+    return "Seviye " + level;
+  }
+  function targetLabel(info) {
+    if (info.level >= 3) return "Seviye 3 · Tamamlandı";
+    return "Hedef: Seviye " + (info.level + 1);
+  }
+
+  function paintBoostBar() {
+    const bar = document.getElementById("goal-level");
+    const label = document.getElementById("boost-bar-label");
+    if (!bar || !label) return;
+    const info = boostInfo(state.detail);
+    label.textContent = targetLabel(info);
+    bar.dataset.level = String(info.level);
+    bar.dataset.count = String(info.count);
+    bar.querySelectorAll(".boost-bar-seg").forEach((seg, i) => {
+      const goal = Number(seg.dataset.goal) || BOOST_GOALS[i];
+      const prev = i === 0 ? 0 : (Number(bar.querySelectorAll(".boost-bar-seg")[i - 1].dataset.goal) || BOOST_GOALS[i - 1]);
+      let fill = 0;
+      if (info.count >= goal) fill = 100;
+      else if (info.count > prev) fill = Math.round(((info.count - prev) / Math.max(1, goal - prev)) * 100);
+      seg.style.setProperty("--fill", fill + "%");
+      seg.classList.toggle("is-done", info.count >= goal);
+    });
+  }
+
+  function hideBoostHover() {
+    if (boostHoverTimer) window.clearTimeout(boostHoverTimer);
+    boostHoverTimer = 0;
+    const card = document.getElementById("boost-hover-card");
+    if (card) { card.hidden = true; card.classList.remove("is-on"); }
+  }
+
+  function showBoostHover() {
+    const card = document.getElementById("boost-hover-card");
+    const bar = document.getElementById("goal-level");
+    if (!card || !bar) return;
+    const info = boostInfo(state.detail);
+    const remain = Math.max(0, info.next - info.count);
+    const nextLevel = Math.min(3, info.level + 1);
+    const perks = BOOST_PERKS[nextLevel] || BOOST_PERKS[1];
+    card.replaceChildren();
+    card.append(el("p", "boost-hover-count", info.count + " / " + info.next + " takviye"));
+    card.append(el("p", "boost-hover-remain", remain ? ("Sonraki seviyeye " + remain + " takviye kaldı") : "Bu seviye tamamlandı"));
+    card.append(el("p", "boost-hover-title", "SEVİYE " + nextLevel + " İLE AÇILIR"));
+    const list = el("ul", "boost-hover-list");
+    perks.slice(0, 5).forEach(([text]) => list.append(el("li", "", text)));
+    card.append(list);
+    card.hidden = false;
+    requestAnimationFrame(() => card.classList.add("is-on"));
+  }
+
+  function openBoostModal() {
+    const info = boostInfo(state.detail);
+    const card = modal("Topluluk Takviye Avantajları");
+    card.classList.add("boost-modal-card");
+    const wrap = el("div", "boost-modal");
+
+    const summary = el("div", "boost-summary");
+    const left = el("div", "boost-summary-left");
+    left.append(el("p", "boost-summary-kicker", "Sunucu seviyesi"));
+    left.append(el("strong", "boost-summary-level", levelTitle(info.level)));
+    const right = el("div", "boost-summary-right");
+    right.append(el("i", "boost-crystal boost-crystal-lg"));
+    right.append(el("strong", "", info.count + " / " + info.next));
+    right.append(el("span", "", "takviye"));
+    summary.append(left, right);
+    const milestones = el("div", "boost-milestones");
+    info.goals.forEach((goal, i) => {
+      const node = el("span", "boost-milestone" + (info.count >= goal ? " is-on" : ""));
+      node.textContent = String(goal);
+      node.title = "Seviye " + (i + 1);
+      milestones.append(node);
+    });
+    const track = el("div", "boost-summary-track");
+    const fill = el("span");
+    const maxGoal = info.goals[info.goals.length - 1] || 14;
+    fill.style.width = Math.min(100, Math.round((info.count / maxGoal) * 100)) + "%";
+    track.append(fill);
+    summary.append(track, milestones);
+    wrap.append(summary);
+
+    [1, 2, 3].forEach((lvl) => {
+      const section = el("section", "boost-level-card" + (info.level >= lvl ? " is-unlocked" : ""));
+      const head = el("header", "boost-level-head");
+      head.append(el("strong", "", "Seviye " + lvl));
+      head.append(el("span", "", BOOST_GOALS[lvl - 1] + " Takviye"));
+      section.append(head);
+      const grid = el("div", "boost-perk-grid");
+      (BOOST_PERKS[lvl] || []).forEach(([text, isNew]) => {
+        const item = el("div", "boost-perk");
+        item.append(el("span", "", text));
+        if (isNew) item.append(el("em", "boost-new", "YENİ"));
+        grid.append(item);
+      });
+      section.append(grid);
+      wrap.append(section);
+    });
+
+    const actions = el("div", "boost-actions");
+    const manage = el("button", "boost-btn", "Takviyeleri yönet");
+    manage.type = "button";
+    manage.addEventListener("click", () => {
+      const inv = boostInventory();
+      toast("Kullanılabilir takviye: " + inv + " · Bu sunucu: " + info.count);
+    });
+    const buy = el("button", "boost-btn boost-btn-pink", "Takviye satın al · 49,99 TL");
+    buy.type = "button";
+    buy.addEventListener("click", async () => {
+      setBoostInventory(boostInventory() + 1);
+      toast("Demo: 1 takviye hesabınıza eklendi.");
+      await applyBoostToServer(1);
+    });
+    const plus = el("button", "boost-btn boost-btn-ghost", "BCD Plus edin");
+    plus.type = "button";
+    plus.addEventListener("click", async () => {
+      setBoostInventory(boostInventory() + 2);
+      toast("Demo: BCD Plus ile 2 takviye tanımlandı.");
+      await applyBoostToServer(1);
+    });
+    actions.append(manage, buy, plus);
+    wrap.append(actions);
+    card.append(wrap);
+  }
+
+  async function applyBoostToServer(amount) {
+    const inv = boostInventory();
+    if (inv < 1) {
+      toast("Önce takviye satın alın veya BCD Plus edinin (demo).");
+      return;
+    }
+    try {
+      const result = await api("/api/communities/" + state.active + "/boost", {
+        method: "POST",
+        body: { amount: Math.max(1, amount | 0) },
+      });
+      setBoostInventory(Math.max(0, inv - 1));
+      state.detail = Object.assign({}, state.detail || {}, result);
+      details.set(state.active, state.detail);
+      const item = state.list.find((row) => row.id === state.active);
+      if (item) Object.assign(item, {
+        boost_count: result.boost_count,
+        boost_level: result.boost_level,
+        boost_next: result.boost_next,
+        boost_progress: result.boost_progress,
+      });
+      paintBoostBar();
+      if (result.leveled_up) {
+        if (window.bcdToast) window.bcdToast(result.name + " Seviye " + result.boost_level + "'e yükseldi!", "success");
+        else toast("Seviye " + result.boost_level + " açıldı!");
+      } else {
+        toast("Takviye uygulandı · " + result.boost_count + " / " + (result.boost_next || result.boost_count));
+      }
+      openBoostModal();
+    } catch (error) { toast(error.message); }
+  }
+
   function paintBrand() {
     const name = document.getElementById("community-name");
     const settings = document.getElementById("community-settings");
@@ -772,6 +982,7 @@
     const canLeave = state.active !== DEFAULT_ID && state.detail && state.detail.role && state.detail.role.id !== "owner";
     const founder = window.officeRole === "founder" && state.active !== DEFAULT_ID;
     if (settings) settings.hidden = !(canManage || canLeave || founder);
+    paintBoostBar();
   }
 
   // ---- Durum ----
@@ -1446,6 +1657,36 @@
       openContextMenu(rect.left, rect.bottom + 6, state.active);
     });
   }
+  const boostBar = document.getElementById("goal-level");
+  if (boostBar) {
+    boostBar.addEventListener("click", () => openBoostModal());
+    boostBar.addEventListener("mouseenter", () => {
+      if (boostHoverTimer) window.clearTimeout(boostHoverTimer);
+      boostHoverTimer = window.setTimeout(showBoostHover, 120);
+    });
+    boostBar.addEventListener("mouseleave", hideBoostHover);
+  }
+  const boostHover = document.getElementById("boost-hover-card");
+  if (boostHover) {
+    boostHover.addEventListener("mouseenter", () => {
+      if (boostHoverTimer) window.clearTimeout(boostHoverTimer);
+    });
+    boostHover.addEventListener("mouseleave", hideBoostHover);
+  }
+  window.bcdOpenBoostModal = openBoostModal;
+  window.bcdMuteAllCommunities = (untilMs) => {
+    const map = readMutes();
+    const until = untilMs < 0 ? -1 : Date.now() + untilMs;
+    state.list.forEach((item) => { map[item.id] = { until }; });
+    writeMutes(map);
+    try { localStorage.setItem(GLOBAL_MUTE_KEY, JSON.stringify({ until })); } catch (_) { /* yok */ }
+    paintChannelList();
+  };
+  window.bcdUnmuteAllCommunities = () => {
+    writeMutes({});
+    try { localStorage.removeItem(GLOBAL_MUTE_KEY); } catch (_) { /* yok */ }
+    paintChannelList();
+  };
   const logo = document.querySelector(".rail-logo");
   if (logo) {
     logo.addEventListener("click", () => select(DEFAULT_ID));

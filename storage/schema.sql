@@ -181,6 +181,8 @@ alter table communities add column if not exists is_public boolean not null defa
 alter table communities add column if not exists category text not null default 'Other';
 alter table communities add column if not exists banner_url text not null default '';
 alter table communities add column if not exists description text not null default '';
+alter table communities add column if not exists boost_count integer not null default 0;
+alter table communities add column if not exists boost_level integer not null default 0;
 create index if not exists communities_public on communities (is_public) where is_public;
 create table if not exists community_roles (
     community_id text not null references communities (id) on delete cascade,

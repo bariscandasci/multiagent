@@ -230,3 +230,25 @@ def test_admins_add_and_remove_room_bots(monkeypatch):
     finally:
         for client in (ada, deniz):
             client.__exit__(None, None, None)
+
+def test_community_boost_levels_and_progress(monkeypatch):
+    _lock(monkeypatch)
+    app = create_app(Orchestrator())
+    ada = _person(app, "ada")
+    try:
+        club = ada.post("/api/communities", json={"name": "Boost Kulubu"}).json()
+        cid = club["id"]
+        detail = ada.get(f"/api/communities/{cid}").json()
+        assert detail["boost_count"] == 0 and detail["boost_level"] == 0
+        assert detail["boost_next"] == 2
+        first = ada.post(f"/api/communities/{cid}/boost", json={"amount": 1})
+        assert first.status_code == 200, first.text
+        body = first.json()
+        assert body["boost_count"] == 1 and body["boost_level"] == 0 and body["leveled_up"] is False
+        second = ada.post(f"/api/communities/{cid}/boost", json={"amount": 1}).json()
+        assert second["boost_count"] == 2 and second["boost_level"] == 1 and second["leveled_up"] is True
+        big = ada.post(f"/api/communities/{cid}/boost", json={"amount": 12}).json()
+        assert big["boost_count"] == 14 and big["boost_level"] == 3
+        assert big["boost_next"] is None
+    finally:
+        ada.__exit__(None, None, None)
