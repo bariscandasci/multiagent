@@ -33,6 +33,15 @@ class ChannelBody(BaseModel):
     name: str = Field(min_length=1, max_length=40)
     kind: str = "text"
     category_id: str = Field(default="", max_length=24)
+    max_users: int | None = Field(default=None, ge=0, le=99)
+    user_limit: int | None = Field(default=None, ge=0, le=99)
+    is_locked: bool | None = None
+    is_private: bool | None = None
+    allowed_roles: list[str] | None = None
+    bitrate: int | None = None
+    is_stage: bool | None = None
+    is_temp_generator: bool | None = None
+    chat_enabled: bool | None = None
 
 
 class CategoryBody(BaseModel):
@@ -75,9 +84,9 @@ class BotBody(BaseModel):
     prompt: str = Field(default="", max_length=2000)
 
 
-def _call(func, *args):
+def _call(func, *args, **kwargs):
     try:
-        return func(*args)
+        return func(*args, **kwargs)
     except store.CommunityError as exc:
         raise HTTPException(status_code=exc.status, detail=exc.detail) from exc
 
@@ -213,6 +222,7 @@ async def remove_bot(community_id: str, bot_id: str, request: Request) -> dict:
 
 @router.post("/{community_id}/channels")
 async def add_channel(community_id: str, body: ChannelBody, request: Request) -> dict:
+    limit = body.max_users if body.max_users is not None else body.user_limit
     row = _call(
         store.add_channel,
         effective_account(request.scope),
@@ -220,11 +230,31 @@ async def add_channel(community_id: str, body: ChannelBody, request: Request) ->
         body.name,
         body.kind,
         body.category_id or None,
+        max_users=limit,
+        is_locked=body.is_locked if body.is_locked is not None else body.is_private,
+        allowed_roles=body.allowed_roles,
+        bitrate=body.bitrate,
+        is_stage=body.is_stage,
+        is_temp_generator=body.is_temp_generator,
+        chat_enabled=body.chat_enabled,
     )
     if row["kind"] == "text":
         from api.presence import get_hub
 
         get_hub().ensure_text_channel(row["key"])
+    await _notify(community_id)
+    return row
+
+
+@router.post("/{community_id}/channels/{name}/spawn-temp")
+async def spawn_temp(community_id: str, name: str, request: Request) -> dict:
+    row = _call(store.spawn_temp_voice, effective_account(request.scope), community_id, name)
+    from api.presence import get_hub
+
+    await get_hub().broadcast(
+        {"type": "channel", "channel": row},
+        audience=get_hub()._channel_audience(str(row.get("key") or "")),
+    )
     await _notify(community_id)
     return row
 

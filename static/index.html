@@ -1191,11 +1191,18 @@
       <label class="block text-sm">Kanal Adı
         <input id="channel-name" name="name" required maxlength="40" class="mt-1 w-full rounded-lg bg-[#121316] px-3 py-2" autocomplete="off">
       </label>
-      <label class="block text-sm">Tür
+      <label class="block text-sm">Kanal Türü
         <select id="channel-kind" name="kind" class="mt-1 w-full rounded-lg bg-[#121316] px-3 py-2">
           <option value="text">Metin Kanalı</option>
-          <option value="voice">Sesli Kanal</option>
+          <option value="voice">Sesli Oda</option>
+          <option value="locked-voice">Kilitli Sesli Oda</option>
+          <option value="generator">Özel Oda Oluşturucu</option>
+          <option value="stage">Sahne / Yayın Kanalı</option>
         </select>
+      </label>
+      <label id="channel-limit-wrap" class="block text-sm" hidden>Kişi Limiti
+        <input id="channel-user-limit" name="user_limit" type="range" min="0" max="99" value="0" class="mt-2 w-full">
+        <span id="channel-limit-label" class="mt-1 block text-xs text-zinc-400">Sınırsız</span>
       </label>
       <label id="channel-category-wrap" class="block text-sm" hidden>Kategori
         <select id="channel-category" name="category_id" class="mt-1 w-full rounded-lg bg-[#121316] px-3 py-2">

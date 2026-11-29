@@ -407,11 +407,27 @@ class ChannelRenameBody(BaseModel):
     is_locked: bool | None = None
     allowed_roles: list[str] | None = None
     max_users: int | None = Field(default=None, ge=0, le=99)
+    user_limit: int | None = Field(default=None, ge=0, le=99)
+    category_id: str | None = Field(default=None, max_length=24)
+    bitrate: int | None = None
+    is_stage: bool | None = None
+    is_temp_generator: bool | None = None
+    chat_enabled: bool | None = None
 
 
 class ChannelBody(BaseModel):
     name: str = Field(min_length=1, max_length=40)
     kind: str = "text"
+    category_id: str = Field(default="", max_length=24)
+    max_users: int | None = Field(default=None, ge=0, le=99)
+    user_limit: int | None = Field(default=None, ge=0, le=99)
+    is_locked: bool | None = None
+    is_private: bool | None = None
+    allowed_roles: list[str] | None = None
+    bitrate: int | None = None
+    is_stage: bool | None = None
+    is_temp_generator: bool | None = None
+    chat_enabled: bool | None = None
 
 
 class ScreenBody(BaseModel):
@@ -934,26 +950,54 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
 
     @app.post("/api/channels", tags=["ofis"])
     async def create_channel(body: ChannelBody, request: Request) -> dict:
-        from tools.communities import DEFAULT_ID, CommunityError, add_channel
+        from tools.communities import CHANNEL_PUBLIC_KEYS, DEFAULT_ID, CommunityError, add_channel, channel_public
 
+        limit = body.max_users if body.max_users is not None else body.user_limit
         try:
-            row = add_channel(effective_account(request.scope), DEFAULT_ID, body.name, body.kind)
+            row = add_channel(
+                effective_account(request.scope),
+                DEFAULT_ID,
+                body.name,
+                body.kind,
+                body.category_id or None,
+                max_users=limit,
+                is_locked=body.is_locked if body.is_locked is not None else body.is_private,
+                allowed_roles=body.allowed_roles,
+                bitrate=body.bitrate,
+                is_stage=body.is_stage,
+                is_temp_generator=body.is_temp_generator,
+                chat_enabled=body.chat_enabled,
+            )
         except CommunityError as exc:
             raise HTTPException(status_code=exc.status, detail=exc.detail) from exc
-        keys = ("name", "label", "kind", "is_locked", "allowed_roles", "max_users")
-        row = {key: row.get(key) for key in keys if key in row or key in ("name", "label", "kind")}
-        row.setdefault("is_locked", False)
-        row.setdefault("allowed_roles", [])
-        row.setdefault("max_users", 0)
+        row = channel_public({**row, "key": row.get("key") or row["name"]})
         if row["kind"] == "text":
             get_hub().ensure_text_channel(row["name"])
         await get_hub().broadcast({"type": "channel", "channel": row})
-        return row
+        return {key: row.get(key) for key in CHANNEL_PUBLIC_KEYS if key in row}
+
+    @app.post("/api/channels/{channel}/spawn-temp", tags=["ofis"])
+    async def spawn_temp_channel(channel: str, request: Request) -> dict:
+        """Özel oda oluşturucudan geçici sesli oda üretir."""
+        from tools.communities import CHANNEL_PUBLIC_KEYS, CommunityError, spawn_temp_voice, split_channel_key
+
+        community_id, name = split_channel_key(channel)
+        try:
+            row = spawn_temp_voice(effective_account(request.scope), community_id, name)
+        except CommunityError as exc:
+            raise HTTPException(status_code=exc.status, detail=exc.detail) from exc
+        await get_hub().broadcast(
+            {"type": "channel", "channel": row},
+            audience=get_hub()._channel_audience(str(row.get("key") or "")),
+        )
+        if ":" in str(row.get("key") or ""):
+            await get_hub().broadcast_community(community_id)
+        return {key: row.get(key) for key in CHANNEL_PUBLIC_KEYS if key in row}
 
     @app.patch("/api/channels/{channel}", tags=["ofis"])
     async def rename_channel(channel: str, body: ChannelRenameBody, request: Request) -> dict:
         """Kanal adı ve erişim ayarlarını (kilit / roller / limit) günceller."""
-        from tools.communities import CommunityError, patch_channel, split_channel_key
+        from tools.communities import CHANNEL_PUBLIC_KEYS, CommunityError, patch_channel, split_channel_key
 
         community_id, name = split_channel_key(channel)
         try:
@@ -964,25 +1008,29 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
                 label=body.label,
                 is_locked=body.is_locked,
                 allowed_roles=body.allowed_roles,
-                max_users=body.max_users,
+                max_users=body.max_users if body.max_users is not None else body.user_limit,
+                category_id=body.category_id,
+                bitrate=body.bitrate,
+                is_stage=body.is_stage,
+                is_temp_generator=body.is_temp_generator,
+                chat_enabled=body.chat_enabled,
             )
         except CommunityError as exc:
             raise HTTPException(status_code=exc.status, detail=exc.detail) from exc
-        access_only = body.label is None and (
-            body.is_locked is not None or body.allowed_roles is not None or body.max_users is not None
+        access_keys = (
+            body.is_locked, body.allowed_roles, body.max_users, body.user_limit,
+            body.bitrate, body.is_stage, body.is_temp_generator, body.chat_enabled, body.category_id,
         )
+        access_only = body.label is None and any(value is not None for value in access_keys)
         if access_only:
             await get_hub().channel_updated(row)
         else:
             await get_hub().channel_renamed(row)
-            if body.is_locked is not None or body.allowed_roles is not None or body.max_users is not None:
+            if any(value is not None for value in access_keys):
                 await get_hub().channel_updated(row)
         if ":" in channel:
             await get_hub().broadcast_community(community_id)
-        return {
-            key: row.get(key)
-            for key in ("key", "name", "label", "kind", "is_locked", "allowed_roles", "max_users")
-        }
+        return {key: row.get(key) for key in CHANNEL_PUBLIC_KEYS if key in row}
 
     @app.delete("/api/channels/{channel}", tags=["ofis"])
     async def delete_channel(channel: str, request: Request) -> dict:

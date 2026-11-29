@@ -48,7 +48,13 @@ CREATE TABLE IF NOT EXISTS channels (
     kind TEXT NOT NULL,
     is_locked INTEGER NOT NULL DEFAULT 0,
     allowed_roles TEXT NOT NULL DEFAULT '[]',
-    max_users INTEGER NOT NULL DEFAULT 0
+    max_users INTEGER NOT NULL DEFAULT 0,
+    bitrate INTEGER NOT NULL DEFAULT 64,
+    is_stage INTEGER NOT NULL DEFAULT 0,
+    is_temp_generator INTEGER NOT NULL DEFAULT 0,
+    is_temporary INTEGER NOT NULL DEFAULT 0,
+    owner_id TEXT NOT NULL DEFAULT '',
+    chat_enabled INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS messages (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -118,6 +124,17 @@ def init_db() -> int:
             conn.execute("ALTER TABLE channels ADD COLUMN allowed_roles TEXT NOT NULL DEFAULT '[]'")
         if "max_users" not in channel_cols:
             conn.execute("ALTER TABLE channels ADD COLUMN max_users INTEGER NOT NULL DEFAULT 0")
+        extras = {
+            "bitrate": "INTEGER NOT NULL DEFAULT 64",
+            "is_stage": "INTEGER NOT NULL DEFAULT 0",
+            "is_temp_generator": "INTEGER NOT NULL DEFAULT 0",
+            "is_temporary": "INTEGER NOT NULL DEFAULT 0",
+            "owner_id": "TEXT NOT NULL DEFAULT ''",
+            "chat_enabled": "INTEGER NOT NULL DEFAULT 1",
+        }
+        for column, spec in extras.items():
+            if column not in channel_cols:
+                conn.execute(f"ALTER TABLE channels ADD COLUMN {column} {spec}")
         # Varsayılan kanallar yalnız ilk kurulumda eklenir; silinen kanal geri gelmez.
         if conn.execute("SELECT 1 FROM channels LIMIT 1").fetchone() is None:
             conn.executemany(
@@ -214,9 +231,20 @@ def reset_channel_cache() -> None:
     _catalog.update(key=None, rows=None)
 
 
+def _row_get(row: Any, key: str, default: Any = None) -> Any:
+    try:
+        if hasattr(row, "keys") and key in row.keys():
+            return row[key]
+        if isinstance(row, dict):
+            return row.get(key, default)
+    except Exception:
+        return default
+    return default
+
+
 def _channel_access(row: Any) -> dict[str, Any]:
-    """is_locked / allowed_roles / max_users — SQLite JSON metni veya Postgres jsonb."""
-    raw_roles = row["allowed_roles"] if hasattr(row, "keys") and "allowed_roles" in row.keys() else (row.get("allowed_roles") if isinstance(row, dict) else None)
+    """is_locked / allowed_roles / max_users + sesli oda meta alanları."""
+    raw_roles = _row_get(row, "allowed_roles", [])
     if isinstance(raw_roles, str):
         try:
             raw_roles = json.loads(raw_roles or "[]")
@@ -226,20 +254,46 @@ def _channel_access(row: Any) -> dict[str, Any]:
         raw_roles = []
     roles = [str(item) for item in raw_roles if str(item or "").strip()]
     try:
-        locked = bool(row["is_locked"]) if hasattr(row, "keys") and "is_locked" in row.keys() else bool((row or {}).get("is_locked"))
-    except (KeyError, TypeError, IndexError):
+        locked = bool(_row_get(row, "is_locked", False))
+    except (TypeError, ValueError):
         locked = False
     try:
-        limit = int(row["max_users"] if hasattr(row, "keys") and "max_users" in row.keys() else (row or {}).get("max_users") or 0)
-    except (TypeError, ValueError, KeyError, IndexError):
+        limit = int(_row_get(row, "max_users", 0) or 0)
+    except (TypeError, ValueError):
         limit = 0
-    return {"is_locked": locked, "allowed_roles": roles, "max_users": max(0, limit)}
+    try:
+        bitrate = int(_row_get(row, "bitrate", 64) or 64)
+    except (TypeError, ValueError):
+        bitrate = 64
+    if bitrate not in (64, 128, 256, 384):
+        bitrate = 64
+    return {
+        "is_locked": locked,
+        "allowed_roles": roles,
+        "max_users": max(0, min(99, limit)),
+        "user_limit": max(0, min(99, limit)),
+        "is_private": locked,
+        "bitrate": bitrate,
+        "is_stage": bool(_row_get(row, "is_stage", False)),
+        "is_temp_generator": bool(_row_get(row, "is_temp_generator", False)),
+        "is_temporary": bool(_row_get(row, "is_temporary", False)),
+        "owner_id": str(_row_get(row, "owner_id", "") or ""),
+        "chat_enabled": bool(_row_get(row, "chat_enabled", True)),
+    }
 
 
 def _channel_dict(row: Any) -> dict[str, Any]:
     base = {"name": row["name"], "label": row["label"], "kind": row["kind"]}
     base.update(_channel_access(row))
     return base
+
+VOICE_META_KEYS = (
+    "bitrate", "is_stage", "is_temp_generator", "is_temporary", "owner_id", "chat_enabled",
+)
+CHANNEL_SELECT = (
+    "name, label, kind, is_locked, allowed_roles, max_users, "
+    "bitrate, is_stage, is_temp_generator, is_temporary, owner_id, chat_enabled"
+)
 
 
 def list_channels() -> list[dict[str, Any]]:
@@ -256,44 +310,72 @@ def _read_channels() -> list[dict[str, Any]]:
     if pool is not None:
         with pool.connection() as conn:
             rows = conn.execute(
-                "SELECT name, label, kind, is_locked, allowed_roles, max_users FROM office_channels ORDER BY name"
+                f"SELECT {CHANNEL_SELECT} FROM office_channels ORDER BY name"
             ).fetchall()
         return [_channel_dict(row) for row in rows]
     init_db()
     with connect() as conn:
         rows = conn.execute(
-            "SELECT name, label, kind, is_locked, allowed_roles, max_users FROM channels ORDER BY name"
+            f"SELECT {CHANNEL_SELECT} FROM channels ORDER BY name"
         ).fetchall()
     return [_channel_dict(row) for row in rows]
 
 
-def create_channel(name: str, kind: str) -> dict[str, Any]:
+def create_channel(name: str, kind: str, **meta: Any) -> dict[str, Any]:
     try:
-        return _create_channel(name, kind)
+        return _create_channel(name, kind, **meta)
     finally:
         reset_channel_cache()
 
 
-def _create_channel(name: str, kind: str) -> dict[str, Any]:
+def _create_channel(name: str, kind: str, **meta: Any) -> dict[str, Any]:
     label = " ".join(str(name or "").split())[:40]
     slug = slugify(label)
     folded = " ".join(str(kind or "").split()).casefold()
     if folded in {"text", "metin", "metin kanalı"}:
         stored = "text"
-    elif folded in {"voice", "sesli", "sesli kanal"}:
+    elif folded in {"voice", "sesli", "sesli kanal", "locked-voice", "stage", "generator", "temp-generator"}:
         stored = "voice"
     else:
         raise ValueError("Kanal türü metin veya sesli olmalı.")
     if len(slug) < 2:
         raise ValueError("Kanal adı en az 2 karakter olmalı.")
-    blank = {"name": slug, "label": label, "kind": stored, "is_locked": False, "allowed_roles": [], "max_users": 0}
+    locked = bool(meta.get("is_locked") or meta.get("is_private") or folded == "locked-voice")
+    try:
+        limit = max(0, min(99, int(meta.get("max_users") if meta.get("max_users") is not None else meta.get("user_limit") or 0)))
+    except (TypeError, ValueError):
+        limit = 0
+    try:
+        bitrate = int(meta.get("bitrate") or 64)
+    except (TypeError, ValueError):
+        bitrate = 64
+    if bitrate not in (64, 128, 256, 384):
+        bitrate = 64
+    is_stage = bool(meta.get("is_stage") or folded == "stage")
+    is_gen = bool(meta.get("is_temp_generator") or folded in {"generator", "temp-generator"})
+    is_temp = bool(meta.get("is_temporary"))
+    owner = str(meta.get("owner_id") or "")[:64]
+    chat_on = True if meta.get("chat_enabled") is None else bool(meta.get("chat_enabled"))
+    blank = {
+        "name": slug, "label": label, "kind": stored,
+        "is_locked": locked, "allowed_roles": list(meta.get("allowed_roles") or []),
+        "max_users": limit, "user_limit": limit, "is_private": locked,
+        "bitrate": bitrate, "is_stage": is_stage, "is_temp_generator": is_gen,
+        "is_temporary": is_temp, "owner_id": owner, "chat_enabled": chat_on,
+    }
     pool = _pg()
     if pool is not None:
         with pool.connection() as conn:
             created = conn.execute(
-                "INSERT INTO office_channels (name, label, kind) VALUES (%s, %s, %s) "
+                "INSERT INTO office_channels (name, label, kind, is_locked, allowed_roles, max_users, "
+                "bitrate, is_stage, is_temp_generator, is_temporary, owner_id, chat_enabled) "
+                "VALUES (%s,%s,%s,%s,%s::jsonb,%s,%s,%s,%s,%s,%s,%s) "
                 "ON CONFLICT (name) DO NOTHING RETURNING name",
-                (slug, label, stored),
+                (
+                    slug, label, stored, locked,
+                    json.dumps(blank["allowed_roles"], ensure_ascii=False),
+                    limit, bitrate, is_stage, is_gen, is_temp, owner, chat_on,
+                ),
             ).fetchone()
         if created is None:
             raise FileExistsError(slug)
@@ -304,8 +386,15 @@ def _create_channel(name: str, kind: str) -> dict[str, Any]:
         if existing:
             raise FileExistsError(slug)
         conn.execute(
-            "INSERT INTO channels (name, label, kind) VALUES (?, ?, ?)",
-            (slug, label, stored),
+            "INSERT INTO channels (name, label, kind, is_locked, allowed_roles, max_users, "
+            "bitrate, is_stage, is_temp_generator, is_temporary, owner_id, chat_enabled) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            (
+                slug, label, stored, 1 if locked else 0,
+                json.dumps(blank["allowed_roles"], ensure_ascii=False),
+                limit, bitrate, 1 if is_stage else 0, 1 if is_gen else 0,
+                1 if is_temp else 0, owner, 1 if chat_on else 0,
+            ),
         )
     return blank
 
@@ -317,8 +406,7 @@ def rename_channel(name: str, label: str) -> dict[str, Any]:
         if pool is not None:
             with pool.connection() as conn:
                 row = conn.execute(
-                    "UPDATE office_channels SET label = %s WHERE name = %s "
-                    "RETURNING name, label, kind, is_locked, allowed_roles, max_users",
+                    f"UPDATE office_channels SET label = %s WHERE name = %s RETURNING {CHANNEL_SELECT}",
                     (label, name),
                 ).fetchone()
             if row is None:
@@ -328,7 +416,7 @@ def rename_channel(name: str, label: str) -> dict[str, Any]:
         with connect() as conn:
             conn.execute("UPDATE channels SET label = ? WHERE name = ?", (label, name))
             row = conn.execute(
-                "SELECT name, label, kind, is_locked, allowed_roles, max_users FROM channels WHERE name = ?",
+                f"SELECT {CHANNEL_SELECT} FROM channels WHERE name = ?",
                 (name,),
             ).fetchone()
         if row is None:
@@ -344,16 +432,26 @@ def update_channel_access(
     is_locked: bool | None = None,
     allowed_roles: list[str] | None = None,
     max_users: int | None = None,
+    bitrate: int | None = None,
+    is_stage: bool | None = None,
+    is_temp_generator: bool | None = None,
+    chat_enabled: bool | None = None,
+    owner_id: str | None = None,
 ) -> dict[str, Any]:
-    """Sesli/metin kanalının kilit, rol listesi ve kullanıcı limitini günceller."""
+    """Sesli/metin kanalının kilit, rol, limit ve ses ayarlarını günceller."""
     try:
         roles_json = None if allowed_roles is None else json.dumps(list(allowed_roles), ensure_ascii=False)
-        limit = None if max_users is None else max(0, int(max_users))
+        limit = None if max_users is None else max(0, min(99, int(max_users)))
+        rate = None
+        if bitrate is not None:
+            rate = int(bitrate)
+            if rate not in (64, 128, 256, 384):
+                rate = 64
         pool = _pg()
         if pool is not None:
             with pool.connection() as conn:
                 current = conn.execute(
-                    "SELECT name, label, kind, is_locked, allowed_roles, max_users FROM office_channels WHERE name = %s",
+                    f"SELECT {CHANNEL_SELECT} FROM office_channels WHERE name = %s",
                     (name,),
                 ).fetchone()
                 if current is None:
@@ -361,16 +459,22 @@ def update_channel_access(
                 locked = bool(current["is_locked"]) if is_locked is None else bool(is_locked)
                 roles = current["allowed_roles"] if roles_json is None else json.loads(roles_json)
                 users = int(current["max_users"] or 0) if limit is None else limit
+                br = int(current["bitrate"] or 64) if rate is None else rate
+                stage = bool(current["is_stage"]) if is_stage is None else bool(is_stage)
+                gen = bool(current["is_temp_generator"]) if is_temp_generator is None else bool(is_temp_generator)
+                chat = bool(current["chat_enabled"]) if chat_enabled is None else bool(chat_enabled)
+                owner = str(current["owner_id"] or "") if owner_id is None else str(owner_id or "")[:64]
                 row = conn.execute(
-                    "UPDATE office_channels SET is_locked = %s, allowed_roles = %s::jsonb, max_users = %s "
-                    "WHERE name = %s RETURNING name, label, kind, is_locked, allowed_roles, max_users",
-                    (locked, json.dumps(roles, ensure_ascii=False), users, name),
+                    "UPDATE office_channels SET is_locked = %s, allowed_roles = %s::jsonb, max_users = %s, "
+                    "bitrate = %s, is_stage = %s, is_temp_generator = %s, chat_enabled = %s, owner_id = %s "
+                    f"WHERE name = %s RETURNING {CHANNEL_SELECT}",
+                    (locked, json.dumps(roles, ensure_ascii=False), users, br, stage, gen, chat, owner, name),
                 ).fetchone()
             return _channel_dict(row)
         init_db()
         with connect() as conn:
             current = conn.execute(
-                "SELECT name, label, kind, is_locked, allowed_roles, max_users FROM channels WHERE name = ?",
+                f"SELECT {CHANNEL_SELECT} FROM channels WHERE name = ?",
                 (name,),
             ).fetchone()
             if current is None:
@@ -378,12 +482,22 @@ def update_channel_access(
             locked = bool(current["is_locked"]) if is_locked is None else bool(is_locked)
             roles = current["allowed_roles"] if roles_json is None else roles_json
             users = int(current["max_users"] or 0) if limit is None else limit
+            br = int(current["bitrate"] or 64) if rate is None else rate
+            stage = bool(current["is_stage"]) if is_stage is None else bool(is_stage)
+            gen = bool(current["is_temp_generator"]) if is_temp_generator is None else bool(is_temp_generator)
+            chat = bool(current["chat_enabled"]) if chat_enabled is None else bool(chat_enabled)
+            owner = str(current["owner_id"] or "") if owner_id is None else str(owner_id or "")[:64]
             conn.execute(
-                "UPDATE channels SET is_locked = ?, allowed_roles = ?, max_users = ? WHERE name = ?",
-                (1 if locked else 0, roles if isinstance(roles, str) else json.dumps(roles, ensure_ascii=False), users, name),
+                "UPDATE channels SET is_locked = ?, allowed_roles = ?, max_users = ?, bitrate = ?, "
+                "is_stage = ?, is_temp_generator = ?, chat_enabled = ?, owner_id = ? WHERE name = ?",
+                (
+                    1 if locked else 0,
+                    roles if isinstance(roles, str) else json.dumps(roles, ensure_ascii=False),
+                    users, br, 1 if stage else 0, 1 if gen else 0, 1 if chat else 0, owner, name,
+                ),
             )
             row = conn.execute(
-                "SELECT name, label, kind, is_locked, allowed_roles, max_users FROM channels WHERE name = ?",
+                f"SELECT {CHANNEL_SELECT} FROM channels WHERE name = ?",
                 (name,),
             ).fetchone()
         return _channel_dict(row)

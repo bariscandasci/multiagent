@@ -246,7 +246,7 @@ def _normalize(doc: dict) -> dict:
 
 
 def _access_view(row: dict) -> dict:
-    """Kanal erişim alanlarını (kilit / roller / limit) tutarlı hale getirir."""
+    """Kanal erişim alanlarını (kilit / roller / limit / ses meta) tutarlı hale getirir."""
     import json as _json
 
     roles = row.get("allowed_roles") or []
@@ -258,15 +258,43 @@ def _access_view(row: dict) -> dict:
     if not isinstance(roles, list):
         roles = []
     try:
-        limit = int(row.get("max_users") or 0)
+        limit = int(row.get("max_users") if row.get("max_users") is not None else row.get("user_limit") or 0)
     except (TypeError, ValueError):
         limit = 0
+    try:
+        bitrate = int(row.get("bitrate") or 64)
+    except (TypeError, ValueError):
+        bitrate = 64
+    if bitrate not in (64, 128, 256, 384):
+        bitrate = 64
+    locked = bool(row.get("is_locked") or row.get("is_private"))
     out = dict(row)
-    out["is_locked"] = bool(row.get("is_locked"))
+    out["is_locked"] = locked
+    out["is_private"] = locked
     out["allowed_roles"] = [str(item) for item in roles if str(item or "").strip()]
-    out["max_users"] = max(0, limit)
+    out["max_users"] = max(0, min(99, limit))
+    out["user_limit"] = out["max_users"]
+    out["bitrate"] = bitrate
+    out["is_stage"] = bool(row.get("is_stage"))
+    out["is_temp_generator"] = bool(row.get("is_temp_generator"))
+    out["is_temporary"] = bool(row.get("is_temporary"))
+    out["owner_id"] = str(row.get("owner_id") or "")[:64]
+    out["chat_enabled"] = True if row.get("chat_enabled") is None else bool(row.get("chat_enabled"))
     out["category_id"] = str(row.get("category_id") or "").strip()[:24]
     return out
+
+
+CHANNEL_PUBLIC_KEYS = (
+    "key", "name", "label", "kind", "is_locked", "is_private", "allowed_roles",
+    "max_users", "user_limit", "bitrate", "is_stage", "is_temp_generator",
+    "is_temporary", "owner_id", "chat_enabled", "category_id",
+)
+
+
+def channel_public(row: dict) -> dict:
+    """İstemciye giden kanal özeti."""
+    view = _access_view(row)
+    return {key: view.get(key) for key in CHANNEL_PUBLIC_KEYS if key in view or key in {"key", "name", "label", "kind"}}
 
 
 def _default_doc() -> dict:
@@ -1037,38 +1065,84 @@ def set_role_rules(
         return dict(rules)
 
 
-def add_channel(account: dict | None, community_id: str, name: str, kind: str, category_id: str | None = None) -> dict:
+def _parse_channel_kind(kind: object) -> tuple[str, dict]:
+    """Tür string'inden stored kind + meta bayrakları."""
+    folded = " ".join(str(kind or "").split()).casefold()
+    meta: dict = {}
+    if folded in {"text", "metin", "metin kanalı"}:
+        return "text", meta
+    if folded in {"locked-voice", "kilitli sesli", "kilitli sesli oda"}:
+        meta["is_locked"] = True
+        meta["is_private"] = True
+        return "voice", meta
+    if folded in {"generator", "temp-generator", "özel oda oluşturucu", "ozel oda olusturucu"}:
+        meta["is_temp_generator"] = True
+        return "voice", meta
+    if folded in {"stage", "sahne", "yayın", "yayin"}:
+        meta["is_stage"] = True
+        return "voice", meta
+    if folded in {"voice", "sesli", "sesli kanal", "sesli oda"}:
+        return "voice", meta
+    raise CommunityError(422, "Kanal türü metin veya sesli olmalı.")
+
+
+def add_channel(
+    account: dict | None,
+    community_id: str,
+    name: str,
+    kind: str,
+    category_id: str | None = None,
+    **meta: object,
+) -> dict:
     doc, _ = _require(load(community_id), account, "manage_channels")
+    stored, kind_meta = _parse_channel_kind(kind)
+    flags = {**kind_meta, **{key: value for key, value in meta.items() if value is not None}}
     if doc["id"] == DEFAULT_ID:
         from api.db import create_channel
 
         try:
-            row = create_channel(name, kind)
+            row = create_channel(name, stored, **flags)
         except FileExistsError as exc:
             raise CommunityError(409, "Bu kanal zaten var.") from exc
         except ValueError as exc:
             raise CommunityError(422, str(exc)) from exc
-        return {**row, "key": row["name"], "category_id": ""}
+        return {**channel_public({**row, "key": row["name"], "category_id": ""}), "key": row["name"], "category_id": ""}
     label = _label(name, "Kanal adı", 2, 40)
     slug = _slug(label)
-    stored = "voice" if str(kind).casefold() in {"voice", "sesli"} else "text" if str(kind).casefold() in {"text", "metin"} else ""
-    if not stored:
-        raise CommunityError(422, "Kanal türü metin veya sesli olmalı.")
     if not CHANNEL_RE.fullmatch(slug):
         raise CommunityError(422, "Kanal adı en az 2 harf veya rakam içermeli.")
     cat = _category_id(doc, category_id)
+    try:
+        limit = max(0, min(99, int(flags.get("max_users") if flags.get("max_users") is not None else flags.get("user_limit") or 0)))
+    except (TypeError, ValueError):
+        limit = 0
+    try:
+        bitrate = int(flags.get("bitrate") or 64)
+    except (TypeError, ValueError):
+        bitrate = 64
+    if bitrate not in (64, 128, 256, 384):
+        bitrate = 64
+    locked = bool(flags.get("is_locked") or flags.get("is_private"))
+    roles = flags.get("allowed_roles") if isinstance(flags.get("allowed_roles"), list) else []
     with json_lock(_path(doc["id"])):
         if any(item["name"] == slug for item in doc["channels"]):
             raise CommunityError(409, "Bu kanal zaten var.")
         if len(doc["channels"]) >= MAX_CHANNELS:
             raise CommunityError(403, "Kanal sınırına ulaşıldı.")
         row = {
-            "name": slug, "label": label, "kind": stored, "is_locked": False,
-            "allowed_roles": [], "max_users": 0, "category_id": cat,
+            "name": slug, "label": label, "kind": stored,
+            "is_locked": locked, "allowed_roles": [str(item) for item in roles if str(item or "").strip()],
+            "max_users": limit, "bitrate": bitrate,
+            "is_stage": bool(flags.get("is_stage")),
+            "is_temp_generator": bool(flags.get("is_temp_generator")),
+            "is_temporary": bool(flags.get("is_temporary")),
+            "owner_id": str(flags.get("owner_id") or "")[:64],
+            "chat_enabled": True if flags.get("chat_enabled") is None else bool(flags.get("chat_enabled")),
+            "category_id": cat,
         }
         doc["channels"].append(row)
         _save(doc)
-    return {**_access_view(row), "key": channel_key(doc["id"], slug)}
+    return {**channel_public(row), "key": channel_key(doc["id"], slug)}
 
 
 def _channel_label(value: object) -> str:
@@ -1097,6 +1171,17 @@ def rename_channel(account: dict | None, community_id: str, name: str, label: ob
     return patch_channel(account, community_id, name, label=label)
 
 
+def _may_patch_channel(doc: dict, account: dict | None, row: dict) -> bool:
+    """Yönetici veya geçici oda sahibi düzenleyebilir."""
+    if not account or not row:
+        return False
+    if can(doc, account, "manage_channels"):
+        return True
+    owner = str(row.get("owner_id") or "").casefold()
+    user = str(account.get("username") or "").casefold()
+    return bool(row.get("is_temporary") and owner and owner == user)
+
+
 def patch_channel(
     account: dict | None,
     community_id: str,
@@ -1106,22 +1191,50 @@ def patch_channel(
     is_locked: bool | None = None,
     allowed_roles: object = None,
     max_users: object = None,
+    user_limit: object = None,
     category_id: object = None,
+    bitrate: object = None,
+    is_stage: bool | None = None,
+    is_temp_generator: bool | None = None,
+    chat_enabled: bool | None = None,
 ) -> dict:
-    """Kanal adı ve/veya erişim ayarlarını (kilit, roller, limit) günceller."""
-    doc, _ = _require(load(community_id), account, "manage_channels")
+    """Kanal adı ve/veya erişim / ses ayarlarını günceller."""
+    doc = load(community_id)
+    if doc is None:
+        raise CommunityError(404, "Topluluk bulunamadı.")
+    existing = channel_row(channel_key(doc["id"], name) if doc["id"] != DEFAULT_ID else name)
+    if existing is None and doc["id"] == DEFAULT_ID:
+        from api.db import list_channels
+
+        existing = next((item for item in list_channels() if item["name"] == name), None)
+    if existing is None and doc["id"] != DEFAULT_ID:
+        existing = next((item for item in doc["channels"] if item["name"] == name), None)
+    if existing is None:
+        raise CommunityError(404, "Kanal bulunamadı.")
+    if not _may_patch_channel(doc, account, existing):
+        raise CommunityError(403, "Bu kanalı düzenleme yetkiniz yok.")
     text = None if label is None else _channel_label(label)
     roles = None if allowed_roles is None else _clean_roles(allowed_roles, doc)
     cat = None if category_id is None else _category_id(doc, str(category_id))
+    limit_src = max_users if max_users is not None else user_limit
     limit = None
-    if max_users is not None:
+    if limit_src is not None:
         try:
-            limit = int(max_users)
+            limit = int(limit_src)
         except (TypeError, ValueError) as exc:
             raise CommunityError(422, "Kullanıcı limiti sayı olmalı.") from exc
         if limit < 0 or limit > 99:
             raise CommunityError(422, "Kullanıcı limiti 0–99 arasında olmalı (0 = sınırsız).")
-    if text is None and is_locked is None and roles is None and limit is None and cat is None:
+    rate = None
+    if bitrate is not None:
+        try:
+            rate = int(bitrate)
+        except (TypeError, ValueError) as exc:
+            raise CommunityError(422, "Bitrate sayı olmalı.") from exc
+        if rate not in (64, 128, 256, 384):
+            raise CommunityError(422, "Bitrate 64, 128, 256 veya 384 olmalı.")
+    voice_touch = any(v is not None for v in (is_locked, roles, limit, rate, is_stage, is_temp_generator, chat_enabled))
+    if text is None and not voice_touch and cat is None:
         raise CommunityError(422, "Güncellenecek alan yok.")
     if doc["id"] == DEFAULT_ID:
         from api.db import rename_channel as rename_row
@@ -1131,8 +1244,17 @@ def patch_channel(
         try:
             if text is not None:
                 row = rename_row(name, text)
-            if is_locked is not None or roles is not None or limit is not None:
-                row = update_channel_access(name, is_locked=is_locked, allowed_roles=roles, max_users=limit)
+            if voice_touch:
+                row = update_channel_access(
+                    name,
+                    is_locked=is_locked,
+                    allowed_roles=roles,
+                    max_users=limit,
+                    bitrate=rate,
+                    is_stage=is_stage,
+                    is_temp_generator=is_temp_generator,
+                    chat_enabled=chat_enabled,
+                )
             if row is None:
                 from api.db import list_channels
 
@@ -1141,7 +1263,7 @@ def patch_channel(
                     raise LookupError(name)
         except LookupError as exc:
             raise CommunityError(404, "Kanal bulunamadı.") from exc
-        return {**_access_view(row), "key": row["name"]}
+        return {**channel_public({**row, "key": row["name"]}), "key": row["name"]}
     with json_lock(_path(doc["id"])):
         row = next((item for item in doc["channels"] if item["name"] == name), None)
         if row is None:
@@ -1154,15 +1276,104 @@ def patch_channel(
             row["allowed_roles"] = roles
         if limit is not None:
             row["max_users"] = limit
+        if rate is not None:
+            row["bitrate"] = rate
+        if is_stage is not None:
+            row["is_stage"] = bool(is_stage)
+        if is_temp_generator is not None:
+            row["is_temp_generator"] = bool(is_temp_generator)
+        if chat_enabled is not None:
+            row["chat_enabled"] = bool(chat_enabled)
         if cat is not None:
             row["category_id"] = cat
         _save(doc)
-    return {**_access_view(row), "key": channel_key(doc["id"], name)}
+    return {**channel_public(row), "key": channel_key(doc["id"], name)}
+
+
+def spawn_temp_voice(account: dict | None, community_id: str, generator_name: str) -> dict:
+    """Özel oda oluşturucuya tıklanınca kullanıcının geçici odasını açar."""
+    doc = load(community_id)
+    if doc is None or not account:
+        raise CommunityError(404, "Topluluk bulunamadı.")
+    member = member_role(doc, account)
+    if member is None and str(account.get("role") or "") != "founder":
+        raise CommunityError(403, "Bu sunucuya üye değilsiniz.")
+    username = str(account.get("username") or "").strip()
+    if not username:
+        raise CommunityError(401, "Oturum gerekli.")
+    gen_key = generator_name if doc["id"] == DEFAULT_ID else channel_key(doc["id"], generator_name)
+    gen = channel_row(gen_key)
+    if gen is None and doc["id"] != DEFAULT_ID:
+        raw = next((item for item in doc["channels"] if item["name"] == generator_name), None)
+        gen = _access_view({**raw, "key": channel_key(doc["id"], generator_name)}) if raw else None
+    if gen is None or not gen.get("is_temp_generator"):
+        raise CommunityError(404, "Özel oda oluşturucu bulunamadı.")
+    for item in _channels(doc):
+        if item.get("is_temporary") and str(item.get("owner_id") or "").casefold() == username.casefold():
+            return {**channel_public(item), "key": item.get("key") or item["name"]}
+    display = str(account.get("name") or username).strip() or username
+    label = f"{display}'nın Odası"[:40]
+    cat = str(gen.get("category_id") or "") or None
+    # Üye de oluşturabilsin diye kurucu vekiliyle ekle; owner_id gerçek kullanıcı.
+    actor = account if can(doc, account, "manage_channels") else {"username": doc.get("owner"), "role": "founder"}
+    for attempt in range(1, 48):
+        try_label = label if attempt == 1 else f"Özel Oda #{attempt}"[:40]
+        try:
+            return add_channel(
+                actor,
+                community_id,
+                try_label,
+                "voice",
+                cat,
+                is_temporary=True,
+                owner_id=username,
+                max_users=int(gen.get("max_users") or 0),
+                bitrate=int(gen.get("bitrate") or 64),
+                chat_enabled=True if gen.get("chat_enabled") is None else bool(gen.get("chat_enabled")),
+            )
+        except CommunityError as exc:
+            if exc.status != 409:
+                raise
+    raise CommunityError(403, "Geçici oda oluşturulamadı.")
+
+
+def delete_empty_temp_channel(channel_key_value: str) -> dict | None:
+    """Geçici oda boşaldığında siler; silinen satırı döner."""
+    community_id, name = split_channel_key(channel_key_value)
+    row = channel_row(channel_key_value)
+    if row is None and community_id != DEFAULT_ID:
+        doc = load(community_id)
+        raw = next((item for item in (doc or {}).get("channels") or [] if item["name"] == name), None)
+        row = _access_view(raw) if raw else None
+    if not row or not row.get("is_temporary"):
+        return None
+    doc = load(community_id)
+    if doc is None:
+        return None
+    owner_account = {"username": doc.get("owner"), "role": "founder"}
+    try:
+        removed = remove_channel(owner_account, community_id, name)
+    except CommunityError:
+        return None
+    return removed
 
 
 def remove_channel(account: dict | None, community_id: str, name: str) -> dict:
     """Kanalı ve mesaj geçmişini siler. En az bir metin kanalı kalmalı; varsayılan sesli oda silinmez."""
-    doc, _ = _require(load(community_id), account, "manage_channels")
+    doc = load(community_id)
+    if doc is None:
+        raise CommunityError(404, "Topluluk bulunamadı.")
+    existing = None
+    if doc["id"] == DEFAULT_ID:
+        from api.db import list_channels
+
+        existing = next((item for item in list_channels() if item["name"] == name), None)
+    else:
+        existing = next((item for item in doc["channels"] if item["name"] == name), None)
+    if existing is None:
+        raise CommunityError(404, "Kanal bulunamadı.")
+    if not _may_patch_channel(doc, account, existing) and not can(doc, account or {}, "manage_channels"):
+        raise CommunityError(403, "Bu kanalı silme yetkiniz yok.")
     if doc["id"] == DEFAULT_ID:
         from api.db import delete_channel, list_channels
 

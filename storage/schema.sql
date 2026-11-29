@@ -117,11 +117,23 @@ create table if not exists office_channels (
     kind text not null check (kind in ('text', 'voice')),
     is_locked boolean not null default false,
     allowed_roles jsonb not null default '[]'::jsonb,
-    max_users integer not null default 0
+    max_users integer not null default 0,
+    bitrate integer not null default 64,
+    is_stage boolean not null default false,
+    is_temp_generator boolean not null default false,
+    is_temporary boolean not null default false,
+    owner_id text not null default '',
+    chat_enabled boolean not null default true
 );
 alter table office_channels add column if not exists is_locked boolean not null default false;
 alter table office_channels add column if not exists allowed_roles jsonb not null default '[]'::jsonb;
 alter table office_channels add column if not exists max_users integer not null default 0;
+alter table office_channels add column if not exists bitrate integer not null default 64;
+alter table office_channels add column if not exists is_stage boolean not null default false;
+alter table office_channels add column if not exists is_temp_generator boolean not null default false;
+alter table office_channels add column if not exists is_temporary boolean not null default false;
+alter table office_channels add column if not exists owner_id text not null default '';
+alter table office_channels add column if not exists chat_enabled boolean not null default true;
 
 create table if not exists office_messages (
     id bigint generated always as identity primary key,

@@ -296,9 +296,11 @@ class PresenceHub:
                 return "Bu sesli odaya erişim yetkiniz yok."
             if member and not _role_allowed(row, member):
                 return "Bu sesli odaya erişim yetkiniz yok."
+        if row and row.get("is_temp_generator"):
+            return "Bu kanal özel oda oluşturucudur; önce oda oluşturun."
         if row and row.get("is_locked") and not can_manage:
             return "Bu sesli oda şu an kilitli."
-        limit = int((row or {}).get("max_users") or 0)
+        limit = int((row or {}).get("max_users") or (row or {}).get("user_limit") or 0)
         if limit > 0 and self.voice_count(channel) >= limit and not can_manage:
             return f"Bu sesli oda dolu ({limit} kişi limiti)."
         return None
@@ -614,11 +616,17 @@ class PresenceHub:
         if user_key and self.user_peer.get(user_key) == peer_id:
             self.user_peer.pop(user_key, None)
         office = self.office_of(peer_id)
+        left_voice = ""
         with self._at(office):
+            peer = self.peers.get(peer_id) or {}
+            if peer.get("voice"):
+                left_voice = str(peer.get("voice_channel") or "")
             owned_media = self.media.get("from") == peer_id
             self.peers.pop(peer_id, None)
             if owned_media:
                 self.media = _blank_media()
+        if left_voice:
+            self._schedule_temp_cleanup(left_voice)
         # Yayını kapanan ofisin kimliği (boş dize: yayın sahibi değildi).
         return peer_id, True, office if owned_media else ""
 
@@ -718,6 +726,7 @@ class PresenceHub:
         if kind == "voice":
             peer = self.peers[peer_id]
             wanted = bool(payload.get("voice"))
+            previous = str(peer.get("voice_channel") or "") if peer.get("voice") else ""
             if wanted:
                 channel = str(payload.get("channel") or "room")
                 denied = self.voice_join_denied(peer_id, channel)
@@ -733,6 +742,9 @@ class PresenceHub:
                     peer[field] = bool(payload.get(field))
             if not peer["voice"]:
                 peer["speaking"] = False
+            left = previous and (not wanted or previous != str(peer.get("voice_channel") or ""))
+            if left:
+                self._schedule_temp_cleanup(previous)
             return {"type": "peer", "peer": self.peer_view(peer_id)}
         if kind == "profile":
             name = _label(payload.get("name"), 48)
@@ -1253,15 +1265,50 @@ class PresenceHub:
 
         return allowed
 
+    def _schedule_temp_cleanup(self, channel: str) -> None:
+        """Geçici oda boşaldığında arka planda silinir."""
+        if not channel or self.voice_count(channel) > 0:
+            return
+        import asyncio
+
+        async def _run() -> None:
+            await asyncio.sleep(0.4)
+            if self.voice_count(channel) > 0:
+                return
+            from tools.communities import delete_empty_temp_channel
+
+            removed = delete_empty_temp_channel(channel)
+            if removed:
+                community_id = str(removed.get("key") or channel).split(":")[0] if ":" in channel else ""
+                await self.channel_removed(removed, community_id or "bcd")
+                if community_id and community_id.startswith("c-"):
+                    await self.broadcast_community(community_id)
+
+        try:
+            loop = asyncio.get_running_loop()
+            loop.create_task(_run())
+        except RuntimeError:
+            return
+
     def _channel_payload(self, row: dict[str, Any]) -> dict[str, Any]:
+        from tools.communities import CHANNEL_PUBLIC_KEYS
+
         payload = {
             key: row.get(key)
-            for key in ("key", "name", "label", "kind", "is_locked", "allowed_roles", "max_users")
+            for key in CHANNEL_PUBLIC_KEYS
             if key in row or key in {"key", "name", "label", "kind"}
         }
         payload.setdefault("is_locked", False)
+        payload.setdefault("is_private", bool(payload.get("is_locked")))
         payload.setdefault("allowed_roles", [])
         payload.setdefault("max_users", 0)
+        payload.setdefault("user_limit", payload.get("max_users") or 0)
+        payload.setdefault("bitrate", 64)
+        payload.setdefault("is_stage", False)
+        payload.setdefault("is_temp_generator", False)
+        payload.setdefault("is_temporary", False)
+        payload.setdefault("owner_id", "")
+        payload.setdefault("chat_enabled", True)
         return payload
 
     async def channel_renamed(self, row: dict[str, Any]) -> None:

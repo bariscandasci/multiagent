@@ -174,13 +174,33 @@
   });
 
 
+  function syncCreateLimitLabel() {
+    const input = document.getElementById("channel-user-limit");
+    const label = document.getElementById("channel-limit-label");
+    if (!input || !label) return;
+    const value = Number(input.value) || 0;
+    label.textContent = value <= 0 ? "Sınırsız" : value + " kişi";
+  }
+
+  function syncCreateVoiceFields() {
+    const select = document.getElementById("channel-kind");
+    const wrap = document.getElementById("channel-limit-wrap");
+    if (!select || !wrap) return;
+    const voice = ["voice", "locked-voice", "generator", "stage"].includes(select.value);
+    wrap.hidden = !voice;
+    syncCreateLimitLabel();
+  }
+
   function openChannelModal(kind) {
     const modal = document.getElementById("channel-modal");
     const select = document.getElementById("channel-kind");
     const error = document.getElementById("channel-error");
     const catWrap = document.getElementById("channel-category-wrap");
     const catSelect = document.getElementById("channel-category");
-    if (select && kind) select.value = kind;
+    if (select) {
+      const map = { text: "text", voice: "voice", "locked-voice": "locked-voice", generator: "generator", stage: "stage" };
+      select.value = map[kind] || (kind === "voice" ? "voice" : "text");
+    }
     if (error) error.textContent = "";
     if (catWrap && catSelect) {
       const detail = window.bcdCommunities && window.bcdCommunities.detail ? window.bcdCommunities.detail() : null;
@@ -198,6 +218,7 @@
       });
       catWrap.hidden = !cats.length;
     }
+    syncCreateVoiceFields();
     if (modal) modal.classList.remove("hidden");
     const input = document.getElementById("channel-name");
     if (input) input.focus();
@@ -219,6 +240,11 @@
       document.getElementById("channel-modal").classList.add("hidden");
     });
   }
+  const channelKind = document.getElementById("channel-kind");
+  if (channelKind) channelKind.addEventListener("change", syncCreateVoiceFields);
+  const channelLimit = document.getElementById("channel-user-limit");
+  if (channelLimit) channelLimit.addEventListener("input", syncCreateLimitLabel);
+
   const channelForm = document.getElementById("channel-create-form");
   if (channelForm) {
     channelForm.addEventListener("submit", async (event) => {
@@ -228,10 +254,16 @@
       const kind = document.getElementById("channel-kind").value;
       const category = document.getElementById("channel-category");
       const category_id = category && !category.closest("[hidden]") ? category.value : "";
+      const limitInput = document.getElementById("channel-user-limit");
+      const limitWrap = document.getElementById("channel-limit-wrap");
+      const user_limit = limitWrap && !limitWrap.hidden ? (Number(limitInput && limitInput.value) || 0) : 0;
       try {
         const community = window.bcdCommunities ? window.bcdCommunities.active() : "bcd";
         const target = community && community !== "bcd" ? "/api/communities/" + encodeURIComponent(community) + "/channels" : "/api/channels";
-        const payload = { name, kind };
+        const payload = { name, kind, user_limit, max_users: user_limit };
+        if (kind === "locked-voice") payload.is_locked = true;
+        if (kind === "generator") payload.is_temp_generator = true;
+        if (kind === "stage") payload.is_stage = true;
         if (category_id) payload.category_id = category_id;
         const response = await fetch(target, {
           method: "POST",
@@ -249,10 +281,13 @@
         if (window.bcdCommunities && community !== "bcd") {
           await window.bcdCommunities.refresh();
           if (body.kind === "text" && window.openChannel) window.openChannel(body.key);
+          else if (body.kind === "voice" && !body.is_temp_generator && window.joinVoice) {
+            window.joinVoice(body.key, body.label);
+          }
           return;
         }
         if (window.rememberOfficeChannel) window.rememberOfficeChannel(body);
-        if (body.kind === "voice" && window.joinVoice) window.joinVoice();
+        if (body.kind === "voice" && !body.is_temp_generator && window.joinVoice) window.joinVoice(body.name, body.label);
         else if (window.openChannel) window.openChannel(body.name);
       } catch (failure) {
         if (error) error.textContent = "Kanal oluşturulamadı.";

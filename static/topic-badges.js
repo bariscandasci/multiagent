@@ -201,21 +201,47 @@
     return "";
   }
 
-  function channelIcon(kind) {
-    const voice = kind === "voice";
+  function channelIcon(kind, meta) {
+    const voice = kind === "voice" || kind === "locked-voice" || kind === "stage" || kind === "generator";
     const wrap = document.createElement("span");
-    wrap.className = "ch-ico" + (voice ? " is-voice" : " is-text");
+    const locked = Boolean(meta && (meta.is_locked || meta.is_private || kind === "locked-voice"));
+    const stage = Boolean(meta && (meta.is_stage || kind === "stage"));
+    const generator = Boolean(meta && (meta.is_temp_generator || kind === "generator"));
+    wrap.className = "ch-ico" + (voice ? " is-voice" : " is-text")
+      + (locked ? " is-locked" : "")
+      + (stage ? " is-stage" : "")
+      + (generator ? " is-generator" : "");
     wrap.setAttribute("aria-hidden", "true");
-    wrap.innerHTML = voice
-      ? svg(
-          '<path d="M4.5 9.2v5.6c0 .7.6 1.3 1.3 1.3h2.1L12 19.8V4.2L7.9 7.9H5.8c-.7 0-1.3.6-1.3 1.3z" fill="currentColor"/>' +
-          '<path d="M15.2 9.2a3.4 3.4 0 0 1 0 5.6M17.4 7.2a6.2 6.2 0 0 1 0 9.6" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/>',
-          14
-        )
-      : svg(
-          '<path d="M10.2 4.2L8.4 19.8M15.6 4.2L13.8 19.8M5.2 9.2h13.2M4.4 14.8h13.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>',
-          14
-        );
+    if (!voice) {
+      wrap.innerHTML = svg(
+        '<path d="M10.2 4.2L8.4 19.8M15.6 4.2L13.8 19.8M5.2 9.2h13.2M4.4 14.8h13.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>',
+        14
+      );
+    } else if (generator) {
+      wrap.innerHTML = svg(
+        '<path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>' +
+        '<rect x="4.2" y="4.2" width="15.6" height="15.6" rx="4" stroke="currentColor" stroke-width="1.4" fill="none"/>',
+        14
+      );
+    } else if (locked) {
+      wrap.innerHTML = svg(
+        '<rect x="5" y="11" width="14" height="9" rx="2" stroke="currentColor" stroke-width="1.6" fill="none"/>' +
+        '<path d="M8 11V8a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
+        14
+      );
+    } else if (stage) {
+      wrap.innerHTML = svg(
+        '<path d="M5 16.5V7.5l7-3.2 7 3.2v9l-7 3.2-7-3.2z" stroke="currentColor" stroke-width="1.45" fill="none"/>' +
+        '<path d="M12 4.3v15.4M5 7.5l7 3.2 7-3.2" stroke="currentColor" stroke-width="1.35"/>',
+        14
+      );
+    } else {
+      wrap.innerHTML = svg(
+        '<path d="M4.5 9.2v5.6c0 .7.6 1.3 1.3 1.3h2.1L12 19.8V4.2L7.9 7.9H5.8c-.7 0-1.3.6-1.3 1.3z" fill="currentColor"/>' +
+        '<path d="M15.2 9.2a3.4 3.4 0 0 1 0 5.6M17.4 7.2a6.2 6.2 0 0 1 0 9.6" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/>',
+        14
+      );
+    }
     return wrap;
   }
 

@@ -53,9 +53,16 @@
       kind,
       label,
       button,
-      is_locked: Boolean(access.is_locked),
+      is_locked: Boolean(access.is_locked || access.is_private),
       allowed_roles: Array.isArray(access.allowed_roles) ? access.allowed_roles.slice() : [],
-      max_users: Number(access.max_users) || 0,
+      max_users: Number(access.max_users != null ? access.max_users : access.user_limit) || 0,
+      bitrate: Number(access.bitrate) || 64,
+      is_stage: Boolean(access.is_stage),
+      is_temp_generator: Boolean(access.is_temp_generator),
+      is_temporary: Boolean(access.is_temporary),
+      owner_id: String(access.owner_id || ""),
+      chat_enabled: access.chat_enabled !== false,
+      category_id: String(access.category_id || ""),
     };
   }
 
@@ -319,34 +326,34 @@
     input.addEventListener("blur", () => window.setTimeout(cancel, 120));
   }
 
-  // ---- Kanal izinleri / kullanıcı limiti ----
+  // ---- Sesli oda / kanal ayarları modalı ----
   const access = document.createElement("div");
   access.className = "channel-access";
   access.hidden = true;
   access.innerHTML =
-    '<div class="channel-access-card" role="dialog" aria-modal="true" aria-labelledby="channel-access-title">' +
-    '<h2 id="channel-access-title">Kanal İzinleri</h2>' +
+    '<div class="channel-access-card channel-access-card--wide" role="dialog" aria-modal="true" aria-labelledby="channel-access-title">' +
+    '<h2 id="channel-access-title">Oda Ayarları</h2>' +
     '<p class="channel-access-sub" id="channel-access-sub"></p>' +
+    '<label class="channel-access-field">Oda Adı<input id="channel-access-name" type="text" maxlength="40" autocomplete="off"></label>' +
+    '<label class="channel-access-field" id="channel-access-cat-wrap" hidden>Kategori<select id="channel-access-category"><option value="">Kategorisiz</option></select></label>' +
+    '<label class="channel-access-limit channel-access-slider" id="channel-access-limit-wrap">Kullanıcı Limiti <span id="channel-access-limit-val">Sınırsız</span>' +
+    '<input id="channel-access-limit" type="range" min="0" max="99" step="1" value="0"></label>' +
+    '<label class="channel-access-field" id="channel-access-bitrate-wrap">Ses Kalitesi (Bitrate)' +
+    '<select id="channel-access-bitrate">' +
+    '<option value="64">64 kbps</option><option value="128">128 kbps</option>' +
+    '<option value="256">256 kbps</option><option value="384">384 kbps</option>' +
+    "</select></label>" +
     '<fieldset class="channel-access-mode">' +
-    '<legend>Kimler girebilir?</legend>' +
+    '<legend>Oda Gizliliği</legend>' +
     '<label><input type="radio" name="access-mode" value="open"> Herkese Açık</label>' +
-    '<label><input type="radio" name="access-mode" value="roles"> Özel Oda (Sadece Seçili Roller)</label>' +
+    '<label><input type="radio" name="access-mode" value="roles"> Kilitli / Özel Oda</label>' +
     '</fieldset>' +
     '<div class="channel-access-roles" id="channel-access-roles" hidden></div>' +
-    '<label class="channel-access-limit">Kullanıcı Limiti' +
-    '<select id="channel-access-limit">' +
-    '<option value="0">Sınırsız</option>' +
-    '<option value="2">2 kişi</option>' +
-    '<option value="3">3 kişi</option>' +
-    '<option value="4">4 kişi</option>' +
-    '<option value="5">5 kişi</option>' +
-    '<option value="6">6 kişi</option>' +
-    '<option value="7">7 kişi</option>' +
-    '<option value="8">8 kişi</option>' +
-    '<option value="9">9 kişi</option>' +
-    '<option value="10">10 kişi</option>' +
-    "</select></label>" +
+    '<label class="channel-access-field channel-access-check" id="channel-access-chat-wrap">' +
+    '<input id="channel-access-chat" type="checkbox" checked> Oda içi metin sohbeti</label>' +
     '<div class="channel-access-actions">' +
+    '<button type="button" class="danger-ghost" data-act="delete">Odayı Sil</button>' +
+    '<span class="channel-access-spacer"></span>' +
     '<button type="button" class="ghost" data-act="cancel">Vazgeç</button>' +
     '<button type="button" class="primary" data-act="save">Kaydet</button>' +
     "</div></div>";
@@ -369,19 +376,37 @@
     ];
   }
 
+  function communityCategories() {
+    const id = window.bcdActiveCommunity ? window.bcdActiveCommunity() : "bcd";
+    const detail = window.bcdCommunityDetail ? window.bcdCommunityDetail(id) : null;
+    return (detail && detail.categories) || [];
+  }
+
+  function syncLimitLabel() {
+    const input = access.querySelector("#channel-access-limit");
+    const label = access.querySelector("#channel-access-limit-val");
+    if (!input || !label) return;
+    const value = Number(input.value) || 0;
+    label.textContent = value <= 0 ? "Sınırsız" : value + " kişi";
+  }
+
   function openAccessModal(info) {
     accessFor = info;
+    const voice = info.kind === "voice";
+    access.querySelector("#channel-access-title").textContent = voice ? "Oda Ayarları" : "Kanal İzinleri";
     access.querySelector("#channel-access-sub").textContent =
-      (info.kind === "voice" ? "🔊 " : "#") + info.label;
+      (voice ? "🔊 " : "#") + info.label;
+    const nameInput = access.querySelector("#channel-access-name");
+    nameInput.value = info.label || "";
     const roles = info.allowed_roles || [];
-    const mode = roles.length ? "roles" : "open";
+    const mode = info.is_locked || roles.length ? "roles" : "open";
     access.querySelectorAll('input[name="access-mode"]').forEach((input) => {
       input.checked = input.value === mode;
     });
     const box = access.querySelector("#channel-access-roles");
     box.replaceChildren();
     communityRoles().forEach((role) => {
-      if (role.id === "owner") return; // Kurucu her zaman girebilir
+      if (role.id === "owner") return;
       const label = document.createElement("label");
       const input = document.createElement("input");
       input.type = "checkbox";
@@ -392,12 +417,37 @@
     });
     box.hidden = mode !== "roles";
     const limit = access.querySelector("#channel-access-limit");
-    const max = Number(info.max_users) || 0;
-    limit.value = String(max >= 2 && max <= 10 ? max : 0);
-    limit.closest(".channel-access-limit").hidden = info.kind !== "voice";
+    limit.value = String(Math.max(0, Math.min(99, Number(info.max_users) || 0)));
+    syncLimitLabel();
+    access.querySelector("#channel-access-limit-wrap").hidden = !voice;
+    access.querySelector("#channel-access-bitrate-wrap").hidden = !voice;
+    access.querySelector("#channel-access-chat-wrap").hidden = !voice;
+    access.querySelector("#channel-access-bitrate").value = String([64, 128, 256, 384].includes(info.bitrate) ? info.bitrate : 64);
+    access.querySelector("#channel-access-chat").checked = info.chat_enabled !== false;
+    const cats = communityCategories();
+    const catWrap = access.querySelector("#channel-access-cat-wrap");
+    const catSelect = access.querySelector("#channel-access-category");
+    catSelect.replaceChildren();
+    const empty = document.createElement("option");
+    empty.value = "";
+    empty.textContent = "Kategorisiz";
+    catSelect.append(empty);
+    cats.forEach((cat) => {
+      const opt = document.createElement("option");
+      opt.value = cat.id;
+      opt.textContent = cat.name;
+      if (String(info.category_id || "") === String(cat.id)) opt.selected = true;
+      catSelect.append(opt);
+    });
+    catWrap.hidden = !cats.length;
+    access.querySelector('[data-act="delete"]').hidden = !voice;
     access.hidden = false;
     access.querySelector('[data-act="save"]').focus();
   }
+
+  access.addEventListener("input", (event) => {
+    if (event.target && event.target.id === "channel-access-limit") syncLimitLabel();
+  });
 
   access.addEventListener("change", (event) => {
     if (event.target && event.target.name === "access-mode") {
@@ -410,27 +460,45 @@
     const act = event.target.closest("[data-act]");
     if (!act || !accessFor) return;
     if (act.dataset.act === "cancel") return closeAccess();
+    if (act.dataset.act === "delete") {
+      closeAccess();
+      return confirmDelete(accessFor);
+    }
     if (act.dataset.act !== "save") return;
     const mode = (access.querySelector('input[name="access-mode"]:checked') || {}).value || "open";
     let allowed = [];
     if (mode === "roles") {
-      allowed = Array.from(access.querySelectorAll('#channel-access-roles input:checked')).map((node) => node.value);
+      allowed = Array.from(access.querySelectorAll("#channel-access-roles input:checked")).map((node) => node.value);
     }
     const maxUsers = Number(access.querySelector("#channel-access-limit").value) || 0;
+    const label = " ".concat(access.querySelector("#channel-access-name").value).trim().replace(/^#+/, "").trim().replace(/\s+/g, " ");
+    const body = {
+      label: label.length >= 2 ? label : undefined,
+      is_locked: mode === "roles",
+      allowed_roles: allowed,
+      max_users: accessFor.kind === "voice" ? maxUsers : 0,
+    };
+    if (accessFor.kind === "voice") {
+      body.bitrate = Number(access.querySelector("#channel-access-bitrate").value) || 64;
+      body.chat_enabled = Boolean(access.querySelector("#channel-access-chat").checked);
+    }
+    const catWrap = access.querySelector("#channel-access-cat-wrap");
+    if (catWrap && !catWrap.hidden) body.category_id = access.querySelector("#channel-access-category").value || "";
     act.disabled = true;
     try {
-      await api("/api/channels/" + encodeURIComponent(accessFor.key), {
-        method: "PATCH",
-        body: { allowed_roles: allowed, max_users: accessFor.kind === "voice" ? maxUsers : 0 },
-      });
+      await api("/api/channels/" + encodeURIComponent(accessFor.key), { method: "PATCH", body });
       closeAccess();
-      toast("Kanal izinleri güncellendi.");
+      toast(accessFor.kind === "voice" ? "Oda ayarları güncellendi." : "Kanal izinleri güncellendi.");
     } catch (error) {
       toast(error.message, true);
     } finally {
       act.disabled = false;
     }
   });
+
+  if (menu.querySelector('[data-act="access"]')) {
+    menu.querySelector('[data-act="access"]').innerHTML = ICON_GEAR + "<span>Kanalı Düzenle</span>";
+  }
 
   // ---- Silme onayı ----
   const overlay = document.createElement("div");

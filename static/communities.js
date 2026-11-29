@@ -473,10 +473,13 @@
     button.dataset.channelNav = channel.key;
     button.dataset.channelKind = channel.kind;
     if (channel.kind === "voice") button.dataset.voiceNav = channel.key;
-    button.append(el("span", "ch-name", channel.label));
-    if (window.bcdEnsureChannelIcon) window.bcdEnsureChannelIcon(button, channel.kind === "voice" ? "voice" : "text");
+    const labelText = channel.is_temp_generator && !String(channel.label || "").includes("➕")
+      ? ("➕ " + (channel.label || "Özel Oda Oluştur"))
+      : channel.label;
+    button.append(el("span", "ch-name", labelText));
+    if (window.bcdEnsureChannelIcon) window.bcdEnsureChannelIcon(button, channel.kind === "voice" ? "voice" : "text", channel);
     else if (window.bcdTopics && window.bcdTopics.channelIcon) {
-      button.prepend(window.bcdTopics.channelIcon(channel.kind === "voice" ? "voice" : "text"));
+      button.prepend(window.bcdTopics.channelIcon(channel.kind === "voice" ? "voice" : "text", channel));
     } else {
       button.prepend(el("span", "ch", mark));
     }
@@ -490,7 +493,7 @@
     });
     row.append(button);
     box.append(row);
-    if (channel.kind === "voice") {
+    if (channel.kind === "voice" && !channel.is_temp_generator) {
       const roster = el("ul", "voice-roster");
       roster.dataset.voiceRoster = channel.key;
       box.append(roster);
