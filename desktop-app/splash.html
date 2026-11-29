@@ -5,64 +5,167 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
   <title>BCD Ofis</title>
   <style>
-    html, body { margin: 0; height: 100%; background: #0d0f12; color: #e4e4e7; font-family: "Segoe UI", Inter, system-ui, sans-serif; overflow: hidden; user-select: none; }
-    body { -webkit-app-region: drag; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.85rem; border: 1px solid rgba(212, 175, 55, 0.22); border-radius: 14px; box-sizing: border-box; position: relative; }
-    /* Hafif altın/beyaz ambiyans parlaması */
-    .glow { position: absolute; inset: 0; pointer-events: none;
-      background: radial-gradient(55% 45% at 50% 34%, rgba(212, 175, 55, 0.18), transparent 70%), radial-gradient(40% 35% at 50% 30%, rgba(255, 255, 255, 0.06), transparent 70%);
-      animation: breathe 3.2s ease-in-out infinite; }
-    img { position: relative; width: 104px; height: 104px; border-radius: 26px; object-fit: cover; box-shadow: 0 18px 40px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(212, 175, 55, 0.3); animation: float 3.2s ease-in-out infinite; }
-    h1 { position: relative; margin: 0.2rem 0 0; font-size: 14px; font-weight: 700; letter-spacing: 0.14em; color: #f2e3b3; }
-    #status { position: relative; margin: 0; min-height: 18px; font-size: 12.5px; color: #a1a1aa; text-align: center; }
-    .bar { position: relative; width: 240px; height: 4px; border-radius: 999px; background: rgba(255, 255, 255, 0.07); overflow: hidden; visibility: hidden; }
-    .bar.on { visibility: visible; }
-    .fill { height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, #c9a23f, #f2e3b3, #d4af37); transition: width 160ms ease; }
-    .bar.busy .fill { width: 38%; animation: slide 1.2s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
-    #percent { position: relative; margin: -0.35rem 0 0; font-size: 11.5px; color: #d4af37; min-height: 15px; font-variant-numeric: tabular-nums; }
-    @keyframes slide { 0% { transform: translateX(-110%); } 100% { transform: translateX(270%); } }
-    @keyframes breathe { 0%, 100% { opacity: 0.75; } 50% { opacity: 1; } }
-    @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
-    @media (prefers-reduced-motion: reduce) { .bar.busy .fill, .glow, img { animation: none; } .bar.busy .fill { width: 100%; opacity: 0.5; } }
+    html, body {
+      margin: 0; width: 100%; height: 100%;
+      overflow: hidden; user-select: none;
+      font-family: "Segoe UI", Inter, system-ui, sans-serif;
+      color: #e8eaed;
+      background: transparent;
+    }
+    body {
+      -webkit-app-region: drag;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 0.7rem; box-sizing: border-box; position: relative;
+      border-radius: 16px;
+      background: #1e1f22;
+      border: 1px solid rgba(88, 101, 242, 0.22);
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
+      transition: opacity 280ms ease, transform 280ms ease;
+    }
+    body.is-out { opacity: 0; transform: scale(0.97); }
+    .glow {
+      position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
+      background:
+        radial-gradient(60% 48% at 50% 28%, rgba(88, 101, 242, 0.22), transparent 70%),
+        radial-gradient(40% 30% at 50% 18%, rgba(255, 255, 255, 0.05), transparent 70%);
+      animation: breathe 2.8s ease-in-out infinite;
+    }
+    .logo-wrap {
+      position: relative; width: 92px; height: 92px; border-radius: 24px;
+      display: grid; place-items: center;
+      background: linear-gradient(145deg, #5865f2, #7c3aed);
+      box-shadow: 0 16px 36px rgba(88, 101, 242, 0.35), 0 0 0 1px rgba(165, 180, 252, 0.25);
+      animation: float 2.8s ease-in-out infinite;
+      overflow: hidden;
+    }
+    .logo-wrap img {
+      width: 100%; height: 100%; object-fit: cover; border-radius: inherit;
+      display: block;
+    }
+    .logo-fallback {
+      font-size: 28px; font-weight: 800; letter-spacing: 0.04em; color: #fff;
+    }
+    h1 {
+      position: relative; margin: 0.15rem 0 0;
+      font-size: 15px; font-weight: 750; letter-spacing: 0.04em; color: #f4f5f7;
+    }
+    .sub {
+      position: relative; margin: 0; font-size: 11px; color: #8b919a; letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    #status {
+      position: relative; margin: 0.35rem 0 0; min-height: 34px; max-width: 240px;
+      font-size: 12.5px; line-height: 1.35; color: #b5bac1; text-align: center;
+    }
+    .bar {
+      position: relative; width: 220px; height: 4px; border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08); overflow: hidden; margin-top: 0.15rem;
+    }
+    .fill {
+      height: 100%; width: 0; border-radius: inherit;
+      background: linear-gradient(90deg, #4752c4, #5865f2, #8b5cf6);
+      box-shadow: 0 0 12px rgba(88, 101, 242, 0.55);
+      transition: width 160ms ease;
+    }
+    .bar.busy .fill {
+      width: 42%;
+      animation: slide 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+    }
+    #meta {
+      position: relative; margin: 0; min-height: 16px;
+      font-size: 11px; color: #949ba4; font-variant-numeric: tabular-nums;
+    }
+    @keyframes slide { 0% { transform: translateX(-110%); } 100% { transform: translateX(260%); } }
+    @keyframes breathe { 0%, 100% { opacity: 0.7; } 50% { opacity: 1; } }
+    @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+    @media (prefers-reduced-motion: reduce) {
+      .bar.busy .fill, .glow, .logo-wrap { animation: none; }
+      .bar.busy .fill { width: 100%; opacity: 0.55; }
+      body.is-out { transition: none; }
+    }
   </style>
 </head>
 <body>
   <div class="glow"></div>
-  <img src="splash-logo.png" alt="BCD TECHNOLOGIES">
-  <h1>BCD TECHNOLOGIES</h1>
-  <p id="status">BCD Command Center başlatılıyor...</p>
-  <div id="bar" class="bar on busy" role="progressbar" aria-valuemin="0" aria-valuemax="100"><div id="fill" class="fill"></div></div>
-  <p id="percent"></p>
+  <div class="logo-wrap">
+    <img id="logo" src="splash-logo.png" alt="BCD Ofis" hidden>
+    <span id="logo-fallback" class="logo-fallback">BCD</span>
+  </div>
+  <h1>BCD Ofis</h1>
+  <p class="sub">Güncelleme kontrolü</p>
+  <p id="status">Güncellemeler kontrol ediliyor...</p>
+  <div id="bar" class="bar busy" role="progressbar" aria-valuemin="0" aria-valuemax="100">
+    <div id="fill" class="fill"></div>
+  </div>
+  <p id="meta"></p>
   <script>
     const status = document.getElementById("status");
     const bar = document.getElementById("bar");
     const fill = document.getElementById("fill");
-    const percent = document.getElementById("percent");
+    const meta = document.getElementById("meta");
+    const logo = document.getElementById("logo");
+    const logoFallback = document.getElementById("logo-fallback");
+    logo.addEventListener("load", () => {
+      logo.hidden = false;
+      logoFallback.hidden = true;
+    });
+    logo.addEventListener("error", () => {
+      logo.hidden = true;
+      logoFallback.hidden = false;
+    });
+    // Cache'ten gelirse load tetiklenmeyebilir.
+    if (logo.complete && logo.naturalWidth) {
+      logo.hidden = false;
+      logoFallback.hidden = true;
+    }
+
     const megabytes = (value) => (Number(value || 0) / 1048576).toFixed(1);
+    const speedText = (bps) => {
+      const n = Number(bps || 0);
+      if (!n) return "";
+      if (n >= 1048576) return (n / 1048576).toFixed(1) + " MB/s";
+      return Math.round(n / 1024) + " KB/s";
+    };
+
     const show = (payload) => {
-      const state = payload.state;
-      if (state === "checking") {
-        status.textContent = "BCD Command Center başlatılıyor...";
+      const state = payload && payload.state;
+      if (state === "fade-out") {
+        document.body.classList.add("is-out");
+        return;
+      }
+      if (state === "checking" || state === "dev") {
+        status.textContent = "Güncellemeler kontrol ediliyor...";
+        bar.classList.add("busy");
+        fill.style.width = "";
+        meta.textContent = "";
       } else if (state === "available") {
-        status.textContent = "Yeni sürüm bulundu" + (payload.version ? " (" + payload.version + ")" : "") + " — indiriliyor...";
+        status.textContent = "Yeni güncelleme indiriliyor" + (payload.version ? " (" + payload.version + ")" : "") + "...";
         bar.classList.remove("busy");
         fill.style.width = "0%";
+        meta.textContent = "";
       } else if (state === "downloading") {
         const value = Math.max(0, Math.min(100, Number(payload.percent) || 0));
         bar.classList.remove("busy");
         fill.style.width = value.toFixed(1) + "%";
         bar.setAttribute("aria-valuenow", String(Math.round(value)));
-        percent.textContent = "%" + value.toFixed(0) + " · " + megabytes(payload.transferred) + " / " + megabytes(payload.total) + " MB";
+        status.textContent = "Yeni güncelleme indiriliyor (%" + value.toFixed(0) + ")...";
+        const parts = ["%" + value.toFixed(0)];
+        if (payload.total) parts.push(megabytes(payload.transferred) + " / " + megabytes(payload.total) + " MB");
+        const speed = speedText(payload.bytesPerSecond);
+        if (speed) parts.push(speed);
+        meta.textContent = parts.join(" · ");
       } else if (state === "installing") {
-        status.textContent = "Güncelleme kuruluyor, uygulama yeniden başlayacak...";
+        status.textContent = "Güncelleme kuruluyor, yeniden başlatılıyor...";
         bar.classList.remove("busy");
         fill.style.width = "100%";
-        percent.textContent = "%100";
-      } else if (state === "latest" || state === "dev") {
-        status.textContent = "BCD Command Center başlatılıyor...";
-      } else if (state === "offline") {
-        status.textContent = "BCD Command Center başlatılıyor...";
+        meta.textContent = "%100";
+      } else if (state === "latest" || state === "launching" || state === "offline") {
+        status.textContent = "Uygulama başlatılıyor...";
+        bar.classList.add("busy");
+        meta.textContent = "";
       }
     };
+
     if (window.bcdSplash) window.bcdSplash.onStatus(show);
   </script>
 </body>

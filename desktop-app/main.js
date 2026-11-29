@@ -15,8 +15,10 @@ const START_URL = process.env.BCD_OFFICE_URL || (SERVER_URL || DEFAULT_SERVER_UR
 const UPDATE_URL = process.env.BCD_UPDATE_URL || new URL("/updates/", START_URL).toString();
 const MEDIA_PERMISSIONS = new Set(["media", "display-capture", "audioCapture", "videoCapture", "mediaKeySystem"]);
 const SPLASH_MIN_MS = 900;
-const CHECK_TIMEOUT_MS = 3500;
+const SPLASH_DEV_MS = 1200;
+const CHECK_TIMEOUT_MS = 5000;
 const DOWNLOAD_STALL_MS = 20000;
+const SPLASH_FADE_MS = 280;
 
 Menu.setApplicationMenu(null);
 // Windows bildirimlerinin (toast) uygulama adıyla görünmesi için.
@@ -627,15 +629,19 @@ function allowMedia(_webContents, permission) {
 
 function createSplash() {
   splash = new BrowserWindow({
-    width: 420,
-    height: 300,
+    width: 300,
+    height: 360,
     frame: false,
     resizable: false,
     maximizable: false,
+    minimizable: false,
     fullscreenable: false,
     show: false,
     center: true,
-    backgroundColor: "#0b0b0d",
+    transparent: true,
+    backgroundColor: "#00000000",
+    hasShadow: true,
+    skipTaskbar: false,
     icon: path.join(__dirname, "icon.ico"),
     title: "BCD Ofis",
     webPreferences: {
@@ -645,7 +651,11 @@ function createSplash() {
       sandbox: true,
     },
   });
-  splash.once("ready-to-show", () => splash && splash.show());
+  splash.once("ready-to-show", () => {
+    if (!splash || splash.isDestroyed()) return;
+    splash.show();
+    splashStatus({ state: "checking" });
+  });
   splash.on("closed", () => { splash = null; });
   splash.loadFile(path.join(__dirname, "splash.html"));
 }
@@ -655,7 +665,14 @@ function splashStatus(payload) {
 }
 
 function closeSplash() {
-  if (splash && !splash.isDestroyed()) splash.close();
+  if (!splash || splash.isDestroyed()) return;
+  const win = splash;
+  try {
+    win.webContents.send("splash:status", { state: "fade-out" });
+  } catch (_) { /* yok */ }
+  setTimeout(() => {
+    if (win && !win.isDestroyed()) win.close();
+  }, SPLASH_FADE_MS);
 }
 
 function createWindow(options) {
@@ -739,8 +756,14 @@ function openMain() {
 
 function startUpdateFlow() {
   const started = Date.now();
-  const proceed = () => {
-    const wait = startHidden ? 0 : Math.max(0, SPLASH_MIN_MS - (Date.now() - started));
+  let finished = false;
+  const proceed = (state) => {
+    if (finished) return;
+    finished = true;
+    if (state) splashStatus({ state });
+    else splashStatus({ state: "launching" });
+    const minWait = !app.isPackaged ? SPLASH_DEV_MS : SPLASH_MIN_MS;
+    const wait = startHidden ? 0 : Math.max(0, minWait - (Date.now() - started));
     setTimeout(openMain, wait);
   };
   if (startHidden) {
@@ -748,32 +771,27 @@ function startUpdateFlow() {
     proceed();
     return;
   }
+  // Geliştirme: kilitleme yok — kısa kontrol animasyonu, sonra ana pencere.
   if (!app.isPackaged) {
     splashStatus({ state: "dev" });
-    proceed();
+    setTimeout(() => proceed("launching"), SPLASH_DEV_MS);
     return;
   }
   let autoUpdater;
   try {
     ({ autoUpdater } = require("electron-updater"));
   } catch (error) {
-    proceed();
+    proceed("offline");
     return;
   }
   let downloading = false;
   let stallTimer = null;
   const checkTimer = setTimeout(() => {
-    if (!downloading) {
-      splashStatus({ state: "offline" });
-      proceed();
-    }
+    if (!downloading) proceed("offline");
   }, CHECK_TIMEOUT_MS);
   const watchStall = () => {
     clearTimeout(stallTimer);
-    stallTimer = setTimeout(() => {
-      splashStatus({ state: "offline" });
-      proceed();
-    }, DOWNLOAD_STALL_MS);
+    stallTimer = setTimeout(() => proceed("offline"), DOWNLOAD_STALL_MS);
   };
 
   autoUpdater.autoDownload = true;
@@ -783,7 +801,7 @@ function startUpdateFlow() {
 
   autoUpdater.on("checking-for-update", () => splashStatus({ state: "checking" }));
   autoUpdater.on("update-available", (info) => {
-    if (launched) return;
+    if (launched || finished) return;
     downloading = true;
     clearTimeout(checkTimer);
     splashStatus({ state: "available", version: info && info.version });
@@ -791,33 +809,36 @@ function startUpdateFlow() {
   });
   autoUpdater.on("update-not-available", () => {
     clearTimeout(checkTimer);
-    splashStatus({ state: "latest" });
-    proceed();
+    proceed("latest");
   });
   autoUpdater.on("download-progress", (progress) => {
+    if (finished) return;
     watchStall();
     splashStatus({
       state: "downloading",
       percent: progress.percent,
       transferred: progress.transferred,
       total: progress.total,
+      bytesPerSecond: progress.bytesPerSecond,
     });
   });
   autoUpdater.on("update-downloaded", () => {
+    clearTimeout(checkTimer);
     clearTimeout(stallTimer);
-    if (launched) return;
+    if (launched || finished) return;
+    finished = true;
     splashStatus({ state: "installing" });
-    setTimeout(() => autoUpdater.quitAndInstall(true, true), 900);
+    // 1 sn bilgi, sonra sessiz kurulum + yeniden başlatma.
+    setTimeout(() => autoUpdater.quitAndInstall(true, true), 1000);
   });
   autoUpdater.on("error", () => {
     clearTimeout(checkTimer);
     clearTimeout(stallTimer);
-    splashStatus({ state: "offline" });
-    proceed();
+    proceed("offline");
   });
   autoUpdater.checkForUpdates().catch(() => {
     clearTimeout(checkTimer);
-    proceed();
+    proceed("offline");
   });
 }
 
