@@ -306,6 +306,52 @@ create index if not exists direct_messages_recipient on direct_messages (recipie
 create index if not exists friendships_user_a_status on friendships (user_a, status);
 create index if not exists friendships_user_b_status on friendships (user_b, status);
 
+-- Sosyal akış: gönderiler, beğeniler, yorumlar, takipler, kişisel notlar.
+create table if not exists social_posts (
+    id text primary key,
+    author text not null,
+    text text not null default '',
+    topic text not null default '',
+    media_url text not null default '',
+    media_kind text not null default '',
+    link_url text not null default '',
+    invite_code text not null default '',
+    community_id text not null default '',
+    likes integer not null default 0,
+    comments integer not null default 0,
+    views integer not null default 0,
+    created_at timestamptz not null default now(),
+    seed integer not null default 0
+);
+create index if not exists social_posts_created on social_posts (created_at desc);
+create index if not exists social_posts_topic on social_posts (topic, created_at desc);
+create table if not exists social_post_likes (
+    post_id text not null references social_posts (id) on delete cascade,
+    username text not null,
+    created_at timestamptz not null default now(),
+    primary key (post_id, username)
+);
+create table if not exists social_post_comments (
+    id text primary key,
+    post_id text not null references social_posts (id) on delete cascade,
+    author text not null,
+    text text not null,
+    created_at timestamptz not null default now()
+);
+create index if not exists social_post_comments_post on social_post_comments (post_id, created_at);
+create table if not exists user_follows (
+    follower text not null,
+    following text not null,
+    created_at timestamptz not null default now(),
+    primary key (follower, following)
+);
+create index if not exists user_follows_following on user_follows (following);
+create table if not exists social_notes (
+    username text primary key,
+    text text not null default '',
+    updated_at timestamptz not null default now()
+);
+
 -- Supabase: tablolar PostgREST üzerinden okunamaz. RLS açık, politika yok, anon/authenticated yetkisi yok.
 do $$
 declare
@@ -317,7 +363,8 @@ begin
         'projects', 'documents', 'office_channels', 'office_messages',
         'checkpoint_migrations', 'checkpoints', 'checkpoint_blobs', 'checkpoint_writes',
         'communities', 'community_roles', 'community_members', 'community_channels',
-        'friendships', 'direct_messages'
+        'friendships', 'direct_messages',
+        'social_posts', 'social_post_likes', 'social_post_comments', 'user_follows', 'social_notes'
     ] loop
         execute format('alter table %I enable row level security', t);
         if exists (select 1 from pg_roles where rolname = 'anon') then

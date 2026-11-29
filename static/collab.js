@@ -5063,13 +5063,22 @@
 
   const discoverButton = document.getElementById("mode-discover");
   if (discoverButton) discoverButton.addEventListener("click", () => {
-    if (window.showView) window.showView("discover");
-    showDiscoverTab("communities");
-    loadDiscover();
+    if (window.bcdFeed && window.bcdFeed.open) window.bcdFeed.open();
+    else if (window.showView) {
+      window.showView("discover");
+      showDiscoverTab("communities");
+      loadDiscover();
+    }
   });
   document.querySelectorAll("[data-discover-tab]").forEach((button) => {
-    button.addEventListener("click", () => showDiscoverTab(button.dataset.discoverTab));
+    button.addEventListener("click", () => {
+      if (button.dataset.feedNav === "communities" || button.dataset.feedNav === "themes") return;
+      if (window.showView) window.showView("discover");
+      showDiscoverTab(button.dataset.discoverTab);
+    });
   });
+  window.bcdLoadDiscover = loadDiscover;
+  window.bcdShowDiscoverTab = showDiscoverTab;
   const discoverSearch = document.getElementById("discover-search");
   if (discoverSearch) discoverSearch.addEventListener("input", () => {
     discover.query = discoverSearch.value;
