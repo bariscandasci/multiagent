@@ -77,9 +77,10 @@
   ];
 
   // Tekrarlayan SVG doodle duvar kağıtları (sohbette opacity CSS ile ~0.055).
-  function doodleWallpaper(inner) {
-    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180" viewBox="0 0 180 180" fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + inner + "</svg>";
-    return 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '")';
+  function doodleWallpaper(inner, stroke) {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180" viewBox="0 0 180 180" fill="none" stroke="' + (stroke || "#ffffff") + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + inner + "</svg>";
+    // Tek tırnak: CSS değişkenine yazınca iç içe " çakışmasını önler.
+    return "url('data:image/svg+xml," + encodeURIComponent(svg) + "')";
   }
   const DOODLES = {
     "doodle-espor": doodleWallpaper(
@@ -542,6 +543,19 @@
   window.bcdThemes = () => SHOWCASE_THEMES.slice();
   window.bcdPaintThemes = () => paintThemes();
 
+  const DOODLE_FOCUS = {
+    "doodle-espor": '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="24" width="48" height="22" rx="8"/><path d="M20 35h8M24 31v8M40 33h.01M46 37h.01"/><path d="M16 24c0-6 6-10 16-10s16 4 16 10"/></svg>',
+    "doodle-arcade": '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="22" y="10" width="20" height="28" rx="3"/><circle cx="32" cy="48" r="10"/><path d="M32 42v12M26 48h12"/><rect x="26" y="16" width="4" height="4"/><rect x="34" y="16" width="4" height="4"/><rect x="26" y="24" width="4" height="4"/><rect x="34" y="24" width="4" height="4"/></svg>',
+    "doodle-code": '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M22 18L10 32l12 14M42 18l12 14-12 14"/><path d="M36 14L28 50"/></svg>',
+    "doodle-pcb": '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="18" y="18" width="28" height="28" rx="4"/><circle cx="26" cy="32" r="3"/><circle cx="38" cy="32" r="3"/><path d="M10 32h8M46 32h8M32 10v8M32 46v8"/><path d="M14 14l6 6M50 14l-6 6M14 50l6-6M50 50l-6-6"/></svg>',
+    "doodle-rhythm": '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 28a10 10 0 0 1 10-10h2v28h-2a10 10 0 0 1-10-10z"/><path d="M46 28a10 10 0 0 0-10-10h-2v28h2a10 10 0 0 0 10-10z"/><path d="M30 18h4v28h-4z"/><circle cx="20" cy="48" r="3"/><circle cx="44" cy="48" r="3"/></svg>',
+    "doodle-jazz": '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 44c0-14 6-24 12-24 4 12-2 24-2 24"/><path d="M32 20c6 0 12 6 12 14v6H32"/><path d="M40 18l10 4v8"/><rect x="12" y="48" width="40" height="6" rx="1"/></svg>',
+    "doodle-library": '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18h16v32H14z"/><path d="M30 18l18 6v26l-18-6z"/><path d="M18 18v32M26 18v32"/><path d="M40 12l6 3v8l-6-3z"/></svg>',
+    "doodle-space": '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="32" cy="30" r="12"/><path d="M16 34c10-6 22-6 32 0-10 6-22 6-32 0z"/><path d="M44 14l4 10 2-4"/><circle cx="18" cy="16" r="2"/><circle cx="50" cy="48" r="1.5"/><path d="M28 48l-4 8h8l4-8"/></svg>',
+    "doodle-coffee": '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 22h28v18a12 12 0 0 1-12 12h-4a12 12 0 0 1-12-12V22z"/><path d="M44 28h8a6 6 0 0 1 0 12h-8"/><path d="M24 14c2 3 2 5 0 8M32 12c2 3 2 6 0 10"/><ellipse cx="30" cy="54" rx="16" ry="3"/></svg>',
+    "doodle-origami": '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 40L32 12l20 28-20 12z"/><path d="M32 12v40M12 40l20-8 20 8"/><path d="M44 20l10-4-2 12"/></svg>',
+  };
+
   function themePreview(theme) {
     const preview = document.createElement("div");
     preview.className = "theme-preview pattern-" + (theme.pattern || "none") + (theme.doodle ? " has-doodle" : "");
@@ -558,6 +572,13 @@
       '<div class="tp-msg me"><span></span><p><strong></strong><i></i></p></div>' +
       '<div class="tp-msg"><span></span><p><strong></strong><i></i></p></div>' +
       "</main>";
+    if (theme.doodle && DOODLE_FOCUS[theme.id]) {
+      const focus = document.createElement("div");
+      focus.className = "tp-focus";
+      focus.setAttribute("aria-hidden", "true");
+      focus.innerHTML = DOODLE_FOCUS[theme.id];
+      preview.append(focus);
+    }
     return preview;
   }
 
