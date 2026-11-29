@@ -23,7 +23,9 @@
   function el(tag, className, text) {
     const node = document.createElement(tag);
     if (className) node.className = className;
-    if (text !== undefined) node.textContent = text;
+    if (Array.isArray(text)) text.forEach((child) => { if (child) node.append(child); });
+    else if (text instanceof Node) node.append(text);
+    else if (text !== undefined) node.textContent = text;
     return node;
   }
 
@@ -326,6 +328,7 @@
     }
     paintBadge();
     paintHeader();
+    paintDmHome();
   }
 
   async function refresh() {
@@ -705,8 +708,103 @@
     document.getElementById("dm-form").hidden = true;
     document.getElementById("dm-typing").hidden = true;
     paintHeader();
+    paintDmHome();
     if (window.bcdPaintDmCall) window.bcdPaintDmCall();
   }
+
+  let dmHomeTab = "online";
+
+  function paintDmHome() {
+    const root = document.getElementById("dm-empty");
+    const friendsHost = document.getElementById("dm-home-friends");
+    const activityHost = document.getElementById("dm-home-activity-list");
+    if (!root || !friendsHost || root.hidden) return;
+    const online = state.friends.filter((person) => {
+      const status = String(person.status || person.presence || "").toLowerCase();
+      return status === "online" || status === "idle" || status === "dnd" || person.online === true;
+    });
+    const pool = dmHomeTab === "online" ? online
+      : dmHomeTab === "all" ? state.friends
+      : dmHomeTab === "pending" ? state.incoming
+      : [];
+    friendsHost.replaceChildren();
+    if (dmHomeTab === "add") {
+      const card = el("div", "dm-friend-card");
+      card.innerHTML = "<div class='dm-friend-meta'><strong>Arkadaş ekle</strong><span>Soldaki paneldan kullanıcı adı yazarak istek gönder.</span></div>";
+      friendsHost.append(card);
+    } else if (!pool.length) {
+      friendsHost.append(el("div", "dm-friend-card", [
+        el("div", "dm-friend-meta", [
+          el("strong", "", dmHomeTab === "pending" ? "Bekleyen istek yok" : "Burada kimse yok"),
+          el("span", "", "Arkadaş ekleyerek sohbete başlayabilirsin."),
+        ]),
+      ]));
+    } else {
+      pool.forEach((person) => {
+        const card = el("div", "dm-friend-card");
+        const face = faceFor(person);
+        const [label] = statusOf(person);
+        const meta = el("div", "dm-friend-meta");
+        meta.append(el("strong", "", person.name || person.username));
+        const where = person.voice_channel || person.activity || person.game;
+        meta.append(el("span", "", where
+          ? ("Şu an " + where + (String(where).includes("#") ? "" : " · canlı"))
+          : label));
+        const actions = el("div", "dm-friend-actions");
+        if (dmHomeTab === "pending") {
+          actions.append(
+            actionButton("Kabul", "Kabul et", () => act("/api/social/requests/" + encodeURIComponent(person.username) + "/accept", "POST", person.name + " artık arkadaşın.")),
+            actionButton("Reddet", "Reddet", () => act("/api/social/requests/" + encodeURIComponent(person.username), "DELETE", "İstek reddedildi."), true),
+          );
+        } else {
+          const msg = el("button", "", "Mesaj Gönder");
+          msg.type = "button";
+          msg.addEventListener("click", () => openChat(person.username));
+          const call = el("button", "is-voice", "Sesli Ara");
+          call.type = "button";
+          call.addEventListener("click", () => {
+            openChat(person.username);
+            const btn = document.getElementById("dm-call");
+            if (btn) btn.click();
+          });
+          actions.append(msg, call);
+        }
+        card.append(face, meta, actions);
+        friendsHost.append(card);
+      });
+    }
+    if (activityHost) {
+      activityHost.replaceChildren();
+      const activities = [];
+      state.friends.forEach((person) => {
+        if (person.game) activities.push({ name: person.name, text: "Oyun · " + person.game });
+        else if (person.voice_channel) activities.push({ name: person.name, text: "Sesli · " + person.voice_channel });
+        else if (person.office) activities.push({ name: person.name, text: "3D Ofis" });
+        else if (person.music) activities.push({ name: person.name, text: "Müzik · " + person.music });
+      });
+      if (!activities.length) {
+        activities.push({ name: "BCD Ofis", text: "3D Ofis · odaya girilebilir" });
+        activities.push({ name: "Müzik", text: "Müzik Botu ile çalma listesi aç" });
+      }
+      activities.slice(0, 8).forEach((item) => {
+        const card = el("div", "dm-activity-card");
+        card.append(el("strong", "", item.name), el("span", "", item.text));
+        activityHost.append(card);
+      });
+    }
+  }
+
+  document.addEventListener("click", (event) => {
+    const tab = event.target.closest && event.target.closest("[data-dm-tab]");
+    if (!tab) return;
+    dmHomeTab = tab.getAttribute("data-dm-tab") || "online";
+    document.querySelectorAll("[data-dm-tab]").forEach((node) => node.classList.toggle("is-on", node === tab));
+    paintDmHome();
+    if (dmHomeTab === "add") {
+      const input = document.getElementById("friend-name");
+      if (input) input.focus();
+    }
+  });
 
   // ---- Üst bar ve sağ profil paneli ----
   const PROFILE_KEY = "bcd-dm-profile";

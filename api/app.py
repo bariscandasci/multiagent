@@ -593,6 +593,8 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     )
     from api.social import router as social_router
     from api.feed import router as feed_router
+    from api.support import router as support_router
+    from api.channel_meta import router as channel_meta_router
 
     app.include_router(account_router)
     app.include_router(connections_router)
@@ -605,6 +607,8 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     app.include_router(social_router)
     app.include_router(feed_router)
     app.include_router(bots_router)
+    app.include_router(support_router)
+    app.include_router(channel_meta_router)
     runner = orchestrator or get_orchestrator()
     try:
         get_hub().load_persisted()
@@ -733,6 +737,10 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     @app.get("/bots.js", include_in_schema=False)
     def bots_script() -> FileResponse:
         return FileResponse(ROOT / "static" / "bots.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
+    @app.get("/ux-hub.js", include_in_schema=False)
+    def ux_hub_script() -> FileResponse:
+        return FileResponse(ROOT / "static" / "ux-hub.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
 
     @app.get("/collab.js", include_in_schema=False)
     def collab_script() -> FileResponse:

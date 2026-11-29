@@ -137,6 +137,7 @@
       });
     }
     if (options.onReply) add("↩", "Yanıtla", "", options.onReply);
+    if (options.onPin) add("📌", "Mesajı Sabitle / Sabitlemeyi Kaldır", "", options.onPin);
     if (options.onEdit) add("✎", "Düzenle", "", options.onEdit);
     if (options.onCopy) add("⧉", "Metni kopyala", "", options.onCopy);
     if (options.onDelete) add("🗑", "Mesajı sil", "is-danger", options.onDelete);

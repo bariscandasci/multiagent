@@ -1,0 +1,79 @@
+"""Kanal sabitleme, bildirim tercihi ve sıralama API."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel, Field
+
+from api.auth import effective_account
+from tools import channel_meta as store
+
+router = APIRouter(prefix="/api/channel-meta", tags=["kanal-meta"])
+
+
+class PinBody(BaseModel):
+    mid: str = Field(min_length=1, max_length=64)
+    text: str = Field(default="", max_length=500)
+    name: str = Field(default="", max_length=80)
+    at: str = Field(default="", max_length=64)
+
+
+class NotifyBody(BaseModel):
+    mode: str = Field(default="all", max_length=20)
+
+
+class OrderItem(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    category_id: str = Field(default="", max_length=40)
+
+
+class OrderBody(BaseModel):
+    order: list[OrderItem] = Field(default_factory=list)
+
+
+def _username(request: Request) -> str:
+    account = effective_account(request.scope) or {}
+    username = str(account.get("username") or "").strip()
+    if not username:
+        raise HTTPException(status_code=401, detail="Giriş gerekli.")
+    return username
+
+
+@router.get("/{channel}/pins")
+async def get_pins(channel: str) -> dict:
+    return {"pins": store.list_pins(channel)}
+
+
+@router.post("/{channel}/pins")
+async def add_pin(channel: str, body: PinBody, request: Request) -> dict:
+    try:
+        pins = store.pin_message(channel, body.model_dump(), _username(request))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"pins": pins}
+
+
+@router.delete("/{channel}/pins/{mid}")
+async def remove_pin(channel: str, mid: str) -> dict:
+    return {"pins": store.unpin_message(channel, mid)}
+
+
+@router.get("/{channel}/notify")
+async def get_notify(channel: str, request: Request) -> dict:
+    return {"mode": store.get_notify(_username(request), channel)}
+
+
+@router.put("/{channel}/notify")
+async def put_notify(channel: str, body: NotifyBody, request: Request) -> dict:
+    return {"mode": store.set_notify(_username(request), channel, body.mode)}
+
+
+@router.get("/order/{community_id}")
+async def get_order(community_id: str) -> dict:
+    return {"order": store.get_order(community_id)}
+
+
+@router.put("/order/{community_id}")
+async def put_order(community_id: str, body: OrderBody) -> dict:
+    rows = [item.model_dump() for item in body.order]
+    return {"order": store.set_order(community_id, rows)}

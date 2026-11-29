@@ -464,6 +464,7 @@
     opened.addEventListener("open", () => {
       note("Odaya bağlı.");
       send({ type: "hello", name: who.name, title: who.title, status: who.status });
+      window.dispatchEvent(new CustomEvent("bcd:ws-ready"));
     });
     opened.addEventListener("message", (event) => {
       let payload;
@@ -487,10 +488,24 @@
       if (!connectionLost) {
         connectionLost = true;
         toast("Sunucu bağlantısı koptu; yeniden bağlanılıyor…", "warn");
+        window.dispatchEvent(new CustomEvent("bcd:ws-lost"));
       }
       scheduleReconnect();
     });
   }
+
+  window.addEventListener("bcd:force-reconnect", () => {
+    try { if (socket) socket.close(); } catch (_) { /* yok */ }
+    socket = null;
+    scheduleReconnect();
+  });
+  window.addEventListener("bcd:connection-restored", () => {
+    if (connectionLost) {
+      connectionLost = false;
+      toast("Bağlantı yeniden kuruldu.", "success");
+    }
+    if (window.bcdCommunities && window.bcdCommunities.refresh) window.bcdCommunities.refresh().catch(() => {});
+  });
 
   window.addEventListener("bcd:community-changed", (event) => {
     const detail = (event.detail && event.detail.detail) || null;
@@ -821,6 +836,7 @@
       if (payload.games && window.bcdOnGameEvent) window.bcdOnGameEvent({ games: payload.games });
       if (connectionLost) {
         connectionLost = false;
+        window.dispatchEvent(new CustomEvent("bcd:ws-ready"));
         toast(voiceOn ? "Bağlantı yeniden kuruldu; sesli kanala tekrar bağlanılıyor." : "Bağlantı yeniden kuruldu.", "ok");
       }
       selfId = payload.self && payload.self.id;
@@ -3284,6 +3300,9 @@
       row.append(window.bcdChat.actionBar({
         onReact: (emoji) => react(target, item.mid, emoji),
         onReply: () => startReply(item),
+        onPin: item.mid ? () => {
+          if (window.bcdPinMessage) window.bcdPinMessage({ ...item, channel: target });
+        } : null,
         onEdit: own && item.text && !/^(gif|sticker):/.test(item.text) ? () => window.bcdChat.editInline(row, textNode, item.text, (value) => {
           send({ type: "edit_message", channel: target, mid: item.mid, text: value });
         }) : null,

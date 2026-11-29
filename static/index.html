@@ -292,6 +292,14 @@
     <div class="boot-bar"><span></span></div>
     <p class="boot-status">BCD Command Center başlatılıyor...</p>
   </div>
+  <div id="offline-overlay" class="offline-overlay" hidden>
+    <div class="offline-card" role="alertdialog" aria-labelledby="offline-title" aria-describedby="offline-desc">
+      <div class="offline-orbit" aria-hidden="true"><i></i><i></i><i></i></div>
+      <h2 id="offline-title">İnternet Bağlantısı Yok</h2>
+      <p id="offline-desc">Bağlantı bekleniyor… Oda ve sohbet durumu geri gelince yeniden senkronize edilecek.</p>
+      <button type="button" id="offline-retry" class="offline-retry">Yeniden bağlan</button>
+    </div>
+  </div>
   <div class="app">
     <header id="mobile-topbar" class="mobile-topbar" hidden>
       <button id="mobile-drawer-left" type="button" class="mobile-icon-btn" aria-label="Kanallar menüsü" title="Kanallar">☰</button>
@@ -304,17 +312,19 @@
     <div id="mobile-drawer-scrim" class="mobile-drawer-scrim" hidden></div>
     <div class="shell">
       <nav class="rail" aria-label="Çalışma modları">
-        <button id="rail-home" class="rail-btn rail-home" type="button" title="Doğrudan Mesajlar ve Arkadaşlar" aria-label="Doğrudan Mesajlar ve Arkadaşlar"><i data-lucide="message-circle" class="h-5 w-5"></i><span id="dm-badge" class="rail-badge" hidden></span></button>
-        <span class="rail-divider" aria-hidden="true"></span>
-        <img class="rail-logo" src="/static/bcd-logo.png" alt="BCD TECHNOLOGIES">
-        <div id="community-rail" class="community-rail" aria-label="Topluluklar"></div>
-        <button id="mode-team" class="rail-btn is-on" type="button" data-mode="team" title="Ekip ve Sunucu" aria-label="Ekip ve Sunucu"><i data-lucide="messages-square" class="h-5 w-5"></i></button>
-        <button id="mode-command" class="rail-btn" type="button" data-mode="command" title="AI Departmanları" aria-label="AI Departmanları"><i data-lucide="bot" class="h-5 w-5"></i></button>
-        <button id="mode-finance" class="rail-btn" type="button" data-mode="finance" title="Canlı Finans Defteri" aria-label="Canlı Finans Defteri"><i data-lucide="wallet" class="h-5 w-5"></i></button>
-        <button id="mode-repos" class="rail-btn" type="button" data-mode="repos" title="Kayıtlı Projeler" aria-label="Kayıtlı Projeler"><i data-lucide="folder-git-2" class="h-5 w-5"></i></button>
-        <button id="mode-discover" class="rail-btn" type="button" title="Keşfet" aria-label="Keşfet"><i data-lucide="compass" class="h-5 w-5"></i></button>
-        <button id="rail-add" class="rail-btn" type="button" title="Topluluk oluştur veya katıl" aria-label="Topluluk oluştur veya katıl"><i data-lucide="plus" class="h-5 w-5"></i></button>
-        <button id="rail-help" class="rail-btn" type="button" title="Yardım ve indirme" aria-label="Yardım ve indirme"><i data-lucide="circle-help" class="h-5 w-5"></i></button>
+        <div class="rail-dock" id="rail-dock">
+          <button id="rail-home" class="rail-btn rail-home" type="button" title="Doğrudan Mesajlar ve Arkadaşlar" aria-label="Doğrudan Mesajlar ve Arkadaşlar"><i data-lucide="message-circle" class="h-5 w-5"></i><span id="dm-badge" class="rail-badge" hidden></span><span class="rail-dot" aria-hidden="true"></span></button>
+          <span class="rail-divider" aria-hidden="true"></span>
+          <img class="rail-logo" src="/static/bcd-logo.png" alt="BCD TECHNOLOGIES">
+          <div id="community-rail" class="community-rail" aria-label="Topluluklar"></div>
+          <button id="mode-team" class="rail-btn is-on" type="button" data-mode="team" title="Ekip ve Sunucu" aria-label="Ekip ve Sunucu"><i data-lucide="messages-square" class="h-5 w-5"></i><span class="rail-dot" aria-hidden="true"></span></button>
+          <button id="mode-command" class="rail-btn" type="button" data-mode="command" title="AI Departmanları" aria-label="AI Departmanları"><i data-lucide="bot" class="h-5 w-5"></i><span class="rail-dot" aria-hidden="true"></span></button>
+          <button id="mode-finance" class="rail-btn" type="button" data-mode="finance" title="Canlı Finans Defteri" aria-label="Canlı Finans Defteri"><i data-lucide="wallet" class="h-5 w-5"></i><span class="rail-dot" aria-hidden="true"></span></button>
+          <button id="mode-repos" class="rail-btn" type="button" data-mode="repos" title="Kayıtlı Projeler" aria-label="Kayıtlı Projeler"><i data-lucide="folder-git-2" class="h-5 w-5"></i><span class="rail-dot" aria-hidden="true"></span></button>
+          <button id="mode-discover" class="rail-btn" type="button" title="Keşfet" aria-label="Keşfet"><i data-lucide="compass" class="h-5 w-5"></i><span class="rail-dot" aria-hidden="true"></span></button>
+          <button id="rail-add" class="rail-btn" type="button" title="Topluluk oluştur veya katıl" aria-label="Topluluk oluştur veya katıl"><i data-lucide="plus" class="h-5 w-5"></i><span class="rail-dot" aria-hidden="true"></span></button>
+          <button id="rail-help" class="rail-btn" type="button" title="Yardım ve destek" aria-label="Yardım ve destek"><i data-lucide="circle-help" class="h-5 w-5"></i><span class="rail-dot" aria-hidden="true"></span></button>
+        </div>
       </nav>
       <aside class="channels">
         <header class="channel-brand" id="channel-brand">
@@ -1036,9 +1046,24 @@
                 <button id="dm-call-hangup" class="dm-call-btn is-hangup" type="button" title="Aramayı Sonlandır" aria-label="Aramayı sonlandır"><i data-lucide="phone-off" class="h-4 w-4"></i></button>
               </div>
             </section>
-            <div id="dm-empty" class="dm-empty">
-              <p class="text-lg font-semibold text-white">Arkadaşlarınla özel konuş</p>
-              <p class="text-sm text-zinc-400">Soldan kullanıcı adıyla arkadaş ekle, istek kabul edilince listeden seçip yazışmaya başla.</p>
+            <div id="dm-empty" class="dm-empty dm-home">
+              <header class="dm-home-head">
+                <h2>Arkadaş Merkezi</h2>
+                <p>Çevrimiçi arkadaşların, isteklerin ve canlı etkinlikler tek bakışta.</p>
+              </header>
+              <div class="dm-home-tabs" role="tablist">
+                <button type="button" class="is-on" data-dm-tab="online">Çevrimiçi Arkadaşlar</button>
+                <button type="button" data-dm-tab="all">Tüm Arkadaşlar</button>
+                <button type="button" data-dm-tab="pending">Bekleyen İstekler</button>
+                <button type="button" data-dm-tab="add">Arkadaş Ekle</button>
+              </div>
+              <div class="dm-home-grid">
+                <div id="dm-home-friends" class="dm-home-friends"></div>
+                <aside id="dm-home-activity" class="dm-home-activity">
+                  <h3>Şu An Aktif</h3>
+                  <div id="dm-home-activity-list" class="dm-home-activity-list"></div>
+                </aside>
+              </div>
             </div>
             <div id="dm-log" class="dm-log" hidden></div>
             <div id="dm-typing" class="dm-typing" hidden><span class="dm-typing-dots"><i></i><i></i><i></i></span><span id="dm-typing-text"></span></div>
@@ -1221,9 +1246,8 @@
     <button type="button" data-jump="genel"># genel</button>
     <button type="button" data-jump="projeler"># projeler</button>
   </div>
-  <div id="help-pop" class="float-pop hidden">
-    <p>Sohbet çekmecesi Ctrl+Shift+V ile açılır. 3D oda küp simgesindedir.</p>
-    <a href="/download/windows">Windows Uygulamasını İndir (.exe)</a>
+  <div id="help-pop" class="float-pop support-pop hidden">
+    <p class="support-title">Yardım &amp; Destek Talebi</p>
   </div>
   <div id="rank-pop" class="float-pop hidden">
     <p>Sıralama · Bu hafta</p>
@@ -3520,13 +3544,13 @@
   </div>
   <script src="/ui.js?v=20261128-1"></script>
   <script src="/sounds.js?v=20261128-1"></script>
-  <script src="/chatflow.js?v=20261128-1"></script>
+  <script src="/chatflow.js?v=20261130-1"></script>
   <script src="/topic-badges.js?v=20261130-3"></script>
-  <script src="/collab.js?v=20261130-3"></script>
+  <script src="/collab.js?v=20261130-5"></script>
   <script src="/mobile.js?v=20261128-1"></script>
   <script src="/mentions.js?v=20261127-1"></script>
-  <script src="/communities.js?v=20261130-4"></script>
-  <script src="/channels.js?v=20261130-3"></script>
+  <script src="/communities.js?v=20261130-5"></script>
+  <script src="/channels.js?v=20261130-5"></script>
   <script src="/chatshare.js?v=20261128-4"></script>
   <script src="/music.js?v=20261128-2"></script>
   <link rel="stylesheet" href="/okey101.css?v=20261129-2">
@@ -3534,7 +3558,7 @@
   <script src="/okey101_drag.js?v=20261129-1"></script>
   <script src="/okey101.js?v=20261129-3"></script>
   <script src="/games.js?v=20261129-29"></script>
-  <script src="/social.js?v=20261129-26"></script>
+  <script src="/social.js?v=20261130-1"></script>
   <script src="/feed.js?v=20261130-3"></script>
   <script src="/sharepop.js?v=20261128-2"></script>
   <script src="/peercard.js?v=20261128-3"></script>
@@ -3544,7 +3568,8 @@
   <script src="/profilecard.js?v=20261129-07"></script>
   <script src="/bots.js?v=20261129-14"></script>
   <script src="/minigames.js?v=20261128-3"></script>
-  <script type="module" src="/office.js?v=20261129-29"></script>
-  <script src="/app.js?v=20261130-4"></script>
+  <script src="/ux-hub.js?v=20261130-1"></script>
+  <script type="module" src="/office.js?v=20261130-1"></script>
+  <script src="/app.js?v=20261130-5"></script>
 </body>
 </html>

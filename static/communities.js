@@ -468,6 +468,10 @@
 
   function appendChannelRow(box, channel, mark) {
     const row = el("div", "community-channel");
+    row.dataset.channelKey = channel.key;
+    row.dataset.channelName = channel.name || String(channel.key || "").split(":").pop();
+    row.dataset.categoryId = channel.category_id || "";
+    if (has("manage_channels")) row.draggable = true;
     const button = el("button", "nav-btn");
     button.type = "button";
     button.dataset.channelNav = channel.key;
@@ -498,6 +502,78 @@
       roster.dataset.voiceRoster = channel.key;
       box.append(roster);
     }
+  }
+
+  async function persistChannelOrder() {
+    const box = document.getElementById("community-channels");
+    if (!box || !has("manage_channels")) return;
+    const order = [];
+    box.querySelectorAll(".community-channel[data-channel-name]").forEach((node) => {
+      const cat = node.closest(".channel-category");
+      order.push({
+        name: node.dataset.channelName,
+        category_id: (cat && cat.dataset.categoryId) || node.dataset.categoryId || "",
+      });
+    });
+    try {
+      await api("/api/channel-meta/order/" + encodeURIComponent(state.active), { method: "PUT", body: { order } });
+      // Kategori taşımalarını kanal PATCH ile de yaz.
+      for (const item of order) {
+        const channel = ((state.detail && state.detail.channels) || []).find((row) => row.name === item.name);
+        if (!channel) continue;
+        if (String(channel.category_id || "") === String(item.category_id || "")) continue;
+        await api("/api/channels/" + encodeURIComponent(channel.key || (state.active + ":" + item.name)), {
+          method: "PATCH",
+          body: { category_id: item.category_id || "" },
+        });
+        channel.category_id = item.category_id || "";
+      }
+    } catch (error) {
+      toast(error.message || "Sıralama kaydedilemedi.");
+    }
+  }
+
+  function bindChannelDrag(box) {
+    if (!box || box.dataset.dndBound === "1") return;
+    box.dataset.dndBound = "1";
+    let dragRow = null;
+    box.addEventListener("dragstart", (event) => {
+      const row = event.target.closest(".community-channel");
+      if (!row || !has("manage_channels")) return;
+      dragRow = row;
+      row.classList.add("is-dragging");
+      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setData("text/plain", row.dataset.channelKey || "");
+    });
+    box.addEventListener("dragend", () => {
+      if (dragRow) dragRow.classList.remove("is-dragging");
+      box.querySelectorAll(".is-drop").forEach((node) => node.classList.remove("is-drop"));
+      dragRow = null;
+      persistChannelOrder();
+    });
+    box.addEventListener("dragover", (event) => {
+      if (!dragRow) return;
+      event.preventDefault();
+      const over = event.target.closest(".community-channel, .channel-category-body, .channel-category");
+      box.querySelectorAll(".is-drop").forEach((node) => node.classList.remove("is-drop"));
+      if (!over) return;
+      over.classList.add("is-drop");
+      if (over.classList.contains("community-channel") && over !== dragRow) {
+        const rect = over.getBoundingClientRect();
+        const before = event.clientY < rect.top + rect.height / 2;
+        over.parentNode.insertBefore(dragRow, before ? over : over.nextSibling);
+      } else if (over.classList.contains("channel-category-body")) {
+        over.appendChild(dragRow);
+        const wrap = over.closest(".channel-category");
+        if (wrap) dragRow.dataset.categoryId = wrap.dataset.categoryId || "";
+      } else if (over.classList.contains("channel-category")) {
+        const body = over.querySelector(".channel-category-body");
+        if (body) {
+          body.appendChild(dragRow);
+          dragRow.dataset.categoryId = over.dataset.categoryId || "";
+        }
+      }
+    });
   }
 
   function paintChannelList() {
@@ -546,8 +622,10 @@
     if (categories.length) {
       categories.forEach((cat) => {
         const wrap = el("div", "channel-category");
+        wrap.dataset.categoryId = cat.id;
         const head = el("button", "channel-category-head", "");
         head.type = "button";
+        if (has("manage_channels")) head.draggable = true;
         const collapsed = isCatCollapsed(cat.id);
         head.append(
           el("span", "channel-category-caret", collapsed ? "▸" : "▾"),
@@ -591,6 +669,7 @@
       paintKindGroup(channels, "Metin Kanalları", "#", "text");
       paintKindGroup(channels, "Sesli Kanallar", "🔊", "voice");
     }
+    bindChannelDrag(box);
     if (window.bcdFillVoiceRosters) window.bcdFillVoiceRosters();
   }
 
@@ -1399,14 +1478,19 @@
     name.value = detail.name;
     name.maxLength = 40;
     name.addEventListener("input", () => { nameLive.textContent = name.value || detail.name; });
-    const category = el("select", "community-select");
+    const category = el("select", "community-select cs-category-select");
+    category.style.zIndex = "40";
+    category.style.position = "relative";
     SETTINGS_CATEGORIES.concat(DISCOVER_CATEGORIES.filter((c) => !SETTINGS_CATEGORIES.includes(c))).forEach((nameOpt) => {
       const option = el("option", "", nameOpt);
       option.value = nameOpt;
-      option.selected = nameOpt === (detail.category || "Community");
+      if (nameOpt === (detail.category || "Community")) option.selected = true;
       category.append(option);
     });
-    category.addEventListener("change", () => { catLive.textContent = category.value; });
+    category.value = detail.category || "Community";
+    category.addEventListener("change", () => { catLive.textContent = category.value || "Community"; });
+    category.addEventListener("mousedown", (event) => event.stopPropagation());
+    category.addEventListener("click", (event) => event.stopPropagation());
     const description = el("textarea");
     description.rows = 4;
     description.maxLength = 300;

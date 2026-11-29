@@ -99,84 +99,8 @@
     window.setTimeout(() => node.remove(), 3000);
   }
 
-  // ---- Üzerine gelince beliren araç çubuğu ----
-  const tools = document.createElement("div");
-  tools.className = "channel-tools";
-  tools.hidden = true;
-  tools.innerHTML =
-    '<button type="button" data-act="lock" title="Kanalı kilitle / aç" aria-label="Kanalı kilitle">' + ICON_UNLOCK + "</button>" +
-    '<button type="button" data-act="access" title="Kanal izinleri" aria-label="Kanal izinleri">' + ICON_GEAR + "</button>" +
-    '<button type="button" data-act="edit" title="Kanal adını düzenle" aria-label="Kanal adını düzenle">' + ICON_EDIT + "</button>" +
-    '<button type="button" data-act="delete" title="Kanalı kapat / sil" aria-label="Kanalı kapat / sil">' + ICON_TRASH + "</button>";
-  document.body.append(tools);
-  let hovered = null;
-  let hideTimer = 0;
-
-  function syncLockTool(info) {
-    const lockBtn = tools.querySelector('[data-act="lock"]');
-    if (!lockBtn) return;
-    lockBtn.hidden = false;
-    const locked = Boolean(info && info.is_locked);
-    const voice = info && info.kind === "voice";
-    lockBtn.innerHTML = locked ? ICON_LOCK : ICON_UNLOCK;
-    lockBtn.title = locked ? "Kilidi aç" : (voice ? "Odayı kilitle" : "Kanalı kilitle");
-    lockBtn.setAttribute("aria-label", lockBtn.title);
-    lockBtn.classList.toggle("is-locked-tool", locked);
-  }
-
-  function placeTools(button) {
-    const z = window.bcdUiZoom ? window.bcdUiZoom() : 1;
-    const rect = button.getBoundingClientRect();
-    tools.hidden = false;
-    const width = tools.offsetWidth || 96;
-    tools.style.top = Math.round((rect.top + rect.height / 2) / z - tools.offsetHeight / 2) + "px";
-    tools.style.left = Math.round(rect.right / z - width - 4) + "px";
-  }
-
-  function showTools(button) {
-    window.clearTimeout(hideTimer);
-    if (editing || !canManage()) return hideTools(true);
-    hovered = button;
-    button.classList.add("has-tools");
-    syncLockTool(channelOf(button));
-    placeTools(button);
-  }
-
-  function hideTools(now) {
-    window.clearTimeout(hideTimer);
-    const run = () => {
-      tools.hidden = true;
-      if (hovered) hovered.classList.remove("has-tools");
-      hovered = null;
-    };
-    if (now) run();
-    else hideTimer = window.setTimeout(run, 120);
-  }
-
-  pane.addEventListener("mouseover", (event) => {
-    const button = navButton(event.target);
-    if (button) showTools(button);
-  });
-  pane.addEventListener("mouseout", (event) => {
-    const button = navButton(event.target);
-    if (button && !button.contains(event.relatedTarget) && !tools.contains(event.relatedTarget)) hideTools(false);
-  });
-  tools.addEventListener("mouseenter", () => window.clearTimeout(hideTimer));
-  tools.addEventListener("mouseleave", (event) => { if (!hovered || !hovered.contains(event.relatedTarget)) hideTools(false); });
-  tools.addEventListener("click", (event) => {
-    const act = event.target.closest("[data-act]");
-    const info = channelOf(hovered);
-    if (!act || !info) return;
-    event.stopPropagation();
-    hideTools(true);
-    if (act.dataset.act === "edit") startEdit(info);
-    else if (act.dataset.act === "delete") confirmDelete(info);
-    else if (act.dataset.act === "lock") toggleLock(info);
-    else if (act.dataset.act === "access") openAccessModal(info);
-  });
-  const scroller = pane.closest(".channel-scroll") || pane;
-  scroller.addEventListener("scroll", () => hideTools(true), { passive: true });
-  window.addEventListener("resize", () => hideTools(true));
+  // Hover araç çubuğu kaldırıldı — işlemler sağ tık menüsünde; sıralama sürükle-bırak ile.
+  function hideTools() { /* no-op */ }
 
   async function toggleLock(info) {
     try {
@@ -217,7 +141,6 @@
     const button = navButton(event.target);
     if (!button || !canManage()) return;
     event.preventDefault();
-    hideTools(true);
     menuFor = channelOf(button);
     const lockItem = menu.querySelector('[data-act="lock"]');
     const lockLabel = menu.querySelector("[data-lock-label]");

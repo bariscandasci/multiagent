@@ -138,8 +138,9 @@ const SPAWN_POINTS = [
   [0.2, -2.8], [3.8, -2.4], [-5.2, 5.6], [5.6, 5.6],
 ];
 const HEAD_LIFT = new THREE.Vector3(0, 2.35, 0);
-const LABEL_ABOVE_HEAD = 0.3; // baş merkezinden etiketin alt kenarına (saç / kulaklık üstü)
+const LABEL_ABOVE_HEAD = 0.35; // baş yüksekliği + sabit ofset (kilitli dünya etiketi)
 let placedOnce = false;
+let nameLabelHost = null;
 
 function canvasTexture(width, height, draw) {
   const canvas = document.createElement("canvas");
@@ -3076,11 +3077,8 @@ function buildStations() {
     });
     const room = document.querySelector('#office-floor .office-room[data-agent="' + id + '"]');
     if (room) {
-      // Etiket ajanın başının hemen üstünde durur (pinLabels baş kemiğini izler).
-      const label = new CSS2DObject(room);
-      label.position.set(0, AVATAR_LABEL_Y, 0);
-      person.add(label);
-      trackedLabels.push({ element: room, object3d: person });
+      // DOM isim katmanı: CSS2D ile çift transform yok (titreme/bulanıklık engeli).
+      attachNameLabel(room, person);
     }
     stationGroups[id] = { group, label: room };
   });
@@ -3348,9 +3346,7 @@ function buildBots() {
       role.textContent = bot.role;
       tag.appendChild(role);
     }
-    const label = new CSS2DObject(tag);
-    label.position.set(0, AVATAR_LABEL_Y + 0.06, 0);
-    person.add(label);
+    attachNameLabel(tag, person);
     scene.add(group);
     const world = (lx, lz) => {
       const cos = Math.cos(slot.yaw);
@@ -5106,11 +5102,8 @@ function buildFounder() {
   badge.textContent = "Barış (Kurucu)";
   const who = window.officeIdentity;
   setBadgeName(badge, who && who.name ? who.name + " (" + (who.title || "Kurucu") + ")" : "Barış (Kurucu)");
-  const label = new CSS2DObject(badge);
-  label.position.set(0, AVATAR_LABEL_Y, 0);
-  founder.add(label);
+  attachNameLabel(badge, founder);
   founderLabel = badge;
-  trackedLabels.push({ element: badge, object3d: founder });
   ripple = new THREE.Mesh(
     new THREE.RingGeometry(0.16, 0.28, 40),
     new THREE.MeshBasicMaterial({ color: 0xe8c99a, transparent: true, opacity: 0.9, side: THREE.DoubleSide, toneMapped: false }),
@@ -6339,17 +6332,39 @@ function frame(now) {
   pinLabels();
 }
 
+function ensureNameLabelHost() {
+  const floor = document.getElementById("office-floor");
+  if (!floor) return null;
+  if (nameLabelHost && nameLabelHost.isConnected) return nameLabelHost;
+  nameLabelHost = document.createElement("div");
+  nameLabelHost.className = "office-name-layer";
+  nameLabelHost.setAttribute("aria-hidden", "true");
+  floor.appendChild(nameLabelHost);
+  return nameLabelHost;
+}
+
+function attachNameLabel(el, object3d) {
+  if (!el || !object3d) return;
+  const host = ensureNameLabelHost();
+  if (host && el.parentNode !== host) host.appendChild(el);
+  el.classList.add("is-nameplate");
+  el.style.willChange = "transform";
+  el.style.pointerEvents = el.classList.contains("is-peer") ? "auto" : "none";
+  trackedLabels.push({ element: el, object3d });
+}
+
 function pinLabels() {
   const host = document.getElementById("office-floor");
   if (!camera || !host || !trackedLabels.length) return;
   const width = host.clientWidth;
   const height = host.clientHeight;
   if (!width || !height) return;
+  const camDist = camera.position.length();
   trackedLabels.forEach((item) => {
     const group = item.object3d;
     const el = item.element;
     if (!group || !el) return;
-    // Etiket başın hemen üstünde: oturan ajanlarda da boşlukta yüzmez (baş kemiği izlenir).
+    // Tek konumlandırma yolu: baş kemiği + 0.35; CSS2D ile çakışma yok.
     const avatar = group.userData && group.userData.avatar;
     if (avatar && avatar.head && avatar.head.parent) {
       avatar.head.getWorldPosition(labelPoint);
@@ -6360,18 +6375,19 @@ function pinLabels() {
     }
     labelPoint.project(camera);
     const bubble = el.querySelector(".avatar-bubble");
-    // Sahneden kaldırılmış (ör. ajanları kapalı topluluk) masanın etiketi gösterilmez.
     const detached = item.object3d !== founder && !isInScene(item.object3d);
     if (detached || labelPoint.z > 1 || (group === founder && (camMode === "first" || camMode === "monitor"))) {
-      el.style.display = "none";
-      if (bubble) bubble.style.display = "none";
+      el.style.visibility = "hidden";
+      if (bubble) bubble.style.visibility = "hidden";
       return;
     }
-    el.style.display = "";
-    if (bubble) bubble.style.display = "";
-    const x = (labelPoint.x * 0.5 + 0.5) * width;
-    const y = (-labelPoint.y * 0.5 + 0.5) * height;
-    el.style.transform = "translate(-50%, -100%) translate(" + x.toFixed(2) + "px, " + y.toFixed(2) + "px)";
+    el.style.visibility = "visible";
+    if (bubble) bubble.style.visibility = "visible";
+    const x = Math.round((labelPoint.x * 0.5 + 0.5) * width);
+    const y = Math.round((-labelPoint.y * 0.5 + 0.5) * height);
+    // Sabit okunaklı piksel boyutu; uzaklıkta hafif küçülme (0.85–1.05).
+    const scale = Math.max(0.85, Math.min(1.05, 8 / Math.max(4, camDist)));
+    el.style.transform = "translate(-50%, -100%) translate(" + x + "px, " + y + "px) scale(" + scale.toFixed(3) + ")";
   });
 }
 
@@ -6779,10 +6795,7 @@ function ensureRemote(peer) {
   });
   badge.addEventListener("pointerenter", () => highlightRemote(peer.id, true));
   badge.addEventListener("pointerleave", () => highlightRemote(peer.id, false));
-  const label = new CSS2DObject(badge);
-  label.position.set(0, AVATAR_LABEL_Y, 0);
-  group.add(label);
-  trackedLabels.push({ element: badge, object3d: group });
+  attachNameLabel(badge, group);
   const speak = new THREE.Mesh(
     new THREE.SphereGeometry(0.05, 12, 8),
     new THREE.MeshBasicMaterial({ color: 0x23a55a }),
