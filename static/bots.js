@@ -1,4 +1,4 @@
-/* Bot Sistemi: mağaza, detay sayfası, kurulum, geliştirici stüdyosu, komut autocomplete */
+/* Bot Sistemi: mağaza, SVG kapaklar, detay, stüdyo, komut autocomplete */
 (function () {
   "use strict";
 
@@ -25,12 +25,24 @@
     return fn(path, opts);
   }
 
-  function bannerStyle(bot) {
-    const raw = String(bot.banner || bot.color || "#5865f2");
-    if (raw.includes("gradient") || raw.startsWith("#") || raw.startsWith("rgb")) {
-      return raw.includes("gradient") ? raw : "linear-gradient(135deg, " + raw + ", #1e1f22)";
+  function paintBanner(node, bot) {
+    if (!node) return;
+    node.replaceChildren();
+    node.style.background = "";
+    const art = String(bot.banner || "");
+    if (art.startsWith("data:image/svg+xml")) {
+      const img = document.createElement("img");
+      img.className = "bot-banner-art";
+      img.alt = (bot.brand || bot.name || "Bot") + " kapağı";
+      img.src = art;
+      img.decoding = "async";
+      node.append(img);
+      return;
     }
-    return "linear-gradient(135deg, " + raw + ", #1e1f22)";
+    const raw = art || bot.color || "#5865f2";
+    node.style.background = String(raw).includes("gradient")
+      ? raw
+      : "linear-gradient(135deg, " + raw + ", #1e1f22)";
   }
 
   function showBots() {
@@ -79,12 +91,17 @@
     article.tabIndex = 0;
     article.setAttribute("role", "button");
     const banner = el("div", "bot-card-banner");
-    banner.style.background = bannerStyle(bot);
+    paintBanner(banner, bot);
     const icon = el("span", "bot-card-icon", bot.icon || "🤖");
     const body = el("div", "bot-card-body");
+    const tags = el("div", "bot-card-tags");
+    tags.append(
+      el("span", "bot-card-tag" + (bot.kind === "official" ? " is-official" : " is-indie"), bot.tag || (bot.kind === "official" ? "Resmi Bot" : "Bağımsız geliştirici")),
+      el("span", "bot-card-cat", bot.category || bot.filter || "")
+    );
     body.append(
       el("h3", "bot-card-name", bot.name || "Bot"),
-      el("span", "bot-card-tag" + (bot.kind === "official" ? " is-official" : " is-indie"), bot.tag || (bot.kind === "official" ? "Resmi Bot" : "Topluluk Botu")),
+      tags,
       el("p", "bot-card-desc", bot.short || bot.description || "")
     );
     if (bot.servers) {
@@ -99,6 +116,21 @@
       }
     });
     return article;
+  }
+
+  async function copyText(text, btn) {
+    try {
+      await navigator.clipboard.writeText(text);
+      if (btn) {
+        const prev = btn.textContent;
+        btn.textContent = "Kopyalandı";
+        btn.classList.add("is-copied");
+        setTimeout(() => {
+          btn.textContent = prev;
+          btn.classList.remove("is-copied");
+        }, 1100);
+      }
+    } catch (_) { /* sessiz */ }
   }
 
   async function openDetail(bot) {
@@ -116,12 +148,14 @@
     state.similar = similar;
     const modal = document.getElementById("bot-detail-modal");
     if (!modal) return;
-    document.getElementById("bot-detail-banner").style.background = bannerStyle(full);
+    paintBanner(document.getElementById("bot-detail-banner"), full);
     document.getElementById("bot-detail-icon").textContent = full.icon || "🤖";
     document.getElementById("bot-detail-name").textContent = full.name || "Bot";
     document.getElementById("bot-detail-tag").textContent = full.tag || "";
     document.getElementById("bot-detail-tag").className =
       "bot-card-tag" + (full.kind === "official" ? " is-official" : " is-indie");
+    const catEl = document.getElementById("bot-detail-cat");
+    if (catEl) catEl.textContent = full.category || full.filter || "";
     const servers = document.getElementById("bot-detail-servers");
     if (servers) {
       servers.textContent = full.servers
@@ -133,7 +167,21 @@
     cmds.replaceChildren();
     (full.commands || []).forEach((cmd) => {
       const row = el("li", "bot-cmd-row");
-      row.append(el("code", "", cmd.usage || cmd.name || ""), el("span", "", cmd.desc || ""));
+      const top = el("div", "bot-cmd-top");
+      top.append(el("code", "", cmd.usage || cmd.name || ""));
+      const copyBtn = el("button", "bot-cmd-copy", "Kopyala");
+      copyBtn.type = "button";
+      copyBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        copyText(cmd.usage || cmd.name || "", copyBtn);
+      });
+      top.append(copyBtn);
+      row.append(top, el("span", "bot-cmd-desc", cmd.desc || ""));
+      if (cmd.example) {
+        const prev = el("div", "bot-cmd-preview");
+        prev.append(el("span", "bot-cmd-preview-label", "Örnek çıktı"), el("p", "", cmd.example));
+        row.append(prev);
+      }
       cmds.append(row);
     });
     const perms = document.getElementById("bot-detail-perms");
@@ -164,7 +212,7 @@
           const mini = el("button", "bot-similar-card", "");
           mini.type = "button";
           const ban = el("div", "bot-similar-banner");
-          ban.style.background = bannerStyle(item);
+          paintBanner(ban, item);
           mini.append(
             ban,
             el("span", "bot-similar-icon", item.icon || "🤖"),
@@ -191,15 +239,8 @@
     const bot = state.selected;
     if (!bot) return;
     const url = location.origin + "/?bot=" + encodeURIComponent(bot.id);
-    try {
-      await navigator.clipboard.writeText(url);
-      const btn = document.getElementById("bot-detail-share");
-      if (btn) {
-        const prev = btn.textContent;
-        btn.textContent = "Kopyalandı";
-        setTimeout(() => { btn.textContent = prev; }, 1200);
-      }
-    } catch (_) { /* sessiz */ }
+    const btn = document.getElementById("bot-detail-share");
+    await copyText(url, btn);
   }
 
   async function openInstallPicker() {

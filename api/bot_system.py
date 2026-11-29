@@ -266,8 +266,8 @@ async def _handle_chat(hub, peer_id: str, chat: dict[str, Any]) -> None:
         if mentioned is not None:
             reply = bots.ai_reply(mentioned, display)
             await bot_say(
-                hub, channel, "BCD AI Studio", "bcd-ai", reply,
-                {"kind": "ai", "title": "🤖 BCD AI Studio", "description": reply},
+                hub, channel, "BCD AI Asistan", "bcd-ai", reply,
+                {"kind": "ai", "title": "🤖 BCD AI Asistan", "description": reply},
             )
             return
 
@@ -310,8 +310,8 @@ async def _handle_chat(hub, peer_id: str, chat: dict[str, Any]) -> None:
         prompt = arg if cmd == "sor" else (arg or "Son sohbeti kısaca özetle")
         reply = bots.ai_reply(prompt, display)
         await bot_say(
-            hub, channel, "BCD AI Studio", "bcd-ai", reply,
-            {"kind": "ai", "title": "🤖 BCD AI Studio", "description": reply},
+            hub, channel, "BCD AI Asistan", "bcd-ai", reply,
+            {"kind": "ai", "title": "🤖 BCD AI Asistan", "description": reply},
         )
         return
     if cmd in {"ticket", "ticket-kur", "kapat"} and "bcd-support" in installed:
@@ -332,9 +332,9 @@ async def _handle_chat(hub, peer_id: str, chat: dict[str, Any]) -> None:
         return
     if cmd == "guard" and "bcd-guard" in installed:
         await bot_say(
-            hub, channel, "BCD Guard", "bcd-guard",
+            hub, channel, "Daria Guard", "bcd-guard",
             "Koruma aktif: davet spam ve şüpheli link süzgeci açık.",
-            {"kind": "guard", "title": "🔒 Guard durumu", "description": "Anti-raid ve link filtresi çalışıyor. Yeni üye patlamasında otomatik yavaş mod önerilir."},
+            {"kind": "guard", "title": "🔒 Daria Guard", "description": "Anti-raid ve link filtresi çalışıyor. Yeni üye patlamasında otomatik yavaş mod önerilir."},
         )
         return
     if cmd == "istatistik" and "bcd-statup" in installed:
@@ -342,16 +342,16 @@ async def _handle_chat(hub, peer_id: str, chat: dict[str, Any]) -> None:
         return
     if cmd in {"yayin-ekle", "yayinlar"} and "bcd-stream" in installed:
         await bot_say(
-            hub, channel, "Stream Notify", "bcd-stream",
+            hub, channel, "StreamNotify", "bcd-stream",
             "Yayın takibi kaydedildi." if cmd == "yayin-ekle" else "Takip listesi boş — /yayin-ekle twitch kanaladiniz",
-            {"kind": "stream", "title": "📡 Stream Notify", "description": arg or "Henüz bağlı yayıncı yok."},
+            {"kind": "stream", "title": "📡 StreamNotify", "description": arg or "Henüz bağlı yayıncı yok."},
         )
         return
     if cmd == "play" and "bcd-music" in installed:
         await bot_say(
             hub, channel, "BCD Music", "bcd-music",
             "Müzik için sesli kanala katılıp Müzik Botu panelini veya `!play` komutunu kullanın.",
-            {"kind": "music", "title": "🎵 BCD Music", "description": "Sesli kanaldayken müzik komutları aktif olur."},
+            {"kind": "music", "title": "🎵 MUSICUP", "description": "Sesli kanaldayken müzik komutları aktif olur."},
         )
         return
 
@@ -800,19 +800,19 @@ async def _cmd_economy(hub, channel, community_id, username, display, cmd) -> No
         ok, bal, gained = bots.economy_daily(community_id, username)
         if not ok:
             await bot_say(
-                hub, channel, "BCD Economy", "bcd-economy",
+                hub, channel, "Marklet Economy", "bcd-economy",
                 "Günlük ödülü zaten aldınız. Yarın tekrar deneyin.",
                 {"kind": "economy", "title": "🪙 Günlük ödül", "description": f"Bakiye: {bal} 💰"},
             )
             return
         await bot_say(
-            hub, channel, "BCD Economy", "bcd-economy",
+            hub, channel, "Marklet Economy", "bcd-economy",
             f"+{gained} 💰 kazandınız!",
             {"kind": "economy", "title": "🪙 Günlük ödül", "description": f"{display} +{gained} aldı.\nBakiye: {bal} 💰"},
         )
         return
     await bot_say(
-        hub, channel, "BCD Economy", "bcd-economy",
+        hub, channel, "Marklet Economy", "bcd-economy",
         f"Bakiye: {bal} 💰",
         {"kind": "economy", "title": "🪙 Bakiye", "description": f"{display}: {bal} 💰"},
     )
@@ -823,10 +823,10 @@ async def _cmd_stats(hub, channel, community_id) -> None:
     top = "\n".join(f"#{r['rank']} {r['username']} · {r['xp']} XP" for r in rows) if rows else "Henüz veri yok."
     online = len(hub.online_usernames()) if hasattr(hub, "online_usernames") else 0
     await bot_say(
-        hub, channel, "StatUp", "bcd-statup", "Haftalık özet",
+        hub, channel, "StatUp Analytics", "bcd-statup", "Haftalık özet",
         {
             "kind": "stats",
-            "title": "📊 Sunucu istatistikleri",
+            "title": "📊 StatUp Analytics",
             "description": f"Çevrimiçi: {online}\n\nXP liderleri:\n{top}",
         },
     )

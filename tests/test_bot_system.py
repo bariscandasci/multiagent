@@ -41,25 +41,37 @@ def _until(ws, kind, **match):
     raise AssertionError(kind + " gelmedi: " + str(match))
 
 
-def test_catalog_has_seven_official_and_community(monkeypatch, tmp_path):
+def test_catalog_has_twenty_four_bots_with_svg_banners(monkeypatch, tmp_path):
     _lock(monkeypatch, tmp_path)
     app = create_app(Orchestrator())
     ada = _person(app, "ada")
     try:
         data = ada.get("/api/bots/catalog").json()
-        assert len(data["official"]) == 7
+        assert len(data["official"]) == 8
         ids = {bot["id"] for bot in data["official"]}
         assert ids == {
             "bcd-bot", "bcd-roster", "bcd-mod", "bcd-role",
-            "bcd-support", "bcd-giveaway", "bcd-level",
+            "bcd-support", "bcd-giveaway", "bcd-level", "bcd-ai",
         }
+        assert len(data["community"]) == 16
         community_ids = {bot["id"] for bot in data["community"]}
-        assert {"bcd-music", "bcd-guard", "bcd-stream", "bcd-statup", "bcd-economy", "bcd-ai"} <= community_ids
+        assert {
+            "bcd-music", "lofi-radio", "vibeup-dj", "okey-master", "pofu-pet",
+            "squary-trivia", "steam-esport", "bcd-stream", "emojify-studio",
+            "invite-tracker", "bcd-statup", "bcd-economy", "bcd-guard",
+            "umayzeka", "devhub-git", "pomodoro-focus",
+        } <= community_ids
+        for bot in data["official"] + data["community"]:
+            assert str(bot.get("banner") or "").startswith("data:image/svg+xml"), bot["id"]
+            assert bot.get("brand")
+            assert bot.get("short")
         assert "filters" in data
         filtered = ada.get("/api/bots/catalog?category=Moderasyon").json()
         assert all("Moderasyon" in (b.get("filter") or b.get("category") or "") for b in filtered["official"] + filtered["community"])
-        detail = ada.get("/api/bots/bcd-level").json()
-        assert detail["bot"]["id"] == "bcd-level"
+        detail = ada.get("/api/bots/bcd-mod").json()
+        assert detail["bot"]["id"] == "bcd-mod"
+        assert detail["bot"]["banner"].startswith("data:image/svg+xml")
+        assert detail["bot"]["commands"][0].get("example")
         assert len(detail["bot"]["permissions"]) >= 8
         assert detail["similar"]
     finally:
@@ -237,7 +249,7 @@ def test_giveaway_ticket_and_ai(monkeypatch, tmp_path):
             ai = None
             for _ in range(20):
                 event = ws.receive_json()
-                if event.get("type") == "chat" and event.get("name") == "BCD AI Studio":
+                if event.get("type") == "chat" and event.get("name") == "BCD AI Asistan":
                     ai = event
                     break
             assert ai is not None
