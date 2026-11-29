@@ -1204,6 +1204,23 @@ class PresenceHub:
             audience=lambda peer_id: str((self.peers.get(peer_id) or {}).get("user_id") or "").casefold() in wanted,
         )
 
+    async def fanout_game(self, table_id: str, kick: bool = True) -> None:
+        """Okey 101: her oturan oyuncuya kendi görünümü (eli dahil), diğerlerine eli olmayan görünüm gider."""
+        from api.table_driver import get_driver
+        from api.table_games import get_table_games
+
+        games = get_table_games()
+        table = games.tables.get(table_id)
+        if not table:
+            return
+        seated = {seat["id"] for seat in table["players"] if seat and not seat.get("bot")}
+        for peer_id in seated:
+            await self.send_to(peer_id, {"type": "game", "action": "state", "table_id": table_id, "state": games.public_state(table_id, peer_id)})
+        public = {"type": "game", "action": "state", "table_id": table_id, "state": games.public_state(table_id, "")}
+        await self.broadcast(public, audience=lambda peer_id: peer_id not in seated)
+        if kick:
+            get_driver().kick(self, table_id)
+
     async def broadcast_community(self, community_id: str) -> None:
         """İstemcilere topluluk listesini yenilemelerini söyler; veri içermez."""
         await self.broadcast({"type": "community", "id": community_id})
@@ -1432,6 +1449,10 @@ async def serve_office(websocket: WebSocket) -> None:
             outcome = hub.apply(peer_id, message)
             if not outcome:
                 continue
+            fan = outcome.pop("_fanout", None)
+            if fan:
+                await hub.fanout_game(str(fan))
+                continue
             if outcome.pop("_direct", False):
                 await websocket.send_json(outcome)
                 continue
@@ -1471,5 +1492,10 @@ async def serve_office(websocket: WebSocket) -> None:
                 from api.table_games import get_table_games
 
                 for event in get_table_games().detach_peer(removed_id):
-                    if event:
+                    if not event:
+                        continue
+                    fan = event.pop("_fanout", None)
+                    if fan:
+                        await hub.fanout_game(str(fan))
+                    else:
                         await hub.broadcast(event)

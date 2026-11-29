@@ -2270,7 +2270,8 @@ function syncGamePlay(state, slotId) {
     selectedTileId: keepTile || null,
   };
   if (state.phase !== "play") return;
-  if (state.kind === "okey" || state.kind === "okey101") {
+  if (state.kind === "okey101") return; // Okey 101 tam ekran masada oynanır (static/okey101.js); 3D'de taş çizilmez
+  if (state.kind === "okey") {
     buildOkeyPlay(group, state);
     syncTableOccupants(slotId, state);
     return;

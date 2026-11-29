@@ -1,0 +1,160 @@
+/* Okey 101 kuralları (api/okey101.py'nin birebir istemci karşılığı): per tanıma, puan, ıstaka değerlendirmesi.
+ * Saf fonksiyonlar; DOM'a dokunmaz. Tarayıcıda window.Okey101Rules, Node'da module.exports olarak görünür.
+ * Sunucu her zaman yeniden doğrular; bu kod yalnız canlı rozet/sayaç ve sürükleme ipuçları içindir. */
+(function (root, factory) {
+  const rules = factory();
+  if (typeof module === "object" && module.exports) module.exports = rules;
+  else root.Okey101Rules = rules;
+})(typeof self !== "undefined" ? self : this, function () {
+  const COLORS = ["K", "M", "S", "L"];
+  const RACK_COLS = 15;
+  const RACK_ROWS = 2;
+  const RACK_SIZE = RACK_COLS * RACK_ROWS;
+  const OPEN_GOAL = 101;
+  const PAIR_GOAL = 5;
+
+  // Gerçek okey: joker. Sahte okey (joker:true): okeyin yüzünü taşıyan sıradan taş.
+  function isWild(tile, okey) {
+    return !tile.joker && tile.c === okey.c && Number(tile.v) === Number(okey.v);
+  }
+
+  function face(tile, okey) {
+    if (isWild(tile, okey)) return null;
+    if (tile.joker) return { c: okey.c, v: Number(okey.v) };
+    return { c: tile.c, v: Number(tile.v) };
+  }
+
+  // Seri ise {score, start, end}; konum 14 = 12-13-1'deki "1". 13-1-2 geçersizdir.
+  function runFit(group, okey) {
+    const n = group.length;
+    if (n < 3 || n > 13) return null;
+    const fixed = [];
+    let wilds = 0;
+    group.forEach((tile) => {
+      const f = face(tile, okey);
+      if (f) fixed.push(f); else wilds += 1;
+    });
+    if (!fixed.length || new Set(fixed.map((f) => f.c)).size !== 1) return null;
+    const values = fixed.map((f) => f.v);
+    if (new Set(values).size !== values.length) return null;
+    const options = [values];
+    if (values.includes(1)) options.push(values.map((v) => (v === 1 ? 14 : v)));
+    let best = null;
+    options.forEach((positions) => {
+      const lo = Math.min.apply(null, positions);
+      const hi = Math.max.apply(null, positions);
+      const gaps = hi - lo + 1 - positions.length;
+      if (gaps > wilds) return;
+      const spare = wilds - gaps;
+      for (let left = 0; left <= spare; left += 1) {
+        const start = lo - left;
+        const end = hi + (spare - left);
+        if (start < 1 || end > 14 || (start === 1 && end === 14) || end - start + 1 !== n) continue;
+        let score = 0;
+        for (let q = start; q <= end; q += 1) score += q <= 13 ? q : 1;
+        if (!best || score > best.score) best = { score, start, end };
+      }
+    });
+    return best;
+  }
+
+  function setFit(group, okey) {
+    if (group.length !== 3 && group.length !== 4) return null;
+    const fixed = group.map((t) => face(t, okey)).filter(Boolean);
+    if (!fixed.length) return null;
+    const values = new Set(fixed.map((f) => f.v));
+    const colors = fixed.map((f) => f.c);
+    if (values.size !== 1 || colors.length !== new Set(colors).size) return null;
+    return fixed[0].v * group.length;
+  }
+
+  function isPair(group, okey) {
+    if (group.length !== 2) return false;
+    const a = face(group[0], okey);
+    const b = face(group[1], okey);
+    return !a || !b || (a.c === b.c && a.v === b.v);
+  }
+
+  // {kind: "set"|"run"|"pair", score} ya da geçersizse null.
+  function classify(group, okey) {
+    if (group.length >= 3) {
+      const set = setFit(group, okey);
+      if (set !== null) return { kind: "set", score: set };
+      const run = runFit(group, okey);
+      return run ? { kind: "run", score: run.score } : null;
+    }
+    return isPair(group, okey) ? { kind: "pair", score: 0 } : null;
+  }
+
+  // Her satır (0-14, 15-29) boş yuvalara göre bitişik bloklara ayrılır: {start, end, tiles}.
+  function rackBlocks(slots) {
+    const blocks = [];
+    for (let row = 0; row < RACK_ROWS; row += 1) {
+      const base = row * RACK_COLS;
+      let current = [];
+      let first = base;
+      for (let col = 0; col <= RACK_COLS; col += 1) {
+        const tile = col < RACK_COLS ? slots[base + col] : null;
+        if (tile) {
+          if (!current.length) first = base + col;
+          current.push(tile);
+        } else if (current.length) {
+          blocks.push({ start: first, end: base + col - 1, tiles: current });
+          current = [];
+        }
+      }
+    }
+    return blocks;
+  }
+
+  // Yalnız geçerli perler puanlanır; tek taş ya da geçersiz blok puan üretmez.
+  function evaluateRack(slots, okey) {
+    const melds = [];
+    const pairs = [];
+    rackBlocks(slots).forEach((block) => {
+      const info = classify(block.tiles, okey);
+      if (!info) return;
+      const entry = { start: block.start, end: block.end, ids: block.tiles.map((t) => t.id) };
+      if (info.kind === "pair") pairs.push(entry);
+      else melds.push(Object.assign(entry, { kind: info.kind, score: info.score }));
+    });
+    const score = melds.reduce((sum, m) => sum + m.score, 0);
+    const mode = score >= OPEN_GOAL ? "points" : (pairs.length >= PAIR_GOAL ? "pairs" : null);
+    return { melds, pairs, score, pairCount: pairs.length, mode, canOpen: mode !== null };
+  }
+
+  // Taşı `from` yuvasından `to` yuvasına taşır. Hedef boşsa doğrudan yerleşir; doluysa en yakın boş yuva (aynı
+  // satırda; eşitlikte kaynağın bıraktığı delik) yönünde komşular kayarak araya yer açılır; satır doluysa yer değiştirir.
+  function moveTile(slots, from, to) {
+    const next = slots.slice();
+    const tile = next[from];
+    if (!tile || from === to || to < 0 || to >= RACK_SIZE) return next;
+    next[from] = null;
+    if (!next[to]) {
+      next[to] = tile;
+      return next;
+    }
+    const base = Math.floor(to / RACK_COLS) * RACK_COLS;
+    let best = -1;
+    let bestDist = Infinity;
+    for (let i = base; i < base + RACK_COLS; i += 1) {
+      if (next[i]) continue;
+      const dist = Math.abs(i - to);
+      if (dist < bestDist || (dist === bestDist && i === from)) {
+        best = i;
+        bestDist = dist;
+      }
+    }
+    if (best < 0) {
+      next[from] = next[to];
+      next[to] = tile;
+      return next;
+    }
+    if (best > to) for (let i = best; i > to; i -= 1) next[i] = next[i - 1];
+    else for (let i = best; i < to; i += 1) next[i] = next[i + 1];
+    next[to] = tile;
+    return next;
+  }
+
+  return { COLORS, RACK_COLS, RACK_ROWS, RACK_SIZE, OPEN_GOAL, PAIR_GOAL, isWild, face, runFit, setFit, isPair, classify, rackBlocks, evaluateRack, moveTile };
+});

@@ -652,6 +652,22 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     def games_script() -> FileResponse:
         return FileResponse(ROOT / "static" / "games.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
 
+    @app.get("/okey101_rules.js", include_in_schema=False)
+    def okey101_rules_script() -> FileResponse:
+        return FileResponse(ROOT / "static" / "okey101_rules.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
+    @app.get("/okey101_drag.js", include_in_schema=False)
+    def okey101_drag_script() -> FileResponse:
+        return FileResponse(ROOT / "static" / "okey101_drag.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
+    @app.get("/okey101.js", include_in_schema=False)
+    def okey101_script() -> FileResponse:
+        return FileResponse(ROOT / "static" / "okey101.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
+    @app.get("/okey101.css", include_in_schema=False)
+    def okey101_style() -> FileResponse:
+        return FileResponse(ROOT / "static" / "okey101.css", media_type="text/css", headers={"Cache-Control": "no-cache"})
+
     @app.get("/minigames.js", include_in_schema=False)
     def minigames_script() -> FileResponse:
         return FileResponse(ROOT / "static" / "minigames.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})

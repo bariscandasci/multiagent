@@ -7,15 +7,12 @@ from api.table_games import (
     TableGames,
     RACK_SIZE,
     _empty_rack,
-    _find_opening_from_rack,
     _hand_can_finish_okey,
     _hand_is_pairs_finish,
     _is_meld,
     _is_run,
     _is_set,
-    _meld_score,
     _normalize_tile,
-    _score_rack_melds,
     reset_table_games,
 )
 
@@ -180,20 +177,6 @@ def test_classic_okey_rack_and_auto_arrange():
     assert len(filled) == len(table["hands"][human])
 
 
-def test_okey101_rack_opening_preview_and_bots():
-    games, table, human = _start_okey("okey101", bots=3)
-    state = games.public_state("okey101", human)
-    assert "rack" in state
-    assert len(state["rack"]) == 30
-    assert "opening_preview" in state
-    assert state["opening_preview"]["goal"] == 101
-    # Dağınık tek taşlar skor üretmemeli (rack boşluk kuralı)
-    assert state["opening_preview"]["score"] >= 0
-    event = games.handle(human, _peer("Ali"), {"action": "move", "table_id": "okey101", "step": "auto_arrange", "mode": "pairs"})
-    assert not event.get("error")
-    assert len(games.public_state("okey101", human)["rack"]) == 30
-    # Botlar sırada takılmasın
-    assert any(p and p.get("bot") for p in table["players"])
 
 
 def _tile(tid: str, c: str, v: int, joker: bool = False, okey=None):
@@ -207,150 +190,10 @@ def _tile(tid: str, c: str, v: int, joker: bool = False, okey=None):
     }
 
 
-def test_rack_melds_ignore_singles_and_score_valid_groups():
-    okey = {"c": "K", "v": 5}
-    rack = _empty_rack()
-    rack[0] = _tile("a", "M", 9, okey=okey)
-    rack[2] = _tile("b", "S", 4, okey=okey)
-    prev = _score_rack_melds(rack, okey)
-    assert prev["score"] == 0
-    assert prev["melds"] == []
-    assert not prev["ready"]
-
-    rack = _empty_rack()
-    rack[0] = _tile("1", "M", 1, okey=okey)
-    rack[1] = _tile("2", "M", 2, okey=okey)
-    rack[2] = _tile("3", "M", 3, okey=okey)
-    prev = _score_rack_melds(rack, okey)
-    assert prev["score"] == 6
-    assert len(prev["melds"]) == 1
-    assert prev["melds"][0]["end_slot"] == 2
-
-    # Aynı renk iki taşlı set geçersiz
-    rack = _empty_rack()
-    rack[0] = _tile("1", "K", 7, okey=okey)
-    rack[1] = _tile("2", "K", 7, okey=okey)
-    rack[2] = _tile("3", "M", 7, okey=okey)
-    assert _score_rack_melds(rack, okey)["score"] == 0
-
-    # 12-13-1 geçerli, 13-1-2 geçersiz
-    rack = _empty_rack()
-    rack[0] = _tile("1", "L", 12, okey=okey)
-    rack[1] = _tile("2", "L", 13, okey=okey)
-    rack[2] = _tile("3", "L", 1, okey=okey)
-    assert _score_rack_melds(rack, okey)["score"] == 26
-    rack = _empty_rack()
-    rack[0] = _tile("1", "L", 13, okey=okey)
-    rack[1] = _tile("2", "L", 1, okey=okey)
-    rack[2] = _tile("3", "L", 2, okey=okey)
-    assert _score_rack_melds(rack, okey)["score"] == 0
 
 
-def test_rack_five_pairs_and_101_open():
-    okey = {"c": "S", "v": 11}
-    rack = _empty_rack()
-    pairs = [("K", 1), ("K", 1), ("M", 2), ("M", 2), ("S", 3), ("S", 3), ("L", 4), ("L", 4), ("K", 6), ("K", 6)]
-    slot = 0
-    for i, (c, v) in enumerate(pairs):
-        if i and i % 2 == 0:
-            slot += 1
-        rack[slot] = _tile(f"{c}{v}-{i}", c, v, okey=okey)
-        slot += 1
-    prev = _score_rack_melds(rack, okey)
-    assert prev["pairs"] == 5
-    assert prev["ready"]
-    opening = _find_opening_from_rack(rack, okey)
-    assert opening and len(opening) >= 5
-
-    # 101 puanlık seriler
-    rack = _empty_rack()
-    # M11-12-13 = 36, K10-11-12 = 33, S9-10-11 = 30, L8-9-10 = 27 → 126
-    melds = [
-        [("M", 11), ("M", 12), ("M", 13)],
-        [("K", 10), ("K", 11), ("K", 12)],
-        [("S", 9), ("S", 10), ("S", 11)],
-        [("L", 8), ("L", 9), ("L", 10)],
-    ]
-    slot = 0
-    n = 0
-    for gi, group in enumerate(melds):
-        if gi:
-            slot += 1
-        if slot < 15 and slot + len(group) > 15:
-            slot = 15
-        for c, v in group:
-            rack[slot] = _tile(f"{c}{v}-{n}", c, v, okey=okey)
-            slot += 1
-            n += 1
-    prev = _score_rack_melds(rack, okey)
-    assert prev["score"] >= 101
-    assert prev["ready"]
-    opening = _find_opening_from_rack(rack, okey)
-    assert opening
-    assert sum(_meld_score([_normalize_tile(dict(t), okey) for t in g], okey) for g in opening) >= 101
 
 
-def test_okey101_open_and_attach_flow():
-    games = reset_table_games(0.0)
-    kind = "okey101"
-    games.handle("h1", _peer("A"), {"action": "join", "table_id": kind})
-    games.handle("h2", _peer("B"), {"action": "join", "table_id": kind})
-    games.handle("h1", _peer("A"), {"action": "start", "table_id": kind})
-    table = games.tables[kind]
-    okey = table["secret"]["okey"]
-    human = "h1"
-    # El ve rack'i 101'lik perlerle doldur
-    melds = [
-        [{"id": "m1", "c": "M", "v": 11, "joker": False}, {"id": "m2", "c": "M", "v": 12, "joker": False}, {"id": "m3", "c": "M", "v": 13, "joker": False}],
-        [{"id": "k1", "c": "K", "v": 10, "joker": False}, {"id": "k2", "c": "K", "v": 11, "joker": False}, {"id": "k3", "c": "K", "v": 12, "joker": False}],
-        [{"id": "s1", "c": "S", "v": 9, "joker": False}, {"id": "s2", "c": "S", "v": 10, "joker": False}, {"id": "s3", "c": "S", "v": 11, "joker": False}],
-        [{"id": "l1", "c": "L", "v": 8, "joker": False}, {"id": "l2", "c": "L", "v": 9, "joker": False}, {"id": "l3", "c": "L", "v": 10, "joker": False}],
-    ]
-    hand = []
-    rack = _empty_rack()
-    slot = 0
-    for gi, group in enumerate(melds):
-        if gi:
-            slot += 1
-        if slot < 15 and slot + len(group) > 15:
-            slot = 15
-        for tile in group:
-            tile["is_okey"] = tile["c"] == okey["c"] and tile["v"] == okey["v"]
-            hand.append(tile)
-            rack[slot] = tile["id"]
-            slot += 1
-    # Fazladan işlek taşı
-    extra = {"id": "m4", "c": "M", "v": 10, "joker": False, "is_okey": False}
-    hand.append(extra)
-    rack[slot] = extra["id"]
-    table["hands"][human] = hand
-    table["secret"]["racks"][human] = rack
-    table["turn"] = 0
-    table["players"][0]["id"] = human
-    table["public"]["turn_phase"] = "discard"
-    # Sıra h1'de olsun
-    for i, p in enumerate(table["players"]):
-        if p and p["id"] == human:
-            table["turn"] = i
-            break
-    opened = games.handle(human, _peer("A"), {"action": "move", "table_id": kind, "step": "open"})
-    assert not opened.get("error"), opened
-    assert table["secret"]["has_opened"][human]
-    assert len(table["public"]["opens"]) >= 1
-    # İşlek: M10'u M11-12-13 perine ekle
-    attach = games.handle(
-        human,
-        _peer("A"),
-        {
-            "action": "move",
-            "table_id": kind,
-            "step": "add_to_open",
-            "tile_id": "m4",
-            "meld": {"player": human, "index": 0},
-        },
-    )
-    assert not attach.get("error"), attach
-    assert any(t.get("id") == "m4" for meld in table["secret"]["opened"][human] for t in meld)
 
 
 def test_okey_timeout_draws_then_discards():
@@ -480,10 +323,6 @@ def test_classic_okey_starts_at_20_and_penalty():
             assert table["scores"][p["id"]] == 18  # normal bitiş: -2
 
 
-def test_okey101_deal_counts():
-    games, table, human = _start_okey("okey101", bots=3)
-    counts = sorted(len(table["hands"][p["id"]]) for p in table["players"] if p)
-    assert counts == [21, 21, 21, 22]
 
 
 def test_pisti_capture_and_pisti_bonus():
