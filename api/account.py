@@ -855,6 +855,8 @@ def profile_card(username: str, request: Request) -> dict:
 THEMES = (
     "koyu-gece", "saf-siyah", "siber-neon", "zumrut-arena", "kizil-kusatma",
     "terminal-matrix", "gece-ide", "lofi-studio", "synthwave-80", "odak-kutuphane",
+    "doodle-espor", "doodle-arcade", "doodle-code", "doodle-pcb", "doodle-rhythm",
+    "doodle-jazz", "doodle-library", "doodle-space", "doodle-coffee", "doodle-origami",
     "acik", "mor-lounge",  # geriye dönük uyumluluk
 )
 MAX_CSS = 20000

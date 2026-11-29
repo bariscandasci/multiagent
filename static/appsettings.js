@@ -74,10 +74,145 @@
       vars: { rail: "#161210", side: "#201a16", main: "#261f1a", dock: "#1c1714", raise: "#322820", accent: "#84a98c", accentRgb: "132,169,140", line: "rgba(132,169,140,0.16)" },
       pattern: "paper",
     },
-    // Geriye dönük
+  ];
+
+  // Tekrarlayan SVG doodle duvar kağıtları (sohbette opacity CSS ile ~0.055).
+  function doodleWallpaper(inner) {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180" viewBox="0 0 180 180" fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + inner + "</svg>";
+    return 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '")';
+  }
+  const DOODLES = {
+    "doodle-espor": doodleWallpaper(
+      '<path d="M28 48h28l8 10h20l8-10h28v18H28z"/><circle cx="42" cy="57" r="3"/><circle cx="98" cy="57" r="3"/>' +
+      '<path d="M130 36c8 0 14 6 14 14v8h-8v-8c0-4-3-7-6-7"/><path d="M148 42c6 2 10 8 10 14"/>' +
+      '<path d="M40 110l10-18 10 18-10 6z"/><path d="M120 108l14 14M134 108l-14 14"/><path d="M70 140h18v8H70zM78 132v24M72 138h12"/>'
+    ),
+    "doodle-arcade": doodleWallpaper(
+      '<rect x="24" y="36" width="22" height="14" rx="2"/><path d="M30 50v10h10"/><path d="M70 40l8-8 8 8-8 8z"/>' +
+      '<path d="M110 34h8v8h-8zM122 34h8v8h-8zM110 46h8v8h-8zM122 46h8v8h-8z"/>' +
+      '<path d="M40 100c0-8 6-14 14-14s14 6 14 14"/><circle cx="54" cy="100" r="3"/>' +
+      '<path d="M120 110l12-20 12 20H120z"/><rect x="70" y="130" width="28" height="18" rx="4"/><circle cx="78" cy="139" r="2"/><circle cx="90" cy="139" r="2"/>'
+    ),
+    "doodle-code": doodleWallpaper(
+      '<path d="M36 44l-12 16 12 16M60 44l12 16-12 16"/><text x="88" y="62" fill="#fff" stroke="none" font-size="14" font-family="monospace">{ }</text>' +
+      '<text x="30" y="110" fill="#fff" stroke="none" font-size="12" font-family="monospace">0101</text>' +
+      '<rect x="110" y="88" width="42" height="28" rx="3"/><path d="M116 96h20M116 104h14"/>' +
+      '<path d="M48 140c8-10 20-10 28 0M62 128v28"/><circle cx="140" cy="140" r="10"/><path d="M140 132v8l6 4"/>'
+    ),
+    "doodle-pcb": doodleWallpaper(
+      '<rect x="30" y="34" width="36" height="28" rx="3"/><circle cx="40" cy="48" r="2"/><circle cx="56" cy="48" r="2"/>' +
+      '<path d="M66 48h28M94 48v24h20"/><rect x="114" y="64" width="18" height="18" rx="2"/>' +
+      '<path d="M40 90v30h24"/><circle cx="40" cy="120" r="3"/><circle cx="64" cy="120" r="3"/>' +
+      '<path d="M100 110h40M120 110v30M100 140h40"/><rect x="132" y="128" width="14" height="14" rx="2"/>'
+    ),
+    "doodle-rhythm": doodleWallpaper(
+      '<circle cx="46" cy="52" r="14"/><circle cx="46" cy="52" r="5"/><path d="M60 52c10-4 18 2 22 10"/>' +
+      '<path d="M100 40v28M108 36v32"/><path d="M100 40c8 2 14 0 18-4v28c-4 4-10 6-18 4"/>' +
+      '<path d="M40 110c0-10 16-10 16 0v22c0 10-16 10-16 0z"/><path d="M56 116v22"/>' +
+      '<path d="M100 120c8 0 12-6 18-6s10 6 18 6 12-6 18-6"/><path d="M100 132c8 0 12-6 18-6s10 6 18 6"/>'
+    ),
+    "doodle-jazz": doodleWallpaper(
+      '<path d="M40 70c0-20 8-34 16-34 4 18-4 34-4 34"/><path d="M56 36c8 0 14 8 14 20v8H56"/>' +
+      '<rect x="100" y="34" width="40" height="10" rx="1"/><path d="M104 44v8M112 44v8M120 44v8M128 44v8M136 44v8"/>' +
+      '<rect x="36" y="110" width="6" height="28"/><rect x="46" y="100" width="6" height="38"/><rect x="56" y="118" width="6" height="20"/><rect x="66" y="108" width="6" height="30"/>' +
+      '<path d="M110 120l18-8 4 20-18 8z"/><circle cx="150" cy="130" r="2"/><circle cx="140" cy="148" r="1.5"/><circle cx="158" cy="150" r="1.5"/>'
+    ),
+    "doodle-library": doodleWallpaper(
+      '<path d="M30 50h28v24H30z"/><path d="M34 50v24M54 50v24"/><path d="M80 40l16 8v28l-16-8zM96 48l16-8v28l-16 8z"/>' +
+      '<circle cx="140" cy="52" r="12"/><circle cx="140" cy="52" r="4"/><path d="M140 40v-6M152 52h6"/>' +
+      '<path d="M40 120h8v24H40z"/><path d="M36 120h16"/><text x="70" y="138" fill="#fff" stroke="none" font-size="18" font-family="serif">π</text>' +
+      '<text x="100" y="138" fill="#fff" stroke="none" font-size="16" font-family="serif">Σ</text>' +
+      '<path d="M130 124c8-2 16 4 14 12-6 2-12 0-14-4z"/><ellipse cx="138" cy="140" rx="10" ry="4"/>'
+    ),
+    "doodle-space": doodleWallpaper(
+      '<circle cx="48" cy="48" r="14"/><circle cx="42" cy="44" r="3" fill="#fff" stroke="none" opacity="0.35"/>' +
+      '<path d="M90 40l6 16 16 2-12 10 4 16-14-8-14 8 4-16-12-10 16-2z"/>' +
+      '<path d="M140 36l8 20 4-8z"/><path d="M148 56v10"/><path d="M40 110c20-8 40-8 60 0-20 8-40 8-60 0z"/>' +
+      '<path d="M120 120l-6 18h12l6-18"/><path d="M114 138h24"/><circle cx="150" cy="150" r="2"/><circle cx="70" cy="150" r="1.5"/>'
+    ),
+    "doodle-coffee": doodleWallpaper(
+      '<ellipse cx="48" cy="56" rx="6" ry="4"/><ellipse cx="62" cy="48" rx="5" ry="3.5"/><ellipse cx="40" cy="44" rx="4" ry="3"/>' +
+      '<path d="M100 40h24v22c0 8-6 14-12 14h0c-6 0-12-6-12-14V40z"/><path d="M124 50h10c4 0 8 4 8 8s-4 8-8 8h-6"/>' +
+      '<path d="M36 110c0-10 18-10 18 0s-18 10-18 0 18-10 18 0"/><path d="M40 120h10v8H40z"/>' +
+      '<circle cx="120" cy="120" r="10"/><path d="M120 112v4M128 120h-4"/><path d="M150 140c4-8 12-8 12 0"/>'
+    ),
+    "doodle-origami": doodleWallpaper(
+      '<path d="M40 40l20 12-8 22-20-12z"/><path d="M52 52l20-4-4 24-16-8z"/>' +
+      '<path d="M110 36l18 18-18 10-10-16z"/><path d="M128 54l16 8-20 14"/>' +
+      '<path d="M50 110l14-6 6 14-14 6z"/><path d="M70 118l22 4-10 16-16-8z"/>' +
+      '<path d="M120 120l24 8-16 18z"/><path d="M144 128l12-4-2 14z"/>'
+    ),
+  };
+
+  const DOODLE_THEMES = [
+    {
+      id: "doodle-espor", name: "Oyun Konsolu & Espor (Desenli)", cat: "gamers", doodle: true,
+      colors: ["#0c1020", "#141a2e", "#1a2238", "#38bdf8"],
+      vars: { rail: "#0a0e1a", side: "#12182a", main: "#161e32", dock: "#0c1020", raise: "#1c2640", accent: "#38bdf8", accentRgb: "56,189,248", line: "rgba(56,189,248,0.16)" },
+      pattern: "doodle", wallpaper: DOODLES["doodle-espor"],
+    },
+    {
+      id: "doodle-arcade", name: "Piksel Retro Arcade (Desenli)", cat: "gamers", doodle: true,
+      colors: ["#140c1c", "#1e1228", "#281830", "#f472b6"],
+      vars: { rail: "#100a18", side: "#1a1024", main: "#221428", dock: "#140c1c", raise: "#2c1a34", accent: "#f472b6", accentRgb: "244,114,182", line: "rgba(244,114,182,0.16)" },
+      pattern: "doodle", wallpaper: DOODLES["doodle-arcade"],
+    },
+    {
+      id: "doodle-code", name: "Kaynak Kod & Algoritma (Desenli)", cat: "developer", doodle: true,
+      colors: ["#0a1412", "#10201c", "#162820", "#4ade80"],
+      vars: { rail: "#081210", side: "#0e1c18", main: "#12241e", dock: "#0a1412", raise: "#1a3028", accent: "#4ade80", accentRgb: "74,222,128", line: "rgba(74,222,128,0.14)" },
+      pattern: "doodle", wallpaper: DOODLES["doodle-code"],
+    },
+    {
+      id: "doodle-pcb", name: "Siber Devre Kartı (PCB) (Desenli)", cat: "developer", doodle: true,
+      colors: ["#0a1210", "#101c18", "#162420", "#2dd4bf"],
+      vars: { rail: "#08100e", side: "#0e1814", main: "#121e1a", dock: "#0a1210", raise: "#1a2a24", accent: "#2dd4bf", accentRgb: "45,212,191", line: "rgba(45,212,191,0.14)" },
+      pattern: "doodle", wallpaper: DOODLES["doodle-pcb"],
+    },
+    {
+      id: "doodle-rhythm", name: "Kulaklık & Ritim (Desenli)", cat: "music", doodle: true,
+      colors: ["#1a1020", "#24162c", "#2e1c38", "#e879f9"],
+      vars: { rail: "#140c1a", side: "#1e1226", main: "#261830", dock: "#1a1020", raise: "#321c3c", accent: "#e879f9", accentRgb: "232,121,249", line: "rgba(232,121,249,0.16)" },
+      pattern: "doodle", wallpaper: DOODLES["doodle-rhythm"],
+    },
+    {
+      id: "doodle-jazz", name: "Gece Konseri & Caz (Desenli)", cat: "music", doodle: true,
+      colors: ["#1c1014", "#28161c", "#341c24", "#fb923c"],
+      vars: { rail: "#160c10", side: "#221418", main: "#2a181e", dock: "#1c1014", raise: "#3a2028", accent: "#fb923c", accentRgb: "251,146,60", line: "rgba(251,146,60,0.16)" },
+      pattern: "doodle", wallpaper: DOODLES["doodle-jazz"],
+    },
+    {
+      id: "doodle-library", name: "Kütüphane & Bilim (Desenli)", cat: "education", doodle: true,
+      colors: ["#16140f", "#201c16", "#2a241c", "#a3e635"],
+      vars: { rail: "#12100c", side: "#1c1812", main: "#221e16", dock: "#16140f", raise: "#2e2820", accent: "#a3e635", accentRgb: "163,230,53", line: "rgba(163,230,53,0.14)" },
+      pattern: "doodle", wallpaper: DOODLES["doodle-library"],
+    },
+    {
+      id: "doodle-space", name: "Uzay & Astronomi (Desenli)", cat: "education", doodle: true,
+      colors: ["#0c1024", "#141a34", "#1c2244", "#818cf8"],
+      vars: { rail: "#0a0e1e", side: "#121830", main: "#161e3a", dock: "#0c1024", raise: "#202848", accent: "#818cf8", accentRgb: "129,140,248", line: "rgba(129,140,248,0.16)" },
+      pattern: "doodle", wallpaper: DOODLES["doodle-space"],
+    },
+    {
+      id: "doodle-coffee", name: "Gece Kahvesi & Sohbet (Desenli)", cat: "classic", doodle: true,
+      colors: ["#1a1612", "#241e18", "#2e2620", "#d6b48a"],
+      vars: { rail: "#14110e", side: "#1e1a14", main: "#26201a", dock: "#1a1612", raise: "#322a22", accent: "#d6b48a", accentRgb: "214,180,138", line: "rgba(214,180,138,0.16)" },
+      pattern: "doodle", wallpaper: DOODLES["doodle-coffee"],
+    },
+    {
+      id: "doodle-origami", name: "Geometrik Origami (Desenli)", cat: "classic", doodle: true,
+      colors: ["#14161c", "#1c2028", "#262a34", "#94a3b8"],
+      vars: { rail: "#101218", side: "#181c24", main: "#20242c", dock: "#14161c", raise: "#2a303a", accent: "#94a3b8", accentRgb: "148,163,184", line: "rgba(148,163,184,0.14)" },
+      pattern: "doodle", wallpaper: DOODLES["doodle-origami"],
+    },
+  ];
+
+  THEMES.push(...DOODLE_THEMES);
+  // Geriye dönük
+  THEMES.push(
     { id: "acik", name: "Açık", cat: "classic", colors: ["#e3e5e8", "#f2f3f5", "#ffffff", "#5865f2"], vars: null, pattern: "none", hidden: true },
     { id: "mor-lounge", name: "Mor Lounge", cat: "classic", colors: ["#1a1326", "#231a33", "#2b2040", "#9b84ee"], vars: null, pattern: "none", hidden: true },
-  ];
+  );
   const SHOWCASE_THEMES = THEMES.filter((theme) => !theme.hidden);
   let themeCatFilter = "all";
   const EMOTICONS = [
@@ -153,12 +288,15 @@
     const root = document.documentElement;
     root.dataset.theme = theme.id;
     root.dataset.chatPattern = theme.pattern || "none";
+    root.dataset.doodle = theme.doodle ? "1" : "0";
     const vars = theme.vars;
     if (!vars) {
       root.style.removeProperty("--bg-primary");
       root.style.removeProperty("--bg-secondary");
       root.style.removeProperty("--accent-color");
       root.style.removeProperty("--bcd-accent-rgb");
+      root.style.removeProperty("--chat-wallpaper");
+      root.style.removeProperty("--doodle-opacity");
       return;
     }
     root.style.setProperty("--bg-primary", vars.main);
@@ -174,6 +312,13 @@
     root.style.setProperty("--bcd-accent-2", vars.accent);
     root.style.setProperty("--bcd-accent-soft", "rgba(" + vars.accentRgb + ",0.16)");
     root.style.setProperty("--bcd-accent-rgb", vars.accentRgb);
+    if (theme.doodle && theme.wallpaper) {
+      root.style.setProperty("--chat-wallpaper", theme.wallpaper);
+      root.style.setProperty("--doodle-opacity", "0.055");
+    } else {
+      root.style.removeProperty("--chat-wallpaper");
+      root.style.removeProperty("--doodle-opacity");
+    }
   }
 
   function applyAll() {
@@ -399,11 +544,12 @@
 
   function themePreview(theme) {
     const preview = document.createElement("div");
-    preview.className = "theme-preview pattern-" + (theme.pattern || "none");
+    preview.className = "theme-preview pattern-" + (theme.pattern || "none") + (theme.doodle ? " has-doodle" : "");
     preview.style.setProperty("--tp-rail", theme.colors[0]);
     preview.style.setProperty("--tp-side", theme.colors[1]);
     preview.style.setProperty("--tp-main", theme.colors[2]);
     preview.style.setProperty("--tp-accent", theme.colors[3]);
+    if (theme.wallpaper) preview.style.setProperty("--tp-wallpaper", theme.wallpaper);
     preview.innerHTML =
       '<aside class="tp-rail"><i></i><i></i><i></i></aside>' +
       '<aside class="tp-side"><b></b><b></b><b class="on"></b></aside>' +
@@ -419,11 +565,18 @@
     const active = prefs.theme === theme.id;
     const button = document.createElement("button");
     button.type = "button";
-    button.className = "theme-showcase-card" + (active ? " is-on" : "");
+    button.className = "theme-showcase-card" + (active ? " is-on" : "") + (theme.doodle ? " is-doodle" : "");
     button.dataset.theme = theme.id;
     button.dataset.cat = theme.cat;
+    if (theme.doodle) button.dataset.doodle = "1";
     button.setAttribute("role", "radio");
     button.setAttribute("aria-checked", active ? "true" : "false");
+    if (theme.doodle) {
+      const doodleBadge = document.createElement("span");
+      doodleBadge.className = "theme-doodle-pill";
+      doodleBadge.textContent = "Desenli";
+      button.append(doodleBadge);
+    }
     const meta = document.createElement("div");
     meta.className = "theme-showcase-meta";
     const title = document.createElement("strong");
@@ -440,6 +593,12 @@
     return button;
   }
 
+  function filteredThemes() {
+    if (themeCatFilter === "all") return SHOWCASE_THEMES;
+    if (themeCatFilter === "doodle") return SHOWCASE_THEMES.filter((theme) => theme.doodle);
+    return SHOWCASE_THEMES.filter((theme) => theme.cat === themeCatFilter);
+  }
+
   // ---- Temalar ----
   function paintThemes() {
     const settingsGrid = $("theme-grid");
@@ -448,10 +607,7 @@
     }
     const discoverGrid = $("discover-theme-grid");
     if (discoverGrid) {
-      const list = themeCatFilter === "all"
-        ? SHOWCASE_THEMES
-        : SHOWCASE_THEMES.filter((theme) => theme.cat === themeCatFilter);
-      discoverGrid.replaceChildren(...list.map(themeCard));
+      discoverGrid.replaceChildren(...filteredThemes().map(themeCard));
     }
     document.querySelectorAll("#theme-category-bar .theme-cat").forEach((btn) => {
       const on = btn.dataset.themeCat === themeCatFilter;

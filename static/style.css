@@ -818,6 +818,21 @@ body.room-live.office-channels-off .office-channels-toggle { right: 12.5rem; }
 .theme-showcase-card.is-on .theme-showcase-badge {
   background: var(--bcd-accent, #5865f2); color: #fff;
 }
+.theme-showcase-card { position: relative; }
+.theme-doodle-pill {
+  position: absolute; top: 0.55rem; right: 0.55rem; z-index: 3;
+  padding: 0.18rem 0.45rem; border-radius: 999px; font-size: 0.65rem; font-weight: 800;
+  background: rgba(0,0,0,0.55); color: #fff; border: 1px solid rgba(255,255,255,0.14);
+  backdrop-filter: blur(6px); pointer-events: none;
+}
+.theme-preview.has-doodle::after {
+  content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background-image: var(--tp-wallpaper, none); background-size: 90px 90px; background-repeat: repeat;
+  opacity: 0.28;
+}
+.theme-preview.has-doodle .tp-rail,
+.theme-preview.has-doodle .tp-side,
+.theme-preview.has-doodle .tp-chat { z-index: 1; }
 .community-channel { position: relative; display: flex; align-items: center; }
 .community-channel .nav-btn { flex: 1; min-width: 0; }
 .community-channel-remove {
@@ -2918,11 +2933,24 @@ html[data-theme="mor-lounge"] .settings-shell, html[data-theme="mor-lounge"] .se
 html[data-theme="acik"] body:not([data-view="office"]) { filter: invert(0.92) hue-rotate(180deg); background: #0f0f10; }
 html[data-theme="acik"] body:not([data-view="office"]) :is(img, video, canvas, iframe, .avatar.has-photo, .msg-sticker, .acc-card-banner, .acc-swatch-art, .theme-swatch, .theme-preview) { filter: invert(1) hue-rotate(180deg); }
 
-/* Sohbet arka plan dokuları */
+/* Sohbet arka plan dokuları + doodle duvar kağıdı */
 .channel-log, .dm-log, #room-log {
+  position: relative;
   background-color: var(--bcd-main, #313338);
   background-image: var(--chat-pattern, none);
 }
+html[data-doodle="1"] .channel-log::before,
+html[data-doodle="1"] .dm-log::before,
+html[data-doodle="1"] #room-log::before {
+  content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background-image: var(--chat-wallpaper, none);
+  background-size: 180px 180px;
+  background-repeat: repeat;
+  opacity: var(--doodle-opacity, 0.055);
+}
+html[data-doodle="1"] .channel-log > *,
+html[data-doodle="1"] .dm-log > *,
+html[data-doodle="1"] #room-log > * { position: relative; z-index: 1; }
 html[data-theme="zumrut-arena"] .channel-log,
 html[data-theme="zumrut-arena"] .dm-log,
 html[data-chat-pattern="grid"] .channel-log,
