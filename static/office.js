@@ -5134,7 +5134,7 @@ function handleHits(hits) {
     }
     if (owner.userData.kind === "screen") {
       // Yayın varken duvara tıklamak oynatıcıyı büyük, tamamen tıklanabilir sinema penceresinde açar.
-      if ((screenMode === "youtube" && currentVideoId) || screenMode === "share" || ((screenMode === "web" || screenMode === "video") && currentWebUrl)) openTheater();
+      if ((screenMode === "youtube" && currentVideoId) || screenMode === "share" || ((screenMode === "web" || screenMode === "video" || screenMode === "embed") && currentWebUrl)) openTheater();
       else if (window.openScreenPanel) window.openScreenPanel();
       return;
     }
@@ -5455,19 +5455,6 @@ function normalizeHttpsUrl(input) {
   }
 }
 
-function vimeoEmbed(url) {
-  try {
-    const parsed = new URL(url);
-    const host = parsed.hostname.replace(/^www\./, "");
-    if (host !== "vimeo.com" && host !== "player.vimeo.com") return "";
-    const id = parsed.pathname.split("/").filter(Boolean).pop();
-    if (!/^\d{6,12}$/.test(id || "")) return "";
-    return "https://player.vimeo.com/video/" + id + "?autoplay=1";
-  } catch (error) {
-    return "";
-  }
-}
-
 function isDirectVideoUrl(url) {
   try {
     const path = new URL(url).pathname.toLowerCase();
@@ -5475,6 +5462,65 @@ function isDirectVideoUrl(url) {
   } catch (error) {
     return false;
   }
+}
+
+function isSafeEmbedUrl(url) {
+  try {
+    const host = new URL(url).hostname.replace(/^www\./, "");
+    return (
+      host === "player.vimeo.com" ||
+      host === "www.dailymotion.com" ||
+      host === "dailymotion.com" ||
+      host === "geo.dailymotion.com" ||
+      host === "streamable.com" ||
+      host === "player.twitch.tv" ||
+      host === "clips.twitch.tv"
+    );
+  } catch (error) {
+    return false;
+  }
+}
+
+function resolveEmbedUrl(url) {
+  try {
+    const parsed = new URL(url);
+    const host = parsed.hostname.replace(/^www\./, "");
+    const parts = parsed.pathname.split("/").filter(Boolean);
+
+    if (host === "vimeo.com" || host === "player.vimeo.com") {
+      const id = parts.filter((p) => /^\d{6,12}$/.test(p)).pop();
+      if (!id) return "";
+      return "https://player.vimeo.com/video/" + id + "?autoplay=1";
+    }
+    if (host === "dailymotion.com" || host === "dai.ly" || host === "geo.dailymotion.com") {
+      let id = "";
+      if (host === "dai.ly") id = parts[0] || "";
+      else if (parts[0] === "video" || parts[0] === "embed") id = parts[1] || "";
+      id = String(id).split("_")[0];
+      if (!/^[a-zA-Z0-9]+$/.test(id)) return "";
+      return "https://www.dailymotion.com/embed/video/" + id + "?autoplay=1";
+    }
+    if (host === "streamable.com") {
+      const id = parts[0] === "e" ? parts[1] : parts[0];
+      if (!id || !/^[a-zA-Z0-9]+$/.test(id)) return "";
+      return "https://streamable.com/e/" + id + "?autoplay=1";
+    }
+    if (host === "twitch.tv" || host === "player.twitch.tv" || host === "clips.twitch.tv") {
+      const parent = encodeURIComponent((window.location && window.location.hostname) || "localhost");
+      if (parts[0] === "videos" && parts[1]) {
+        return "https://player.twitch.tv/?video=" + encodeURIComponent(parts[1]) + "&parent=" + parent + "&autoplay=true";
+      }
+      if (host === "clips.twitch.tv" && parts[0]) {
+        return "https://clips.twitch.tv/embed?clip=" + encodeURIComponent(parts[0]) + "&parent=" + parent + "&autoplay=true";
+      }
+      if (parts[0] === "clip" && parts[1]) {
+        return "https://clips.twitch.tv/embed?clip=" + encodeURIComponent(parts[1]) + "&parent=" + parent + "&autoplay=true";
+      }
+    }
+  } catch (error) {
+    return "";
+  }
+  return "";
 }
 
 function resolveWallMedia(input) {
@@ -5491,23 +5537,37 @@ function resolveWallMedia(input) {
   }
   const url = normalizeHttpsUrl(raw);
   if (!url) return null;
-  const vimeo = vimeoEmbed(url);
-  if (vimeo) return { mode: "web", url: vimeo, title: "Vimeo", source: url };
   if (isDirectVideoUrl(url)) return { mode: "video", url, title: "Video" };
+  const embed = resolveEmbedUrl(url);
+  if (embed && isSafeEmbedUrl(embed)) {
+    return { mode: "embed", url: embed, title: "Video", source: url };
+  }
   try {
     const host = new URL(url).hostname.replace(/^www\./, "");
     if (FRAME_BLOCKED.test(host)) {
       return { mode: "blocked", url, title: host, host };
     }
+    return { mode: "page", url, title: host, host };
   } catch (error) {
-    /* yok */
+    return null;
   }
-  return { mode: "web", url, title: "Web" };
 }
 
-function wallWebFrame() {
-  // Rastgele site iframe'i ana pencereyi kaçırabiliyor; yalnız bilinen gömülebilir hostlar.
-  return null;
+function wallEmbedFrame() {
+  if (!wallMount) return null;
+  let frame = document.getElementById("wall-embed");
+  if (!frame) {
+    frame = document.createElement("iframe");
+    frame.id = "wall-embed";
+    frame.title = "Duvar video gömmesi";
+    frame.allow = "autoplay; fullscreen; picture-in-picture";
+    frame.setAttribute("allowfullscreen", "true");
+    frame.setAttribute("sandbox", "allow-scripts allow-same-origin allow-presentation allow-popups");
+    frame.referrerPolicy = "strict-origin-when-cross-origin";
+    frame.style.cssText = "position:absolute;inset:0;width:100%;height:100%;border:0;background:#000;z-index:1;";
+    wallMount.appendChild(frame);
+  }
+  return frame;
 }
 
 function wallWebCard() {
@@ -5523,7 +5583,17 @@ function wallWebCard() {
     const hint = document.createElement("div");
     hint.id = "wall-web-card-hint";
     hint.style.cssText = "font:500 36px/1.35 system-ui,sans-serif;color:#b8c0d9;max-width:85%;";
-    card.append(title, hint);
+    const shareBtn = document.createElement("button");
+    shareBtn.id = "wall-web-card-share";
+    shareBtn.type = "button";
+    shareBtn.textContent = "Duvara Ekran Yansıt";
+    shareBtn.style.cssText = "margin-top:12px;border:0;border-radius:18px;padding:22px 36px;background:#5865f2;color:#fff;font:700 34px system-ui,sans-serif;cursor:pointer;pointer-events:auto;";
+    shareBtn.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (window.officeStartShare) window.officeStartShare();
+    });
+    card.append(title, hint, shareBtn);
     wallMount.appendChild(card);
   }
   return card;
@@ -5546,12 +5616,13 @@ function wallVideoEl() {
 
 function clearWebSurface() {
   currentWebUrl = "";
-  const frame = document.getElementById("wall-web");
-  if (frame) {
+  ["wall-web", "wall-embed"].forEach((id) => {
+    const frame = document.getElementById(id);
+    if (!frame) return;
     frame.src = "about:blank";
     frame.hidden = true;
     frame.remove();
-  }
+  });
   const card = document.getElementById("wall-web-card");
   if (card) card.hidden = true;
   const video = document.getElementById("wall-video");
@@ -5956,7 +6027,7 @@ function updateWallHover(event) {
   if (!renderer || !camera || !screenMesh) return;
   const active = (
     (screenMode === "youtube" && currentVideoId) ||
-    ((screenMode === "web" || screenMode === "video") && currentWebUrl)
+    ((screenMode === "web" || screenMode === "video" || screenMode === "embed") && currentWebUrl)
   ) && youtubeObject && youtubeObject.visible && officeVisible() && !pointerLocked();
   if (!active) {
     setWallHover(false);
@@ -6170,99 +6241,13 @@ function createPlayer(elementId, videoId, start, host, report) {
   return player;
 }
 
-function showWallWeb(input, state) {
-  const resolved = resolveWallMedia(input);
-  if (!resolved) {
-    screenNote("Bağlantı okunamadı. YouTube veya doğrudan video (.mp4) linki yapıştırın.");
-    return false;
-  }
-  if (resolved.mode === "youtube") {
-    showWallYoutube(resolved.url || resolved.id, 0, state);
-    return true;
-  }
-  if (resolved.mode === "blocked" || resolved.mode === "web") {
-    // Rastgele siteyi iframe ile açmak uygulamayı dışarı kaçırıyordu.
-    // YouTube / doğrudan video dışında: güvenli kart + ekran yansıtma öner.
-    if (!wallMount || !screenMesh) {
-      screenNote("Duvar ekranı henüz hazır değil.");
-      return false;
-    }
-    stopShare();
-    clearYoutube();
-    screenMode = "web";
-    currentWebUrl = resolved.url;
-    currentVideoId = "";
-    window.officeWallVideoId = "";
-    if (state) roomScreen = state;
-    else if (!applyingRemote) {
-      roomScreen = {
-        type: "web",
-        mode: "web",
-        url: resolved.url,
-        title: resolved.title || "Web",
-        host_id: (founder && founder.userData && (founder.userData.userId || founder.userData.peerId)) || "",
-        is_playing: true,
-        playing: true,
-        updated_at: Date.now() / 1000,
-      };
-    }
-    applyScreenMap(screenTexture, false);
-    youtubeObject.visible = true;
-    youtubeObject.element.style.display = "block";
-    youtubeObject.element.style.visibility = "visible";
-    youtubeObject.element.style.zIndex = "2";
-    if (css3d) css3d.domElement.style.display = "block";
-    const ytSlot = document.getElementById("wall-youtube");
-    if (ytSlot) ytSlot.hidden = true;
-    const video = document.getElementById("wall-video");
-    if (video) {
-      video.hidden = true;
-      video.removeAttribute("src");
-      video.load();
-    }
-    const card = wallWebCard();
-    if (card) {
-      card.hidden = false;
-      const title = document.getElementById("wall-web-card-title");
-      const hint = document.getElementById("wall-web-card-hint");
-      if (title) title.textContent = resolved.host || resolved.title || "Web adresi";
-      if (hint) {
-        hint.textContent = resolved.mode === "blocked"
-          ? "Bu site gömülü oynatmayı engelliyor. Tarayıcıda açıp «Duvara Ekran Yansıt» kullan."
-          : "Güvenlik için yalnızca YouTube / video dosyası duvarda oynar. Film-dizi için tarayıcıyı açıp ekran yansıt.";
-      }
-    }
-    syncMediaPointer();
-    focusMeetingView();
-    screenNote(
-      resolved.mode === "blocked"
-        ? ((resolved.host || "Site") + " gömülü açılamaz — Duvara Ekran Yansıt kullan.")
-        : "Bu adres duvarda güvenli gömülemez. YouTube veya .mp4 deneyin; film için ekran yansıt.",
-    );
-    if (!applyingRemote) {
-      lastWallAt = Date.now();
-      mediaOwner = true;
-      announceMedia({
-        action: "screen_media",
-        type: "screen_media",
-        mode: "web",
-        url: resolved.url,
-        title: resolved.title || "Web",
-        playing: true,
-        isPlaying: true,
-        timestamp: 0,
-      });
-    }
-    miniScreenDismissed = false;
-    paintPipRestore();
-    return true;
-  }
+function showWallSurface(resolved, state, paintNote) {
   if (!wallMount || !screenMesh) {
     queuedMedia = { type: "screen_media", mode: resolved.mode, url: resolved.url, title: resolved.title };
     screenNote("Duvar ekranı henüz hazır değil.");
     return false;
   }
-  if (!applyingRemote && currentWebUrl === resolved.url && screenMode === "video" && Date.now() - lastWallAt < 500) {
+  if (!applyingRemote && currentWebUrl === resolved.url && screenMode === resolved.mode && Date.now() - lastWallAt < 500) {
     return true;
   }
   stopShare();
@@ -6270,8 +6255,8 @@ function showWallWeb(input, state) {
   if (state) roomScreen = state;
   else if (!applyingRemote) {
     roomScreen = {
-      type: "video",
-      mode: "video",
+      type: resolved.mode,
+      mode: resolved.mode === "page" || resolved.mode === "blocked" ? "web" : resolved.mode,
       url: resolved.url,
       title: resolved.title || "Video",
       host_id: (founder && founder.userData && (founder.userData.userId || founder.userData.peerId)) || "",
@@ -6280,7 +6265,7 @@ function showWallWeb(input, state) {
       updated_at: Date.now() / 1000,
     };
   }
-  screenMode = "video";
+  screenMode = resolved.mode === "page" || resolved.mode === "blocked" ? "web" : resolved.mode;
   currentWebUrl = resolved.url;
   currentVideoId = "";
   window.officeWallVideoId = "";
@@ -6293,23 +6278,67 @@ function showWallWeb(input, state) {
   const ytSlot = document.getElementById("wall-youtube");
   if (ytSlot) ytSlot.hidden = true;
   const card = document.getElementById("wall-web-card");
-  if (card) card.hidden = true;
-  const video = wallVideoEl();
-  if (video) {
-    video.hidden = false;
-    video.src = resolved.url;
-    video.play().catch(() => {});
+  const embed = document.getElementById("wall-embed");
+  const video = document.getElementById("wall-video");
+  if (resolved.mode === "video") {
+    if (card) card.hidden = true;
+    if (embed) {
+      embed.hidden = true;
+      embed.src = "about:blank";
+    }
+    const elVideo = wallVideoEl();
+    if (elVideo) {
+      elVideo.hidden = false;
+      elVideo.src = resolved.url;
+      elVideo.play().catch(() => {});
+    }
+  } else if (resolved.mode === "embed") {
+    if (card) card.hidden = true;
+    if (video) {
+      video.hidden = true;
+      video.removeAttribute("src");
+      video.load();
+    }
+    if (!isSafeEmbedUrl(resolved.url)) {
+      screenNote("Bu gömme adresi güvenli listede değil.");
+      return false;
+    }
+    const frame = wallEmbedFrame();
+    if (frame) {
+      frame.hidden = false;
+      frame.src = resolved.url;
+    }
+  } else {
+    if (embed) {
+      embed.hidden = true;
+      embed.src = "about:blank";
+    }
+    if (video) {
+      video.hidden = true;
+      video.removeAttribute("src");
+      video.load();
+    }
+    const board = wallWebCard();
+    if (board) {
+      board.hidden = false;
+      const title = document.getElementById("wall-web-card-title");
+      const hint = document.getElementById("wall-web-card-hint");
+      if (title) title.textContent = resolved.host || resolved.title || "Web videosu";
+      if (hint) {
+        hint.textContent = "Bu sayfa duvara doğrudan gömülemiyor. Videoyu tarayıcıda aç, sonra «Duvara Ekran Yansıt» ile paylaş.";
+      }
+    }
   }
   syncMediaPointer();
   focusMeetingView();
-  screenNote("Video duvarda açıldı.");
+  if (paintNote) screenNote(paintNote);
   if (!applyingRemote) {
     lastWallAt = Date.now();
     mediaOwner = true;
     announceMedia({
       action: "screen_media",
       type: "screen_media",
-      mode: "video",
+      mode: screenMode === "embed" || screenMode === "video" ? screenMode : "web",
       url: resolved.url,
       title: resolved.title || "Video",
       playing: true,
@@ -6320,9 +6349,32 @@ function showWallWeb(input, state) {
   miniScreenDismissed = false;
   paintPipRestore();
   if (typeof window.paintStageMedia === "function") {
-    window.paintStageMedia({ mode: "video", url: resolved.url });
+    window.paintStageMedia({ mode: screenMode, url: resolved.url });
   }
   return true;
+}
+
+function showWallWeb(input, state) {
+  const resolved = resolveWallMedia(input);
+  if (!resolved) {
+    screenNote("Bağlantı okunamadı. YouTube, Vimeo, Streamable veya .mp4 linki yapıştırın.");
+    return false;
+  }
+  if (resolved.mode === "youtube") {
+    showWallYoutube(resolved.url || resolved.id, 0, state);
+    return true;
+  }
+  if (resolved.mode === "video") {
+    return showWallSurface(resolved, state, "Video duvarda açıldı.");
+  }
+  if (resolved.mode === "embed") {
+    return showWallSurface(resolved, state, "Video gömmesi duvarda açıldı.");
+  }
+  return showWallSurface(
+    resolved,
+    state,
+    "Sayfa gömülemedi. Tarayıcıda açıp «Duvara Ekran Yansıt» kullan.",
+  );
 }
 
 function showWallYoutube(input, startAt, state) {
@@ -6418,9 +6470,9 @@ function setWallMedia(payload) {
   const video = payload.video_id || payload.youtubeId || youtubeId(payload.url);
   const webUrl = String(payload.url || "").trim();
   const closing = payload.mode === "board" || payload.mode === "default" || (payload.playing === false && !video && !webUrl);
-  if (!closing && (payload.mode === "web" || payload.mode === "video") && webUrl) {
+  if (!closing && (payload.mode === "web" || payload.mode === "video" || payload.mode === "embed") && webUrl) {
     roomScreen = payload;
-    if (currentWebUrl === webUrl && (screenMode === "web" || screenMode === "video")) return;
+    if (currentWebUrl === webUrl && (screenMode === "web" || screenMode === "video" || screenMode === "embed")) return;
     showWallWeb(webUrl, payload);
     return;
   }
@@ -6609,7 +6661,7 @@ function ensurePipRestore(host) {
 function paintPipRestore() {
   const button = document.getElementById("screen-pip-restore");
   if (!button) return;
-  const active = (screenMode === "youtube" && currentVideoId) || screenMode === "share" || ((screenMode === "web" || screenMode === "video") && currentWebUrl);
+  const active = (screenMode === "youtube" && currentVideoId) || screenMode === "share" || ((screenMode === "web" || screenMode === "video" || screenMode === "embed") && currentWebUrl);
   button.hidden = !(active && miniScreenDismissed && !theater);
 }
 
@@ -6669,7 +6721,7 @@ function roomPlaying() {
 function paintMediaBar() {
   const bar = document.getElementById("meet-media");
   if (!bar) return;
-  const active = (screenMode === "youtube" && currentVideoId) || screenMode === "share" || ((screenMode === "web" || screenMode === "video") && currentWebUrl);
+  const active = (screenMode === "youtube" && currentVideoId) || screenMode === "share" || ((screenMode === "web" || screenMode === "video" || screenMode === "embed") && currentWebUrl);
   const host = isWallHost(roomScreen);
   const silent = audio.muted || audio.blocked || audio.volume === 0;
   const key = [active, screenMode, host, roomPlaying(), silent, audio.volume, currentWebUrl].join("|");
@@ -6757,7 +6809,7 @@ function showPip(visible) {
 function updateScreenPip() {
   const pip = document.getElementById("screen-pip");
   if (!pip) return;
-  const active = screenMode === "youtube" || screenMode === "share" || screenMode === "web" || screenMode === "video";
+  const active = screenMode === "youtube" || screenMode === "share" || screenMode === "web" || screenMode === "video" || screenMode === "embed";
   if (!active) {
     miniScreenDismissed = false;
     if (theater) closeTheater();
