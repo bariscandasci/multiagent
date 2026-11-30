@@ -1093,13 +1093,18 @@ def sync_status() -> dict:
 def start_kbu_sync() -> dict:
     """Tarama zaten çalışmıyorsa arka plan thread ile başlatır."""
     import threading
+    import time
 
-    from scripts.scrape_kbu import get_sync_status, run_kbu_sync
+    from scripts.scrape_kbu import _set_sync, get_sync_status, run_kbu_sync
 
-    # get_sync_status takılı running'i düşürür.
+    # get_sync_status takılı running'i düşürür; 20 sn sonra zorla aç.
     status = get_sync_status()
     if status.get("status") == "running":
-        return {"status": "running", "message": status.get("message") or "Tarama sürüyor…", **status}
+        started = status.get("started_at")
+        age = (time.time() - float(started)) if isinstance(started, (int, float)) else 999
+        if age < 20:
+            return {"status": "running", "message": status.get("message") or "Tarama sürüyor…", **status}
+        _set_sync(status="idle", message="", error="", finished_at=time.time())
     ensure_seed()
     thread = threading.Thread(target=run_kbu_sync, name="kbu-sync", daemon=True)
     thread.start()

@@ -356,6 +356,21 @@
     const msg = res.message || "";
     if (status === "running") {
       state.syncing = true;
+      const started = Number(res.started_at || 0);
+      const ageSec = started ? ((Date.now() / 1000) - started) : 0;
+      // Eski takılı sync (Tekrarlar ayıklanıyor…) 25 sn sonra yeniden tetikle.
+      if (ageSec > 25) {
+        stopSyncPoll();
+        state.syncing = false;
+        setStatus("Senkron yeniden başlatılıyor…");
+        try {
+          await api("/api/universities/" + encodeURIComponent(SLUG) + "/sync", { method: "POST" });
+          watchSyncProgress(true);
+        } catch (error) {
+          setStatus(error.message || String(error));
+        }
+        return "restart";
+      }
       setStatus(msg || ("KBÜ kadrosu güncelleniyor: " + deps + " bölüm, " + profs + " hoca…"));
       return "running";
     }

@@ -115,11 +115,11 @@ def get_sync_status() -> dict[str, Any]:
         state = dict(_SYNC_STATE)
     started = state.get("started_at")
     if state.get("status") == "running" and isinstance(started, (int, float)):
-        if time.time() - float(started) > 180:
+        if time.time() - float(started) > 45:
             return _set_sync(
-                status="error",
-                message="Senkron zaman aşımı — tekrar deneyin.",
-                error="Senkron zaman aşımı — tekrar deneyin.",
+                status="idle",
+                message="",
+                error="",
                 finished_at=time.time(),
             )
     return state
@@ -801,17 +801,27 @@ def scrape_and_apply(*, fallback_only: bool = False, progress: ProgressCb | None
         current_profs = 0
 
     needs_seed = bool(store_mod.is_placeholder_catalog(uni_id)) or current_profs < 50
+    # 3250 gibi şişmiş/tekrarlı kadro: satır satır dedupe yerine temiz seed.
+    inflated = current_profs >= 1500
 
     try:
-        if needs_seed:
-            if seed:
-                on_progress({"message": "KBÜ kadrosu yükleniyor (seed)…", "departments": 0, "professors": 0})
-                payload = seed
-                source = "seed"
-                stats = apply_payload(uni_id, payload, progress=on_progress)
-                warnings.append("Kayıtlı KBÜ seed kadrosu uygulandı (tekrarlar ayıklandı).")
-            else:
-                force_live = True
+        if (needs_seed or inflated) and seed:
+            on_progress({
+                "message": "Temiz KBÜ kadrosu yükleniyor…",
+                "departments": 0,
+                "professors": 0,
+            })
+            if inflated or needs_seed:
+                try:
+                    store_mod.clear_kbu_catalog()
+                except Exception as exc:
+                    warnings.append(f"Eski kadro temizliği: {exc}")
+            payload = seed
+            source = "seed"
+            stats = apply_payload(uni_id, payload, progress=on_progress)
+            warnings.append("Temiz seed kadro uygulandı (tekrarlar yok).")
+        elif needs_seed and not seed:
+            force_live = True
 
         if force_live:
             on_progress({"message": "Canlı KBÜ taraması…", "departments": 0, "professors": 0})
@@ -829,8 +839,8 @@ def scrape_and_apply(*, fallback_only: bool = False, progress: ProgressCb | None
                 err = "Canlı tarama sonuç vermedi ve seed bulunamadı."
                 _set_sync(status="error", message=err, error=err, finished_at=time.time(), warnings=warnings)
                 raise RuntimeError(err)
-        elif not needs_seed:
-            # Dolu katalog: sadece tekrar / junk temizliği (saniyeler).
+        elif not needs_seed and not inflated:
+            # Küçük/orta kadro: hızlı temizlik.
             on_progress({"message": "Tekrarlar ayıklanıyor…", "departments": 0, "professors": current_profs})
             removed_dupes = store_mod.dedupe_professors_by_name(uni_id)
             removed_junk = store_mod.purge_junk_departments(uni_id)
@@ -873,7 +883,7 @@ def scrape_and_apply(*, fallback_only: bool = False, progress: ProgressCb | None
             faculties=faculties,
             departments=stats.get("departments") or 0,
             professors=stats.get("professors") or 0,
-            message="Tamamlandı" + (f" ({source})" if source else ""),
+            message="Tamamlandı · " + str(stats.get("professors") or 0) + " hoca",
             warnings=warnings,
             source=source,
             finished_at=time.time(),
@@ -887,12 +897,14 @@ def scrape_and_apply(*, fallback_only: bool = False, progress: ProgressCb | None
 
 def run_kbu_sync() -> dict:
     """Arka plan / CLI için güvenli sarmalayıcı."""
-    with _SYNC_LOCK:
-        if _SYNC_STATE.get("status") == "running":
-            return dict(_SYNC_STATE)
+    # Takılı running varsa önce düşür.
+    status = get_sync_status()
+    if status.get("status") == "running":
+        return dict(status)
     try:
         return scrape_and_apply(fallback_only=False)
     except Exception as exc:
+        _set_sync(status="error", message=str(exc), error=str(exc), finished_at=time.time())
         return {"ok": False, "status": "error", "error": str(exc), **get_sync_status()}
 
 
