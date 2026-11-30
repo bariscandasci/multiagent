@@ -468,8 +468,9 @@
 
   function canReorderChannels() {
     if (has("manage_channels")) return true;
+    if (window.officeRole === "founder") return true;
     const role = state.detail && state.detail.role;
-    return Boolean(role && (role.id === "owner" || Number(role.rank) >= 90));
+    return Boolean(role && (role.id === "owner" || role.id === "admin" || Number(role.rank) >= 90));
   }
 
   function appendChannelRow(box, channel, mark) {
@@ -694,14 +695,20 @@
     clearDropMarks(box);
     if (!target) return;
     target.classList.add(before ? "drop-before" : "drop-after");
+    const line = document.createElement("div");
+    line.className = "channel-drop-line";
+    if (before) target.parentNode.insertBefore(line, target);
+    else target.parentNode.insertBefore(line, target.nextSibling);
   }
 
   function applyDropMove(dragNode, target, before) {
-    if (!dragNode || !target || dragNode === target) return;
+    if (!dragNode || !target || dragNode === target) return false;
     const parent = target.parentNode;
-    if (!parent) return;
-    if (before) parent.insertBefore(dragNode, target);
-    else parent.insertBefore(dragNode, target.nextSibling);
+    if (!parent) return false;
+    const next = before ? target : target.nextSibling;
+    if (next === dragNode || dragNode.nextSibling === next) return false;
+    parent.insertBefore(dragNode, next);
+    return true;
   }
 
   function channelDragUnit(node) {
@@ -709,64 +716,107 @@
     return node.closest(".community-channel-block") || node.closest(".community-channel");
   }
 
+  function sameChannelKindGroup(a, b) {
+    if (!a || !b) return false;
+    if (a.dataset.channelKind && b.dataset.channelKind && a.dataset.channelKind !== b.dataset.channelKind) {
+      // Kategorisiz metin/ses listelerinde türler karışmasın.
+      if (!a.closest(".channel-category") && !b.closest(".channel-category")) return false;
+    }
+    return true;
+  }
+
   function bindChannelDrag(box) {
     if (!box || box.dataset.dndBound === "1") return;
     box.dataset.dndBound = "1";
     let dragNode = null;
     let dragCat = null;
-    let dropTarget = null;
-    let dropBefore = true;
     let pointerId = 0;
+    let startX = 0;
     let startY = 0;
+    let offsetX = 0;
+    let offsetY = 0;
     let dragging = false;
+    let didReorder = false;
+    let ghost = null;
 
-    const finishPointerDrag = () => {
-      if (!dragNode && !dragCat) return;
+    const removeGhost = () => {
+      if (ghost && ghost.parentNode) ghost.parentNode.removeChild(ghost);
+      ghost = null;
+    };
+
+    const makeGhost = (source, clientX, clientY) => {
+      removeGhost();
+      const rect = source.getBoundingClientRect();
+      offsetX = clientX - rect.left;
+      offsetY = clientY - rect.top;
+      ghost = source.cloneNode(true);
+      ghost.classList.add("channel-drag-ghost");
+      ghost.querySelectorAll("[id]").forEach((node) => node.removeAttribute("id"));
+      ghost.style.width = Math.round(rect.width) + "px";
+      ghost.style.left = Math.round(clientX - offsetX) + "px";
+      ghost.style.top = Math.round(clientY - offsetY) + "px";
+      document.body.appendChild(ghost);
+    };
+
+    const moveGhost = (clientX, clientY) => {
+      if (!ghost) return;
+      ghost.style.left = Math.round(clientX - offsetX) + "px";
+      ghost.style.top = Math.round(clientY - offsetY) + "px";
+    };
+
+    const unbindDoc = () => {
+      document.removeEventListener("pointermove", onDocMove, true);
+      document.removeEventListener("pointerup", onDocUp, true);
+      document.removeEventListener("pointercancel", onDocCancel, true);
+    };
+
+    const finishPointerDrag = (cancelled) => {
+      unbindDoc();
+      removeGhost();
+      document.body.classList.remove("is-channel-dnd");
+      const movedNode = dragNode;
+      const wasDragging = dragging;
+      const changed = didReorder;
       if (dragNode) dragNode.classList.remove("is-dragging");
       if (dragCat) dragCat.classList.remove("is-dragging");
       box.classList.remove("is-reordering");
-      if (dragging && dropTarget) {
-        if (dragCat && dropTarget.classList.contains("channel-category")) {
-          applyDropMove(dragCat, dropTarget, dropBefore);
-        } else if (dragNode) {
-          if (dropTarget.classList.contains("channel-category-body")) {
-            dropTarget.appendChild(dragNode);
-          } else {
-            applyDropMove(dragNode, dropTarget, dropBefore);
-          }
-          const wrap = dragNode.closest(".channel-category");
+      clearDropMarks(box);
+      if (wasDragging && changed) {
+        if (movedNode) {
+          const wrap = movedNode.closest(".channel-category");
           const cid = (wrap && wrap.dataset.categoryId) || "";
-          dragNode.dataset.categoryId = cid;
-          const inner = dragNode.querySelector(".community-channel");
+          movedNode.dataset.categoryId = cid;
+          const inner = movedNode.querySelector(".community-channel");
           if (inner) inner.dataset.categoryId = cid;
         }
         persistChannelOrder();
       }
-      if (dragNode) {
-        const moved = dragging;
+      const markNode = movedNode || dragCat;
+      if (markNode) {
         window.setTimeout(() => {
-          if (dragNode) dragNode.dataset.dragMoved = moved ? "1" : "";
-          window.setTimeout(() => { if (dragNode) dragNode.dataset.dragMoved = ""; }, 50);
+          markNode.dataset.dragMoved = wasDragging ? "1" : "";
+          window.setTimeout(() => { markNode.dataset.dragMoved = ""; }, 80);
         }, 0);
       }
-      clearDropMarks(box);
       dragNode = null;
       dragCat = null;
-      dropTarget = null;
       dragging = false;
+      didReorder = false;
       pointerId = 0;
     };
 
-    const updateHover = (clientY, clientX) => {
+    const liveMoveTo = (clientY, clientX) => {
+      // Eski drop-line kardeşleri insertBefore hesabını bozmasın.
+      clearDropMarks(box);
       const under = document.elementFromPoint(clientX, clientY);
       if (!under || !box.contains(under)) return;
       if (dragCat) {
         const overCat = under.closest(".channel-category");
         if (overCat && overCat !== dragCat && overCat.parentNode === dragCat.parentNode) {
           const rect = overCat.getBoundingClientRect();
-          dropBefore = clientY < rect.top + rect.height / 2;
-          dropTarget = overCat;
-          markDropEdge(overCat, dropBefore);
+          const before = clientY < rect.top + rect.height / 2;
+          if (applyDropMove(dragCat, overCat, before)) didReorder = true;
+          markDropEdge(overCat, before);
         }
         return;
       }
@@ -774,29 +824,71 @@
       const overUnit = channelDragUnit(under);
       const overBody = under.closest(".channel-category-body");
       if (overUnit && overUnit !== dragNode) {
-        // Metin ↔ ses karışmasın (kind gruplarında).
-        if (dragNode.dataset.channelKind && overUnit.dataset.channelKind
-          && dragNode.dataset.channelKind !== overUnit.dataset.channelKind
-          && !dragNode.closest(".channel-category") && !overUnit.closest(".channel-category")) {
-          return;
-        }
-        if (overUnit.parentNode !== dragNode.parentNode && !overBody) return;
+        if (!sameChannelKindGroup(dragNode, overUnit)) return;
+        const dragParent = dragNode.parentNode;
+        const overParent = overUnit.parentNode;
+        if (overParent !== dragParent && !overBody) return;
         const rect = overUnit.getBoundingClientRect();
-        dropBefore = clientY < rect.top + rect.height / 2;
-        dropTarget = overUnit;
-        markDropEdge(overUnit, dropBefore);
-      } else if (overBody && dragNode.closest(".channel-category")) {
+        const before = clientY < rect.top + rect.height / 2;
+        if (overParent !== dragParent && overBody) {
+          const next = before ? overUnit : overUnit.nextSibling;
+          overBody.insertBefore(dragNode, next);
+          didReorder = true;
+        } else if (applyDropMove(dragNode, overUnit, before)) {
+          didReorder = true;
+        }
+        markDropEdge(overUnit, before);
+      } else if (overBody && dragNode.closest(".channel-category") && !overUnit) {
         clearDropMarks(box);
         const overCat = overBody.closest(".channel-category");
         if (overCat) overCat.classList.add("is-drop-target");
-        dropTarget = overBody;
-        dropBefore = false;
+        if (dragNode.parentNode !== overBody) {
+          overBody.appendChild(dragNode);
+          didReorder = true;
+        }
       }
+    };
+
+    function onDocMove(event) {
+      if ((!dragNode && !dragCat) || event.pointerId !== pointerId) return;
+      const dist = Math.max(Math.abs(event.clientY - startY), Math.abs(event.clientX - startX));
+      if (!dragging && dist < 4) return;
+      if (!dragging) {
+        dragging = true;
+        didReorder = false;
+        box.classList.add("is-reordering");
+        document.body.classList.add("is-channel-dnd");
+        const source = dragNode || dragCat;
+        if (source) {
+          source.classList.add("is-dragging");
+          makeGhost(source, event.clientX, event.clientY);
+        }
+      }
+      event.preventDefault();
+      moveGhost(event.clientX, event.clientY);
+      liveMoveTo(event.clientY, event.clientX);
+    }
+
+    function onDocUp(event) {
+      if (event.pointerId !== pointerId) return;
+      finishPointerDrag(false);
+    }
+
+    function onDocCancel(event) {
+      if (event.pointerId !== pointerId) return;
+      finishPointerDrag(true);
+    }
+
+    const armDoc = () => {
+      unbindDoc();
+      document.addEventListener("pointermove", onDocMove, true);
+      document.addEventListener("pointerup", onDocUp, true);
+      document.addEventListener("pointercancel", onDocCancel, true);
     };
 
     box.addEventListener("pointerdown", (event) => {
       if (!canReorderChannels() || event.button !== 0) return;
-      if (event.target.closest(".channel-add, .voice-roster, a, input, textarea")) return;
+      if (event.target.closest(".channel-add, .voice-roster, .community-channel-remove, a, input, textarea, select")) return;
       const catHead = event.target.closest(".channel-category-head");
       if (catHead) {
         const wrap = catHead.closest(".channel-category");
@@ -804,45 +896,29 @@
         dragCat = wrap;
         dragNode = null;
         pointerId = event.pointerId;
+        startX = event.clientX;
         startY = event.clientY;
         dragging = false;
-        try { box.setPointerCapture(event.pointerId); } catch (_) { /* yok */ }
+        didReorder = false;
+        wrap.dataset.dragMoved = "";
+        armDoc();
         return;
       }
       const unit = channelDragUnit(event.target);
-      if (!unit || !unit.classList.contains("is-reorderable") && !canReorderChannels()) return;
-      if (!unit.classList.contains("is-reorderable")) unit.classList.add("is-reorderable");
+      if (!unit) return;
+      if (!unit.classList.contains("is-reorderable")) {
+        if (!canReorderChannels()) return;
+        unit.classList.add("is-reorderable");
+      }
       dragNode = unit;
       dragCat = null;
       pointerId = event.pointerId;
+      startX = event.clientX;
       startY = event.clientY;
       dragging = false;
+      didReorder = false;
       unit.dataset.dragMoved = "";
-      try { box.setPointerCapture(event.pointerId); } catch (_) { /* yok */ }
-    });
-
-    box.addEventListener("pointermove", (event) => {
-      if ((!dragNode && !dragCat) || event.pointerId !== pointerId) return;
-      if (!dragging && Math.abs(event.clientY - startY) < 5) return;
-      if (!dragging) {
-        dragging = true;
-        box.classList.add("is-reordering");
-        if (dragNode) dragNode.classList.add("is-dragging");
-        if (dragCat) dragCat.classList.add("is-dragging");
-      }
-      event.preventDefault();
-      updateHover(event.clientY, event.clientX);
-    });
-
-    box.addEventListener("pointerup", (event) => {
-      if (event.pointerId !== pointerId) return;
-      try { box.releasePointerCapture(event.pointerId); } catch (_) { /* yok */ }
-      finishPointerDrag();
-    });
-    box.addEventListener("pointercancel", (event) => {
-      if (event.pointerId !== pointerId) return;
-      dragging = false;
-      finishPointerDrag();
+      armDoc();
     });
   }
 
@@ -901,7 +977,13 @@
           el("span", "channel-category-caret", collapsed ? "▸" : "▾"),
           el("span", "", String(cat.name || "").toLocaleUpperCase("tr")),
         );
-        head.addEventListener("click", () => {
+        head.addEventListener("click", (event) => {
+          const wrapEl = head.closest(".channel-category");
+          if (wrapEl && wrapEl.dataset.dragMoved === "1") {
+            event.preventDefault();
+            event.stopPropagation();
+            return;
+          }
           setCatCollapsed(cat.id, !isCatCollapsed(cat.id));
           paintChannelList();
         });

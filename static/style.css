@@ -5403,13 +5403,27 @@ body[data-view="feed"] .discover-pane,
 .nav-btn.has-tools .voice-cap-badge { opacity: 1 !important; }
 .community-channel-block.is-reorderable,
 .community-channel.is-reorderable,
-.channel-category-head.is-reorderable { cursor: grab; touch-action: none; }
+.channel-category-head.is-reorderable,
+.community-channel-block.is-reorderable .nav-btn { cursor: grab; touch-action: none; user-select: none; }
 .community-channel-block.is-reorderable:active,
+.community-channel-block.is-reorderable:active .nav-btn,
 .channel-category-head.is-reorderable:active { cursor: grabbing; }
-.community-channels.is-reordering { user-select: none; }
+.community-channels.is-reordering,
+.community-channels.is-reordering .nav-btn { user-select: none; }
+.community-channels.is-reordering .nav-btn:hover { transform: none !important; }
+body.is-channel-dnd,
+body.is-channel-dnd * { cursor: grabbing !important; }
 .community-channel-block.is-dragging,
 .community-channel.is-dragging,
-.channel-category.is-dragging { opacity: 0.4; }
+.channel-category.is-dragging { opacity: 0.35; }
+.channel-drag-ghost {
+  position: fixed; z-index: 12000; pointer-events: none; margin: 0;
+  opacity: 0.92; border-radius: 8px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(88, 101, 242, 0.45);
+  background: rgba(30, 31, 34, 0.96);
+  transform: scale(1.02);
+}
+.channel-drag-ghost .voice-roster { display: none; }
 .community-channel-block.drop-before,
 .community-channel.drop-before,
 .channel-category.drop-before {
@@ -5422,12 +5436,12 @@ body[data-view="feed"] .discover-pane,
 }
 .community-channel-block { position: relative; }
 .channel-drop-line {
-  height: 0; margin: 0; padding: 0; border: 0; position: relative; pointer-events: none;
+  height: 0; margin: 0; padding: 0; border: 0; position: relative; pointer-events: none; z-index: 2;
 }
 .channel-drop-line::before {
-  content: ""; position: absolute; left: 8px; right: 8px; top: -1px; height: 2px;
+  content: ""; position: absolute; left: 8px; right: 8px; top: -1px; height: 3px;
   border-radius: 999px; background: var(--accent, #5865f2);
-  box-shadow: 0 0 10px color-mix(in srgb, var(--accent, #5865f2) 70%, transparent);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--accent, #5865f2) 75%, transparent);
 }
 .channel-category.is-drop-target .channel-category-body {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent, #5865f2) 55%, transparent);
