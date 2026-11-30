@@ -27,6 +27,8 @@ RACK_COLS = 15
 RACK_ROWS = 2
 RACK_SIZE = RACK_COLS * RACK_ROWS  # 30 yuva
 HAND_SIZE = 21
+HAND_CLASSIC = 14  # Düz Okey: 14 taş (başlayan 15)
+CLASSIC_START_SCORE = 20
 OPEN_GOAL = 101
 PAIR_GOAL = 5
 WIN_NORMAL = -101
@@ -34,6 +36,11 @@ WIN_SPECIAL = -202
 LOSS_NOT_OPENED = 202
 OKEY_LEFTOVER = 101
 BOT_NAMES = ("Kyron", "Daria", "Pofu", "Umay")
+
+
+def is_classic(table: dict[str, Any]) -> bool:
+    """Düz Okey (kind "duzokey"): 101 masasıyla aynı arayüz, 14 taş, el açma yok, perler bitişte açılır."""
+    return table.get("kind") == "duzokey"
 
 
 class RuleError(ValueError):
@@ -213,11 +220,11 @@ def classify(group: list[dict[str, Any]], okey: dict[str, Any], wrap: bool = Fal
     return None
 
 
-def ordered_meld(group: list[dict[str, Any]], okey: dict[str, Any], kind: str) -> list[dict[str, Any]]:
+def ordered_meld(group: list[dict[str, Any]], okey: dict[str, Any], kind: str, wrap: bool = False) -> list[dict[str, Any]]:
     """Masada gösterim sırası: her öğe {"tile", "c", "v"} (jokerin temsil ettiği yüzle)."""
     rows: list[dict[str, Any]] = []
     if kind == "run":
-        fit = run_fit(group, okey)
+        fit = run_fit(group, okey, wrap)
         if fit:
             _score, first, last = fit
             fixed: dict[int, tuple[dict[str, Any], str]] = {}
@@ -545,7 +552,7 @@ class Okey101:
         racks: dict[str, list[str | None]] = {}
         for seat in seats:
             pid = _player(table, seat)["id"]
-            count = HAND_SIZE + (1 if seat == begin else 0)
+            count = (HAND_CLASSIC if is_classic(table) else HAND_SIZE) + (1 if seat == begin else 0)
             hands[pid] = [deck.pop() for _ in range(count)]
             racks[pid] = [t["id"] for t in hands[pid]] + [None] * (RACK_SIZE - count)
         table["hands"] = hands
@@ -572,7 +579,7 @@ class Okey101:
         table["phase"] = "play"
         table["deal_seq"] = int(table.get("deal_seq") or 0) + 1
         if not keep_scores or not table.get("scores"):
-            table["scores"] = {_player(table, s)["id"]: 0 for s in seats}
+            table["scores"] = {_player(table, s)["id"]: (CLASSIC_START_SCORE if is_classic(table) else 0) for s in seats}
         table["log"] = ["El başladı."]
         table["bot_at"] = None
         self._sync(table)
@@ -594,13 +601,13 @@ class Okey101:
             melds = secret["opened"].get(seat["id"]) or []
             if melds:
                 opens.append({"player": seat["id"], "seat": s, "name": seat["name"], "mode": secret["open_mode"].get(seat["id"]),
-                              "melds": [self._meld_view(m, secret["okey"]) for m in melds]})
+                              "melds": [self._meld_view(m, secret["okey"], is_classic(table)) for m in melds]})
         pub["opens"] = opens
         pub["server_now"] = time.time()
 
     @staticmethod
-    def _meld_view(meld: dict[str, Any], okey: dict[str, Any]) -> dict[str, Any]:
-        rows = ordered_meld(meld["tiles"], okey, meld["kind"])
+    def _meld_view(meld: dict[str, Any], okey: dict[str, Any], wrap: bool = False) -> dict[str, Any]:
+        rows = ordered_meld(meld["tiles"], okey, meld["kind"], wrap)
         return {"kind": meld["kind"], "score": meld["score"],
                 "tiles": [{**r["tile"], "fc": r["c"], "fv": r["v"]} for r in rows]}
 
@@ -688,7 +695,7 @@ class Okey101:
             raise RuleError("Solda alınacak taş yok.")
         top = pile[-1]
         secret = table["secret"]
-        if not secret["open_mode"].get(pid):
+        if not is_classic(table) and not secret["open_mode"].get(pid):
             hand = table["hands"][pid] + [top]
             if not self._can_open(hand, secret["okey"]):
                 raise RuleError("Yandan taşı ancak el açabilecekken alabilirsiniz.")
@@ -724,11 +731,82 @@ class Okey101:
         seat = seat_of(table, pid)
         table["public"]["discards"][str(seat)].append(tile)
         okey = table["secret"]["okey"]
+        if is_classic(table):
+            if self.classic_can_finish(hand, okey):
+                self._finish_classic(table, pid, tile)
+            else:
+                self._advance(table)
+            return
         if not hand and table["secret"]["open_mode"].get(pid):
             special = bool(is_wild(tile, okey)) or table["secret"]["open_mode"].get(pid) == "pairs"
             self._finish(table, pid, special, "okey atarak" if is_wild(tile, okey) else "")
             return
         self._advance(table)
+
+    # ------------------------------------------------------------ Düz Okey (klasik) kuralları
+
+    @staticmethod
+    def classic_can_finish(hand: list[dict[str, Any]], okey: dict[str, Any]) -> bool:
+        """14 taşın tamamı perlere (12-13-1 serisi dahil, her gerçek okey bağımsız joker) ya da 7 çifte bölünüyor mu?"""
+        if len(hand) != HAND_CLASSIC:
+            return False
+        if best_melds(hand, okey, "cover", wrap=True)["covered"] == len(hand):
+            return True
+        return best_pairs(hand, okey)["count"] == HAND_CLASSIC // 2
+
+    def finish(self, table: dict[str, Any], pid: str, tile_id: str = "") -> None:
+        """Bitir: 15 taştan biri atılınca kalan 14 taş geçerliyse el biter (taş verilmezse uygun taş aranır)."""
+        if not is_classic(table):
+            raise RuleError("Bu masada Bitir yok.")
+        self._require_turn(table, pid, "discard")
+        okey = table["secret"]["okey"]
+        hand = table["hands"][pid]
+        candidates = [t for t in hand if t["id"] == tile_id] if tile_id else list(hand)
+        if tile_id and not candidates:
+            raise RuleError("Taş elde yok.")
+        for tile in candidates:
+            rest = [t for t in hand if t["id"] != tile["id"]]
+            if self.classic_can_finish(rest, okey):
+                self.discard(table, pid, tile["id"])
+                return
+        raise RuleError("Bitiremezsiniz: atınca kalan 14 taş geçerli per ya da 7 çift olmalı.")
+
+    def _finish_classic(self, table: dict[str, Any], winner: str, last_tile: dict[str, Any]) -> None:
+        """20 puan sistemi: normal bitiş 2, okey atarak ya da çiftle 4, ikisi birden 8 puan rakiplerden düşer."""
+        secret = table["secret"]
+        okey = secret["okey"]
+        hand = table["hands"][winner]
+        pairs = best_melds(hand, okey, "cover", wrap=True)["covered"] != len(hand)
+        okey_discard = is_wild(last_tile, okey)
+        penalty = 8 if (pairs and okey_discard) else (4 if (pairs or okey_discard) else 2)
+        if pairs:
+            groups = best_pairs(hand, okey)["groups"]
+        else:
+            groups = best_melds(hand, okey, "cover", wrap=True)["groups"]
+        secret["opened"][winner] = [
+            {"tiles": [dict(t) for t in group], "kind": ("pair" if pairs else (classify(group, okey, wrap=True) or {"kind": "run"})["kind"]),
+             "score": 0}
+            for group in groups
+        ]
+        secret["open_mode"][winner] = "pairs" if pairs else "points"
+        rows = []
+        for s_ in _seats(table):
+            seat = _player(table, s_)
+            pid = seat["id"]
+            delta = 0 if pid == winner else -penalty
+            table["scores"][pid] = table["scores"].get(pid, CLASSIC_START_SCORE) + delta
+            note = "Bitirdi" + (" (okey atarak)" if okey_discard else "") + (" (çiftle)" if pairs else "") if pid == winner else f"-{penalty} puan"
+            rows.append({"id": pid, "name": seat["name"], "bot": bool(seat.get("bot")), "delta": delta,
+                         "total": table["scores"][pid], "note": note, "winner": pid == winner})
+        winner_name = next((r["name"] for r in rows if r["winner"]), "")
+        note_text = winner_name + (" çifte bitti!" if pairs else (" okey atarak bitti!" if okey_discard else " bitirdi!"))
+        table["log"].append(note_text)
+        table["log"].append(f"Rakiplerden {penalty} puan düşüldü.")
+        table["phase"] = "ended"
+        table["turn_deadline"] = 0.0
+        table["bot_at"] = None
+        table["public"]["result"] = {"rows": rows, "winner": winner, "special": bool(pairs or okey_discard), "draw": False}
+        self._sync(table)
 
     def _advance(self, table: dict[str, Any]) -> None:
         table["turn"] = _next_seat(table, current_seat(table))
@@ -741,6 +819,8 @@ class Okey101:
 
     def open_hand(self, table: dict[str, Any], pid: str, slots: Any = None) -> str:
         """Istakadaki geçerli perleri (ya da çiftleri) masaya açar. Dönüş: açılış kipi."""
+        if is_classic(table):
+            raise RuleError("Düz Okey'de el açılmaz; eli bitirince perler açılır.")
         self._require_turn(table, pid, "discard")
         secret = table["secret"]
         okey = secret["okey"]
@@ -788,6 +868,8 @@ class Okey101:
             self._finish(table, pid, mode == "pairs", "")
 
     def attach(self, table: dict[str, Any], pid: str, tile_id: str, owner: str, index: int, slots: Any = None) -> None:
+        if is_classic(table):
+            raise RuleError("Düz Okey'de per işlenmez.")
         self._require_turn(table, pid, "discard")
         secret = table["secret"]
         okey = secret["okey"]
@@ -844,7 +926,9 @@ class Okey101:
             seat = _player(table, s)
             pid = seat["id"]
             hand = table["hands"].get(pid, [])
-            if pid == winner:
+            if is_classic(table):
+                delta, note = 0, ("Deste bitti" if not winner else "")
+            elif pid == winner:
                 delta = WIN_SPECIAL if special else WIN_NORMAL
                 note = "Bitirdi" + (" (okey atarak)" if how else (" (çiftle)" if special else ""))
             elif not secret["open_mode"].get(pid):
@@ -929,7 +1013,13 @@ class Okey101:
         hand = table["hands"][pid]
         if hand and table["phase"] == "play":
             table["log"].append(f"{_player(table, seat_of(table, pid))['name']} için süre doldu.")
-            self.discard(table, pid, self.worst_tile(hand, table["secret"]["okey"])["id"])
+            okey = table["secret"]["okey"]
+            if is_classic(table):
+                for tile in list(hand):
+                    if self.classic_can_finish([t for t in hand if t["id"] != tile["id"]], okey):
+                        self.discard(table, pid, tile["id"])
+                        return
+            self.discard(table, pid, self.worst_tile(hand, okey, is_classic(table))["id"])
 
     def _fallback(self, table: dict[str, Any], pid: str) -> None:
         try:
@@ -942,9 +1032,9 @@ class Okey101:
             if table["phase"] == "play":
                 self._finish(table, "", False, "")
 
-    def worst_tile(self, hand: list[dict[str, Any]], okey: dict[str, Any]) -> dict[str, Any]:
+    def worst_tile(self, hand: list[dict[str, Any]], okey: dict[str, Any], classic: bool = False) -> dict[str, Any]:
         """Perde olmayan, komşusuz ve en yüksek puanlı taş; jokerler korunur."""
-        plan = best_melds(hand, okey, "score")
+        plan = best_melds(hand, okey, "cover", wrap=True) if classic else best_melds(hand, okey, "score")
         rest = [t for t in plan["rest"]] or list(hand)
         keep = [t for t in rest if not is_wild(t, okey)] or rest
 
@@ -973,6 +1063,9 @@ class Okey101:
         okey = secret["okey"]
         hand = table["hands"][pid]
         pub = table["public"]
+        if is_classic(table):
+            self._bot_step_classic(table, pid)
+            return
         if pub["turn_phase"] == "draw":
             seat = seat_of(table, pid)
             pile = pub["discards"].get(str(left_seat(table, seat))) or []
@@ -1013,6 +1106,31 @@ class Okey101:
                 self.open_hand(table, pid)
                 return
         self.discard(table, pid, self.worst_tile(hand, okey)["id"])
+
+    def _bot_step_classic(self, table: dict[str, Any], pid: str) -> None:
+        secret = table["secret"]
+        okey = secret["okey"]
+        hand = table["hands"][pid]
+        pub = table["public"]
+        if pub["turn_phase"] == "draw":
+            seat = seat_of(table, pid)
+            pile = pub["discards"].get(str(left_seat(table, seat))) or []
+            if pile:
+                before = best_melds(hand, okey, "cover", wrap=True)["covered"]
+                after = best_melds(hand + [pile[-1]], okey, "cover", wrap=True)["covered"]
+                if after > before:
+                    self.draw_discard(table, pid)
+                    return
+            if secret["stock"]:
+                self.draw_stock(table, pid)
+            else:
+                self._finish(table, "", False, "")
+            return
+        for tile in list(hand):
+            if self.classic_can_finish([t for t in hand if t["id"] != tile["id"]], okey):
+                self.discard(table, pid, tile["id"])
+                return
+        self.discard(table, pid, self.worst_tile(hand, okey, True)["id"])
 
     def _bot_wants(self, hand: list[dict[str, Any]], top: dict[str, Any], okey: dict[str, Any], opened: bool) -> bool:
         before = best_melds(hand, okey, "score")

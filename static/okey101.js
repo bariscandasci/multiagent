@@ -168,6 +168,18 @@
     return Boolean(info && info.kind !== "pair");
   }
 
+  // Düz Okey ipucu: dizilimde 14+ taş geçerli perlerdeyse Bitir parlar (kesin karar sunucudadır).
+  function classicLooksFinished() {
+    const ev = S.evaluation;
+    const covered = ev.melds.reduce((sum, m) => sum + m.ids.length, 0);
+    return covered >= 14 || ev.pairs.length >= 7;
+  }
+
+  function finishHand() {
+    if (!canDiscard()) return flash(myTurn() ? "Önce taş çek." : "Sıra sende değil.");
+    action("finish");
+  }
+
   function openHand() {
     if (!canDiscard()) return flash(myTurn() ? "Önce taş çek." : "Sıra sende değil.");
     const ev = evaluate();
@@ -198,7 +210,7 @@
   root.innerHTML = [
     '<div class="o101-shell">',
     '  <header class="o101-bar">',
-    '    <div class="o101-title"><strong>Okey 101</strong><span id="o101-round"></span></div>',
+    '    <div class="o101-title"><strong id="o101-name">Okey 101</strong><span id="o101-round"></span></div>',
     '    <div id="o101-status" class="o101-status" role="status" aria-live="polite"></div>',
     '    <button id="o101-view" class="o101-btn is-ghost" type="button" title="Istaka görünümü">2D Masa</button>',
     '    <button id="o101-leave" class="o101-btn is-ghost" type="button">Masadan Kalk</button>',
@@ -221,6 +233,7 @@
     '      <button id="o101-series" class="o101-btn" type="button">Seri Diz</button>',
     '      <button id="o101-pairs" class="o101-btn" type="button">Çift Diz</button>',
     '      <button id="o101-open" class="o101-btn is-primary" type="button" disabled>El Aç</button>',
+    '      <button id="o101-finish" class="o101-btn is-primary" type="button" hidden>Bitir</button>',
     "    </div>",
     '    <div class="o101-rack" id="o101-rack" aria-label="Istaka"></div>',
     "  </footer>",
@@ -453,7 +466,16 @@
     box.classList.toggle("is-ready", ev.canOpen);
   }
 
+  const isClassic = () => Boolean(S.state && S.state.kind === "duzokey");
+
   function renderToolbar() {
+    const classic = isClassic();
+    root.classList.toggle("is-classic", classic);
+    $("o101-name").textContent = classic ? "Düz Okey" : "Okey 101";
+    const finishBtn = $("o101-finish");
+    finishBtn.hidden = !classic;
+    finishBtn.disabled = !(classic && canDiscard());
+    finishBtn.classList.toggle("is-hot", classic && canDiscard() && classicLooksFinished());
     const btn = $("o101-open");
     const ev = S.evaluation;
     const opened = openedMode();
@@ -711,6 +733,7 @@
     if (rack3d()) rack3d().refit();
   });
   $("o101-series").addEventListener("click", () => autoArrange("series"));
+  $("o101-finish").addEventListener("click", finishHand);
   $("o101-pairs").addEventListener("click", () => autoArrange("pairs"));
   $("o101-open").addEventListener("click", openHand);
   // 3D sahnenin ESC ile masadan kalkma kısayolu modal açıkken devre dışıdır; çıkış için "Masadan Kalk".
@@ -722,8 +745,8 @@
   // ------------------------------------------------------------------ sunucu durumu
 
   function onState(state) {
-    if (!state || state.kind !== "okey101") return false;
-    S.tableId = state.id || "okey101";
+    if (!state || (state.kind !== "okey101" && state.kind !== "duzokey")) return false;
+    S.tableId = state.id || (state.kind === "duzokey" ? "duzokey" : "okey101");
     if (state.you == null || (state.phase !== "play" && state.phase !== "ended")) {
       if (S.open && state.you == null) hide();
       return true;
