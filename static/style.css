@@ -5974,6 +5974,17 @@ body[data-view="feed"] .discover-pane,
 #view-channels .stage-tools .tool-pin,
 #channel-notify-btn,
 #channel-pin-btn,
+.tool-pin-badge {
+  position: absolute; top: 2px; right: 2px; min-width: 14px; height: 14px; padding: 0 3px;
+  border-radius: 999px; background: var(--bcd-accent, #5865f2); color: #fff;
+  font-size: 0.62rem; font-weight: 800; line-height: 14px; text-align: center;
+  pointer-events: none;
+}
+.tool-pin.has-pins, #btn-pinned-messages.has-pins { color: #fff; }
+.pin-pop-title {
+  margin: 0 0 0.55rem; font-size: 0.72rem; font-weight: 800; letter-spacing: 0.08em;
+  text-transform: uppercase; color: var(--text-muted);
+}
 #btn-pinned-messages {
   pointer-events: auto !important;
   -webkit-app-region: no-drag !important;

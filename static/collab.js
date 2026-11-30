@@ -1033,6 +1033,10 @@
       window.dispatchEvent(new CustomEvent("bcd:channel-layout", { detail: payload }));
       return;
     }
+    if (payload.type === "message_pins") {
+      window.dispatchEvent(new CustomEvent("bcd:message-pins", { detail: payload }));
+      return;
+    }
     if (payload.type === "chat") {
       appendChat(payload);
       noticeChannelMessage(payload);
@@ -3944,6 +3948,22 @@
     applyPinnedMarks(channel, set);
   }
   window.bcdRefreshPins = refreshPinnedMarks;
+
+  function absorbMessagePins(payload) {
+    const key = String((payload && payload.channel) || "").trim();
+    if (!key) return;
+    const set = pinIdsFromRows((payload && payload.pins) || []);
+    pinnedCache.set(key, set);
+    try {
+      const map = scrubLocalPins();
+      map[key] = ((payload && payload.pins) || []).filter((row) => validPinId(row && (row.mid || row.id)));
+      localStorage.setItem("bcd-pins", JSON.stringify(map));
+    } catch (_) { /* yok */ }
+    if (key === channel) applyPinnedMarks(key, set);
+  }
+  window.addEventListener("bcd:message-pins", (event) => {
+    absorbMessagePins(event.detail || {});
+  });
 
   document.addEventListener("contextmenu", (event) => {
     const row = event.target.closest && event.target.closest("#channel-log .msg[data-mid]");

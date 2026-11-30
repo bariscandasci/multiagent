@@ -78,12 +78,27 @@ async def _broadcast_layout(community_id: str) -> None:
     await hub.broadcast_community(community_id)
 
 
+def _pin_payload(channel: str, pins: list) -> dict:
+    ids = [str(row.get("mid")) for row in pins if str(row.get("mid") or "").strip()]
+    return {
+        "type": "message_pins",
+        "channel": channel,
+        "pins": pins,
+        "pinnedMessageIds": ids,
+    }
+
+
+async def _broadcast_message_pins(channel: str, pins: list) -> None:
+    from api.presence import get_hub
+
+    await get_hub().broadcast(_pin_payload(channel, pins))
+
+
 @router.get("/{channel}/pins")
 async def get_pins(channel: str) -> dict:
     # Boş / geçersiz mid kayıtları store.list_pins içinde elenir.
     pins = store.list_pins(channel)
-    ids = [str(row.get("mid")) for row in pins if str(row.get("mid") or "").strip()]
-    return {"pins": pins, "pinnedMessageIds": ids}
+    return _pin_payload(channel, pins)
 
 
 @router.post("/{channel}/pins")
@@ -95,12 +110,16 @@ async def add_pin(channel: str, body: PinBody, request: Request) -> dict:
         pins = store.pin_message(channel, body.model_dump(), _username(request))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return {"pins": pins, "pinnedMessageIds": [str(row.get("mid")) for row in pins if str(row.get("mid") or "").strip()]}
+    await _broadcast_message_pins(channel, pins)
+    return _pin_payload(channel, pins)
 
 
 @router.delete("/{channel}/pins/{mid}")
-async def remove_pin(channel: str, mid: str) -> dict:
-    return {"pins": store.unpin_message(channel, mid)}
+async def remove_pin(channel: str, mid: str, request: Request) -> dict:
+    _username(request)
+    pins = store.unpin_message(channel, mid)
+    await _broadcast_message_pins(channel, pins)
+    return _pin_payload(channel, pins)
 
 
 @router.get("/{channel}/notify")

@@ -253,9 +253,26 @@
     pop.hidden = true;
     pop.setAttribute("role", "dialog");
     pop.setAttribute("aria-label", "Sabitlenen mesajlar");
-    pop.innerHTML = "<p>Sabitlenen mesajlar</p><div class='stage-pop-list' id='pin-pop-list'></div>";
+    pop.innerHTML = "<p class='pin-pop-title'>Sabitlenen mesajlar</p><div class='stage-pop-list' id='pin-pop-list'></div>";
     document.body.appendChild(pop);
     return pop;
+  }
+
+  function paintPinBadge(count) {
+    const n = Math.max(0, Number(count) || 0);
+    pinButtons().forEach((btn) => {
+      btn.classList.toggle("has-pins", n > 0);
+      btn.setAttribute("data-pin-count", String(n));
+      let badge = btn.querySelector(".tool-pin-badge");
+      if (!badge) {
+        badge = document.createElement("span");
+        badge.className = "tool-pin-badge";
+        badge.setAttribute("aria-hidden", "true");
+        btn.appendChild(badge);
+      }
+      badge.textContent = n > 9 ? "9+" : (n ? String(n) : "");
+      badge.hidden = n < 1;
+    });
   }
 
   async function openNotifyMenu(anchor) {
@@ -309,6 +326,7 @@
   }
 
   let pinOpenStamp = 0;
+  let pinPopAnchor = null;
 
   function formatPinWhen(value) {
     if (!value) return "";
@@ -321,44 +339,35 @@
       + String(date.getMinutes()).padStart(2, "0");
   }
 
-  async function openPinMenu(anchor) {
-    const channel = currentChannel();
-    const pop = ensurePinPop();
-    const now = Date.now();
-    // Aynı tıklamada ikinci dinleyici gelirse kapatma (toggle yarışı).
-    if (openPopId === "pin" && !pop.hidden) {
-      if (now - pinOpenStamp < 450) return;
-      closePops();
-      return;
-    }
-    pinOpenStamp = now;
-    const list = pop.querySelector("#pin-pop-list");
+  async function fetchPins(channel) {
+    const body = await api("/api/channel-meta/" + encodeURIComponent(channel) + "/pins");
+    const pins = (body.pins || []).filter((pin) => validPinMid(pin && (pin.mid || pin.id)));
+    try {
+      const map = JSON.parse(localStorage.getItem(LOCAL_PINS) || "{}");
+      map[channel] = pins;
+      localStorage.setItem(LOCAL_PINS, JSON.stringify(map));
+    } catch (_) { /* yok */ }
+    paintPinBadge(pins.length);
+    return pins;
+  }
+
+  async function fillPinList(list, channel, anchor) {
+    if (!list) return;
     list.innerHTML = "<p class='stage-pop-empty'>Yükleniyor…</p>";
-    closePops(pop);
-    openPopId = "pin";
-    placePop(pop, anchor);
-    const pinBtn = document.getElementById("btn-pinned-messages") || anchor;
-    if (pinBtn) pinBtn.setAttribute("aria-expanded", "true");
     let pins = [];
     try {
-      const body = await api("/api/channel-meta/" + encodeURIComponent(channel) + "/pins");
-      pins = body.pins || [];
-      try {
-        const map = JSON.parse(localStorage.getItem(LOCAL_PINS) || "{}");
-        map[channel] = pins.filter((pin) => validPinMid(pin && (pin.mid || pin.id)));
-        localStorage.setItem(LOCAL_PINS, JSON.stringify(map));
-      } catch (_) { /* yok */ }
+      pins = await fetchPins(channel);
     } catch (_) {
       try { pins = (JSON.parse(localStorage.getItem(LOCAL_PINS) || "{}")[channel]) || []; } catch (e) { pins = []; }
+      pins = (pins || []).filter((pin) => validPinMid(pin && (pin.mid || pin.id)));
+      paintPinBadge(pins.length);
     }
-    pins = (pins || []).filter((pin) => validPinMid(pin && (pin.mid || pin.id)));
     list.replaceChildren();
     if (!pins.length) {
       list.appendChild(Object.assign(document.createElement("p"), {
         className: "stage-pop-empty",
         textContent: "Bu kanalda henüz sabitlenmiş mesaj yok",
       }));
-      placePop(pop, anchor);
       return;
     }
     pins.forEach((pin) => {
@@ -401,18 +410,39 @@
         const mid = validPinMid(pin.mid || pin.id);
         try {
           await api("/api/channel-meta/" + encodeURIComponent(channel) + "/pins/" + encodeURIComponent(mid), { method: "DELETE" });
-        } catch (_) {
-          const map = JSON.parse(localStorage.getItem(LOCAL_PINS) || "{}");
-          map[channel] = (map[channel] || []).filter((item) => validPinMid(item.mid) !== mid);
-          localStorage.setItem(LOCAL_PINS, JSON.stringify(map));
+          toast("Sabitleme kaldırıldı.");
+        } catch (error) {
+          toast((error && error.message) || "Sabitleme kaldırılamadı.", "error");
+          return;
         }
         if (window.bcdRefreshPins) window.bcdRefreshPins();
-        openPinMenu(anchor);
+        await fillPinList(list, channel, anchor || pinPopAnchor);
+        if (anchor || pinPopAnchor) placePop(ensurePinPop(), anchor || pinPopAnchor);
       });
       actions.append(go, remove);
       row.append(meta, text, actions);
       list.appendChild(row);
     });
+  }
+
+  async function openPinMenu(anchor) {
+    const channel = currentChannel();
+    const pop = ensurePinPop();
+    const now = Date.now();
+    // Aynı tıklamada ikinci dinleyici gelirse kapatma (toggle yarışı).
+    if (openPopId === "pin" && !pop.hidden) {
+      if (now - pinOpenStamp < 450) return;
+      closePops();
+      return;
+    }
+    pinOpenStamp = now;
+    pinPopAnchor = anchor;
+    closePops(pop);
+    openPopId = "pin";
+    placePop(pop, anchor);
+    const pinBtn = document.getElementById("btn-pinned-messages") || anchor;
+    if (pinBtn) pinBtn.setAttribute("aria-expanded", "true");
+    await fillPinList(pop.querySelector("#pin-pop-list"), channel, anchor);
     placePop(pop, anchor);
   }
 
@@ -436,17 +466,18 @@
         });
         toast("Mesaj sabitlendi.", "success");
       }
-    } catch (_) {
-      const map = JSON.parse(localStorage.getItem(LOCAL_PINS) || "{}");
-      const rows = (map[channel] || []).filter((row) => validPinMid(row && row.mid));
-      const exists = rows.some((row) => validPinMid(row.mid) === mid);
-      map[channel] = exists
-        ? rows.filter((row) => validPinMid(row.mid) !== mid)
-        : [{ mid, text: msg.text || "", name: msg.name || "", at: msg.at || "" }, ...rows];
-      localStorage.setItem(LOCAL_PINS, JSON.stringify(map));
-      toast(exists ? "Sabitleme kaldırıldı." : "Mesaj sabitlendi.", exists ? "info" : "success");
+    } catch (error) {
+      toast((error && error.message) || "Sabitleme kaydedilemedi.", "error");
+      return;
     }
     if (window.bcdRefreshPins) window.bcdRefreshPins();
+    const pop = document.getElementById("pin-pop");
+    if (pop && openPopId === "pin" && !pop.hidden) {
+      await fillPinList(pop.querySelector("#pin-pop-list"), channel, pinPopAnchor);
+      if (pinPopAnchor) placePop(pop, pinPopAnchor);
+    } else {
+      try { await fetchPins(channel); } catch (_) { /* rozet sonra */ }
+    }
   }
 
   function bindToolButton(btn) {
@@ -493,17 +524,26 @@
   window.bcdPinMessage = togglePinMessage;
   window.bcdChannelTools = { bind: bindChannelTools, refreshNotify: () => loadNotify(currentChannel()), openNotify: openNotifyMenu, openPins: openPinMenu };
 
-  document.addEventListener("bcd:message-menu", (event) => {
-    const detail = event.detail || {};
-    if (!detail.menu || !detail.msg) return;
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.textContent = "Mesajı Sabitle / Sabitlemeyi Kaldır";
-    btn.addEventListener("click", () => {
-      togglePinMessage(detail.msg);
-      if (detail.close) detail.close();
-    });
-    detail.menu.appendChild(btn);
+  // Sağ tık menüsündeki sabitle düğmesi collab.js'te; burada çift düğme ekleme.
+  window.addEventListener("bcd:message-pins", (event) => {
+    const payload = event.detail || {};
+    const key = String(payload.channel || "");
+    if (!key) return;
+    const pins = (payload.pins || []).filter((pin) => validPinMid(pin && (pin.mid || pin.id)));
+    try {
+      const map = JSON.parse(localStorage.getItem(LOCAL_PINS) || "{}");
+      map[key] = pins;
+      localStorage.setItem(LOCAL_PINS, JSON.stringify(map));
+    } catch (_) { /* yok */ }
+    if (key === currentChannel()) {
+      paintPinBadge(pins.length);
+      const pop = document.getElementById("pin-pop");
+      if (pop && openPopId === "pin" && !pop.hidden) {
+        fillPinList(pop.querySelector("#pin-pop-list"), key, pinPopAnchor).then(() => {
+          if (pinPopAnchor) placePop(pop, pinPopAnchor);
+        });
+      }
+    }
   });
 
   if (document.readyState === "loading") {
@@ -512,7 +552,11 @@
     bindChannelTools();
   }
   // Kanal değişince rozeti güncelle
-  new MutationObserver(() => loadNotify(currentChannel())).observe(document.body, { attributes: true, attributeFilter: ["data-view"] });
+  new MutationObserver(() => {
+    const ch = currentChannel();
+    loadNotify(ch);
+    fetchPins(ch).catch(() => paintPinBadge(0));
+  }).observe(document.body, { attributes: true, attributeFilter: ["data-view"] });
 
   // ---- 7. Destek merkezi ----
   function buildHelpPop() {
