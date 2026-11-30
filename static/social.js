@@ -703,17 +703,39 @@
     if (log) log.scrollTop = log.scrollHeight;
   }
 
+  function syncDmSurface() {
+    const inChat = Boolean(state.active);
+    const home = document.getElementById("dm-empty");
+    const log = document.getElementById("dm-log");
+    const form = document.getElementById("dm-form");
+    const typingBox = document.getElementById("dm-typing");
+    const reply = document.getElementById("dm-reply");
+    const findbar = document.getElementById("dm-findbar");
+    const main = document.querySelector("#view-dm .dm-main");
+    const title = document.getElementById("dm-title");
+    if (home) {
+      home.hidden = inChat;
+      home.setAttribute("aria-hidden", inChat ? "true" : "false");
+    }
+    if (log) log.hidden = !inChat;
+    if (form) form.hidden = !inChat;
+    if (typingBox && !inChat) typingBox.hidden = true;
+    if (reply && !inChat) reply.hidden = true;
+    if (findbar && !inChat) findbar.hidden = true;
+    if (main) {
+      main.classList.toggle("is-dm-home", !inChat);
+      main.classList.toggle("is-dm-chat", inChat);
+    }
+    if (!inChat && title) title.textContent = "Doğrudan mesajlar";
+    paintHeader();
+    if (!inChat) paintDmHome();
+    if (window.bcdPaintDmCall) window.bcdPaintDmCall();
+  }
+
   function closeChat() {
     state.active = "";
     cancelCompose();
-    document.getElementById("dm-title").textContent = "Doğrudan mesajlar";
-    document.getElementById("dm-empty").hidden = false;
-    document.getElementById("dm-log").hidden = true;
-    document.getElementById("dm-form").hidden = true;
-    document.getElementById("dm-typing").hidden = true;
-    paintHeader();
-    paintDmHome();
-    if (window.bcdPaintDmCall) window.bcdPaintDmCall();
+    syncDmSurface();
   }
 
   let dmHomeTab = "online";
@@ -1085,26 +1107,24 @@
     state.active = key;
     delete prefs.hidden[key];
     if (window.showView) window.showView("dm");
-    document.getElementById("dm-empty").hidden = true;
+    syncDmSurface();
     const log = document.getElementById("dm-log");
-    log.hidden = false;
-    document.getElementById("dm-form").hidden = false;
-    document.getElementById("dm-typing").hidden = !typing.has(key);
+    const typingBox = document.getElementById("dm-typing");
+    if (typingBox) typingBox.hidden = !typing.has(key);
     markRead(key);
     paintLists();
-    document.getElementById("dm-text").focus();
+    const text = document.getElementById("dm-text");
+    if (text) text.focus();
     if (chats.has(key)) paintChat();
-    else log.replaceChildren(el("p", "dm-loading", "Yükleniyor..."));
-    // Aktif DM araması varsa üst panel bu sohbette yeniden görünür.
-    if (window.bcdPaintDmCall) window.bcdPaintDmCall();
+    else if (log) log.replaceChildren(el("p", "dm-loading", "Yükleniyor..."));
     try {
       const before = JSON.stringify((chats.get(key) || []).map((row) => row.mid + (row.edited_at || "") + JSON.stringify(row.reactions || {})));
       await fetchChat(person.username);
       const after = JSON.stringify((chats.get(key) || []).map((row) => row.mid + (row.edited_at || "") + JSON.stringify(row.reactions || {})));
-      if (state.active === key && (before !== after || !log.querySelector(".dm-msg"))) paintChat();
+      if (state.active === key && log && (before !== after || !log.querySelector(".dm-msg"))) paintChat();
       if (state.active === key) markRead(key);
     } catch (error) {
-      if (!chats.has(key)) log.replaceChildren(el("p", "dm-loading", error.message));
+      if (!chats.has(key) && log) log.replaceChildren(el("p", "dm-loading", error.message));
     }
   }
 
@@ -1451,7 +1471,9 @@
   const home = document.getElementById("rail-home");
   if (home) {
     home.addEventListener("click", () => {
+      // DM ikonu: her zaman Arkadaş Merkezi'ne dön (açık sohbeti kapat).
       if (window.showView) window.showView("dm");
+      closeChat();
       refresh();
     });
     home.addEventListener("contextmenu", (event) => {
@@ -1461,9 +1483,12 @@
   }
   new MutationObserver(() => {
     if (home) home.classList.toggle("is-on", document.body.dataset.view === "dm");
-    if (document.body.dataset.view === "dm" && state.active) {
-      markRead(state.active);
-      paintLists();
+    if (document.body.dataset.view === "dm") {
+      syncDmSurface();
+      if (state.active) {
+        markRead(state.active);
+        paintLists();
+      }
     }
   }).observe(document.body, { attributes: true, attributeFilter: ["data-view"] });
 

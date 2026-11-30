@@ -4893,6 +4893,20 @@ body[data-view="feed"] .discover-pane,
   align-items: start;
   align-content: start;
 }
+/* Birebir sohbet açıkken Arkadaş Merkezi tamamen kapansın (grid !important'i ezer). */
+#dm-empty.dm-home[hidden],
+.dm-empty.dm-home[hidden],
+#dm-empty[hidden].dm-home {
+  display: none !important;
+}
+.dm-main.is-dm-chat #dm-empty.dm-home { display: none !important; }
+.dm-main.is-dm-home #dm-log,
+.dm-main.is-dm-home #dm-form,
+.dm-main.is-dm-home #dm-typing,
+.dm-main.is-dm-home #dm-reply,
+.dm-main.is-dm-home #dm-findbar {
+  display: none !important;
+}
 .dm-home-main {
   min-width: 0;
   width: 100%;

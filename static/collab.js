@@ -2095,7 +2095,9 @@
     if (main) {
       main.classList.toggle("has-dm-call", show);
       const home = document.getElementById("dm-empty");
-      main.classList.toggle("is-dm-home", Boolean(home && !home.hidden && home.classList.contains("dm-home")));
+      const onHome = Boolean(home && !home.hidden && home.classList.contains("dm-home"));
+      main.classList.toggle("is-dm-home", onHome);
+      main.classList.toggle("is-dm-chat", !onHome && document.body.dataset.view === "dm");
     }
     if (!show) {
       const grid = document.getElementById("dm-call-grid");
