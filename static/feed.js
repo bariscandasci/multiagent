@@ -79,7 +79,11 @@
 
   function setPanel(name) {
     state.panel = name;
-    document.querySelectorAll("[data-feed-nav]").forEach((btn) => {
+    const primary = ["feed", "mine", "notes", "bots"];
+    document.querySelectorAll(".feed-nav-item[data-feed-nav]").forEach((btn) => {
+      btn.classList.toggle("is-on", primary.includes(name) && btn.dataset.feedNav === name);
+    });
+    document.querySelectorAll(".feed-tool[data-feed-nav]").forEach((btn) => {
       btn.classList.toggle("is-on", btn.dataset.feedNav === name);
     });
     const notes = document.getElementById("feed-notes-panel");
