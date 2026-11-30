@@ -1096,9 +1096,10 @@ def start_kbu_sync() -> dict:
 
     from scripts.scrape_kbu import get_sync_status, run_kbu_sync
 
+    # get_sync_status takılı running'i düşürür.
     status = get_sync_status()
     if status.get("status") == "running":
-        return {"status": "running", **status}
+        return {"status": "running", "message": status.get("message") or "Tarama sürüyor…", **status}
     ensure_seed()
     thread = threading.Thread(target=run_kbu_sync, name="kbu-sync", daemon=True)
     thread.start()

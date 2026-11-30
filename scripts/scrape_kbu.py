@@ -110,8 +110,19 @@ _SYNC_STATE: dict[str, Any] = {
 
 
 def get_sync_status() -> dict[str, Any]:
+    """Takılı 'running' durumunu otomatik düşür (3 dk)."""
     with _SYNC_LOCK:
-        return dict(_SYNC_STATE)
+        state = dict(_SYNC_STATE)
+    started = state.get("started_at")
+    if state.get("status") == "running" and isinstance(started, (int, float)):
+        if time.time() - float(started) > 180:
+            return _set_sync(
+                status="error",
+                message="Senkron zaman aşımı — tekrar deneyin.",
+                error="Senkron zaman aşımı — tekrar deneyin.",
+                finished_at=time.time(),
+            )
+    return state
 
 
 def _set_sync(**kwargs: Any) -> dict[str, Any]:

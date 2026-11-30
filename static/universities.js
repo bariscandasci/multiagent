@@ -65,14 +65,28 @@
   async function loadCatalog() {
     setStatus("Yükleniyor…");
     try {
+      // Takılı sync varsa durumu netleştir.
+      try {
+        const sync = await api("/api/universities/" + encodeURIComponent(SLUG) + "/sync-status");
+        if (sync.status === "running") watchSyncProgress(false);
+        else if (sync.status === "done" || sync.status === "idle" || sync.status === "error") {
+          state.syncing = false;
+          stopSyncPoll();
+        }
+      } catch (_) { /* ignore */ }
+
       let detail = await api("/api/universities/" + encodeURIComponent(SLUG));
       const counts = detail.counts || {};
       // Boş VEYA eski 10/25 örnek kadro → gerçek taramayı zorla.
+      // 3250'lik tekrarlı seed de stale sayılır (hedef ~800 tekil hoca).
+      const profs = Number(counts.professors || 0);
+      const deps = Number(counts.departments || 0);
       const looksStale =
-        !(counts.departments || counts.professors)
-        || (Number(counts.departments || 0) <= 12 && Number(counts.professors || 0) <= 30);
+        !(deps || profs)
+        || (deps <= 12 && profs <= 30)
+        || (profs >= 2000 && deps >= 150);
       if (looksStale && !state.syncing) {
-        setStatus("KBÜ kadrosu çekiliyor…");
+        setStatus("KBÜ kadrosu düzenleniyor…");
         try {
           await api("/api/universities/" + encodeURIComponent(SLUG) + "/sync", { method: "POST" });
           watchSyncProgress(true);
@@ -339,19 +353,30 @@
     const deps = res.departments || 0;
     const profs = res.professors || 0;
     const status = res.status || "idle";
+    const msg = res.message || "";
     if (status === "running") {
       state.syncing = true;
-      setStatus("KBÜ kadrosu çekiliyor: " + deps + " bölüm, " + profs + " hoca…");
+      setStatus(msg || ("KBÜ kadrosu güncelleniyor: " + deps + " bölüm, " + profs + " hoca…"));
       return "running";
     }
     if (status === "done") {
       state.syncing = false;
-      setStatus("Kadro güncellendi · " + deps + " bölüm / " + profs + " hoca");
-      toast("Kadro güncellendi · " + profs + " hoca / " + deps + " bölüm");
       stopSyncPoll();
       const btn = $("uni-sync-btn");
       if (btn) btn.disabled = false;
-      await loadCatalog();
+      setStatus("Kadro güncellendi · " + deps + " bölüm / " + profs + " hoca");
+      toast("Kadro güncellendi · " + profs + " hoca / " + deps + " bölüm");
+      // loadCatalog döngüsünü kır: sadece veriyi yenile.
+      try {
+        const detail = await api("/api/universities/" + encodeURIComponent(SLUG));
+        state.uni = detail.university;
+        state.faculties = detail.faculties || [];
+        paintHero(detail.counts || {});
+        paintDeptFilter();
+        state.offset = 0;
+        await loadProfessors({ reset: true });
+      } catch (_) { /* ignore */ }
+      setTimeout(() => { if (!state.syncing) setStatus(""); }, 2500);
       return "done";
     }
     if (status === "error") {
@@ -364,6 +389,7 @@
       return "error";
     }
     state.syncing = false;
+    stopSyncPoll();
     return status;
   }
 
