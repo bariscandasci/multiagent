@@ -5102,10 +5102,17 @@ body[data-view="feed"] .discover-pane,
 .pin-row-actions .pin-go { background: var(--bcd-accent-soft, rgba(88,101,242,0.22)); color: #fff; }
 .pin-row-actions .pin-remove { background: rgba(242,63,67,0.16); color: #f23f43; }
 .msg.is-pinned { position: relative; }
-.msg .msg-pin-badge {
-  display: inline-flex; align-items: center; gap: 0.2rem; margin-left: 0.35rem;
+/* Varsayılan gizli — yalnızca .is-pinned iken görün (hidden attr'ı ezmesin). */
+.msg .msg-pin-badge,
+.msg-pin-badge {
+  display: none !important;
+  align-items: center; gap: 0.2rem; margin-left: 0.35rem;
   color: #f0b232; font-size: 0.72rem; font-weight: 700; vertical-align: middle;
 }
+.msg.is-pinned .msg-pin-badge {
+  display: inline-flex !important;
+}
+.msg .msg-pin-badge[hidden] { display: none !important; }
 .msg.is-pin-flash { outline: 2px solid rgba(88,101,242,0.7); outline-offset: 2px; border-radius: 10px; }
 .msg-ctx-menu {
   position: fixed; z-index: 9999; min-width: 200px; padding: 0.35rem;

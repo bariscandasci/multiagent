@@ -41,19 +41,46 @@ def _save(data: dict) -> None:
     save_json_safe(STORE, data)
 
 
+def _valid_mid(value) -> str:
+    mid = str(value or "").strip()
+    if not mid or mid.lower() in {"null", "undefined", "none"}:
+        return ""
+    return mid
+
+
+def _clean_pin_rows(rows: list) -> list[dict]:
+    clean: list[dict] = []
+    seen: set[str] = set()
+    for row in rows or []:
+        if not isinstance(row, dict):
+            continue
+        mid = _valid_mid(row.get("mid") or row.get("id") or row.get("message_id"))
+        if not mid or mid in seen:
+            continue
+        seen.add(mid)
+        next_row = dict(row)
+        next_row["mid"] = mid
+        clean.append(next_row)
+    return clean
+
+
 def list_pins(channel: str) -> list[dict]:
     data = _load()
-    rows = list(data["pins"].get(channel) or [])
+    raw = list(data["pins"].get(channel) or [])
+    rows = _clean_pin_rows(raw)
+    if len(rows) != len(raw):
+        data["pins"][channel] = rows
+        _save(data)
     rows.sort(key=lambda row: row.get("pinned_at") or "", reverse=True)
     return rows
 
 
 def pin_message(channel: str, message: dict, username: str) -> list[dict]:
-    mid = str(message.get("mid") or message.get("id") or "").strip()
+    mid = _valid_mid(message.get("mid") or message.get("id") or message.get("message_id"))
     if not mid:
         raise ValueError("Mesaj kimliği yok.")
     data = _load()
-    rows = list(data["pins"].get(channel) or [])
+    rows = _clean_pin_rows(list(data["pins"].get(channel) or []))
     rows = [row for row in rows if row.get("mid") != mid]
     rows.insert(0, {
         "mid": mid,
@@ -69,8 +96,12 @@ def pin_message(channel: str, message: dict, username: str) -> list[dict]:
 
 
 def unpin_message(channel: str, mid: str) -> list[dict]:
+    want = _valid_mid(mid)
     data = _load()
-    rows = [row for row in (data["pins"].get(channel) or []) if row.get("mid") != mid]
+    rows = [
+        row for row in _clean_pin_rows(list(data["pins"].get(channel) or []))
+        if row.get("mid") != want
+    ]
     data["pins"][channel] = rows
     _save(data)
     return rows

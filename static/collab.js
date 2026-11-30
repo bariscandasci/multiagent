@@ -3243,6 +3243,8 @@
     const pinMark = document.createElement("span");
     pinMark.className = "msg-pin-badge";
     pinMark.hidden = true;
+    pinMark.setAttribute("aria-hidden", "true");
+    pinMark.style.display = "none";
     pinMark.innerHTML = '<i data-lucide="pin" class="h-3 w-3"></i> Sabitlendi';
     pinMark.title = "Sabitlenmiş mesaj";
     head.append(pinMark, time);
@@ -3311,8 +3313,8 @@
       row.append(window.bcdChat.actionBar({
         onReact: (emoji) => react(target, item.mid, emoji),
         onReply: () => startReply(item),
-        onPin: item.mid ? async () => {
-          if (window.bcdPinMessage) await window.bcdPinMessage({ ...item, channel: target });
+        onPin: validPinId(item.mid) ? async () => {
+          if (window.bcdPinMessage) await window.bcdPinMessage({ ...item, mid: validPinId(item.mid), channel: target });
           refreshPinnedMarks();
         } : null,
         onEdit: own && item.text && !/^(gif|sticker):/.test(item.text) ? () => window.bcdChat.editInline(row, textNode, item.text, (value) => {
@@ -3783,35 +3785,73 @@
     msgCtxMenu = null;
   }
 
+  function validPinId(value) {
+    const mid = String(value == null ? "" : value).trim();
+    if (!mid || mid === "null" || mid === "undefined" || mid === "none") return "";
+    return mid;
+  }
+
+  function pinIdsFromRows(rows) {
+    const set = new Set();
+    (Array.isArray(rows) ? rows : []).forEach((row) => {
+      const mid = validPinId(row && (row.mid || row.id || row.message_id));
+      if (mid) set.add(mid);
+    });
+    return set;
+  }
+
+  function scrubLocalPins() {
+    try {
+      const map = JSON.parse(localStorage.getItem("bcd-pins") || "{}");
+      let changed = false;
+      Object.keys(map).forEach((key) => {
+        const before = Array.isArray(map[key]) ? map[key] : [];
+        const after = before.filter((row) => validPinId(row && (row.mid || row.id || row.message_id)));
+        if (after.length !== before.length) changed = true;
+        map[key] = after;
+      });
+      if (changed) localStorage.setItem("bcd-pins", JSON.stringify(map));
+      return map;
+    } catch (_) {
+      return {};
+    }
+  }
+
   async function loadPinnedMids(channelKey) {
     const key = channelKey || channel;
     try {
       const res = await fetch("/api/channel-meta/" + encodeURIComponent(key) + "/pins", { credentials: "same-origin" });
       const body = await res.json().catch(() => ({}));
-      const set = new Set((body.pins || []).map((row) => String(row.mid || "")));
+      const set = pinIdsFromRows(body.pins || []);
       pinnedCache.set(key, set);
+      // localStorage'ı da temiz geçerli id'lerle senkronla
+      try {
+        const map = scrubLocalPins();
+        map[key] = (body.pins || []).filter((row) => validPinId(row && (row.mid || row.id)));
+        localStorage.setItem("bcd-pins", JSON.stringify(map));
+      } catch (_) { /* yok */ }
       return set;
     } catch (_) {
-      try {
-        const map = JSON.parse(localStorage.getItem("bcd-pins") || "{}");
-        const set = new Set((map[key] || []).map((row) => String(row.mid || "")));
-        pinnedCache.set(key, set);
-        return set;
-      } catch (error) {
-        return pinnedCache.get(key) || new Set();
-      }
+      const map = scrubLocalPins();
+      const set = pinIdsFromRows(map[key] || []);
+      pinnedCache.set(key, set);
+      return set;
     }
   }
 
   function applyPinnedMarks(channelKey, mids) {
     const key = channelKey || channel;
     const set = mids || pinnedCache.get(key) || new Set();
-    document.querySelectorAll("#channel-log .msg[data-mid]").forEach((row) => {
-      const mid = row.dataset.mid || "";
-      const on = set.has(mid);
-      row.classList.toggle("is-pinned", on);
+    document.querySelectorAll("#channel-log .msg").forEach((row) => {
+      const mid = validPinId(row.dataset.mid || row.getAttribute("data-mid"));
+      const isPinned = Boolean(mid) && set.has(mid);
+      row.classList.toggle("is-pinned", isPinned);
       const badge = row.querySelector(".msg-pin-badge");
-      if (badge) badge.hidden = !on;
+      if (badge) {
+        badge.hidden = !isPinned;
+        badge.style.display = isPinned ? "" : "none";
+        badge.setAttribute("aria-hidden", isPinned ? "false" : "true");
+      }
     });
     if (window.lucide && window.lucide.createIcons) {
       try { window.lucide.createIcons({ attrs: { "stroke-width": 2 }, nameAttr: "data-lucide" }); } catch (_) { /* yok */ }
@@ -3829,7 +3869,8 @@
     if (!row) return;
     event.preventDefault();
     closeMsgCtxMenu();
-    const mid = row.dataset.mid;
+    const mid = validPinId(row.dataset.mid);
+    if (!mid) return;
     const name = row.dataset.name || "";
     const text = (row.querySelector(".msg-text") || {}).textContent || "";
     const menu = document.createElement("div");
@@ -3837,7 +3878,7 @@
     menu.setAttribute("role", "menu");
     const pinBtn = document.createElement("button");
     pinBtn.type = "button";
-    const pinned = (pinnedCache.get(channel) || new Set()).has(mid) || row.classList.contains("is-pinned");
+    const pinned = (pinnedCache.get(channel) || new Set()).has(mid);
     pinBtn.textContent = pinned ? "Sabitlemeyi Kaldır" : "Mesajı Sabitle";
     pinBtn.addEventListener("click", async () => {
       closeMsgCtxMenu();

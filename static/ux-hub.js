@@ -120,6 +120,12 @@
   const LOCAL_PINS = "bcd-pins";
   let openPopId = "";
 
+  function validPinMid(value) {
+    const mid = String(value == null ? "" : value).trim();
+    if (!mid || mid === "null" || mid === "undefined" || mid === "none") return "";
+    return mid;
+  }
+
   function closePops(except) {
     document.querySelectorAll(".stage-pop").forEach((node) => {
       if (except && node === except) return;
@@ -313,6 +319,7 @@
     } catch (_) {
       try { pins = (JSON.parse(localStorage.getItem(LOCAL_PINS) || "{}")[channel]) || []; } catch (e) { pins = []; }
     }
+    pins = (pins || []).filter((pin) => validPinMid(pin && (pin.mid || pin.id)));
     list.replaceChildren();
     if (!pins.length) {
       list.appendChild(Object.assign(document.createElement("p"), {
@@ -370,28 +377,32 @@
   }
 
   async function togglePinMessage(msg) {
-    if (!msg || !msg.mid) return;
-    const channel = msg.channel || currentChannel();
+    const mid = validPinMid(msg && (msg.mid || msg.id || msg.message_id));
+    if (!mid) {
+      toast("Bu mesaj sabitlenemez (kimlik yok).", "error");
+      return;
+    }
+    const channel = (msg && msg.channel) || currentChannel();
     try {
       const body = await api("/api/channel-meta/" + encodeURIComponent(channel) + "/pins");
-      const pinned = (body.pins || []).some((row) => row.mid === msg.mid);
+      const pinned = (body.pins || []).some((row) => validPinMid(row.mid) === mid);
       if (pinned) {
-        await api("/api/channel-meta/" + encodeURIComponent(channel) + "/pins/" + encodeURIComponent(msg.mid), { method: "DELETE" });
+        await api("/api/channel-meta/" + encodeURIComponent(channel) + "/pins/" + encodeURIComponent(mid), { method: "DELETE" });
         toast("Sabitleme kaldırıldı.");
       } else {
         await api("/api/channel-meta/" + encodeURIComponent(channel) + "/pins", {
           method: "POST",
-          body: { mid: msg.mid, text: msg.text || "", name: msg.name || "", at: msg.at || "" },
+          body: { mid, text: msg.text || "", name: msg.name || "", at: msg.at || "" },
         });
         toast("Mesaj sabitlendi.", "success");
       }
     } catch (_) {
       const map = JSON.parse(localStorage.getItem(LOCAL_PINS) || "{}");
-      const rows = map[channel] || [];
-      const exists = rows.some((row) => row.mid === msg.mid);
+      const rows = (map[channel] || []).filter((row) => validPinMid(row && row.mid));
+      const exists = rows.some((row) => validPinMid(row.mid) === mid);
       map[channel] = exists
-        ? rows.filter((row) => row.mid !== msg.mid)
-        : [{ mid: msg.mid, text: msg.text || "", name: msg.name || "", at: msg.at || "" }, ...rows];
+        ? rows.filter((row) => validPinMid(row.mid) !== mid)
+        : [{ mid, text: msg.text || "", name: msg.name || "", at: msg.at || "" }, ...rows];
       localStorage.setItem(LOCAL_PINS, JSON.stringify(map));
       toast(exists ? "Sabitleme kaldırıldı." : "Mesaj sabitlendi.", exists ? "info" : "success");
     }

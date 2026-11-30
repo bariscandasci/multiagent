@@ -42,16 +42,22 @@ def _username(request: Request) -> str:
 
 @router.get("/{channel}/pins")
 async def get_pins(channel: str) -> dict:
-    return {"pins": store.list_pins(channel)}
+    # Boş / geçersiz mid kayıtları store.list_pins içinde elenir.
+    pins = store.list_pins(channel)
+    ids = [str(row.get("mid")) for row in pins if str(row.get("mid") or "").strip()]
+    return {"pins": pins, "pinnedMessageIds": ids}
 
 
 @router.post("/{channel}/pins")
 async def add_pin(channel: str, body: PinBody, request: Request) -> dict:
+    mid = str(body.mid or "").strip()
+    if not mid or mid.lower() in {"null", "undefined", "none"}:
+        raise HTTPException(status_code=400, detail="Geçerli mesaj kimliği gerekli.")
     try:
         pins = store.pin_message(channel, body.model_dump(), _username(request))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return {"pins": pins}
+    return {"pins": pins, "pinnedMessageIds": [str(row.get("mid")) for row in pins if str(row.get("mid") or "").strip()]}
 
 
 @router.delete("/{channel}/pins/{mid}")
