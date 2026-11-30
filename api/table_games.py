@@ -358,12 +358,17 @@ class TableGames:
         if action == "add_bot":
             return self._add_bot(table)
         if action == "start":
+            if table["phase"] == "play":
+                # El zaten sürüyor: yeniden dağıtma, mevcut durumu geri ver.
+                return {"type": "game", "action": "state", "table_id": table_id, "state": self.public_state(table_id, peer_id), "_direct": True}
             secs = payload.get("turn_seconds") or payload.get("timer")
             if secs is not None:
                 try:
                     table["turn_seconds"] = max(5, min(120, int(secs)))
                 except (TypeError, ValueError):
                     pass
+            if payload.get("fill_bots") and self._seat_of(table, peer_id) >= 0:
+                self._fill_bots(table)
             return self._start(table, peer_id)
         if action == "move":
             event = self._move(table, peer_id, payload)
@@ -418,7 +423,9 @@ class TableGames:
                 event = self._add_bot(table)
             else:
                 if table["phase"] == "play":
-                    return fail("El devam ediyor.")
+                    return self._fan(table, {"type": "game", "action": "state", "table_id": tid})
+                if payload.get("fill_bots") and self._seat_of(table, peer_id) >= 0:
+                    self._fill_bots(table)
                 event = self._start(table, peer_id)
             return self._fan(table, event)
         if self._seat_of(table, peer_id) < 0:
@@ -489,9 +496,22 @@ class TableGames:
     def _filled_indices(self, table: dict[str, Any]) -> list[int]:
         return [index for index, seat in enumerate(table["players"]) if seat]
 
+    def _reclaim_stale(self, table: dict[str, Any], peer_id: str, peer: dict[str, Any]) -> None:
+        """Önceki oturumdan kalmış el (aynı hesabın eski bağlantısı ya da yalnız botlar) sürüyorsa temiz başlar.
+
+        Başka bir insan oyuncu varsa dokunulmaz."""
+        if table["phase"] != "play" or self._seat_of(table, peer_id) >= 0:
+            return
+        uid = str(peer.get("user_id") or "")
+        humans = [seat for seat in table["players"] if seat and not seat.get("bot")]
+        if all(uid and str(human.get("user_id") or "") == uid for human in humans):
+            self._reset_lobby(table)
+            table["players"] = [None] * table["seats"]
+
     def _join(self, table: dict[str, Any], peer_id: str, peer: dict[str, Any], seat: int) -> dict[str, Any]:
         if self._seat_of(table, peer_id) >= 0:
             return {"type": "game", "action": "state", "table_id": table["id"], "state": self.public_state(table["id"], peer_id)}
+        self._reclaim_stale(table, peer_id, peer)
         if table["phase"] not in {"lobby", "ended"}:
             return {"type": "game", "error": "El devam ederken katılınamaz.", "_direct": True}
         if table["phase"] == "ended":
@@ -506,6 +526,7 @@ class TableGames:
             "name": peer.get("name") or "Oyuncu",
             "bot": False,
             "avatar": peer.get("avatar") or "",
+            "user_id": str(peer.get("user_id") or ""),
         }
         table["updated_at"] = _now()
         return {"type": "game", "action": "joined", "table_id": table["id"], "state": self.public_state(table["id"], peer_id)}
@@ -520,11 +541,7 @@ class TableGames:
         table["updated_at"] = _now()
         return {"type": "game", "action": "left", "table_id": table["id"], "state": self.public_state(table["id"], peer_id)}
 
-    def _add_bot(self, table: dict[str, Any]) -> dict[str, Any]:
-        if table["phase"] not in {"lobby", "ended"}:
-            return {"type": "game", "error": "El sırasında bot eklenemez.", "_direct": True}
-        if table["phase"] == "ended":
-            self._reset_lobby(table)
+    def _seat_bot(self, table: dict[str, Any]) -> bool:
         for index, seat in enumerate(table["players"]):
             if seat is None:
                 names = ("Kyron", "Daria", "Pofu", "Umay")
@@ -535,7 +552,26 @@ class TableGames:
                     "avatar": "",
                 }
                 table["updated_at"] = _now()
-                return {"type": "game", "action": "bot", "table_id": table["id"], "state": self.public_state(table["id"])}
+                return True
+        return False
+
+    def _fill_bots(self, table: dict[str, Any]) -> None:
+        """El başlamadan ÖNCE boş koltukları botla doldurur (oyun 'play' olduktan sonra bot eklenemez)."""
+        if table["phase"] == "ended":
+            self._reset_lobby(table)
+        if table["phase"] != "lobby":
+            return
+        while self._seat_bot(table):
+            pass
+
+    def _add_bot(self, table: dict[str, Any]) -> dict[str, Any]:
+        if table["phase"] == "play":
+            # El sürerken bot eklenmez; istek sessizce yok sayılır (hata göstergesi / arayüz kilidi yok).
+            return {"type": "game", "action": "state", "table_id": table["id"], "state": self.public_state(table["id"]), "_direct": True}
+        if table["phase"] == "ended":
+            self._reset_lobby(table)
+        if self._seat_bot(table):
+            return {"type": "game", "action": "bot", "table_id": table["id"], "state": self.public_state(table["id"])}
         return {"type": "game", "error": "Boş koltuk yok.", "_direct": True}
 
     def _reset_lobby(self, table: dict[str, Any]) -> None:
@@ -744,6 +780,13 @@ class TableGames:
     def _move(self, table: dict[str, Any], peer_id: str, payload: dict[str, Any]) -> dict[str, Any] | None:
         if table["phase"] != "play":
             return {"type": "game", "error": "El henüz başlamadı.", "_direct": True}
+        if (
+            table["kind"] == "okey"
+            and str(payload.get("step") or "") in {"arrange", "auto_arrange"}
+            and self._seat_of(table, peer_id) >= 0
+        ):
+            # Istaka düzeni sıra beklemez; taşlar yalnız yer değiştirir (kaybolmaz, çoğalmaz).
+            return self._move_okey(table, peer_id, payload)
         current = self._current_player(table)
         if not current or current["id"] != peer_id:
             return {"type": "game", "error": "Sıra sizde değil.", "_direct": True}

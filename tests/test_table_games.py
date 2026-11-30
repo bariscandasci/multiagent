@@ -560,3 +560,68 @@ def test_classic_okey_finish_reveals_winner_hand():
     shown = [t["id"] for g in reveal["groups"] for t in g]
     assert sorted(shown) == sorted(t["id"] for t in table["hands"][human])  # her taş bir kez, masada görünür
     assert all(len(g) >= 3 for g in reveal["groups"] if len(g) > 1)
+
+
+def _peer_u(name: str, uid: str) -> dict:
+    return {"name": name, "avatar": "", "user_id": uid}
+
+
+def test_setup_fill_bots_and_start_in_one_request_for_both_modes():
+    for kind in ("okey", "okey101"):
+        games = reset_table_games(bot_delay=0.0)
+        table = games.tables[kind]
+        games.handle("p1", _peer_u("Ali", "ali"), {"action": "join", "table_id": kind})
+        event = games.handle("p1", _peer_u("Ali", "ali"), {"action": "start", "table_id": kind, "fill_bots": True})
+        assert not (event or {}).get("error"), (kind, event)
+        assert table["phase"] == "play" and all(table["players"])
+        assert sum(1 for s in table["players"] if s and s.get("bot")) == 3
+        # El sürerken bot ekleme isteği hata vermez ve hiçbir şeyi değiştirmez.
+        again = games.handle("p1", _peer_u("Ali", "ali"), {"action": "add_bot", "table_id": kind})
+        assert not (again or {}).get("error")
+        assert table["phase"] == "play" and sum(1 for s in table["players"] if s) == 4
+
+
+def test_start_does_not_redeal_a_running_hand():
+    games, table, human = _start_okey("okey", bots=3)
+    tiles = [t["id"] for t in table["hands"][human]]
+    event = games.handle(human, _peer("Ali"), {"action": "start", "table_id": "okey", "fill_bots": True})
+    assert not (event or {}).get("error")
+    assert [t["id"] for t in table["hands"][human]] == tiles
+
+
+def test_stale_game_of_same_account_is_reclaimed_on_new_setup():
+    for kind in ("okey", "okey101"):
+        games = reset_table_games(bot_delay=0.0)
+        table = games.tables[kind]
+        games.handle("old-conn", _peer_u("Ali", "ali"), {"action": "join", "table_id": kind})
+        games.handle("old-conn", _peer_u("Ali", "ali"), {"action": "start", "table_id": kind, "fill_bots": True})
+        assert table["phase"] == "play"
+        # Aynı hesap yeni bağlantıyla yeniden kurar: eski (takılı) el temizlenir ve yeni el başlar.
+        games.handle("new-conn", _peer_u("Ali", "ali"), {"action": "join", "table_id": kind})
+        event = games.handle("new-conn", _peer_u("Ali", "ali"), {"action": "start", "table_id": kind, "fill_bots": True})
+        assert not (event or {}).get("error"), (kind, event)
+        assert table["phase"] == "play"
+        assert [s["id"] for s in table["players"] if s and not s.get("bot")] == ["new-conn"]
+        # Başka bir hesabın aktif eline dokunulmaz.
+        other = games.handle("intruder", _peer_u("Veli", "veli"), {"action": "join", "table_id": kind})
+        assert (other or {}).get("error")
+
+
+def test_classic_okey_rack_can_be_rearranged_off_turn():
+    games, table, human = _start_okey("okey", bots=3)
+    # Sıra insanda olmayabilir: sırayı bota ver.
+    table["turn"] = next(i for i, s in enumerate(table["players"]) if s and s.get("bot"))
+    before = sorted(t["id"] for t in table["hands"][human])
+    rack = list(table["secret"]["racks"][human])
+    first = next(i for i, v in enumerate(rack) if v)
+    second = next(i for i, v in enumerate(rack) if v and i != first)
+    rack[first], rack[second] = rack[second], rack[first]
+    event = games.handle(human, _peer("Ali"), {"action": "move", "table_id": "okey", "step": "arrange", "slots": rack})
+    assert not (event or {}).get("error")
+    after = sorted(t["id"] for t in table["hands"][human])
+    assert after == before  # taş kaybolmadı, çoğalmadı
+    assert table["secret"]["racks"][human][first] == rack[first]
+    # Sıra dışı çekme / atma hâlâ yasak
+    table["turn"] = next(i for i, s in enumerate(table["players"]) if s and s.get("bot"))
+    bad = games.handle(human, _peer("Ali"), {"action": "move", "table_id": "okey", "step": "draw_stock"})
+    assert (bad or {}).get("error")
