@@ -32,10 +32,21 @@ def WILD(i: int = 0) -> dict:  # gerçek okey (K5)
 # ---------------------------------------------------------------- kurallar
 
 
-def test_run_rules_wrap_only_12_13_1():
-    assert o.run_fit([T("M", 12), T("M", 13), T("M", 1)], OKEY)[0] == 26
+def test_okey101_run_never_wraps_12_13_1():
+    # Okey 101: "1" yalnız serinin başında; 12-13-1 ve 13-1-2 geçersiz.
+    assert o.run_fit([T("M", 12), T("M", 13), T("M", 1)], OKEY) is None
     assert o.run_fit([T("M", 13), T("M", 1), T("M", 2)], OKEY) is None
-    assert o.run_fit([T("M", 11), T("M", 12), T("M", 13), T("M", 1)], OKEY)[0] == 37
+    assert o.run_fit([T("M", 11), T("M", 12), T("M", 13), T("M", 1)], OKEY) is None
+    assert o.classify([T("M", 12), T("M", 13), T("M", 1)], OKEY) is None
+    # Joker 12-13-1'i de tamamlayamaz: 12-joker-1 ve 13-1-joker reddedilir; 1-joker-3 serbest.
+    assert o.run_fit([T("M", 12), WILD(), T("M", 1)], OKEY) is None
+    assert o.run_fit([T("M", 1), WILD(), T("M", 3)], OKEY)[0] == 6
+    # Klasik okey kuralı (wrap=True) hâlâ erişilebilir; 101 yolu bunu kullanmaz.
+    assert o.run_fit([T("M", 12), T("M", 13), T("M", 1)], OKEY, wrap=True)[0] == 26
+    assert o.run_fit([T("M", 13), T("M", 1), T("M", 2)], OKEY, wrap=True) is None
+
+
+def test_run_rules_basic():
     assert o.run_fit([T("M", 1), T("M", 2), T("M", 3)], OKEY)[0] == 6
     assert o.run_fit([T("M", 3), T("S", 4), T("M", 5)], OKEY) is None  # renk karışık
     assert o.run_fit([T("M", 3), T("M", 4)], OKEY) is None  # kısa
@@ -87,8 +98,8 @@ def test_rack_badges_only_for_valid_melds():
     )
     ev = o.evaluate_rack(slots, OKEY)
     scores = {tuple(m["ids"]): m["score"] for m in ev["melds"]}
-    assert scores == {("M3-0", "M4-0", "M5-0"): 12, ("S13-0", "S1-0", "S12-0"): 26}  # 13-1-2 geçersiz, 12-13-1 geçerli
-    assert ev["pair_count"] == 1 and ev["score"] == 38 and not ev["can_open"]
+    assert scores == {("M3-0", "M4-0", "M5-0"): 12}  # 13-1-2 ve 12-13-1 Okey 101'de geçersiz
+    assert ev["pair_count"] == 1 and ev["score"] == 12 and not ev["can_open"]
 
 
 def test_rack_rows_are_independent_blocks():
@@ -143,7 +154,30 @@ def test_best_melds_random_hands_are_valid_disjoint_and_fast():
 def test_best_melds_finds_known_partition():
     hand = [T("M", 1), T("M", 2), T("M", 3), T("S", 7), T("L", 7), T("K", 7), T("S", 12), T("S", 13), T("S", 1), T("L", 2)]
     plan = o.best_melds(hand, OKEY)
-    assert plan["score"] == 6 + 21 + 26 and len(plan["groups"]) == 3 and [t["id"] for t in plan["rest"]] == ["L2-0"]
+    # S12-S13-S1 Okey 101'de per değildir: 1-2-3 ve 7'li set kalır.
+    assert plan["score"] == 6 + 21 and len(plan["groups"]) == 2
+    assert sorted(t["id"] for t in plan["rest"]) == ["L2-0", "S1-0", "S12-0", "S13-0"]
+
+
+def test_two_real_okeys_are_independent_wilds():
+    hand = [T("M", 4), WILD(0), WILD(1)]
+    assert o.classify(hand, OKEY) is not None                 # 4 + iki joker (set / seri)
+    assert o.classify([T("M", 4), T("S", 4), WILD(0)], OKEY)["kind"] == "set"
+    assert o.classify([WILD(0), WILD(1)], OKEY)["kind"] == "pair"
+    # Aynı perin iki ucunda ve iki ayrı perde birer joker
+    assert o.run_fit([WILD(0), T("M", 6), T("M", 7), WILD(1)], OKEY)[0] == 6 + 7 + 8 + 9  # iki joker de kullanılır; en yüksek puanlı yerleşim
+    plan = o.best_melds([T("M", 3), T("M", 4), WILD(0), T("S", 9), T("L", 9), WILD(1)], OKEY)
+    assert len(plan["groups"]) == 2 and not plan["rest"]
+
+
+def test_fake_okey_is_a_plain_tile_not_a_wild():
+    fake = {"id": "J0", "c": "J", "v": 0, "joker": True}
+    assert not o.is_wild(fake, OKEY)
+    assert o.face(fake, OKEY) == ("K", 5)                    # gerçek okeyin yüzünü taşır
+    assert o.run_fit([T("K", 4), fake, T("K", 6)], OKEY)[0] == 15
+    assert o.classify([fake, T("M", 5), T("S", 5)], OKEY)["kind"] == "set"
+    # Sahte okey bir boşluğu "joker gibi" dolduramaz: M3 _ M5 ortasına konan sahte (K5) renk uyuşmaz.
+    assert o.run_fit([T("M", 3), fake, T("M", 5)], OKEY) is None
 
 
 def test_auto_slots_keep_one_gap_and_every_tile_once():
@@ -152,7 +186,7 @@ def test_auto_slots_keep_one_gap_and_every_tile_once():
     assert len(slots) == 30 and sorted(i for i in slots if i) == sorted(t["id"] for t in hand)
     by_id = {t["id"]: t for t in hand}
     ev = o.evaluate_rack([by_id.get(i) if i else None for i in slots], OKEY)
-    assert len(ev["melds"]) == 3
+    assert len(ev["melds"]) == 2  # S12-S13-S1 Okey 101'de per değildir
     first = slots.index("M1-0")
     assert slots[first + 3] is None  # per sonrası 1 boş yuva
     pair_hand = [T("M", 4), T("M", 4, 1), T("S", 9), T("S", 9, 1), T("L", 1), T("L", 1, 1), T("K", 2)]

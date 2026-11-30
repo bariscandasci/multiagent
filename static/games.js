@@ -97,6 +97,7 @@
     '    <button type="button" id="t3d-leave">Masadan Kalk</button>',
     "  </div>",
     "</div>",
+    '<div id="okey-reveal" class="okey-reveal" hidden aria-live="polite"></div>',
     '<div id="game-flash" class="game-flash" hidden></div>',
     '<div id="okey-drag-ghost" class="okey-drag-ghost hidden" hidden></div>',
   ].join("");
@@ -355,6 +356,38 @@
       + '<span class="okey-dimple" aria-hidden="true"></span>'
       + label
       + "</div>";
+  }
+
+  // Düz Okey: el bitince kazananın perleri / çiftleri masa ortasında dizili açılır.
+  function paintReveal(state) {
+    const box = document.getElementById("okey-reveal");
+    if (!box) return;
+    const info = state && state.kind === "okey" && state.phase === "ended" && state.public ? state.public.revealed : null;
+    if (!info || !Array.isArray(info.groups) || !info.groups.length) {
+      box.hidden = true;
+      box.replaceChildren();
+      return;
+    }
+    box.replaceChildren();
+    const title = document.createElement("p");
+    title.className = "okey-reveal-title";
+    title.textContent = (info.name || "Oyuncu") + (info.pairs ? " çiftle bitirdi" : " eli bitirdi");
+    const rows = document.createElement("div");
+    rows.className = "okey-reveal-rows";
+    info.groups.forEach((group) => {
+      const row = document.createElement("div");
+      row.className = "okey-reveal-group";
+      row.innerHTML = group.map(tileHtml).join("");
+      rows.appendChild(row);
+    });
+    const close = document.createElement("button");
+    close.type = "button";
+    close.className = "okey-reveal-close";
+    close.setAttribute("aria-label", "Kapat");
+    close.textContent = "×";
+    close.addEventListener("click", () => { box.hidden = true; });
+    box.append(close, title, rows);
+    box.hidden = false;
   }
 
   function firstEmptySlot() {
@@ -977,8 +1010,10 @@
     playTileClick();
   }
 
+  // Yalnız gerçek okey joker gibi davranır (elde en fazla 2 tane; her biri bağımsız). Sahte okey (joker:true)
+  // okeyin yüzünü taşıyan sıradan taştır; jokerin yerine geçmez.
   function isWild(tile, okey) {
-    return Boolean(tile.joker || (tile.c === okey.c && tile.v === okey.v));
+    return Boolean(!tile.joker && tile.c === okey.c && tile.v === okey.v);
   }
 
   function groupPairsLocal(tiles, okey) {
@@ -1290,6 +1325,7 @@
     }
     if (isOkeyKind(state) && (state.phase === "play" || state.phase === "ended")) {
       if (state.phase === "ended") showFlash((state.log || []).slice(-1)[0] || "El bitti");
+      paintReveal(state);
       if (state.phase === "play") {
         paintOkeyBoard();
         return;
@@ -1424,6 +1460,7 @@
   }
 
   function leavePlay() {
+    paintReveal(null);
     disableRackMode();
     disableT3d();
     if (window.bcdOkey101) window.bcdOkey101.close();
@@ -1567,6 +1604,7 @@
         if (isOkeyKind(payload.state) && payload.state.phase === "ended") {
           showFlash((payload.state.log || []).slice(-1)[0] || "El bitti");
         }
+        if (payload.state) paintReveal(payload.state);
         // Yeni çekilen taş için ses
         if (isOkeyKind(payload.state) && payload.state.phase === "play") {
           const sig = (payload.state.hand || []).map((t) => t.id).join(",");

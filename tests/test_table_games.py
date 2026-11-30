@@ -9,6 +9,7 @@ from api.table_games import (
     _empty_rack,
     _hand_can_finish_okey,
     _hand_is_pairs_finish,
+    _can_partition_melds,
     _is_meld,
     _is_run,
     _is_set,
@@ -117,7 +118,7 @@ def test_set_and_joker_meld():
     group = [
         _normalize_tile({"id": "1", "c": "K", "v": 4, "joker": False}, okey),
         _normalize_tile({"id": "2", "c": "M", "v": 4, "joker": False}, okey),
-        _normalize_tile({"id": "J0", "c": "J", "v": 0, "joker": True}, okey),
+        _normalize_tile({"id": "K7-0", "c": "K", "v": 7, "joker": False}, okey),  # gerçek okey = joker
     ]
     assert _is_set(group)
     assert _is_meld(group)
@@ -132,26 +133,26 @@ def test_hand_seven_pairs_and_finish():
     assert _hand_is_pairs_finish(hand, okey)
 
 
-def test_fake_okey_acts_as_joker_in_set():
+def test_fake_okey_is_not_a_joker_but_real_okey_is():
     okey = {"c": "K", "v": 8}
     fake = _normalize_tile({"id": "J0", "c": "J", "v": 0, "joker": True}, okey)
-    assert fake.get("wild")
+    assert not fake.get("wild")  # sahte okey sıradan taş: yalnız okeyin yüzünü taşır
     assert fake["c"] == "K" and fake["v"] == 8
     real = _normalize_tile({"id": "K8-0", "c": "K", "v": 8, "joker": False}, okey)
     assert real.get("wild")
-    group = [
+    two_colors = [
         _normalize_tile({"id": "1", "c": "M", "v": 5, "joker": False}, okey),
         _normalize_tile({"id": "2", "c": "S", "v": 5, "joker": False}, okey),
-        fake,
     ]
-    assert _is_set(group)
+    assert _is_set(two_colors + [real])
+    assert not _is_set(two_colors + [fake])  # K8 5'lerle set olmaz
 
 
 def test_joker_run_and_pairs_with_wild():
     okey = {"c": "L", "v": 2}
     run = [
         _normalize_tile({"id": "a", "c": "M", "v": 4, "joker": False}, okey),
-        _normalize_tile({"id": "J0", "c": "J", "v": 0, "joker": True}, okey),
+        _normalize_tile({"id": "L2-0", "c": "L", "v": 2, "joker": False}, okey),  # gerçek okey
         _normalize_tile({"id": "c", "c": "M", "v": 6, "joker": False}, okey),
     ]
     assert _is_run(run)
@@ -160,7 +161,7 @@ def test_joker_run_and_pairs_with_wild():
     for i, (c, v) in enumerate(pairs):
         hand.append({"id": f"{c}{v}-{i}", "c": c, "v": v, "joker": False})
     hand.append({"id": "S11-0", "c": "S", "v": 11, "joker": False})
-    hand.append({"id": "J1", "c": "J", "v": 0, "joker": True})
+    hand.append({"id": "L2-1", "c": "L", "v": 2, "joker": False})  # gerçek okey teki tamamlar
     assert _hand_is_pairs_finish(hand, okey)
 
 
@@ -507,3 +508,55 @@ def test_pisti_scoring_rules():
     games._score_pisti(table)
     # As1 + Vale1 + Karo10=3 + Sinek2=2 + pişti10 + most cards +3 = 20
     assert table["scores"]["h1"] == 1 + 1 + 3 + 2 + 10 + 3
+
+
+def _norm(tiles, okey):
+    return [_normalize_tile(t, okey) for t in tiles]
+
+
+def test_classic_okey_two_real_okeys_are_independent_wilds():
+    okey = {"c": "K", "v": 5}
+    real = [
+        {"id": "K5-0", "c": "K", "v": 5, "joker": False},
+        {"id": "K5-1", "c": "K", "v": 5, "joker": False},
+    ]
+    assert all(t["wild"] for t in _norm(real, okey))
+    # Aynı perin iki ucunda
+    run = _norm([real[0], {"id": "a", "c": "M", "v": 6, "joker": False}, {"id": "b", "c": "M", "v": 7, "joker": False}, real[1]], okey)
+    assert _is_run(run)
+    # Biri 12-13-1'de, 12 ve 1 arasındaki 13 yerine geçer
+    wrap = _norm([{"id": "a", "c": "M", "v": 12, "joker": False}, real[0], {"id": "b", "c": "M", "v": 1, "joker": False}], okey)
+    assert _is_run(wrap)
+    # Aynı elde iki ayrı perde birer joker
+    hand = _norm(
+        [
+            real[0], {"id": "a", "c": "M", "v": 3, "joker": False}, {"id": "b", "c": "M", "v": 4, "joker": False},
+            real[1], {"id": "c", "c": "S", "v": 9, "joker": False}, {"id": "d", "c": "L", "v": 9, "joker": False},
+        ],
+        okey,
+    )
+    assert _can_partition_melds(hand)
+
+
+def test_classic_okey_fake_okey_is_plain_tile_with_okey_face():
+    okey = {"c": "K", "v": 5}
+    fake = _normalize_tile({"id": "J0", "c": "J", "v": 0, "joker": True}, okey)
+    assert fake["wild"] is False and (fake["c"], fake["v"]) == ("K", 5)
+    run = _norm([{"id": "a", "c": "K", "v": 4, "joker": False}, {"id": "J0", "c": "J", "v": 0, "joker": True}, {"id": "b", "c": "K", "v": 6, "joker": False}], okey)
+    assert _is_run(run)
+    # Sahte okey boşluk dolduramaz: K3 _ K5 içine konan sahte okey K5'tir, ardışık değil
+    bad = _norm([{"id": "a", "c": "K", "v": 3, "joker": False}, {"id": "J0", "c": "J", "v": 0, "joker": True}, {"id": "b", "c": "K", "v": 7, "joker": False}], okey)
+    assert not _is_run(bad)
+
+
+def test_classic_okey_finish_reveals_winner_hand():
+    games, table, human = _start_okey("okey", bots=3)
+    tiles = lambda spec: [{"id": f"{c}{v}-{i}", "c": c, "v": v, "joker": False} for i, (c, v) in enumerate(spec)]
+    table["hands"][human] = tiles([("M", 3), ("M", 4), ("M", 5), ("S", 9), ("L", 9), ("K", 9),
+                                   ("M", 12), ("M", 13), ("M", 1), ("S", 6), ("S", 7), ("S", 8), ("L", 2), ("L", 3)])
+    games._finish_okey(table, human)
+    reveal = table["public"]["revealed"]
+    assert reveal["id"] == human and reveal["name"] == "Ali" and not reveal["pairs"]
+    shown = [t["id"] for g in reveal["groups"] for t in g]
+    assert sorted(shown) == sorted(t["id"] for t in table["hands"][human])  # her taş bir kez, masada görünür
+    assert all(len(g) >= 3 for g in reveal["groups"] if len(g) > 1)

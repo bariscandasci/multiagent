@@ -228,7 +228,9 @@
     '  <div id="o101-flash" class="o101-flash" hidden></div>',
     "</div>",
   ].join("");
-  document.body.appendChild(root);
+  // Katman yalnız 3D sahne kapsayıcısının içinde yaşar (absolute inset-0): başka bir kanala / sunucuya / DM'ye
+  // geçilince #view-office ile birlikte gizlenir, odaya dönünce oyun kaldığı yerden görünür.
+  (document.getElementById("office-floor") || document.body).appendChild(root);
 
   // ------------------------------------------------------------------ çizim: köşeler, orta, açılan perler
 

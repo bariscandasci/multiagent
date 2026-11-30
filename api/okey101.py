@@ -89,10 +89,11 @@ def _tile_key(tile: dict[str, Any]) -> tuple[int, int]:
 # ---------------------------------------------------------------- per tanıma
 
 
-def run_fit(group: list[dict[str, Any]], okey: dict[str, Any]) -> tuple[int, int, int] | None:
+def run_fit(group: list[dict[str, Any]], okey: dict[str, Any], wrap: bool = False) -> tuple[int, int, int] | None:
     """Seri ise (puan, başlangıç konumu, bitiş konumu); değilse None.
 
-    Konum 1..14: 14, "1" taşının 13'ten sonraki yeridir (12-13-1). 13-1-2 gibi dönüş yoktur.
+    Okey 101'de "1" yalnız serinin başında kullanılır (1-2-3); 12-13-1 ve 13-1-2 geçersizdir.
+    wrap=True (klasik okey kuralı): konum 14, "1" taşının 13'ten sonraki yeridir (12-13-1).
     Jokerler boşlukları doldurur ya da uçlara eklenir; en yüksek puanlı yerleşim seçilir.
     """
     n = len(group)
@@ -112,7 +113,7 @@ def run_fit(group: list[dict[str, Any]], okey: dict[str, Any]) -> tuple[int, int
     if len(set(values)) != len(values):
         return None
     options = [values]
-    if 1 in values:
+    if wrap and 1 in values:
         options.append([14 if v == 1 else v for v in values])
     best: tuple[int, int, int] | None = None
     for positions in options:
@@ -123,7 +124,7 @@ def run_fit(group: list[dict[str, Any]], okey: dict[str, Any]) -> tuple[int, int
         spare = wilds - gaps
         for left in range(spare + 1):
             start, end = lo - left, hi + (spare - left)
-            if start < 1 or end > 14 or (start == 1 and end == 14) or end - start + 1 != n:
+            if start < 1 or end > (14 if wrap else 13) or (start == 1 and end == 14) or end - start + 1 != n:
                 continue
             score = sum(q if q <= 13 else 1 for q in range(start, end + 1))
             if best is None or score > best[0]:
@@ -249,7 +250,7 @@ def evaluate_rack(slots: list[Any], okey: dict[str, Any]) -> dict[str, Any]:
 # ---------------------------------------------------------------- çözücü (en iyi per bölümü)
 
 
-def best_melds(hand: list[dict[str, Any]], okey: dict[str, Any], objective: str = "score") -> dict[str, Any]:
+def best_melds(hand: list[dict[str, Any]], okey: dict[str, Any], objective: str = "score", wrap: bool = False) -> dict[str, Any]:
     """Elden ayrık perlerin en iyi seçimi. objective: "score" (puan, sonra taş) ya da "cover" (taş, sonra puan).
 
     Dönüş: {"score", "covered", "groups": [[taş,...]], "rest": [taş,...]}.
@@ -302,10 +303,11 @@ def best_melds(hand: list[dict[str, Any]], okey: dict[str, Any], objective: str 
                         best_rank = rank(score, covered)
                         best = ((score, covered), (("set", tuple(spent.items()), use_w),) + sub_groups)
         # 3) aynı renk seri
-        anchors = [value] + ([14] if value == 1 else [])
+        anchors = [value] + ([14] if wrap and value == 1 else [])
+        top = 14 if wrap else 13
         for anchor in anchors:
             for start in range(max(1, anchor - 12), anchor + 1):
-                for end in range(max(start + 2, anchor), min(14, start + 12) + 1):
+                for end in range(max(start + 2, anchor), min(top, start + 12) + 1):
                     if start == 1 and end == 14:
                         continue
                     spent = {}
