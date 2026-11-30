@@ -511,7 +511,13 @@
     const labelText = channel.is_temp_generator && !String(channel.label || "").includes("➕")
       ? ("➕ " + (channel.label || "Özel Oda Oluştur"))
       : channel.label;
-    if (pinned) button.append(el("span", "ch-pin-mark", "📌"));
+    if (pinned) {
+      const pin = el("span", "ch-pin-mark");
+      pin.setAttribute("aria-hidden", "true");
+      pin.title = "Sabitlenmiş kanal";
+      pin.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.5 4.5l3 3-2.2 2.2 3.4 6.1-1.7 1.7-6.1-3.4-2.2 2.2-3-3 8.8-8.8zm-9.2 9.9l-1.8 4.6 4.6-1.8 3.3-3.3-2.8-2.8-3.3 3.3z"/></svg>';
+      button.append(pin);
+    }
     button.append(el("span", "ch-name", labelText));
     if (window.bcdEnsureChannelIcon) window.bcdEnsureChannelIcon(button, kind === "voice" ? "voice" : "text", channel);
     else if (window.bcdTopics && window.bcdTopics.channelIcon) {

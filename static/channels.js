@@ -143,7 +143,7 @@
   menu.hidden = true;
   menu.setAttribute("role", "menu");
   menu.innerHTML =
-    '<button type="button" role="menuitem" data-act="pin"><span>📌</span><span data-pin-label>Kanala sabitle</span></button>' +
+    '<button type="button" role="menuitem" data-act="pin"><span class="ch-menu-pin" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M16.5 4.5l3 3-2.2 2.2 3.4 6.1-1.7 1.7-6.1-3.4-2.2 2.2-3-3 8.8-8.8zm-9.2 9.9l-1.8 4.6 4.6-1.8 3.3-3.3-2.8-2.8-3.3 3.3z"/></svg></span><span data-pin-label>Kanala sabitle</span></button>' +
     '<button type="button" role="menuitem" data-act="lock"><span data-lock-ico>' + ICON_LOCK + '</span><span data-lock-label>Odayı Kilitle</span></button>' +
     '<button type="button" role="menuitem" data-act="access">' + ICON_GEAR + "<span>Kanal İzinleri</span></button>" +
     '<button type="button" role="menuitem" data-act="edit">' + ICON_EDIT + "<span>Kanal Adını Düzenle</span></button>" +
