@@ -60,7 +60,45 @@
   }
 
   // ================= Profil Süsleri =================
-  const SLOT_LABEL = { frame: "Avatar Çerçevesi", plate: "İsim Plakası", effect: "Profil Efekti" };
+  const SLOT_LABEL = { frame: "Avatar çerçevesi", plate: "İsim plakası", effect: "Profil efekti" };
+  const SLOT_HINT = {
+    frame: "Avatarınızın çevresinde yaratıcı bir çerçeve.",
+    plate: "Üye listelerinde ve mesajlarda adınızın arkasındaki arka plan.",
+    effect: "Profil kartınızın üzerinde oynayan bir animasyon.",
+  };
+
+  const COSMETIC_ART = {
+    none: '<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="18" fill="none" stroke="currentColor" stroke-width="3"/><path d="M20 20l24 24" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>',
+    "gece-taci": '<svg viewBox="0 0 96 96" aria-hidden="true"><defs><linearGradient id="gt-gold" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f6e27a"/><stop offset="1" stop-color="#c9a23f"/></linearGradient><linearGradient id="gt-gem" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#c4b5fd"/><stop offset="1" stop-color="#7c3aed"/></linearGradient></defs><circle cx="48" cy="50" r="28" fill="none" stroke="url(#gt-gold)" stroke-width="3.2"/><circle cx="48" cy="50" r="24" fill="none" stroke="rgba(246,226,122,0.25)" stroke-width="1.5"/><path d="M30 28 L34 14 L40 24 L48 10 L56 24 L62 14 L66 28 Z" fill="url(#gt-gold)" stroke="#a8842a" stroke-width="1"/><circle cx="48" cy="18" r="3" fill="#fff7d6"/><path d="M18 62 L26 48 L34 60 L28 72 Z" fill="url(#gt-gem)"/><path d="M22 70 L30 58 L38 68 L32 78 Z" fill="#a78bfa" opacity="0.85"/><path d="M70 64 L78 52 L84 66 L76 74 Z" fill="url(#gt-gem)" opacity="0.9"/></svg>',
+    sakura: '<svg viewBox="0 0 96 96" aria-hidden="true"><defs><linearGradient id="sk-ring" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fda4d0"/><stop offset="1" stop-color="#ec4899"/></linearGradient></defs><circle cx="48" cy="50" r="28" fill="none" stroke="url(#sk-ring)" stroke-width="3.2" stroke-dasharray="4 5"/><g fill="#f9a8d4"><circle cx="30" cy="24" r="5"/><circle cx="36" cy="20" r="4.5"/><circle cx="34" cy="28" r="4"/><circle cx="68" cy="70" r="5"/><circle cx="74" cy="66" r="4"/><circle cx="70" cy="74" r="3.5"/></g><circle cx="33" cy="24" r="1.6" fill="#fff"/><circle cx="71" cy="70" r="1.4" fill="#fff"/></svg>',
+    "neon-altin": '<svg viewBox="0 0 96 96" aria-hidden="true"><defs><linearGradient id="na-ring" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fde68a"/><stop offset="0.5" stop-color="#d4af37"/><stop offset="1" stop-color="#22d3ee"/></linearGradient></defs><circle cx="48" cy="48" r="30" fill="none" stroke="url(#na-ring)" stroke-width="3.5"/><circle cx="48" cy="48" r="24" fill="none" stroke="#22d3ee" stroke-width="1.2" opacity="0.7"/><path d="M48 14 L52 28 L48 26 L44 28 Z" fill="#fde68a"/><path d="M48 82 L44 68 L48 70 L52 68 Z" fill="#22d3ee"/></svg>',
+    aurora: '<svg viewBox="0 0 96 96" aria-hidden="true"><defs><linearGradient id="au-ring" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#34d399"/><stop offset="0.5" stop-color="#22d3ee"/><stop offset="1" stop-color="#818cf8"/></linearGradient></defs><circle cx="48" cy="48" r="29" fill="none" stroke="url(#au-ring)" stroke-width="3.5"/><path d="M18 40 C30 20 50 22 58 36 C66 50 80 48 84 36" fill="none" stroke="#34d399" stroke-width="3" opacity="0.75"/><path d="M16 52 C28 34 52 38 60 50 C68 62 82 58 86 48" fill="none" stroke="#22d3ee" stroke-width="2.5" opacity="0.65"/></svg>',
+    obsidyen: '<svg viewBox="0 0 96 96" aria-hidden="true"><circle cx="48" cy="48" r="29" fill="none" stroke="#3f3f46" stroke-width="4"/><circle cx="48" cy="48" r="24" fill="none" stroke="#ef4444" stroke-width="1.5" opacity="0.7"/><path d="M48 16 L56 34 L48 30 L40 34 Z" fill="#ef4444"/><path d="M20 60 L30 48 L34 58 Z" fill="#71717a"/><path d="M76 60 L66 48 L62 58 Z" fill="#71717a"/></svg>',
+    ember: '<svg viewBox="0 0 96 96" aria-hidden="true"><defs><linearGradient id="em-ring" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#f97316"/><stop offset="1" stop-color="#ef4444"/></linearGradient></defs><circle cx="48" cy="48" r="29" fill="none" stroke="url(#em-ring)" stroke-width="3.5"/><path d="M48 22 C40 34 40 42 48 52 C56 42 56 34 48 22 Z" fill="#fb923c"/><circle cx="28" cy="66" r="3" fill="#f97316"/><circle cx="70" cy="62" r="2.5" fill="#fdba74"/><circle cx="58" cy="74" r="2" fill="#ef4444"/></svg>',
+    elci: '<svg viewBox="0 0 96 96" aria-hidden="true"><defs><linearGradient id="el-ring" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#5865f2"/><stop offset="0.33" stop-color="#eb459e"/><stop offset="0.66" stop-color="#57f287"/><stop offset="1" stop-color="#fee75c"/></linearGradient></defs><circle cx="48" cy="48" r="30" fill="none" stroke="url(#el-ring)" stroke-width="4"/><circle cx="48" cy="48" r="22" fill="none" stroke="url(#el-ring)" stroke-width="1.5" opacity="0.5"/><path d="M48 18 L52 30 L48 28 L44 30 Z" fill="#fee75c"/></svg>',
+  };
+
+  const PLATE_ART = {
+    none: COSMETIC_ART.none,
+    "gece-taci": '<svg viewBox="0 0 220 64" aria-hidden="true"><defs><linearGradient id="pg" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#151328"/><stop offset="0.55" stop-color="#2a2460"/><stop offset="1" stop-color="#1a1440"/></linearGradient><linearGradient id="pgem" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#ddd6fe"/><stop offset="1" stop-color="#7c3aed"/></linearGradient></defs><rect width="220" height="64" rx="12" fill="url(#pg)"/><circle cx="28" cy="32" r="16" fill="#3b3a8a"/><text x="54" y="28" fill="#fff" font-size="11" font-weight="700" font-family="system-ui">Önizleme</text><text x="54" y="44" fill="#a5b4fc" font-size="8" font-family="system-ui">@kullanici</text><path d="M168 40 L178 18 L188 36 L182 52 Z" fill="url(#pgem)"/><path d="M184 44 L194 24 L204 42 L196 54 Z" fill="#a78bfa"/><path d="M150 18 L156 8 L162 18 L156 22 Z" fill="#f6e27a"/></svg>',
+    sakura: '<svg viewBox="0 0 220 64" aria-hidden="true"><defs><linearGradient id="ps" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#4a1530"/><stop offset="1" stop-color="#9d174d"/></linearGradient></defs><rect width="220" height="64" rx="12" fill="url(#ps)"/><circle cx="28" cy="32" r="16" fill="#f9a8d4"/><text x="54" y="28" fill="#fff" font-size="11" font-weight="700" font-family="system-ui">Önizleme</text><text x="54" y="44" fill="#fbcfe8" font-size="8" font-family="system-ui">@kullanici</text><g fill="#f9a8d4"><circle cx="178" cy="22" r="6"/><circle cx="186" cy="18" r="5"/><circle cx="184" cy="28" r="5"/><circle cx="198" cy="40" r="6"/><circle cx="206" cy="36" r="4"/></g></svg>',
+    "neon-altin": '<svg viewBox="0 0 220 64" aria-hidden="true"><rect width="220" height="64" rx="12" fill="#12141a" stroke="#d4af37" stroke-width="1.5"/><circle cx="28" cy="32" r="16" fill="#1f2430"/><text x="54" y="28" fill="#f2c94c" font-size="11" font-weight="700" font-family="system-ui">Önizleme</text><text x="54" y="44" fill="#22d3ee" font-size="8" font-family="system-ui">@kullanici</text><circle cx="190" cy="32" r="14" fill="none" stroke="#d4af37" stroke-width="2"/><circle cx="190" cy="32" r="8" fill="none" stroke="#22d3ee" stroke-width="1.2"/></svg>',
+    aurora: '<svg viewBox="0 0 220 64" aria-hidden="true"><defs><linearGradient id="pa" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#042f2e"/><stop offset="1" stop-color="#164e63"/></linearGradient></defs><rect width="220" height="64" rx="12" fill="url(#pa)"/><circle cx="28" cy="32" r="16" fill="#0f766e"/><text x="54" y="28" fill="#ecfdf5" font-size="11" font-weight="700" font-family="system-ui">Önizleme</text><text x="54" y="44" fill="#99f6e4" font-size="8" font-family="system-ui">@kullanici</text><path d="M150 44 C165 20 185 18 210 36" fill="none" stroke="#34d399" stroke-width="3" opacity="0.8"/><path d="M148 52 C168 30 190 28 212 48" fill="none" stroke="#22d3ee" stroke-width="2" opacity="0.7"/></svg>',
+    obsidyen: '<svg viewBox="0 0 220 64" aria-hidden="true"><rect width="220" height="64" rx="12" fill="#0c0c0e" stroke="#3f3f46" stroke-width="1"/><circle cx="28" cy="32" r="16" fill="#27272a"/><text x="54" y="28" fill="#f4f4f5" font-size="11" font-weight="700" font-family="system-ui">Önizleme</text><text x="54" y="44" fill="#a1a1aa" font-size="8" font-family="system-ui">@kullanici</text><path d="M176 18 L196 32 L176 52 L168 32 Z" fill="#ef4444" opacity="0.85"/><path d="M196 24 L210 36 L196 48 L190 36 Z" fill="#71717a"/></svg>',
+    ember: '<svg viewBox="0 0 220 64" aria-hidden="true"><defs><linearGradient id="pe" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#431407"/><stop offset="1" stop-color="#7c2d12"/></linearGradient></defs><rect width="220" height="64" rx="12" fill="url(#pe)"/><circle cx="28" cy="32" r="16" fill="#ea580c"/><text x="54" y="28" fill="#fff7ed" font-size="11" font-weight="700" font-family="system-ui">Önizleme</text><text x="54" y="44" fill="#fdba74" font-size="8" font-family="system-ui">@kullanici</text><path d="M186 46 C178 34 180 26 188 18 C196 26 198 34 190 46 Z" fill="#fb923c"/><circle cx="170" cy="42" r="2.5" fill="#f97316"/><circle cx="204" cy="36" r="2" fill="#fdba74"/></svg>',
+    elci: '<svg viewBox="0 0 220 64" aria-hidden="true"><defs><linearGradient id="pel" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#5865f2"/><stop offset="0.5" stop-color="#eb459e"/><stop offset="1" stop-color="#57f287"/></linearGradient></defs><rect width="220" height="64" rx="12" fill="url(#pel)"/><circle cx="28" cy="32" r="16" fill="rgba(0,0,0,0.25)"/><text x="54" y="28" fill="#fff" font-size="11" font-weight="700" font-family="system-ui">Önizleme</text><text x="54" y="44" fill="rgba(255,255,255,0.8)" font-size="8" font-family="system-ui">@kullanici</text><circle cx="190" cy="32" r="12" fill="none" stroke="#fee75c" stroke-width="2"/></svg>',
+  };
+
+  const EFFECT_ART = {
+    none: COSMETIC_ART.none,
+    "gece-taci": '<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="18" cy="16" r="1.5" fill="#fff"/><circle cx="42" cy="12" r="2" fill="#c7d2fe"/><circle cx="52" cy="28" r="1.2" fill="#fff"/><circle cx="24" cy="40" r="1.8" fill="#a5b4fc"/><circle cx="46" cy="48" r="1.4" fill="#fff"/><path d="M12 52h40" stroke="#818cf8" stroke-width="2" opacity="0.4"/></svg>',
+    sakura: '<svg viewBox="0 0 64 64" aria-hidden="true"><g fill="#f9a8d4"><circle cx="16" cy="14" r="3"/><circle cx="22" cy="12" r="2.5"/><circle cx="20" cy="18" r="2.5"/><circle cx="40" cy="28" r="3"/><circle cx="48" cy="40" r="2.5"/><circle cx="30" cy="48" r="3"/></g></svg>',
+    "neon-altin": '<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="8" y="8" width="48" height="48" rx="12" fill="none" stroke="#d4af37" stroke-width="2"/><rect x="14" y="14" width="36" height="36" rx="10" fill="none" stroke="#22d3ee" stroke-width="1.2" opacity="0.7"/></svg>',
+    aurora: '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M6 40 C18 18 30 18 38 34 C46 50 58 44 62 28" fill="none" stroke="#34d399" stroke-width="3"/><path d="M4 48 C20 28 34 30 42 42 C50 54 60 50 64 38" fill="none" stroke="#22d3ee" stroke-width="2"/></svg>',
+    obsidyen: '<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="20" cy="20" r="1.5" fill="#ef4444"/><circle cx="44" cy="18" r="1" fill="#a1a1aa"/><circle cx="36" cy="36" r="1.4" fill="#ef4444"/><circle cx="18" cy="46" r="1.1" fill="#71717a"/><path d="M10 54 L54 10" stroke="#3f3f46" stroke-width="2"/></svg>',
+    ember: '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 12 C24 26 24 34 32 46 C40 34 40 26 32 12 Z" fill="#fb923c"/><circle cx="18" cy="44" r="2" fill="#f97316"/><circle cx="48" cy="40" r="1.6" fill="#fdba74"/><circle cx="36" cy="52" r="1.4" fill="#ef4444"/></svg>',
+    elci: '<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="22" fill="none" stroke="#5865f2" stroke-width="2"/><circle cx="32" cy="32" r="14" fill="none" stroke="#eb459e" stroke-width="2"/><circle cx="32" cy="32" r="6" fill="#57f287"/></svg>',
+  };
 
   function equipped() {
     return (view && view.cosmetics.equipped) || { frame: "none", plate: "none", effect: "none" };
@@ -71,6 +109,12 @@
     return item ? item.name : "Yok";
   }
 
+  function cosmeticArt(slot, id) {
+    if (slot === "plate") return PLATE_ART[id] || PLATE_ART.none;
+    if (slot === "effect") return EFFECT_ART[id] || EFFECT_ART.none;
+    return COSMETIC_ART[id] || COSMETIC_ART.none;
+  }
+
   function paintCosmeticPreview(selection) {
     const current = selection || equipped();
     const profile = window.bcdProfile ? window.bcdProfile() : {};
@@ -78,6 +122,15 @@
       card.dataset.frame = current.frame;
       card.dataset.plate = current.plate;
       card.dataset.effect = current.effect;
+      const frameNode = card.querySelector(".acc-card-frame");
+      if (frameNode) {
+        frameNode.innerHTML = current.frame && current.frame !== "none" ? COSMETIC_ART[current.frame] || "" : "";
+      }
+      const plateArt = card.querySelector(".acc-card-plate-art");
+      if (plateArt) {
+        plateArt.innerHTML = current.plate && current.plate !== "none" ? (PLATE_ART[current.plate] || "") : "";
+        plateArt.hidden = !current.plate || current.plate === "none";
+      }
     });
     const name = $("acc-card-name");
     if (name) name.textContent = profile.name || "—";
@@ -101,14 +154,17 @@
     const box = $("acc-cosmetic-slots");
     if (!box || !view) return;
     const current = equipped();
-    box.replaceChildren(...Object.keys(SLOT_LABEL).map((slot) => el("div", { class: "acc-slot" }, [
+    box.replaceChildren(...Object.keys(SLOT_LABEL).map((slot) => el("div", { class: "acc-slot acc-slot-" + slot }, [
       el("p", { class: "acc-slot-title", text: SLOT_LABEL[slot] }),
-      el("div", { class: "acc-swatches", role: "radiogroup", "aria-label": SLOT_LABEL[slot] }, view.cosmetics.catalog[slot].map((item) => {
+      el("p", { class: "acc-slot-hint", text: SLOT_HINT[slot] }),
+      el("div", { class: "acc-swatches acc-swatches-" + slot, role: "radiogroup", "aria-label": SLOT_LABEL[slot] }, view.cosmetics.catalog[slot].map((item) => {
         const on = current[slot] === item.id;
+        const art = el("span", { class: "acc-swatch-art", "data-look": item.id, "data-slot": slot });
+        art.innerHTML = cosmeticArt(slot, item.id);
         return el("button", {
           type: "button",
           role: "radio",
-          class: "acc-swatch" + (on ? " is-on" : "") + (item.unlocked ? "" : " is-locked"),
+          class: "acc-swatch acc-swatch-" + slot + (on ? " is-on" : "") + (item.unlocked ? "" : " is-locked"),
           "aria-checked": on ? "true" : "false",
           "data-slot": slot,
           "data-item": item.id,
@@ -117,9 +173,11 @@
           onmouseleave: () => paintCosmeticPreview(),
           onclick: () => equip(slot, item),
         }, [
-          el("span", { class: "acc-swatch-art", "data-look": item.id }),
+          art,
           el("span", { class: "acc-swatch-name", text: item.name }),
-          item.unlocked ? null : el("span", { class: "acc-swatch-lock", text: "🔒 " + item.referrals + " referans" }),
+          item.unlocked ? null : el("span", { class: "acc-swatch-lock", "aria-label": "Kilitli" }, [
+            el("span", { class: "acc-lock-badge", text: "🔒" }),
+          ]),
         ]);
       })),
     ])));

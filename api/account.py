@@ -51,6 +51,9 @@ COSMETICS: dict[str, list[dict[str, Any]]] = {
         {"id": "gece-taci", "name": "Gece Tacı"},
         {"id": "sakura", "name": "Sakura"},
         {"id": "neon-altin", "name": "Neon Altın"},
+        {"id": "aurora", "name": "Kuzey Işıkları"},
+        {"id": "obsidyen", "name": "Obsidyen"},
+        {"id": "ember", "name": "Köz Alevi"},
         {"id": "elci", "name": "Elçi Çerçevesi", "referrals": 1},
     ],
     "plate": [
@@ -58,6 +61,9 @@ COSMETICS: dict[str, list[dict[str, Any]]] = {
         {"id": "gece-taci", "name": "Gece Tacı"},
         {"id": "sakura", "name": "Sakura"},
         {"id": "neon-altin", "name": "Neon Altın"},
+        {"id": "aurora", "name": "Kuzey Işıkları"},
+        {"id": "obsidyen", "name": "Obsidyen"},
+        {"id": "ember", "name": "Köz Alevi"},
         {"id": "elci", "name": "Elçi Plakası", "referrals": 5},
     ],
     "effect": [
@@ -65,6 +71,9 @@ COSMETICS: dict[str, list[dict[str, Any]]] = {
         {"id": "gece-taci", "name": "Yıldız Tozu"},
         {"id": "sakura", "name": "Sakura Yaprakları"},
         {"id": "neon-altin", "name": "Neon Parıltı"},
+        {"id": "aurora", "name": "Aurora Dalgası"},
+        {"id": "obsidyen", "name": "Karanlık Kıvılcım"},
+        {"id": "ember", "name": "Köz Yağmuru"},
         {"id": "elci", "name": "Elçi Aurası", "referrals": 10},
     ],
 }
