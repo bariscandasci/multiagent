@@ -855,26 +855,34 @@ function createWindow(options) {
     shell.openExternal(url);
     return { action: "deny" };
   });
-  // Ana pencerede Steam OpenID / harici OAuth / rastgele siteye gitmeyi engelle.
-  // (Form Enter veya iframe frame-bust uygulamanın kendisini "kapatıyormuş" gibi gösterir.)
-  mainWindow.webContents.on("will-navigate", (event, url) => {
+  // Ana pencereyi uygulama origin'inde tut. Harici URL / form submit kaçışını kes.
+  const stayOnApp = (event, url) => {
     try {
       const next = new URL(String(url || ""));
+      const current = String(mainWindow.webContents.getURL() || "");
+      if (!current || current === "about:blank") return;
+      const cur = new URL(current);
       const host = next.hostname.replace(/^www\./, "");
       if (host === "steamcommunity.com" || host.endsWith(".steampowered.com")) {
         event.preventDefault();
         shell.openExternal(next.href);
         return;
       }
-      const current = String(mainWindow.webContents.getURL() || "");
-      if (!current || current === "about:blank") return;
-      const cur = new URL(current);
       if (next.origin !== cur.origin) {
         event.preventDefault();
         shell.openExternal(next.href);
+        return;
+      }
+      // Aynı origin ama farklı belge (ör. / → youtube path'e düşmüş gibi): SPA dışına çıkma.
+      const appPath = cur.pathname.replace(/\/$/, "") || "/";
+      const nextPath = next.pathname.replace(/\/$/, "") || "/";
+      if (nextPath !== appPath && !nextPath.startsWith(appPath + "/")) {
+        event.preventDefault();
       }
     } catch (_) { /* yok */ }
-  });
+  };
+  mainWindow.webContents.on("will-navigate", stayOnApp);
+  mainWindow.webContents.on("will-redirect", stayOnApp);
   const reveal = () => {
     if (!mainWindow || mainWindow.isDestroyed() || mainWindow.isVisible()) {
       closeSplash();
