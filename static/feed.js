@@ -550,15 +550,61 @@
     }
   }
 
-  async function loadNotes() {
+  let notesText = "";
+
+  function notesChunks(text) {
+    return String(text || "")
+      .split(/\n{2,}/)
+      .map((part) => part.trim())
+      .filter(Boolean);
+  }
+
+  function paintNotes(text, query) {
+    notesText = String(text || "");
     const area = document.getElementById("feed-notes-text");
-    if (!area) return;
+    const empty = document.getElementById("feed-notes-empty");
+    const log = document.getElementById("feed-notes-log");
+    if (area) area.value = notesText;
+    if (!empty || !log) return;
+    const q = String(query || "").trim().toLocaleLowerCase("tr");
+    let chunks = notesChunks(notesText);
+    if (q) chunks = chunks.filter((item) => item.toLocaleLowerCase("tr").includes(q));
+    if (!chunks.length) {
+      empty.hidden = false;
+      log.hidden = true;
+      log.replaceChildren();
+      if (q && notesText) {
+        empty.querySelector("h2").textContent = "Sonuç yok";
+        empty.querySelector("p").textContent = "Aramanızla eşleşen not bulunamadı.";
+      } else {
+        empty.querySelector("h2").textContent = "Kişisel notlar";
+        empty.querySelector("p").textContent = "Düşünceleriniz ve hatırlatıcılarınız için özel alanınız";
+      }
+      return;
+    }
+    empty.hidden = true;
+    log.hidden = false;
+    log.replaceChildren();
+    chunks.forEach((item) => {
+      const bubble = el("div", "feed-note-bubble", item);
+      log.append(bubble);
+    });
+    log.scrollTop = log.scrollHeight;
+  }
+
+  async function loadNotes() {
     try {
       const body = await api("/api/feed/meta/notes");
-      area.value = body.text || "";
+      const query = document.getElementById("feed-notes-query");
+      paintNotes(body.text || "", query ? query.value : "");
     } catch (error) {
-      area.placeholder = error.message;
+      toast(error.message);
     }
+  }
+
+  async function saveNotesText(next) {
+    await api("/api/feed/meta/notes", { method: "PUT", body: { text: next } });
+    paintNotes(next, (document.getElementById("feed-notes-query") || {}).value || "");
   }
 
   async function publish() {
@@ -711,12 +757,39 @@
       input.value += " 😊";
       input.focus();
     });
-    document.getElementById("feed-notes-save")?.addEventListener("click", async () => {
-      const area = document.getElementById("feed-notes-text");
+    document.getElementById("feed-topic-toggle")?.addEventListener("click", () => {
+      const picker = document.getElementById("feed-topic-picker");
+      if (!picker) return;
+      picker.hidden = !picker.hidden;
+    });
+    document.getElementById("feed-notes-form")?.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const input = document.getElementById("feed-notes-input");
+      if (!input) return;
+      const text = input.value.trim();
+      if (!text) return;
+      const next = notesText ? (notesText.replace(/\s+$/, "") + "\n\n" + text) : text;
       try {
-        await api("/api/feed/meta/notes", { method: "PUT", body: { text: area.value } });
-        toast("Notlar kaydedildi.");
+        await saveNotesText(next);
+        input.value = "";
+        toast("Not eklendi.");
       } catch (error) { toast(error.message); }
+    });
+    document.getElementById("feed-notes-emoji")?.addEventListener("click", () => {
+      const input = document.getElementById("feed-notes-input");
+      if (!input) return;
+      input.value += (input.value ? " " : "") + "😊";
+      input.focus();
+    });
+    document.getElementById("feed-notes-attach")?.addEventListener("click", () => {
+      const input = document.getElementById("feed-notes-input");
+      if (!input) return;
+      input.focus();
+      toast("Notunu yazıp Enter ile kaydet.");
+    });
+    document.getElementById("feed-notes-refresh")?.addEventListener("click", () => { loadNotes(); });
+    document.getElementById("feed-notes-query")?.addEventListener("input", (event) => {
+      paintNotes(notesText, event.target.value);
     });
   }
 
