@@ -103,6 +103,21 @@
   const officeHost = document.getElementById("office-floor") || document.getElementById("view-office");
   (officeHost || document.body).appendChild(root);
 
+  // Sağ alt tek aksiyon alanı: "Masa kurulumu" kutusu ve oda sohbeti üst üste binmeden aynı sütunda.
+  if (officeHost) {
+    let actions = document.getElementById("office-actions");
+    if (!actions) {
+      actions = document.createElement("div");
+      actions.id = "office-actions";
+      actions.className = "office-actions";
+      officeHost.appendChild(actions);
+    }
+    const bar = root.querySelector("#game-join-bar");
+    const chat = document.getElementById("room-chat");
+    if (bar) actions.appendChild(bar);
+    if (chat) actions.appendChild(chat);
+  }
+
   const joinBar = document.getElementById("game-join-bar");
   const joinLabel = document.getElementById("game-join-label");
   const joinOpen = document.getElementById("game-join-open");

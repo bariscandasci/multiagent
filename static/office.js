@@ -1,6 +1,34 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { CSS2DObject, CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer.js";
+
+// Sahne içi etiketler: uzakta ve ekran kenarında yumuşakça gizlenir (yarı kesik etiket kalmaz).
+const LABEL_FADE_NEAR = 13;
+const LABEL_FADE_FAR = 20;
+const LABEL_EDGE_SOFT = 0.78;
+const LABEL_EDGE_HARD = 0.96;
+function applyLabelFade(el, ndcX, ndcY, distance) {
+  const dist = clamp01((LABEL_FADE_FAR - distance) / (LABEL_FADE_FAR - LABEL_FADE_NEAR));
+  const edge = Math.max(Math.abs(ndcX), Math.abs(ndcY));
+  const inside = clamp01((LABEL_EDGE_HARD - edge) / (LABEL_EDGE_HARD - LABEL_EDGE_SOFT));
+  const opacity = Math.min(dist, inside);
+  el.style.opacity = opacity.toFixed(2);
+  el.style.visibility = opacity < 0.03 ? "hidden" : "";
+}
+function clamp01(value) { return value < 0 ? 0 : value > 1 ? 1 : value; }
+const _hudVec = new THREE.Vector3();
+class HudLabel extends CSS2DObject {
+  constructor(element) {
+    super(element);
+    this.onAfterRender = (_renderer, _scene, cam) => {
+      if (!cam || !this.element || this.element.style.display === "none") return;
+      const world = this.getWorldPosition(_hudVec);
+      const distance = world.distanceTo(cam.position);
+      world.project(cam);
+      applyLabelFade(this.element, world.x, world.y, distance);
+    };
+  }
+}
 import { CSS3DObject, CSS3DRenderer } from "three/addons/renderers/CSS3DRenderer.js";
 import { createOkey101Rack } from "/okey101_3d.js?v=20261129-2";
 import { createPisti3D, createTavla3D } from "/table3d_games.js?v=20261129-1";
@@ -1206,7 +1234,7 @@ function buildGameTable(def) {
   const labelHost = document.createElement("div");
   labelHost.className = "game-table-label";
   labelHost.textContent = def.label + " (Boş)";
-  const label = new CSS2DObject(labelHost);
+  const label = new HudLabel(labelHost);
   label.position.set(0, 1.55, 0);
   group.add(label);
   gameTableMeta[def.id] = { def, labelHost, group };
@@ -2357,7 +2385,7 @@ function buildTavlaPlay(group, state) {
       const badge = document.createElement("div");
       badge.className = "game-table-label";
       badge.textContent = "x" + n;
-      const label = new CSS2DObject(badge);
+      const label = new HudLabel(badge);
       label.position.set(points[index].x, 1.25, points[index].z);
       group.add(label);
     }
@@ -2370,7 +2398,7 @@ function buildTavlaPlay(group, state) {
     const pip = document.createElement("div");
     pip.className = "game-table-label";
     pip.textContent = String(n);
-    const pipLabel = new CSS2DObject(pip);
+    const pipLabel = new HudLabel(pip);
     pipLabel.position.set(0.15 + i * 0.16, 1.16, 0);
     group.add(pipLabel);
   });
@@ -2446,7 +2474,7 @@ function syncTableOccupants(slotId, state) {
     const tag = document.createElement("div");
     tag.className = "game-seat-tag";
     tag.textContent = player.name || (player.bot ? "Bot" : "Oyuncu");
-    const label = new CSS2DObject(tag);
+    const label = new HudLabel(tag);
     label.position.set(0, 1.28, 0.02);
     fig.add(label);
     og.add(fig);
@@ -3875,8 +3903,8 @@ function paintActionPill() {
     return node;
   };
   const items = {
-    monitor: [chip("ESC", "Kapat", () => window.bcdMiniGames && window.bcdMiniGames.close(false)), chip("⏏", "Kalk", () => window.bcdMiniGames && window.bcdMiniGames.close(true))],
-    pc: [chip("E", "Bilgisayarı Kullan", openComputer), chip("WASD", "Kalk")],
+    monitor: [chip("ESC", "Kapat", () => window.bcdMiniGames && window.bcdMiniGames.close(false))],
+    pc: [chip("F", "Bilgisayarı Kullan", openComputer), chip("E", "Kalk", () => toggleSit())],
     sit: [chip("E", "Kalk", () => toggleSit())],
     near: [chip("E", "Otur", () => toggleSit())],
   }[state];
@@ -4393,63 +4421,47 @@ function toggleFollowFreeCam() {
 function paintCameraHud() {
   const hud = document.getElementById("camera-hud");
   if (!hud) return;
-  const collapsed = hud.classList.contains("is-collapsed");
+  const open = hud.classList.contains("is-open");
   hud.dataset.mode = camMode === "third" ? "follow" : camMode;
-  const top = document.createElement("div");
-  top.className = "camera-hud-top";
-  const title = document.createElement("strong");
-  title.className = "camera-hud-mode";
-  title.textContent = CAMERA_LABELS[camMode] || "Takip Kamerası";
-  const collapse = document.createElement("button");
-  collapse.type = "button";
-  collapse.className = "camera-hud-collapse";
-  collapse.id = "camera-hud-collapse";
-  collapse.title = collapsed ? "Paneli genişlet" : "Paneli daralt";
-  collapse.setAttribute("aria-label", collapse.title);
-  collapse.textContent = collapsed ? "+" : "−";
-  collapse.addEventListener("click", (event) => {
-    event.preventDefault();
-    event.stopPropagation();
-    hud.classList.toggle("is-collapsed");
-    paintCameraHud();
+  const mkBtn = (id, cls, text, title, handler) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.id = id;
+    btn.className = "hud-btn " + cls;
+    btn.textContent = text;
+    if (title) { btn.title = title; btn.setAttribute("aria-label", title); }
+    btn.addEventListener("click", (event) => { event.preventDefault(); event.stopPropagation(); handler(); });
+    return btn;
+  };
+  const exit = mkBtn("camera-hud-exit", "hud-exit", "← Odadan Çık", "3D odadan çık", () => {
+    const real = document.getElementById("office-exit");
+    if (real) real.click();
   });
-  top.append(title, collapse);
+  const short = { third: "Takip", first: "1. Şahıs", free: "Serbest", table: "Masa Üstü" }[camMode] || "Takip";
+  const mode = mkBtn("camera-hud-toggle", "hud-mode", "Kamera: " + short + " (V)", "Kamera modunu değiştir (V)", () => cycleCameraMode());
   if (camMode === "table") {
-    hud.replaceChildren(top);
+    hud.replaceChildren(exit, mode);
+    mode.disabled = true;
     paintLookVeil();
     syncCameraModeToggle();
     return;
   }
-  const body = document.createElement("div");
-  body.className = "camera-hud-body";
-  const toggle = document.createElement("button");
-  toggle.type = "button";
-  toggle.id = "camera-hud-toggle";
-  toggle.className = "camera-hud-toggle";
-  toggle.textContent = "Mod Değiştir (V)";
-  toggle.addEventListener("click", (event) => {
-    event.preventDefault();
-    cycleCameraMode();
+  const help = mkBtn("camera-hud-help", "hud-help", "?", "Kısayollar", () => {
+    hud.classList.toggle("is-open");
+    help.setAttribute("aria-expanded", hud.classList.contains("is-open") ? "true" : "false");
   });
+  help.setAttribute("aria-expanded", open ? "true" : "false");
   // Yalnız gerçekten çalışan kısayollar listelenir.
-  const rows = [
-    hint("V", "Takip / 1. Şahıs / Serbest"),
-    hint("Sol/Sağ Tık", "Sürükle: etrafa bak"),
-  ];
+  const rows = [hint("V", "Kamera modu"), hint("Sol/Sağ Tık", "Sürükle: etrafa bak")];
   if (camMode === "free") rows.push(hint("WASD", "Baktığın yöne uç"), hint("Q / E", "Alçal / Yüksel"), hint("Tekerlek", "İleri / geri"));
   else {
-    rows.push(hint("WASD", "Kameraya göre yürü"), hint("E", "Otur / Kalk"));
+    rows.push(hint("WASD", "Yürü"), hint("E", "Otur / Kalk"), hint("F", "Bilgisayarı kullan"));
     if (camMode === "third") rows.push(hint("Tekerlek", "Yakınlaş / uzaklaş"));
   }
-  if (lookModeActive()) {
-    rows.push(pointerLocked() ? hint("L / ESC", "Fareyi bırak") : hint("L", "Fareyi kilitle"));
-  }
+  if (lookModeActive()) rows.push(pointerLocked() ? hint("L / ESC", "Fareyi bırak") : hint("L", "Fareyi kilitle"));
+  rows.push(hint("ESC", "Ekranı kapat"));
   const vol = document.createElement("label");
-  vol.className = "camera-hud-hint";
-  vol.style.display = "flex";
-  vol.style.alignItems = "center";
-  vol.style.gap = "0.35rem";
-  vol.style.pointerEvents = "auto";
+  vol.className = "camera-hud-hint camera-hud-vol";
   vol.append(document.createTextNode("Ses"));
   const slider = document.createElement("input");
   slider.type = "range";
@@ -4462,8 +4474,11 @@ function paintCameraHud() {
     setAudio({ volume, muted: volume === 0, blocked: false });
   });
   vol.append(slider);
-  body.append(toggle, ...rows, vol);
-  hud.replaceChildren(top, body);
+  const pop = document.createElement("div");
+  pop.className = "camera-hud-pop";
+  pop.setAttribute("role", "tooltip");
+  pop.append(...rows, vol);
+  hud.replaceChildren(exit, mode, help, pop);
   paintLookVeil();
   syncCameraModeToggle();
 }
@@ -4644,7 +4659,7 @@ function bindCameraInput(canvas) {
       cycleCameraMode();
       return;
     }
-    if ((event.code === "KeyL" || event.code === "KeyF") && !event.repeat && lookModeActive()) {
+    if (event.code === "KeyL" && !event.repeat && lookModeActive()) {
       event.preventDefault();
       // L: fareyi kilitle / kilitliyse bırak.
       if (pointerLocked()) releaseLook();
@@ -5032,12 +5047,13 @@ window.addEventListener("keydown", (event) => {
     }
     return;
   }
-  if (event.code === "KeyE" && !event.repeat && officeVisible() && camMode !== "free") {
+  if ((event.code === "KeyE" || event.code === "KeyF") && !event.repeat && officeVisible() && camMode !== "free") {
     if (!isTypingTarget(event.target) && !isTypingTarget(document.activeElement) && !event.metaKey && !event.ctrlKey && !event.altKey) {
       event.preventDefault();
-      // Oyun Odası bilgisayarında oturuyorsa E bilgisayarı açar (kalkmak için WASD ya da Otur/Kalk).
-      if (pose === "sit" && ownPcSeat()) openComputer();
-      else toggleSit();
+      // Tek standart: E = otur / kalk, F = bilgisayar / masa etkileşimi.
+      if (event.code === "KeyF") {
+        if (pose === "sit" && ownPcSeat()) openComputer();
+      } else toggleSit();
       return;
     }
   }
@@ -6407,6 +6423,7 @@ function pinLabels() {
     // Tek yöntem: karakter grubu dünya pozisyonu + sabit kafa ofseti (2.15).
     group.getWorldPosition(labelPoint);
     labelPoint.y += 2.15;
+    const labelDistance = labelPoint.distanceTo(camera.position);
     labelPoint.project(camera);
     const bubble = el.querySelector(".avatar-bubble");
     const detached = item.object3d !== founder && !isInScene(item.object3d);
@@ -6420,6 +6437,7 @@ function pinLabels() {
     const x = (labelPoint.x * 0.5 + 0.5) * width;
     const y = (-labelPoint.y * 0.5 + 0.5) * height;
     el.style.transform = "translate3d(" + x + "px, " + y + "px, 0) translate(-50%, -100%)";
+    applyLabelFade(el, labelPoint.x, labelPoint.y, labelDistance);
   });
 }
 
@@ -6560,8 +6578,6 @@ new MutationObserver(() => {
 }).observe(document.body, { attributes: true, attributeFilter: ["data-view"] });
 
 window.toggleOfficeSit = toggleSit;
-const sitButton = document.getElementById("office-sit");
-if (sitButton) sitButton.addEventListener("click", () => toggleSit());
 window.mountOffice = mountOffice;
 window.focusOffice = focusOffice;
 window.flyOfficeOrb = flyOfficeOrb;
