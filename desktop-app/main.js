@@ -1,9 +1,13 @@
-const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, session, desktopCapturer, shell } = require("electron");
+const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, session, desktopCapturer, shell, net } = require("electron");
 const { execFile } = require("child_process");
+const dns = require("dns");
+const https = require("https");
+const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const { promisify } = require("util");
 const execFileAsync = promisify(execFile);
+const dnsLookup = promisify(dns.lookup);
 
 // Sunucu adresi: BCD_SERVER_URL / NEXT_PUBLIC_SERVER_URL (ör. bulut adresi) veya eski BCD_OFFICE_URL.
 const SERVER_URL = (process.env.BCD_SERVER_URL || process.env.NEXT_PUBLIC_SERVER_URL || "").trim().replace(/\/+$/, "");
@@ -744,29 +748,159 @@ function createWindow(options) {
     else scanGames(true);
   });
   // Ağ / DNS / sunucu hatasında simsiyah ekran yerine yerel offline.html.
-  mainWindow.webContents.on("did-fail-load", (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
-    if (!isMainFrame || !mainWindow || mainWindow.isDestroyed()) return;
-    // -3 = ERR_ABORTED (yönlendirme); yok say.
-    if (errorCode === -3) return;
+  // isMainFrame şartına takılmadan; -3 (ERR_ABORTED) hariç tüm negatif kodlar.
+  const onFailLoad = (_event, errorCode, _errorDescription, validatedURL) => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    if (!(errorCode < 0) || errorCode === -3) return;
     const current = String(mainWindow.webContents.getURL() || "");
     if (current.includes("offline.html")) return;
     const failed = String(validatedURL || START_URL);
-    showOfflinePage(failed);
+    if (failed.includes("offline.html")) return;
+    showOfflinePage(failed.startsWith("http") ? failed : START_URL);
+  };
+  mainWindow.webContents.on("did-fail-load", onFailLoad);
+  mainWindow.webContents.on("did-fail-provisional-load", onFailLoad);
+
+  // loadURL öncesi erişim kontrolü — ulaşılamıyorsa hiç denemeden offline.html.
+  probeServerReachable(START_URL, 2500).then((ok) => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    if (ok) {
+      stopOfflineWatch();
+      mainWindow.loadURL(START_URL).catch(() => showOfflinePage(START_URL));
+    } else {
+      showOfflinePage(START_URL);
+    }
   });
-  mainWindow.loadURL(START_URL);
   return mainWindow;
 }
 
-function offlinePageUrl(targetUrl) {
-  const file = path.join(__dirname, "offline.html");
-  const target = encodeURIComponent(String(targetUrl || START_URL));
-  return `file://${file.replace(/\\/g, "/")}?target=${target}`;
+const OFFLINE_HTML = () => path.join(__dirname, "offline.html");
+let offlineWatchTimer = null;
+let offlineShowing = false;
+
+function stopOfflineWatch() {
+  if (offlineWatchTimer) {
+    clearInterval(offlineWatchTimer);
+    offlineWatchTimer = null;
+  }
+  offlineShowing = false;
+}
+
+function startOfflineWatch(targetUrl) {
+  stopOfflineWatch();
+  offlineShowing = true;
+  const dest = String(targetUrl || START_URL);
+  offlineWatchTimer = setInterval(async () => {
+    if (!mainWindow || mainWindow.isDestroyed()) {
+      stopOfflineWatch();
+      return;
+    }
+    const current = String(mainWindow.webContents.getURL() || "");
+    if (!current.includes("offline.html")) {
+      stopOfflineWatch();
+      return;
+    }
+    const ok = await probeServerReachable(dest, 2500);
+    if (!ok || !mainWindow || mainWindow.isDestroyed()) return;
+    stopOfflineWatch();
+    mainWindow.loadURL(dest).catch(() => showOfflinePage(dest));
+  }, 3000);
+}
+
+/** DNS + HTTPS/HTTP health (2.5 sn) — net.fetch varsa onu da dener. */
+function probeServerReachable(targetUrl, timeoutMs) {
+  const budget = Math.max(800, Number(timeoutMs) || 2500);
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = (ok) => {
+      if (settled) return;
+      settled = true;
+      resolve(Boolean(ok));
+    };
+    const timer = setTimeout(() => done(false), budget);
+
+    let parsed;
+    try {
+      parsed = new URL(String(targetUrl || START_URL));
+    } catch (_) {
+      clearTimeout(timer);
+      return done(false);
+    }
+
+    const health = new URL("/api/health", parsed.origin).toString();
+
+    const finishOk = () => {
+      clearTimeout(timer);
+      done(true);
+    };
+    const tryNext = () => {
+      // Electron net.fetch (Chromium ağı)
+      if (net && typeof net.fetch === "function") {
+        const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+        const abortTimer = setTimeout(() => { try { ctrl && ctrl.abort(); } catch (_) { /* */ } }, Math.min(budget - 100, 2200));
+        Promise.resolve()
+          .then(() => net.fetch(health, { method: "GET", signal: ctrl ? ctrl.signal : undefined }))
+          .then((res) => {
+            clearTimeout(abortTimer);
+            if (res && res.ok) finishOk();
+            else requestFallback();
+          })
+          .catch(() => {
+            clearTimeout(abortTimer);
+            requestFallback();
+          });
+        return;
+      }
+      requestFallback();
+    };
+
+    const requestFallback = () => {
+      if (settled) return;
+      const lib = parsed.protocol === "http:" ? http : https;
+      const req = lib.get(health, { timeout: Math.min(budget - 150, 2200) }, (res) => {
+        res.resume();
+        if (res.statusCode && res.statusCode >= 200 && res.statusCode < 500) finishOk();
+        else {
+          clearTimeout(timer);
+          done(false);
+        }
+      });
+      req.on("timeout", () => { try { req.destroy(); } catch (_) { /* */ } clearTimeout(timer); done(false); });
+      req.on("error", () => { clearTimeout(timer); done(false); });
+    };
+
+    dnsLookup(parsed.hostname)
+      .then(() => tryNext())
+      .catch(() => {
+        clearTimeout(timer);
+        done(false);
+      });
+  });
 }
 
 function showOfflinePage(targetUrl) {
   if (!mainWindow || mainWindow.isDestroyed()) return;
-  const dest = offlinePageUrl(targetUrl || START_URL);
-  mainWindow.loadURL(dest).catch(() => {});
+  const dest = String(targetUrl || START_URL);
+  const current = String(mainWindow.webContents.getURL() || "");
+  if (current.includes("offline.html") && offlineShowing) {
+    startOfflineWatch(dest);
+    return;
+  }
+  const file = OFFLINE_HTML();
+  if (!fs.existsSync(file)) {
+    // Yedek: dosya yoksa boş ekran yerine kısa HTML yükle.
+    mainWindow.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(
+      "<html><body style='background:#0b0d11;color:#fff;font-family:sans-serif;display:grid;place-items:center;height:100vh'>" +
+      "<div><h1>İnternet Bağlantısı Yok</h1><p>offline.html bulunamadı.</p></div></body></html>"
+    )).catch(() => {});
+    return;
+  }
+  mainWindow.loadFile(file, { query: { target: dest } }).catch(() => {
+    // loadFile başarısızsa file:// URL ile dene
+    const href = "file://" + file.replace(/\\/g, "/") + "?target=" + encodeURIComponent(dest);
+    mainWindow.loadURL(href).catch(() => {});
+  });
+  startOfflineWatch(dest);
   if (!mainWindow.isVisible()) {
     try { mainWindow.show(); } catch (_) { /* yok */ }
   }
