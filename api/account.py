@@ -76,14 +76,19 @@ REFERRAL_TIERS = (
 APPEARANCE_DEFAULT = {
     "face": "#f0c2a0", "hair": "#1f1610", "top": "#2563eb", "bottom": "#262a36", "shoes": "#17120e",
     "hat": "none", "glasses": "none", "outfit": "hoodie", "headphones": "none",
+    "hair_style": "short", "backpack": "none", "cape": "none", "face_mark": "none",
 }
 APPEARANCE_COLORS = ("face", "hair", "top", "bottom", "shoes")
 APPEARANCE_MODELS = {
-    "hat": ("none", "cap", "beanie", "crown"),
+    "hat": ("none", "cap", "beanie", "crown", "halo", "horns"),
     "glasses": ("none", "round", "shades", "visor"),
     # 3D odadaki modern avatarın kıyafet tarzı ve kulaklığı (static/office.js).
-    "outfit": ("hoodie", "jacket", "tee"),
-    "headphones": ("none", "on"),
+    "outfit": ("hoodie", "jacket", "tee", "suit", "vest"),
+    "headphones": ("none", "on", "neon"),
+    "hair_style": ("short", "long", "bun", "fade", "spikes"),
+    "backpack": ("none", "pack", "sling"),
+    "cape": ("none", "short", "long"),
+    "face_mark": ("none", "blush", "freckles", "scar"),
 }
 HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 PRIVACY_DEFAULT = {
@@ -387,6 +392,10 @@ class AppearanceBody(BaseModel):
     glasses: str | None = None
     outfit: str | None = None
     headphones: str | None = None
+    hair_style: str | None = None
+    backpack: str | None = None
+    cape: str | None = None
+    face_mark: str | None = None
 
 
 @router.patch("/appearance")

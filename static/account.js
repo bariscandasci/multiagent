@@ -148,12 +148,25 @@
   // ================= 3D Oda Karakteri =================
   const LOOK_COLORS = [["face", "Yüz"], ["hair", "Saç"], ["top", "Üst"], ["bottom", "Alt"], ["shoes", "Ayakkabı"]];
   const MODEL_LABEL = {
-    hat: { none: "Yok", cap: "Kep", beanie: "Bere", crown: "Taç" },
-    glasses: { none: "Yok", round: "Yuvarlak", shades: "Güneş gözlüğü", visor: "Vizör" },
-    outfit: { hoodie: "Kapüşonlu", jacket: "Ceket", tee: "Tişört" },
-    headphones: { none: "Yok", on: "Var" },
+    hat: { none: "Yok", cap: "Kep", beanie: "Bere", crown: "Taç", halo: "Hale", horns: "Boynuz" },
+    glasses: { none: "Yok", round: "Yuvarlak", shades: "Güneş", visor: "Vizör" },
+    outfit: { hoodie: "Kapüşonlu", jacket: "Ceket", tee: "Tişört", suit: "Takım", vest: "Yelek" },
+    headphones: { none: "Yok", on: "Klasik", neon: "Neon" },
+    hair_style: { short: "Kısa", long: "Uzun", bun: "Topuz", fade: "Fade", spikes: "Diken" },
+    backpack: { none: "Yok", pack: "Sırt çantası", sling: "Çapraz" },
+    cape: { none: "Yok", short: "Kısa pelerin", long: "Uzun pelerin" },
+    face_mark: { none: "Yok", blush: "Allık", freckles: "Çiller", scar: "Yara izi" },
   };
-  const MODEL_TITLE = { hat: "Şapka", glasses: "Gözlük", outfit: "Kıyafet tarzı", headphones: "Kulaklık" };
+  const MODEL_TITLE = {
+    hair_style: "Saç modeli", outfit: "Kıyafet", headphones: "Kulaklık", hat: "Başlık",
+    glasses: "Gözlük", backpack: "Çanta", cape: "Pelerin", face_mark: "Yüz detayı",
+  };
+  const MODEL_ORDER = ["hair_style", "outfit", "headphones", "hat", "glasses", "backpack", "cape", "face_mark"];
+  const LOOK_DEFAULT_LOCAL = {
+    face: "#f0c2a0", hair: "#1f1610", top: "#2563eb", bottom: "#262a36", shoes: "#17120e",
+    hat: "none", glasses: "none", outfit: "hoodie", headphones: "none",
+    hair_style: "short", backpack: "none", cape: "none", face_mark: "none",
+  };
   let look = null;
   let lookTimer = 0;
 
@@ -161,35 +174,47 @@
     const figure = $("acc-figure");
     if (!figure || !look) return;
     LOOK_COLORS.forEach(([key]) => figure.style.setProperty("--look-" + key, look[key]));
-    figure.dataset.hat = look.hat;
-    figure.dataset.glasses = look.glasses;
+    figure.dataset.hat = look.hat || "none";
+    figure.dataset.glasses = look.glasses || "none";
+    figure.dataset.outfit = look.outfit || "hoodie";
+    figure.dataset.headphones = look.headphones || "none";
+    figure.dataset.hair = look.hair_style || "short";
+    figure.dataset.backpack = look.backpack || "none";
+    figure.dataset.cape = look.cape || "none";
+    figure.dataset.mark = look.face_mark || "none";
   }
 
   function renderCharacter() {
     const box = $("acc-look-controls");
     if (!box || !view) return;
-    look = Object.assign({}, view.appearance);
-    const colorRows = LOOK_COLORS.map(([key, label]) => el("label", { class: "acc-look-row" }, [
-      el("span", { text: label }),
-      el("input", { type: "color", value: look[key], "data-look-key": key, "aria-label": label + " rengi", oninput: (event) => changeLook(key, event.target.value) }),
+    look = Object.assign({}, LOOK_DEFAULT_LOCAL, view.appearance);
+    const colorBlock = el("div", { class: "acc-look-block" }, [
+      el("h4", { class: "acc-look-block-title", text: "Renkler" }),
+      ...LOOK_COLORS.map(([key, label]) => el("label", { class: "acc-look-row" }, [
+        el("span", { text: label }),
+        el("input", { type: "color", value: look[key], "data-look-key": key, "aria-label": label + " rengi", oninput: (event) => changeLook(key, event.target.value) }),
+      ])),
+    ]);
+    const models = (view.appearance_options && view.appearance_options.models) || {};
+    const modelBlocks = MODEL_ORDER.filter((key) => models[key]).map((key) => el("div", { class: "acc-look-block" }, [
+      el("h4", { class: "acc-look-block-title", text: MODEL_TITLE[key] }),
+      el("div", { class: "acc-look-row is-stack" }, [
+        el("div", { class: "acc-chips", role: "radiogroup", "aria-label": MODEL_TITLE[key] }, models[key].map((model) => el("button", {
+          type: "button",
+          role: "radio",
+          class: "settings-chip" + (look[key] === model ? " is-on" : ""),
+          "aria-checked": look[key] === model ? "true" : "false",
+          "data-look-key": key,
+          "data-look-model": model,
+          text: (MODEL_LABEL[key] && MODEL_LABEL[key][model]) || model,
+          onclick: () => changeLook(key, model),
+        }))),
+      ]),
     ]));
-    const modelRows = ["outfit", "headphones", "hat", "glasses"].filter((key) => view.appearance_options.models[key]).map((key) => el("div", { class: "acc-look-row" }, [
-      el("span", { text: MODEL_TITLE[key] }),
-      el("div", { class: "acc-chips", role: "radiogroup", "aria-label": MODEL_TITLE[key] }, view.appearance_options.models[key].map((model) => el("button", {
-        type: "button",
-        role: "radio",
-        class: "settings-chip" + (look[key] === model ? " is-on" : ""),
-        "aria-checked": look[key] === model ? "true" : "false",
-        "data-look-key": key,
-        "data-look-model": model,
-        text: MODEL_LABEL[key][model] || model,
-        onclick: () => changeLook(key, model),
-      }))),
-    ]));
-    box.replaceChildren(...colorRows, ...modelRows, el("button", {
+    box.replaceChildren(colorBlock, ...modelBlocks, el("button", {
       type: "button", class: "settings-button is-ghost", text: "Varsayılana döndür",
       onclick: () => {
-        Object.assign(look, { face: "#f0c2a0", hair: "#1f1610", top: "#2563eb", bottom: "#262a36", shoes: "#17120e", hat: "none", glasses: "none", outfit: "hoodie", headphones: "none" });
+        Object.assign(look, LOOK_DEFAULT_LOCAL);
         view.appearance = Object.assign({}, look);
         renderCharacter();
         queueLook();
@@ -542,6 +567,29 @@
   let connectStatus = { connectable: { steam: true }, oauth: {} };
   let oauthPopup = null;
   let oauthWatch = 0;
+  let connFilter = "all";
+  const CONN_GROUPS = {
+    gaming: ["steam", "epic", "riot"],
+    stream: ["twitch", "kick"],
+    music: ["spotify"],
+    dev: ["github"],
+  };
+  const OVERLAY_PREF_KEY = "bcd-overlay-prefs";
+  function loadOverlayPrefs() {
+    try {
+      return Object.assign({ style: "compact", rich: true, hideTools: true, highlightVerified: true }, JSON.parse(localStorage.getItem(OVERLAY_PREF_KEY) || "{}"));
+    } catch (_) {
+      return { style: "compact", rich: true, hideTools: true, highlightVerified: true };
+    }
+  }
+  function saveOverlayPrefs(next) {
+    const prefs = Object.assign(loadOverlayPrefs(), next || {});
+    try { localStorage.setItem(OVERLAY_PREF_KEY, JSON.stringify(prefs)); } catch (_) { /* yok */ }
+    if (window.bcdDesktop && window.bcdDesktop.setOverlayPrefs) {
+      try { window.bcdDesktop.setOverlayPrefs(prefs); } catch (_) { /* yok */ }
+    }
+    return prefs;
+  }
   /** OAuth anahtarı yokken giriş penceresi açılan platformlar → onay çubuğu */
   const pendingConfirm = new Set();
   try {
@@ -639,14 +687,26 @@
   }
 
   function renderActivity() {
+    const prefs = loadOverlayPrefs();
     if ($("acc-show-activity")) $("acc-show-activity").checked = activityPrefs.show_activity !== false;
+    if ($("acc-rich-presence")) $("acc-rich-presence").checked = prefs.rich !== false;
+    if ($("acc-hide-tools")) $("acc-hide-tools").checked = prefs.hideTools !== false;
+    document.querySelectorAll("[data-overlay-style]").forEach((btn) => {
+      const on = btn.dataset.overlayStyle === (prefs.style || "compact");
+      btn.classList.toggle("is-on", on);
+      btn.setAttribute("aria-checked", on ? "true" : "false");
+    });
     const list = $("acc-custom-games");
-    if (!list) return;
-    list.replaceChildren(...(activityPrefs.custom_games || []).map((game) => el("li", { class: "acc-custom-game" }, [
-      el("code", { text: game.exe }),
-      el("span", { text: game.name }),
-      el("button", { type: "button", class: "settings-button is-ghost", text: "Sil", onclick: () => removeCustomGame(game.exe) }),
-    ])));
+    if (list) {
+      list.replaceChildren(...(activityPrefs.custom_games || []).map((game) => el("li", { class: "acc-custom-game" }, [
+        el("span", { class: "acc-custom-game-icon", text: game.icon || "🎮" }),
+        el("div", { class: "acc-custom-game-meta" }, [
+          el("strong", { text: game.name }),
+          el("code", { text: game.exe }),
+        ]),
+        el("button", { type: "button", class: "settings-button is-ghost", text: "Sil", onclick: () => removeCustomGame(game.exe) }),
+      ])));
+    }
     if (window.bcdDesktop && window.bcdDesktop.setCustomGames) {
       window.bcdDesktop.setCustomGames(activityPrefs.custom_games || []);
     }
@@ -716,6 +776,7 @@
   function renderConnections() {
     const box = $("acc-connections");
     if (!box || !view) return;
+    const prefs = loadOverlayPrefs();
     const linked = new Map((view.connections || []).map((row) => [row.provider, row]));
     const providers = (view.providers && view.providers.length)
       ? view.providers
@@ -728,7 +789,32 @@
         { id: "kick", name: "Kick" },
         { id: "spotify", name: "Spotify" },
       ];
-    box.replaceChildren(...providers.map((provider) => {
+    const filtered = providers.filter((provider) => {
+      if (connFilter === "all") return true;
+      return (CONN_GROUPS[connFilter] || []).includes(provider.id);
+    });
+    const linkedCount = providers.filter((p) => linked.has(p.id)).length;
+    const verifiedCount = providers.filter((p) => linked.get(p.id) && linked.get(p.id).verified).length;
+    const stats = $("acc-conn-stats");
+    if (stats) {
+      stats.replaceChildren(
+        el("div", { class: "acc-conn-stat" }, [el("strong", { text: String(linkedCount) }), el("span", { text: "bağlı" })]),
+        el("div", { class: "acc-conn-stat" }, [el("strong", { text: String(verifiedCount) }), el("span", { text: "doğrulandı" })]),
+        el("div", { class: "acc-conn-stat" }, [el("strong", { text: String(Math.max(0, providers.length - linkedCount)) }), el("span", { text: "bekliyor" })]),
+      );
+    }
+    document.querySelectorAll("[data-conn-filter]").forEach((btn) => {
+      const on = btn.dataset.connFilter === connFilter;
+      btn.classList.toggle("is-on", on);
+      btn.setAttribute("aria-selected", on ? "true" : "false");
+    });
+    const sorted = filtered.slice().sort((a, b) => {
+      if (!prefs.highlightVerified) return 0;
+      const av = linked.get(a.id) && linked.get(a.id).verified ? 0 : 1;
+      const bv = linked.get(b.id) && linked.get(b.id).verified ? 0 : 1;
+      return av - bv;
+    });
+    box.replaceChildren(...sorted.map((provider) => {
       const row = linked.get(provider.id);
       if (row) {
         pendingConfirm.delete(provider.id);
@@ -736,7 +822,7 @@
         const handle = row.display_name || row.handle || "";
         const handleText = handle ? (handle.startsWith("@") ? handle : "@" + handle) : "";
         const pillText = row.verified ? "Doğrulandı" : (row.synced ? "Eşitlendi" : "Beklemede");
-        return el("li", { class: "acc-connection is-linked", "data-provider": provider.id }, [
+        return el("li", { class: "acc-connection is-linked" + (row.verified ? " is-verified" : ""), "data-provider": provider.id }, [
           providerIcon(provider.id),
           el("div", { class: "acc-connection-text" }, [
             el("strong", { text: provider.name }),
@@ -768,7 +854,7 @@
           el("strong", { text: provider.name }),
           el("span", { class: "acc-connection-handle", text: pendingConfirm.has(provider.id)
             ? "Giriş penceresi açıldı — kullanıcı adını onayla"
-            : "Resmi giriş ile doğrula" }),
+            : "Resmi OAuth / OpenID ile doğrula" }),
         ]),
         el("button", {
           type: "button",
@@ -788,6 +874,7 @@
       return card;
     }));
     if ($("acc-show-connections")) $("acc-show-connections").checked = view.show_connections;
+    if ($("acc-conn-priority")) $("acc-conn-priority").checked = prefs.highlightVerified !== false;
   }
 
   async function confirmProviderHandle(provider, handle) {
@@ -1055,6 +1142,31 @@
     }
   });
   on("acc-show-activity", "change", (event) => saveActivity({ show_activity: event.target.checked }));
+  on("acc-rich-presence", "change", (event) => {
+    saveOverlayPrefs({ rich: event.target.checked });
+    note("acc-activity-note", event.target.checked ? "Zengin varlık kartı açık." : "Zengin varlık kartı kapalı.");
+  });
+  on("acc-hide-tools", "change", (event) => {
+    saveOverlayPrefs({ hideTools: event.target.checked });
+    note("acc-activity-note", event.target.checked ? "Araç süreçleri gizlenecek." : "Tüm süreçler etkinliğe dahil.");
+  });
+  on("acc-conn-priority", "change", (event) => {
+    saveOverlayPrefs({ highlightVerified: event.target.checked });
+    renderConnections();
+  });
+  document.querySelectorAll("[data-overlay-style]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      saveOverlayPrefs({ style: btn.dataset.overlayStyle });
+      renderActivity();
+      note("acc-activity-note", "Arayüz stili: " + btn.textContent);
+    });
+  });
+  document.querySelectorAll("[data-conn-filter]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      connFilter = btn.dataset.connFilter || "all";
+      renderConnections();
+    });
+  });
   on("acc-open-at-login", "change", (event) => {
     if (!(window.bcdDesktop && window.bcdDesktop.setOpenAtLogin)) return;
     window.bcdDesktop.setOpenAtLogin(event.target.checked);

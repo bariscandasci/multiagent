@@ -1402,7 +1402,6 @@
           <p id="settings-search-empty" class="settings-search-empty hidden">Eşleşen ayar yok.</p>
         </div>
         <div class="settings-nav-foot">
-          <a class="settings-link" href="/download/windows">Windows uygulamasını indir</a>
           <button id="logout-button" class="settings-logout hidden" type="button"><i data-lucide="log-out" class="h-4 w-4"></i>Çıkış Yap</button>
           <p class="settings-version">BCD Command Center · v1.0.0</p>
         </div>
@@ -1650,39 +1649,100 @@
           </div>
 
           <h3 class="acc-heading">3D Oda Karakteri</h3>
-          <div class="acc-split">
+          <p class="settings-lead acc-look-lead">Renk, saç, kıyafet ve aksesuarlarla odadaki avatarını özelleştir — değişiklikler anında sahneye yansır.</p>
+          <div class="acc-split acc-look-split">
             <div>
               <div id="acc-look-controls" class="acc-look"></div>
               <small id="acc-look-note" class="settings-note">Değişiklikler 3D odadaki avatarına anında uygulanır.</small>
             </div>
             <aside class="acc-figure-wrap" aria-label="Karakter önizlemesi">
-              <svg id="acc-figure" class="acc-figure" viewBox="0 0 120 220" role="img" aria-label="Karakter önizlemesi">
-                <ellipse cx="60" cy="212" rx="34" ry="5" class="acc-fig-shadow"/>
-                <rect x="40" y="168" width="16" height="36" rx="7" class="acc-fig-bottom"/>
-                <rect x="64" y="168" width="16" height="36" rx="7" class="acc-fig-bottom"/>
-                <ellipse cx="47" cy="205" rx="11" ry="6" class="acc-fig-shoes"/>
-                <ellipse cx="73" cy="205" rx="11" ry="6" class="acc-fig-shoes"/>
-                <rect x="36" y="150" width="48" height="26" rx="10" class="acc-fig-bottom"/>
-                <rect x="22" y="92" width="14" height="54" rx="7" class="acc-fig-top"/>
-                <rect x="84" y="92" width="14" height="54" rx="7" class="acc-fig-top"/>
-                <circle cx="29" cy="148" r="7" class="acc-fig-face"/>
-                <circle cx="91" cy="148" r="7" class="acc-fig-face"/>
-                <rect x="32" y="86" width="56" height="72" rx="18" class="acc-fig-top"/>
-                <rect x="54" y="74" width="12" height="14" rx="4" class="acc-fig-face"/>
-                <ellipse cx="60" cy="52" rx="27" ry="29" class="acc-fig-face"/>
-                <path d="M33 50 C33 20 87 20 87 50 C80 36 40 36 33 50 Z" class="acc-fig-hair"/>
-                <rect x="45" y="44" width="10" height="2.5" rx="1" class="acc-fig-hair"/>
-                <rect x="65" y="44" width="10" height="2.5" rx="1" class="acc-fig-hair"/>
-                <circle cx="50" cy="53" r="3" fill="#1d1b22"/>
-                <circle cx="70" cy="53" r="3" fill="#1d1b22"/>
-                <rect x="54" y="66" width="12" height="2.5" rx="1" fill="#b46b5e"/>
-                <g class="acc-fig-glasses" data-model="round"><circle cx="50" cy="53" r="7" fill="none" stroke="#111" stroke-width="2"/><circle cx="70" cy="53" r="7" fill="none" stroke="#111" stroke-width="2"/><path d="M57 53h6" stroke="#111" stroke-width="2"/></g>
-                <g class="acc-fig-glasses" data-model="shades"><rect x="40" y="47" width="17" height="11" rx="3" fill="#0b0b10"/><rect x="63" y="47" width="17" height="11" rx="3" fill="#0b0b10"/><path d="M36 49h48" stroke="#111" stroke-width="2"/></g>
-                <g class="acc-fig-glasses" data-model="visor"><rect x="36" y="46" width="48" height="12" rx="6" fill="#38bdf8" opacity="0.85"/></g>
-                <g class="acc-fig-hat" data-model="cap"><path d="M32 40 C32 14 88 14 88 40 Z" fill="#da373c"/><rect x="56" y="36" width="40" height="6" rx="3" fill="#b32a2f"/></g>
-                <g class="acc-fig-hat" data-model="beanie"><path d="M31 44 C31 10 89 10 89 44 Z" fill="#3b82f6"/><rect x="31" y="38" width="58" height="8" rx="4" fill="#2563eb"/><circle cx="60" cy="14" r="6" fill="#f8f6f2"/></g>
-                <g class="acc-fig-hat" data-model="crown"><path d="M38 34 L38 16 L48 26 L60 10 L72 26 L82 16 L82 34 Z" fill="#f2c94c" stroke="#c9a23f" stroke-width="1.5"/></g>
-              </svg>
+              <div class="acc-figure-stage">
+                <div class="acc-figure-glow" aria-hidden="true"></div>
+                <svg id="acc-figure" class="acc-figure" viewBox="0 0 140 240" role="img" aria-label="Karakter önizlemesi">
+                  <defs>
+                    <linearGradient id="acc-cape-grad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stop-color="var(--look-top, #2563eb)" stop-opacity="0.95"/>
+                      <stop offset="100%" stop-color="var(--look-top, #2563eb)" stop-opacity="0.35"/>
+                    </linearGradient>
+                  </defs>
+                  <ellipse cx="70" cy="228" rx="38" ry="6" class="acc-fig-shadow"/>
+                  <path class="acc-fig-cape" data-model="long" d="M42 96 C18 120 14 180 28 210 L70 120 L112 210 C126 180 122 120 98 96 Z" fill="url(#acc-cape-grad)"/>
+                  <path class="acc-fig-cape" data-model="short" d="M44 98 C28 118 26 150 38 168 L70 118 L102 168 C114 150 112 118 96 98 Z" fill="url(#acc-cape-grad)"/>
+                  <g class="acc-fig-backpack" data-model="pack">
+                    <rect x="96" y="108" width="22" height="34" rx="7" class="acc-fig-pack-body"/>
+                    <rect x="100" y="112" width="14" height="10" rx="3" class="acc-fig-pack-pocket"/>
+                  </g>
+                  <g class="acc-fig-backpack" data-model="sling">
+                    <path d="M44 100 L96 150" stroke="currentColor" stroke-width="5" stroke-linecap="round" class="acc-fig-sling"/>
+                    <rect x="88" y="140" width="20" height="26" rx="6" class="acc-fig-pack-body"/>
+                  </g>
+                  <rect x="48" y="176" width="16" height="40" rx="8" class="acc-fig-bottom"/>
+                  <rect x="76" y="176" width="16" height="40" rx="8" class="acc-fig-bottom"/>
+                  <ellipse cx="55" cy="218" rx="12" ry="6.5" class="acc-fig-shoes"/>
+                  <ellipse cx="85" cy="218" rx="12" ry="6.5" class="acc-fig-shoes"/>
+                  <rect x="44" y="158" width="52" height="28" rx="12" class="acc-fig-bottom"/>
+                  <rect x="30" y="98" width="14" height="58" rx="7" class="acc-fig-top acc-fig-arm"/>
+                  <rect x="96" y="98" width="14" height="58" rx="7" class="acc-fig-top acc-fig-arm"/>
+                  <circle cx="37" cy="158" r="7.5" class="acc-fig-face"/>
+                  <circle cx="103" cy="158" r="7.5" class="acc-fig-face"/>
+                  <rect x="40" y="90" width="60" height="78" rx="20" class="acc-fig-top"/>
+                  <path class="acc-fig-outfit" data-model="suit" d="M52 90 L70 118 L88 90" fill="none" stroke="#ece8df" stroke-width="3"/>
+                  <path class="acc-fig-outfit" data-model="vest" d="M48 100 L70 150 L92 100" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="2.5"/>
+                  <rect x="62" y="78" width="16" height="16" rx="5" class="acc-fig-face"/>
+                  <ellipse cx="70" cy="54" rx="28" ry="30" class="acc-fig-face"/>
+                  <g class="acc-fig-hair-style" data-model="short">
+                    <path d="M42 52 C42 20 98 20 98 52 C90 36 50 36 42 52 Z" class="acc-fig-hair"/>
+                  </g>
+                  <g class="acc-fig-hair-style" data-model="long">
+                    <path d="M40 52 C40 16 100 16 100 52 C96 40 44 40 40 52 Z" class="acc-fig-hair"/>
+                    <path d="M38 70 C34 110 42 130 48 138 L52 90 Z" class="acc-fig-hair"/>
+                    <path d="M102 70 C106 110 98 130 92 138 L88 90 Z" class="acc-fig-hair"/>
+                  </g>
+                  <g class="acc-fig-hair-style" data-model="bun">
+                    <path d="M42 54 C42 22 98 22 98 54 C90 40 50 40 42 54 Z" class="acc-fig-hair"/>
+                    <circle cx="70" cy="18" r="10" class="acc-fig-hair"/>
+                  </g>
+                  <g class="acc-fig-hair-style" data-model="fade">
+                    <path d="M44 48 C46 22 94 22 96 48 C88 38 52 38 44 48 Z" class="acc-fig-hair"/>
+                  </g>
+                  <g class="acc-fig-hair-style" data-model="spikes">
+                    <path d="M42 54 L48 18 L56 48 L70 12 L84 48 L92 18 L98 54 C90 38 50 38 42 54 Z" class="acc-fig-hair"/>
+                  </g>
+                  <circle cx="58" cy="55" r="3.2" fill="#1d1b22"/>
+                  <circle cx="82" cy="55" r="3.2" fill="#1d1b22"/>
+                  <g class="acc-fig-mark" data-model="blush">
+                    <ellipse cx="50" cy="64" rx="6" ry="3.5" fill="#f0a0a0" opacity="0.55"/>
+                    <ellipse cx="90" cy="64" rx="6" ry="3.5" fill="#f0a0a0" opacity="0.55"/>
+                  </g>
+                  <g class="acc-fig-mark" data-model="freckles">
+                    <circle cx="52" cy="62" r="1.2" fill="#b46b5e"/><circle cx="58" cy="66" r="1" fill="#b46b5e"/>
+                    <circle cx="88" cy="62" r="1.2" fill="#b46b5e"/><circle cx="82" cy="66" r="1" fill="#b46b5e"/>
+                  </g>
+                  <g class="acc-fig-mark" data-model="scar">
+                    <path d="M78 48 L86 58" stroke="#b46b5e" stroke-width="1.6" stroke-linecap="round"/>
+                  </g>
+                  <rect x="64" y="68" width="12" height="2.5" rx="1" fill="#b46b5e"/>
+                  <g class="acc-fig-phones" data-model="on">
+                    <path d="M42 54 A28 28 0 0 1 98 54" fill="none" stroke="#1b1d22" stroke-width="4"/>
+                    <rect x="34" y="50" width="10" height="16" rx="4" fill="#1b1d22"/>
+                    <rect x="96" y="50" width="10" height="16" rx="4" fill="#1b1d22"/>
+                  </g>
+                  <g class="acc-fig-phones" data-model="neon">
+                    <path d="M42 54 A28 28 0 0 1 98 54" fill="none" stroke="#7c5cff" stroke-width="4"/>
+                    <rect x="34" y="50" width="10" height="16" rx="4" fill="#1b1d22" stroke="#7c5cff" stroke-width="1.5"/>
+                    <rect x="96" y="50" width="10" height="16" rx="4" fill="#1b1d22" stroke="#7c5cff" stroke-width="1.5"/>
+                  </g>
+                  <g class="acc-fig-glasses" data-model="round"><circle cx="58" cy="55" r="8" fill="none" stroke="#111" stroke-width="2"/><circle cx="82" cy="55" r="8" fill="none" stroke="#111" stroke-width="2"/><path d="M66 55h8" stroke="#111" stroke-width="2"/></g>
+                  <g class="acc-fig-glasses" data-model="shades"><rect x="46" y="48" width="18" height="12" rx="3" fill="#0b0b10"/><rect x="76" y="48" width="18" height="12" rx="3" fill="#0b0b10"/><path d="M42 50h56" stroke="#111" stroke-width="2"/></g>
+                  <g class="acc-fig-glasses" data-model="visor"><rect x="42" y="46" width="56" height="13" rx="6" fill="#38bdf8" opacity="0.85"/></g>
+                  <g class="acc-fig-hat" data-model="cap"><path d="M40 42 C40 14 100 14 100 42 Z" fill="#da373c"/><rect x="68" y="38" width="42" height="7" rx="3" fill="#b32a2f"/></g>
+                  <g class="acc-fig-hat" data-model="beanie"><path d="M39 46 C39 10 101 10 101 46 Z" fill="#3b82f6"/><rect x="39" y="40" width="62" height="8" rx="4" fill="#2563eb"/><circle cx="70" cy="14" r="6" fill="#f8f6f2"/></g>
+                  <g class="acc-fig-hat" data-model="crown"><path d="M46 36 L46 16 L56 28 L70 10 L84 28 L94 16 L94 36 Z" fill="#f2c94c" stroke="#c9a23f" stroke-width="1.5"/></g>
+                  <g class="acc-fig-hat" data-model="halo"><ellipse cx="70" cy="14" rx="26" ry="7" fill="none" stroke="#f2c94c" stroke-width="3" opacity="0.9"/></g>
+                  <g class="acc-fig-hat" data-model="horns"><path d="M48 34 L40 8 L56 28 Z" fill="#8b1e2d"/><path d="M92 34 L100 8 L84 28 Z" fill="#8b1e2d"/></g>
+                </svg>
+              </div>
+              <p class="acc-figure-caption">Canlı önizleme</p>
             </aside>
           </div>
         </section>
@@ -1740,21 +1800,67 @@
         </section>
 
         <section class="settings-pane" data-settings-pane="activity" role="tabpanel" hidden>
-          <h2>Oyun İçi Arayüz / Etkinlik Gizliliği</h2>
-          <p class="settings-lead">Masaüstü uygulaması bilinen oyun süreçlerini algılar ve arkadaşlarına «Şu an oynuyor» olarak gösterir.</p>
-          <label class="settings-switch"><input id="acc-show-activity" type="checkbox"> <span>Mevcut etkinliği durum mesajı olarak göster</span></label>
-          <label class="settings-switch" id="acc-open-at-login-row" hidden>
-            <input id="acc-open-at-login" type="checkbox">
-            <span>Windows açıldığında arka planda otomatik başlat</span>
-          </label>
-          <div class="acc-detect-box" id="acc-detect-box">
-            <h3>Algılanan Oyun Durumu &amp; Yeniden Tara</h3>
-            <p id="acc-detect-status" class="acc-detect-status">Henüz tarama yapılmadı.</p>
-            <p id="acc-detect-meta" class="acc-detect-meta"></p>
-            <button id="acc-detect-rescan" class="settings-button" type="button">Yeniden Tara</button>
+          <h2>Oyun İçi Arayüz</h2>
+          <p class="settings-lead">Masaüstü istemcisi oyun süreçlerini algılar, arkadaşlarına «Şu an oynuyor» gösterir ve gizlilik tercihlerini yönetir.</p>
+          <div class="acc-overlay-hero" id="acc-detect-box">
+            <div class="acc-overlay-live">
+              <span class="acc-overlay-pulse" aria-hidden="true"></span>
+              <div>
+                <p class="acc-overlay-kicker">Canlı algılama</p>
+                <p id="acc-detect-status" class="acc-detect-status">Henüz tarama yapılmadı.</p>
+                <p id="acc-detect-meta" class="acc-detect-meta"></p>
+              </div>
+            </div>
+            <button id="acc-detect-rescan" class="settings-button acc-overlay-scan" type="button">Yeniden Tara</button>
+          </div>
+          <div class="acc-feature-grid">
+            <label class="acc-feature-card">
+              <span class="acc-feature-icon" aria-hidden="true">🎮</span>
+              <span class="acc-feature-copy">
+                <strong>Etkinlik durumu</strong>
+                <small>Oynadığın oyunu profilinde ve arkadaş listesinde göster</small>
+              </span>
+              <input id="acc-show-activity" type="checkbox" class="acc-feature-toggle">
+            </label>
+            <label class="acc-feature-card" id="acc-open-at-login-row" hidden>
+              <span class="acc-feature-icon" aria-hidden="true">⚡</span>
+              <span class="acc-feature-copy">
+                <strong>Oturum açılışında başlat</strong>
+                <small>Windows açılınca arka planda sessizce çalış</small>
+              </span>
+              <input id="acc-open-at-login" type="checkbox" class="acc-feature-toggle">
+            </label>
+            <label class="acc-feature-card">
+              <span class="acc-feature-icon" aria-hidden="true">👁️</span>
+              <span class="acc-feature-copy">
+                <strong>Zengin varlık kartı</strong>
+                <small>Oyun kapağı ve süre bilgisini zengin durum olarak yayınla</small>
+              </span>
+              <input id="acc-rich-presence" type="checkbox" class="acc-feature-toggle" checked>
+            </label>
+            <label class="acc-feature-card">
+              <span class="acc-feature-icon" aria-hidden="true">🔒</span>
+              <span class="acc-feature-copy">
+                <strong>Gizli masaüstü süreçleri</strong>
+                <small>Tarayıcı / araç süreçlerini etkinlikten hariç tut</small>
+              </span>
+              <input id="acc-hide-tools" type="checkbox" class="acc-feature-toggle" checked>
+            </label>
+          </div>
+          <div class="acc-overlay-prefs">
+            <h3>Arayüz tercihi</h3>
+            <div class="acc-chips acc-overlay-chips" id="acc-overlay-style" role="radiogroup" aria-label="Arayüz stili">
+              <button type="button" class="settings-chip is-on" data-overlay-style="compact" role="radio" aria-checked="true">Kompakt</button>
+              <button type="button" class="settings-chip" data-overlay-style="card" role="radio" aria-checked="false">Kart</button>
+              <button type="button" class="settings-chip" data-overlay-style="cinema" role="radio" aria-checked="false">Sinema</button>
+            </div>
+            <p class="settings-note">Stil tercihi bu cihazda saklanır; masaüstü istemcisi varsa canlı arayüze yansır.</p>
           </div>
           <div class="acc-custom-games">
-            <h3>Özel oyun (.exe) ekle</h3>
+            <div class="acc-section-head">
+              <h3>Özel oyun kütüphanesi</h3>
+              <small>Katalogda olmayan .exe dosyalarını elle ekle</small>
+            </div>
             <div class="acc-inline">
               <input id="acc-game-exe" maxlength="80" placeholder="ornek.exe" aria-label="Oyun exe adı">
               <input id="acc-game-name" maxlength="64" placeholder="Oyun adı" aria-label="Oyun görünen adı">
@@ -1767,9 +1873,20 @@
 
         <section class="settings-pane" data-settings-pane="connections" role="tabpanel" hidden>
           <h2>Bağlantılar</h2>
-          <p id="acc-connections-guide" class="settings-lead">Hesaplarını resmi giriş ekranları üzerinden güvenle bağla ve profilinde göster.</p>
+          <p id="acc-connections-guide" class="settings-lead">Hesaplarını resmi giriş ekranları üzerinden güvenle bağla; profil kartında rozet olarak göster.</p>
+          <div class="acc-conn-stats" id="acc-conn-stats" aria-live="polite"></div>
+          <div class="acc-conn-filters" id="acc-conn-filters" role="tablist" aria-label="Bağlantı kategorileri">
+            <button type="button" class="settings-chip is-on" data-conn-filter="all" role="tab" aria-selected="true">Tümü</button>
+            <button type="button" class="settings-chip" data-conn-filter="gaming" role="tab" aria-selected="false">Oyun</button>
+            <button type="button" class="settings-chip" data-conn-filter="stream" role="tab" aria-selected="false">Yayın</button>
+            <button type="button" class="settings-chip" data-conn-filter="music" role="tab" aria-selected="false">Müzik</button>
+            <button type="button" class="settings-chip" data-conn-filter="dev" role="tab" aria-selected="false">Geliştirici</button>
+          </div>
           <ul id="acc-connections" class="acc-connections"></ul>
-          <label class="settings-switch"><input id="acc-show-connections" type="checkbox"> <span>Bağlı hesapları profil kartımda göster</span></label>
+          <div class="acc-conn-footer">
+            <label class="settings-switch"><input id="acc-show-connections" type="checkbox"> <span>Bağlı hesapları profil kartımda göster</span></label>
+            <label class="settings-switch"><input id="acc-conn-priority" type="checkbox"> <span>Doğrulanmış bağlantıları üstte vurgula</span></label>
+          </div>
           <small id="acc-connections-note" class="settings-note"></small>
         </section>
 
@@ -3676,12 +3793,12 @@
   <script src="/peercard.js?v=20261128-3"></script>
   <script src="/settings.js?v=20261129-07"></script>
   <script src="/appsettings.js?v=20261129-12"></script>
-  <script src="/account.js?v=20261129-07"></script>
+  <script src="/account.js?v=20261130-08"></script>
   <script src="/profilecard.js?v=20261130-2"></script>
   <script src="/bots.js?v=20261129-14"></script>
   <script src="/minigames.js?v=20261128-3"></script>
   <script src="/ux-hub.js?v=20261130-5"></script>
-  <script type="module" src="/office.js?v=20261130-4"></script>
+  <script type="module" src="/office.js?v=20261130-5"></script>
   <script src="/app.js?v=20261130-6"></script>
 </body>
 </html>

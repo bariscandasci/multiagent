@@ -281,7 +281,7 @@ function addMesh(parent, geometry, material, x, y, z, shadow = true) {
 const AVATAR = { hip: 0.92, hipJoint: 0.02, thigh: 0.42, shin: 0.4, ankle: 0.08, upper: 0.27, fore: 0.24, sitHip: 0.575 };
 const AVATAR_LOOK = {
   skin: "#e8b896", hair: "#2b1d14", top: "#2563eb", pants: "#262a36", shoes: "#f1f1f1", accessory: "none", outfit: "hoodie",
-  hat: "none", glasses: "none",
+  hat: "none", glasses: "none", hairStyle: "short", backpack: "none", cape: "none", faceMark: "none",
 };
 const AVATAR_TOPS = ["#2563eb", "#0f766e", "#b45309", "#7c3aed", "#be123c", "#334155"];
 const AVATAR_MODEL_URL = "/static/models/avatar.glb";
@@ -445,6 +445,36 @@ function buildFigure(root, look, options = {}) {
       const lapel = addMesh(spine, centeredBox(0.05, 0.2, 0.018, 0.01, 2), mats.trim, side * 0.07, 0.4, 0.13);
       lapel.rotation.set(-0.12, 0, side * 0.32);
     });
+  } else if (outfit === "suit") {
+    const shirt = addMesh(spine, centeredBox(0.1, 0.34, 0.028, 0.02, 2), mats.inner, 0, 0.3, 0.118);
+    shirt.rotation.x = -0.06;
+    [-1, 1].forEach((side) => {
+      const lapel = addMesh(spine, centeredBox(0.055, 0.24, 0.016, 0.01, 2), mats.trim, side * 0.065, 0.38, 0.132);
+      lapel.rotation.set(-0.1, 0, side * 0.38);
+    });
+    addMesh(spine, centeredBox(0.03, 0.18, 0.012, 0.004, 1), mats.accent, 0, 0.28, 0.14, false);
+  } else if (outfit === "vest") {
+    const shirt = addMesh(spine, centeredBox(0.16, 0.34, 0.04, 0.02, 2), mats.inner, 0, 0.28, 0.05);
+    shirt.rotation.x = -0.04;
+    [-1, 1].forEach((side) => {
+      addMesh(spine, centeredBox(0.07, 0.28, 0.03, 0.015, 2), mats.trim, side * 0.07, 0.3, 0.1);
+    });
+  }
+  if (look.cape && look.cape !== "none") {
+    const capeMat = standard(shade(look.top, -0.18), { roughness: 0.85, metalness: 0.02, transparent: true, opacity: 0.92 });
+    const capeLen = look.cape === "long" ? 0.55 : 0.34;
+    const cape = addMesh(spine, centeredBox(0.28, capeLen, 0.02, 0.04, 2), capeMat, 0, 0.28 - capeLen * 0.35, -0.14);
+    cape.rotation.x = 0.18;
+  }
+  if (look.backpack && look.backpack !== "none") {
+    const packMat = standard(0x1b1d22, { roughness: 0.7, metalness: 0.08 });
+    if (look.backpack === "pack") {
+      addMesh(spine, centeredBox(0.16, 0.22, 0.1, 0.03, 2), packMat, 0, 0.28, -0.16);
+      addMesh(spine, centeredBox(0.12, 0.08, 0.04, 0.02, 2), mats.trim, 0, 0.34, -0.2);
+    } else {
+      addMesh(spine, centeredBox(0.12, 0.16, 0.08, 0.03, 2), packMat, 0.12, 0.22, -0.08);
+      addMesh(spine, new THREE.CapsuleGeometry(0.012, 0.28, 4, 8), packMat, 0.02, 0.34, 0.02, false).rotation.z = -0.7;
+    }
   }
   const collar = addMesh(spine, new THREE.TorusGeometry(0.068, 0.016, 10, 28), mats.accent, 0, 0.53, 0, false);
   collar.rotation.x = Math.PI / 2;
@@ -453,11 +483,35 @@ function buildFigure(root, look, options = {}) {
 
   const head = pivot(spine, 0, 0.72, 0.005);
   blob(head, 0.14, mats.skin, 0, 0, 0, 1, 1.09, 1.0, 32);
-  // Saç: üstü saran küre başlığı + arka.
-  const cap = addMesh(head, new THREE.SphereGeometry(0.148, 32, 20, 0, Math.PI * 2, 0, Math.PI * 0.52), mats.hair, 0, 0.02, -0.006);
-  cap.rotation.x = -0.28;
-  cap.scale.set(1.02, 1.08, 1.04);
-  blob(head, 0.125, mats.hair, 0, -0.01, -0.06, 1.1, 1.0, 0.82, 20);
+  // Saç stilleri
+  const hairStyle = look.hairStyle || "short";
+  if (hairStyle === "long") {
+    const cap = addMesh(head, new THREE.SphereGeometry(0.148, 32, 20, 0, Math.PI * 2, 0, Math.PI * 0.55), mats.hair, 0, 0.02, -0.006);
+    cap.rotation.x = -0.28;
+    blob(head, 0.13, mats.hair, 0, -0.04, -0.08, 1.15, 1.35, 0.9, 20);
+    [-1, 1].forEach((side) => blob(head, 0.06, mats.hair, side * 0.11, -0.08, -0.02, 0.7, 1.5, 0.8, 14));
+  } else if (hairStyle === "bun") {
+    const cap = addMesh(head, new THREE.SphereGeometry(0.145, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.5), mats.hair, 0, 0.02, -0.004);
+    cap.rotation.x = -0.22;
+    blob(head, 0.055, mats.hair, 0, 0.18, -0.02, 1.1, 1, 1, 14);
+  } else if (hairStyle === "fade") {
+    const cap = addMesh(head, new THREE.SphereGeometry(0.142, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.42), mats.hair, 0, 0.04, -0.004);
+    cap.rotation.x = -0.2;
+    cap.scale.set(0.98, 0.9, 1);
+  } else if (hairStyle === "spikes") {
+    for (let i = 0; i < 7; i += 1) {
+      const angle = -0.9 + (i / 6) * 1.8;
+      const spike = addMesh(head, new THREE.ConeGeometry(0.03, 0.1, 8), mats.hair, Math.sin(angle) * 0.08, 0.14, Math.cos(angle) * 0.04 - 0.02, false);
+      spike.rotation.z = -angle * 0.4;
+      spike.rotation.x = -0.5;
+    }
+    blob(head, 0.12, mats.hair, 0, 0.02, -0.05, 1.05, 0.85, 0.9, 16);
+  } else {
+    const cap = addMesh(head, new THREE.SphereGeometry(0.148, 32, 20, 0, Math.PI * 2, 0, Math.PI * 0.52), mats.hair, 0, 0.02, -0.006);
+    cap.rotation.x = -0.28;
+    cap.scale.set(1.02, 1.08, 1.04);
+    blob(head, 0.125, mats.hair, 0, -0.01, -0.06, 1.1, 1.0, 0.82, 20);
+  }
   [-1, 1].forEach((side) => {
     blob(head, 0.028, mats.skin, side * 0.14, -0.008, 0, 0.5, 1, 0.8, 12);
     const eye = addMesh(head, new THREE.CapsuleGeometry(0.012, 0.012, 4, 8), mats.dark, side * 0.05, 0.012, 0.13, false);
@@ -467,13 +521,30 @@ function buildFigure(root, look, options = {}) {
   });
   blob(head, 0.017, mats.skin, 0, -0.016, 0.142, 1, 1.1, 1, 12);
   addMesh(head, centeredBox(0.042, 0.008, 0.008, 0.003, 1), mats.lip, 0, -0.058, 0.13, false);
-  if (look.accessory === "headphones") {
-    // Kafa bandı: kulaktan kulağa başın üstünden geçen yarım halka.
-    addMesh(head, new THREE.TorusGeometry(0.158, 0.013, 10, 40, Math.PI), mats.dark, 0, 0.02, -0.005, false);
+  if (look.faceMark === "blush") {
+    const blush = standard(0xf0a0a0, { roughness: 0.9, transparent: true, opacity: 0.45 });
+    [-1, 1].forEach((side) => blob(head, 0.03, blush, side * 0.08, -0.03, 0.12, 1.2, 0.7, 0.5, 10));
+  } else if (look.faceMark === "freckles") {
+    const freckle = standard(0xb46b5e, { roughness: 0.9 });
+    [[-0.06, -0.02], [-0.04, -0.04], [0.05, -0.02], [0.07, -0.045]].forEach(([x, y]) => {
+      blob(head, 0.006, freckle, x, y, 0.138, 1, 1, 1, 6);
+    });
+  } else if (look.faceMark === "scar") {
+    addMesh(head, centeredBox(0.004, 0.05, 0.004, 0.001, 1), standard(0xb46b5e, { roughness: 0.8 }), 0.07, 0.02, 0.135, false).rotation.z = -0.5;
+  }
+  if (look.accessory === "headphones" || look.accessory === "headphones-neon") {
+    const neon = look.accessory === "headphones-neon";
+    const band = neon
+      ? standard(0x7c5cff, { roughness: 0.35, metalness: 0.35, emissive: 0x7c5cff, emissiveIntensity: 0.35 })
+      : mats.dark;
+    const accent = neon
+      ? standard(0xa78bfa, { roughness: 0.3, metalness: 0.4, emissive: 0xa78bfa, emissiveIntensity: 0.4 })
+      : mats.accent;
+    addMesh(head, new THREE.TorusGeometry(0.158, 0.013, 10, 40, Math.PI), band, 0, 0.02, -0.005, false);
     [-1, 1].forEach((side) => {
       const cup = addMesh(head, new THREE.CylinderGeometry(0.048, 0.048, 0.036, 24), mats.dark, side * 0.158, 0.0, 0, false);
       cup.rotation.z = Math.PI / 2;
-      const ring = addMesh(head, new THREE.TorusGeometry(0.04, 0.006, 8, 24), mats.accent, side * 0.178, 0.0, 0, false);
+      const ring = addMesh(head, new THREE.TorusGeometry(0.04, 0.006, 8, 24), accent, side * 0.178, 0.0, 0, false);
       ring.rotation.y = Math.PI / 2;
     });
   }
@@ -616,6 +687,7 @@ function animateGlb(root, mode, time) {
 const LOOK_DEFAULT = {
   face: "#f0c2a0", hair: "#1f1610", top: "#2563eb", bottom: "#262a36", shoes: "#17120e",
   hat: "none", glasses: "none", outfit: "hoodie", headphones: "none",
+  hair_style: "short", backpack: "none", cape: "none", face_mark: "none",
 };
 
 function lookIsDefault(look) {
@@ -626,12 +698,18 @@ function lookFromAppearance(appearance, seed) {
   if (!appearance || typeof appearance !== "object" || lookIsDefault(appearance)) return avatarLook(null, seed);
   const pick = (value, fallback) => (/^#[0-9a-f]{6}$/i.test(value || "") ? value : fallback);
   const a = Object.assign({}, LOOK_DEFAULT, appearance);
+  const outfits = ["hoodie", "jacket", "tee", "suit", "vest"];
+  const phones = a.headphones === "neon" ? "headphones-neon" : (a.headphones === "on" ? "headphones" : "none");
   return avatarLook({
     skin: pick(a.face, AVATAR_LOOK.skin), hair: pick(a.hair, AVATAR_LOOK.hair), top: pick(a.top, AVATAR_LOOK.top),
     pants: pick(a.bottom, AVATAR_LOOK.pants), shoes: pick(a.shoes, AVATAR_LOOK.shoes),
-    outfit: ["hoodie", "jacket", "tee"].includes(a.outfit) ? a.outfit : "hoodie",
-    accessory: a.headphones === "on" ? "headphones" : "none",
+    outfit: outfits.includes(a.outfit) ? a.outfit : "hoodie",
+    accessory: phones,
     hat: a.hat || "none", glasses: a.glasses || "none",
+    hairStyle: a.hair_style || "short",
+    backpack: a.backpack || "none",
+    cape: a.cape || "none",
+    faceMark: a.face_mark || "none",
   }, seed);
 }
 
@@ -654,6 +732,17 @@ function buildAccessory(kind, model) {
         const spike = addMesh(group, new THREE.ConeGeometry(0.022, 0.06, 8), mat, Math.sin(angle) * 0.105, 0.2, Math.cos(angle) * 0.105 - 0.01, false);
         spike.rotation.y = angle;
       }
+    } else if (model === "halo") {
+      const mat = standard(0xf2c94c, { roughness: 0.2, metalness: 0.7, emissive: 0xf2c94c, emissiveIntensity: 0.45 });
+      const ring = addMesh(group, new THREE.TorusGeometry(0.12, 0.012, 10, 32), mat, 0, 0.28, -0.02, false);
+      ring.rotation.x = Math.PI / 2.2;
+    } else if (model === "horns") {
+      const mat = standard(0x8b1e2d, { roughness: 0.55, metalness: 0.15 });
+      [-1, 1].forEach((side) => {
+        const horn = addMesh(group, new THREE.ConeGeometry(0.028, 0.12, 10), mat, side * 0.1, 0.22, -0.02, false);
+        horn.rotation.z = side * -0.45;
+        horn.rotation.x = -0.35;
+      });
     }
   } else if (kind === "glasses") {
     const frame = standard(0x111111, { roughness: 0.3, metalness: 0.4 });
