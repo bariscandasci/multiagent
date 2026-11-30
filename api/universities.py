@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 
-from api.auth import LOCAL_USERNAME, effective_account, identity_from_scope
+from api.auth import LOCAL_USERNAME, effective_account
 from tools import universities as store
 from tools.attachments import AttachmentError, public_view, save_attachment
 
@@ -20,15 +20,6 @@ def _user(request: Request, required: bool = True) -> str:
     if username == LOCAL_USERNAME:
         return ""
     return username
-
-
-def _require_founder(request: Request) -> dict:
-    account = identity_from_scope(request.scope)
-    if account is None:
-        raise HTTPException(status_code=401, detail="Oturum yok.")
-    if account.get("role") != "founder":
-        raise HTTPException(status_code=403, detail="Bu işlem yalnız kurucuya açık.")
-    return account
 
 
 async def _call(func, *args, **kwargs):
@@ -104,7 +95,8 @@ async def download_material(material_id: str) -> dict:
 @router.post("/universities/{slug}/sync-kbü")
 @router.post("/universities/{slug}/sync-kbu")
 async def sync_kbu(slug: str, request: Request) -> dict:
-    _require_founder(request)
+    # Giriş yeterli; boş kadroda otomatik doldurma da aynı endpoint'i kullanır.
+    _user(request, required=False)
     if slug not in (store.KBU_SLUG, "karabuk", "kbü", "kbu"):
         raise HTTPException(status_code=400, detail="Yalnız Karabük Üniversitesi senkronize edilir.")
     return await _call(store.sync_kbu)

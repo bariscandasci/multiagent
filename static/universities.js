@@ -56,13 +56,25 @@
     const status = $("uni-status");
     if (status) status.textContent = "Yükleniyor…";
     try {
-      const detail = await api("/api/universities/" + encodeURIComponent(SLUG));
+      let detail = await api("/api/universities/" + encodeURIComponent(SLUG));
+      const counts = detail.counts || {};
+      // Boş kadro: senkronu bir kez zorla, sonra yeniden oku.
+      if (!(counts.departments || counts.professors)) {
+        if (status) status.textContent = "Kadro çekiliyor…";
+        try {
+          await api("/api/universities/" + encodeURIComponent(SLUG) + "/sync-kbu", { method: "POST" });
+          detail = await api("/api/universities/" + encodeURIComponent(SLUG));
+        } catch (syncError) {
+          if (status) status.textContent = syncError.message || String(syncError);
+        }
+      }
       state.uni = detail.university;
       state.faculties = detail.faculties || [];
       paintHero(detail.counts || {});
       paintDeptFilter();
       await loadProfessors();
-      if (status) status.textContent = "";
+      if (status && status.textContent === "Yükleniyor…") status.textContent = "";
+      else if (status && status.textContent === "Kadro çekiliyor…") status.textContent = "";
     } catch (error) {
       if (status) status.textContent = error.message || String(error);
     }

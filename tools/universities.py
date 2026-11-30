@@ -166,6 +166,28 @@ def ensure_seed() -> None:
         )
 
 
+def ensure_kbu_catalog() -> dict | None:
+    """Bölüm/hoca yoksa scraper+fallback ile bir kez doldurur."""
+    ensure_seed()
+    uni_id = university_id_for_slug(KBU_SLUG)
+    pool = _use_pg()
+    if pool is not None:
+        with pool.connection() as conn:
+            count = conn.execute(
+                "select count(*) as c from university_departments where university_id = %s",
+                (uni_id,),
+            ).fetchone()["c"]
+    else:
+        with _sqlite() as conn:
+            count = conn.execute(
+                "SELECT COUNT(*) FROM university_departments WHERE university_id = ?",
+                (uni_id,),
+            ).fetchone()[0]
+    if int(count or 0) > 0:
+        return None
+    return sync_kbu()
+
+
 def _uni_by_slug(conn, slug: str, pg: bool) -> dict | None:
     if pg:
         row = conn.execute("select * from universities where slug = %s", (slug,)).fetchone()
@@ -210,6 +232,7 @@ def _counts_for(conn, uni_id: str, pg: bool) -> dict:
 
 def list_universities() -> dict:
     ensure_seed()
+    ensure_kbu_catalog()
     pool = _use_pg()
     if pool is not None:
         with pool.connection() as conn:
@@ -233,6 +256,8 @@ def list_universities() -> dict:
 def get_university(slug: str) -> dict:
     ensure_seed()
     slug = str(slug or "").strip()
+    if slug in (KBU_SLUG, "karabuk", "kbü", "kbu"):
+        ensure_kbu_catalog()
     pool = _use_pg()
     if pool is not None:
         with pool.connection() as conn:
