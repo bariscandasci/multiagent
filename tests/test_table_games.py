@@ -664,3 +664,24 @@ def test_classic_okey_rack_can_be_rearranged_off_turn():
     table["turn"] = next(i for i, s in enumerate(table["players"]) if s and s.get("bot"))
     bad = games.handle(human, _peer("Ali"), {"action": "move", "table_id": "okey", "step": "draw_stock"})
     assert (bad or {}).get("error")
+
+
+def test_pisti_records_every_play_with_floor_for_paced_replay():
+    games = reset_table_games(0.0)
+    kind = "pisti"
+    table = games.tables[kind]
+    table["phase"] = "play"
+    table["players"] = [{"id": "h1", "name": "A", "bot": False, "avatar": ""}, {"id": "h2", "name": "B", "bot": False, "avatar": ""}, None, None]
+    table["turn"] = 0
+    table["hands"] = {"h1": [{"id": "H5-0", "s": "H", "r": 5}, {"id": "S9-0", "s": "S", "r": 9}], "h2": [{"id": "D5-0", "s": "D", "r": 5}, {"id": "C2-0", "s": "C", "r": 2}]}
+    table["secret"] = {"stock": [], "taken": {"h1": [], "h2": []}, "pisti": {"h1": 0, "h2": 0}}
+    table["public"] = {"floor": [{"id": "C4-0", "s": "C", "r": 4, "hidden": False}], "stock_left": 0,
+                       "hand_counts": {"h1": 2, "h2": 2}, "last_capture": ""}
+    table["scores"] = {"h1": 0, "h2": 0}
+    games.handle("h1", _peer("A"), {"action": "move", "table_id": kind, "card_id": "H5-0"})   # alınmaz, yığına biner
+    games.handle("h2", _peer("B"), {"action": "move", "table_id": kind, "card_id": "D5-0"})   # aynı değer: alır
+    plays = table["public"]["plays"]
+    assert [p["seq"] for p in plays] == [1, 2]
+    assert [c["id"] for c in plays[0]["floor"]] == ["C4-0", "H5-0"] and not plays[0]["captured"] and plays[0]["next"] == 1
+    assert plays[1]["captured"] and [c["id"] for c in plays[1]["floor"]] == ["C4-0", "H5-0", "D5-0"]  # alınan kart yığının üstünde kayıtlı
+    assert plays[1]["next"] == 0 and table["public"]["floor"] == []

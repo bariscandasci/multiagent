@@ -6342,3 +6342,29 @@ body.is-my-turn .o101.is-3d .o101-status { visibility: hidden; }
 .okey-seat.is-turn:not(.is-you) .okey-seat-meta::after { content: "Oynuyor…"; display: block; font-size: 0.68rem; font-weight: 700; color: var(--bcd-accent); }
 /* Pişti / Tavla: sıra bendeyken üst oyuncu kartı rozetin altına iner */
 body.is-my-turn .t3d-seat[data-rel="top"] { top: 4.3rem; }
+
+/* ====================================================================
+   HUD çakışma önleme: masa oyunu açıkken sahne ipuçları gizlenir, güvenli kenar boşlukları
+   ==================================================================== */
+body.is-t3d-open .action-pill, body.is-okey-rack3d .action-pill, body.is-okey101-open .action-pill, body.is-okey-hud .action-pill,
+body.is-t3d-open .office-actions .room-chat, body.is-okey-rack3d .office-actions .room-chat, body.is-okey101-open .office-actions .room-chat, body.is-okey-hud .office-actions .room-chat,
+body.is-t3d-open .camera-hud-pop, body.is-okey-rack3d .camera-hud-pop, body.is-okey101-open .camera-hud-pop { display: none !important; }
+/* Oyun, 3D oda görünümü dışında asılı kalıp sayfa kaydırmasını kilitlemesin */
+body:not([data-view="office"]).is-okey101-open, body:not([data-view="office"]).is-okey101-3d { overflow: visible; }
+body:not([data-view="office"]) #game-root, body:not([data-view="office"]) .turn-badge, body:not([data-view="office"]) .turn-glow { display: none !important; }
+/* Pişti / Tavla: sol üst kapsülün altında, alt kenardan güvenli boşluk (bottom-5) */
+.t3d-info { top: 4.4rem; left: 1.25rem; max-width: 14rem; }
+.t3d-seat { max-width: min(11rem, 22%); }
+.t3d-seat strong, .t3d-seat span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.t3d-actions { bottom: 1.25rem; }
+.t3d-seat[data-rel="you"] { bottom: 1.25rem; }
+.turn-badge { max-width: calc(100% - 2rem); }
+@media (max-width: 1100px) {
+  .t3d-seat[data-rel="left"], .t3d-seat[data-rel="right"] { top: 34%; max-width: 8rem; }
+  .t3d-info { display: none; }
+}
+@media (max-height: 720px) {
+  .t3d-seat[data-rel="left"], .t3d-seat[data-rel="right"] { top: 30%; }
+  .turn-badge { top: 0.6rem; padding: 0.3rem 0.7rem 0.5rem; }
+  body.is-my-turn .t3d-seat[data-rel="top"] { top: 3.4rem; }
+}

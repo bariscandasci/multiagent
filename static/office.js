@@ -2419,30 +2419,63 @@ function buildPistiPlay(group, state) {
   });
 }
 
+// Klasik tavla tahtası: ahşap çerçeve, düz basan üçgen hane dilimleri, ortada alçak çubuk.
+// Yerleşim (beyaz bakışı): alt sıra sağdan sola 1-6 | çubuk | 7-12, üst sıra soldan sağa 13-18 | çubuk | 19-24.
+const TAVLA = { halfX: 1.025, halfZ: 0.575, fieldX: 0.93, fieldZ: 0.5, bar: 0.06, ptW: 0.145, triW: 0.133, triLen: 0.42, y: 0.94, chipR: 0.062, chipT: 0.02 };
+
+function tavlaPointX(col) {
+  return col < 6 ? -TAVLA.fieldX + (col + 0.5) * TAVLA.ptW : TAVLA.bar + (col - 6 + 0.5) * TAVLA.ptW;
+}
+
+function tavlaTriangle(towardPositiveZ) {
+  const shape = new THREE.Shape();
+  shape.moveTo(-TAVLA.triW / 2, 0);
+  shape.lineTo(TAVLA.triW / 2, 0);
+  shape.lineTo(0, towardPositiveZ ? -TAVLA.triLen : TAVLA.triLen);
+  shape.closePath();
+  const geo = new THREE.ShapeGeometry(shape);
+  geo.rotateX(-Math.PI / 2); // XY düzleminden masaya yatır; y -> -z
+  return geo;
+}
+
 function buildTavlaPlay(group, state) {
   const pub = state.public || {};
   const boardArr = pub.board || Array(24).fill(0);
   const wood = standard(0x6b4226, { roughness: 0.4, metalness: 0.08 });
-  const board = makeBeveledBox(2.05, 0.08, 1.15, wood);
-  board.position.set(0, 0.9, 0);
-  group.add(board);
-  addMesh(group, new THREE.BoxGeometry(0.06, 0.1, 1.1), wood, 0, 0.96, 0);
+  const darkWood = standard(0x4d2f1a, { roughness: 0.5, metalness: 0.05 });
+  const base = makeBeveledBox(TAVLA.halfX * 2, 0.08, TAVLA.halfZ * 2, wood);
+  base.position.set(0, 0.9, 0);
+  group.add(base);
+  // Çerçeve: dört ahşap kenar (zeminden hafif yüksek, taşlar içeride kalır)
+  const rail = 0.05;
+  [[0, -(TAVLA.halfZ - rail / 2), TAVLA.halfX * 2, rail], [0, TAVLA.halfZ - rail / 2, TAVLA.halfX * 2, rail]].forEach(([x, z, w, d]) => {
+    addMesh(group, new THREE.BoxGeometry(w, 0.05, d), darkWood, x, TAVLA.y + 0.005, z, false);
+  });
+  [-(TAVLA.halfX - rail / 2), TAVLA.halfX - rail / 2].forEach((x) => {
+    addMesh(group, new THREE.BoxGeometry(rail, 0.05, TAVLA.halfZ * 2), darkWood, x, TAVLA.y + 0.005, 0, false);
+  });
+  // Yeşil çuha oyun alanı
+  addMesh(group, new THREE.BoxGeometry(TAVLA.fieldX * 2, 0.004, TAVLA.fieldZ * 2 + 0.04), standard(0x2c6e49, { roughness: 0.9 }), 0, TAVLA.y - 0.0, 0, false);
   const light = standard(0xe8d9b8, { roughness: 0.5 });
   const dark = standard(0x6b1e1e, { roughness: 0.55 });
+  [light, dark].forEach((mat) => { mat.side = THREE.DoubleSide; });
+  const triTopGeo = tavlaTriangle(true);
+  const triBotGeo = tavlaTriangle(false);
   const points = [];
   for (let i = 0; i < 12; i += 1) {
-    const x = -0.9 + i * 0.155;
-    const triTop = addMesh(group, new THREE.ConeGeometry(0.07, 0.48, 3), i % 2 ? dark : light, x, 1.05, -0.28, false);
-    triTop.rotation.x = Math.PI;
+    const x = tavlaPointX(i);
+    const topZ = -TAVLA.fieldZ;
+    const botZ = TAVLA.fieldZ;
+    const triTop = addMesh(group, triTopGeo, i % 2 ? dark : light, x, TAVLA.y + 0.003, topZ, false);
     triTop.userData.kind = "tavla-point";
     triTop.userData.point = 12 + i;
     registerPlayMesh(triTop);
-    points[12 + i] = { x, z: -0.28, side: "top" };
-    const triBot = addMesh(group, new THREE.ConeGeometry(0.07, 0.48, 3), i % 2 ? light : dark, x, 1.05, 0.28, false);
+    points[12 + i] = { x, z: topZ + TAVLA.chipR + 0.01, side: "top" };
+    const triBot = addMesh(group, triBotGeo, i % 2 ? light : dark, x, TAVLA.y + 0.003, botZ, false);
     triBot.userData.kind = "tavla-point";
     triBot.userData.point = 11 - i;
     registerPlayMesh(triBot);
-    points[11 - i] = { x, z: 0.28, side: "bottom" };
+    points[11 - i] = { x, z: botZ - TAVLA.chipR - 0.01, side: "bottom" };
   }
   const youId = state.players[state.you] && state.players[state.you].id;
   const isWhite = youId === pub.white;
@@ -2456,10 +2489,10 @@ function buildTavlaPlay(group, state) {
     for (let i = 0; i < Math.min(n, 5); i += 1) {
       const chip = addMesh(
         group,
-        new THREE.CylinderGeometry(0.065, 0.065, 0.045, 20),
+        new THREE.CylinderGeometry(TAVLA.chipR, TAVLA.chipR, TAVLA.chipT, 28),
         standard(white ? 0xf5f0e6 : 0x1a120e, { roughness: 0.35, metalness: 0.15 }),
         points[index].x,
-        0.96 + i * 0.048,
+        TAVLA.y + TAVLA.chipT / 2 + 0.006 + i * (TAVLA.chipT + 0.002),
         points[index].z,
       );
       chip.userData.kind = "tavla-chip";
@@ -2475,23 +2508,23 @@ function buildTavlaPlay(group, state) {
       badge.className = "game-table-label";
       badge.textContent = "x" + n;
       const label = new HudLabel(badge);
-      label.position.set(points[index].x, 1.25, points[index].z);
+      label.position.set(points[index].x, TAVLA.y + 0.2, points[index].z);
       group.add(label);
     }
   });
   const diceVals = pub.dice && pub.dice.length ? pub.dice : [1, 1];
   diceVals.forEach((n, i) => {
-    const die = addMesh(group, new THREE.BoxGeometry(0.12, 0.12, 0.12), standard(0xf8fafc, { emissive: 0xffffff, emissiveIntensity: 0.15 }), 0.15 + i * 0.16, 1.02, 0, false);
+    const die = addMesh(group, new THREE.BoxGeometry(0.09, 0.09, 0.09), standard(0xf8fafc, { emissive: 0xffffff, emissiveIntensity: 0.15 }), 0.38 + i * 0.14, TAVLA.y + 0.05, 0.02 * (i ? -1 : 1), false);
     die.userData.kind = "tavla-dice";
     registerPlayMesh(die);
     const pip = document.createElement("div");
     pip.className = "game-table-label";
     pip.textContent = String(n);
     const pipLabel = new HudLabel(pip);
-    pipLabel.position.set(0.15 + i * 0.16, 1.16, 0);
+    pipLabel.position.set(0.38 + i * 0.14, TAVLA.y + 0.18, 0);
     group.add(pipLabel);
   });
-  const bar = addMesh(group, new THREE.BoxGeometry(0.14, 0.2, 0.5), standard(0x2a1a12), 0, 1.05, 0, false);
+  const bar = addMesh(group, new THREE.BoxGeometry(TAVLA.bar * 2, 0.05, TAVLA.fieldZ * 2 + 0.06), standard(0x2a1a12), 0, TAVLA.y + 0.012, 0, false);
   bar.userData.kind = "tavla-bar";
   registerPlayMesh(bar);
 }

@@ -1111,6 +1111,7 @@ class TableGames:
         floor = table["public"].setdefault("floor", [])
         top = next((item for item in reversed(floor) if not item.get("hidden")), None)
         visible_before = [item for item in floor if not item.get("hidden")]
+        floor_before = [dict(item) for item in floor]
         captured = False
         pisti = False
         jack_pisti = False
@@ -1133,6 +1134,25 @@ class TableGames:
             floor.append(card)
             table["public"]["floor"] = floor
             table["public"]["last_capture"] = ""
+
+        # Hamle kaydı: istemci kartı yığının üstünde kısa süre gösterip sonra toplar (bot hamleleri de görünür).
+        pub = table["public"]
+        pub["play_seq"] = int(pub.get("play_seq") or 0) + 1
+        shown = dict(card)
+        shown["hidden"] = False
+        play = {
+            "seq": pub["play_seq"],
+            "by": peer_id,
+            "seat": self._seat_of(table, peer_id),
+            "card": {"id": card["id"], "s": card["s"], "r": card["r"]},
+            "floor": floor_before + [shown],
+            "captured": captured,
+            "pisti": bool(pisti),
+            "jack": bool(jack_pisti),
+            "next": table["turn"],
+        }
+        pub.setdefault("plays", []).append(play)
+        del pub["plays"][:-16]
 
         # Kartlar bittiğinde yeniden dağıt veya bitir
         if not any(table["hands"].get(seat["id"]) for seat in self._filled(table)):
@@ -1160,6 +1180,7 @@ class TableGames:
             table["public"]["last_taker"] = peer_id
         # Kart alınsa da alınmasa da sıra bir sonraki oyuncuya geçer.
         self._advance(table)
+        play["next"] = table["turn"]
         table["public"]["hand_counts"] = {seat["id"]: len(table["hands"].get(seat["id"], [])) for seat in self._filled(table)}
         table["public"]["stock_left"] = len(table["secret"]["stock"])
         table["updated_at"] = _now()

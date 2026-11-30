@@ -1543,6 +1543,8 @@
   }
 
   function leavePlay() {
+    pistiReplay = null;
+    lastPistiSeq = null;
     updateTurnIndicator(null);
     paintReveal(null);
     disableRackMode();
@@ -1655,8 +1657,75 @@
     if (typeof window.bcdClearGamePlay === "function") window.bcdClearGamePlay();
     activeTable = "";
   };
+  // ---- Pişti: oynanan kartlar sırayla, yığının üstünde görünür (bot hamleleri arasında bekleme) ----
+  let lastPistiSeq = null;
+  let lastPistiTable = "";
+  let pistiReplay = null;
+  const PISTI_SHOW_MS = 800;      // atılan kart yığında görünür (bot hamleleri arası)
+  const PISTI_CAPTURE_MS = 1000;  // yer alınırken son kart yığının üstünde açık kalır
+  const PISTI_GAP_MS = 700;       // toplama sonrası bir sonraki hamleye kadar
+
+  function runPistiReplay(final, plays) {
+    const tid = final.table_id;
+    pistiReplay = { latest: final };
+    let i = 0;
+    const show = (floor, turn) => {
+      if (pistiReplay === null || activeTable !== tid) return;
+      const base = final.state;
+      const preview = Object.assign({}, base, { turn, public: Object.assign({}, base.public, { floor }) });
+      states[tid] = preview;
+      paintHud();
+      updateTurnIndicator(preview);
+    };
+    const finish = () => {
+      const last = pistiReplay && pistiReplay.latest;
+      pistiReplay = null;
+      if (last && activeTable === tid) {
+        lastPistiLog = ((last.state && last.state.log) || []).join(" ");
+        window.bcdOnGameEvent(last);
+      }
+    };
+    const next = () => {
+      if (!pistiReplay || activeTable !== tid) { pistiReplay = null; return; }
+      if (i >= plays.length) { finish(); return; }
+      const play = plays[i++];
+      show(play.floor, play.seat);
+      playTileClick();
+      if (play.captured) {
+        setTimeout(() => {
+          show([], play.next);
+          if (play.pisti) showFlash(play.jack ? "VALE PİŞTİ! +20" : "PİŞTİ! +10");
+          setTimeout(next, PISTI_GAP_MS);
+        }, PISTI_CAPTURE_MS);
+      } else {
+        setTimeout(next, PISTI_SHOW_MS);
+      }
+    };
+    next();
+  }
+
+  function maybeReplayPisti(payload) {
+    const st = payload.state;
+    if (!st || st.kind !== "pisti" || payload.table_id !== activeTable) return false;
+    if (pistiReplay) { pistiReplay.latest = payload; return true; }
+    const plays = (st.public && st.public.plays) || [];
+    const maxSeq = plays.length ? plays[plays.length - 1].seq : 0;
+    if (lastPistiSeq === null || lastPistiTable !== activeTable) {
+      lastPistiSeq = maxSeq;
+      lastPistiTable = activeTable;
+      return false; // ilk görüş: geçmiş hamleler tekrar oynatılmaz
+    }
+    if (maxSeq < lastPistiSeq) { lastPistiSeq = maxSeq; return false; } // yeni el
+    const fresh = plays.filter((play) => play.seq > lastPistiSeq);
+    lastPistiSeq = maxSeq;
+    if (!fresh.length || !plays.length) return false;
+    runPistiReplay(payload, fresh);
+    return true;
+  }
+
   window.bcdOnGameEvent = (payload) => {
     if (!payload) return;
+    if (maybeReplayPisti(payload)) return;
     if (payload.state && payload.state.kind && (payload.table_id === activeTable || payload.state.kind === "okey101")) updateTurnIndicator(payload.state);
     // Okey 101: kişiye özel durum static/okey101.js tam ekran masasına gider; eski 3D/HUD yolu işlemez.
     if (payload.state && payload.state.kind === "okey101") {
