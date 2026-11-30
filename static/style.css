@@ -813,13 +813,13 @@ body.room-live.office-channels-off .office-channels-toggle { right: 12.5rem; }
 
 /* İki sütunlu topluluk ayarları — Discord tarzı profesyonel kabuk */
 .community-modal.is-settings {
-  align-items: stretch; justify-content: stretch; padding: 0.75rem;
+  align-items: stretch; justify-content: center; padding: 0.4rem 0.75rem;
 }
 .community-settings-shell {
   width: min(1480px, calc(100vw - 1.5rem));
-  height: min(920px, calc(100vh / var(--app-zoom, 1) - 1.5rem));
+  height: calc(100vh / var(--app-zoom, 1) - 0.8rem);
   max-width: calc(100vw - 1.5rem);
-  max-height: calc(100vh / var(--app-zoom, 1) - 1.5rem);
+  max-height: calc(100vh / var(--app-zoom, 1) - 0.8rem);
   display: grid; grid-template-columns: 260px minmax(0, 1fr); overflow: hidden; border-radius: 16px;
   background: #1e1f22; color: var(--text-primary); box-shadow: 0 32px 80px rgba(0,0,0,0.6);
 }
@@ -1652,10 +1652,11 @@ body.density-compact .channel-log .msg { padding-top: 0.1rem; padding-bottom: 0.
 body.density-compact .channel-log .msg .avatar { width: 30px; height: 30px; font-size: 0.8rem; }
 
 /* ---- Kullanıcı Ayarları ---- */
-.settings-overlay { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 0.75rem; background: rgba(10, 10, 14, 0.62); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.settings-overlay { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 0.4rem 0.75rem; background: rgba(10, 10, 14, 0.62); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 .settings-overlay.hidden { display: none; }
 .settings-shell {
-  width: min(1480px, 100%); height: min(920px, calc(100vh / var(--app-zoom, 1) - 1.5rem));
+  width: min(1480px, 100%); height: calc(100vh / var(--app-zoom, 1) - 0.8rem);
+  max-height: calc(100vh / var(--app-zoom, 1) - 0.8rem);
   display: grid; grid-template-columns: 260px minmax(0, 1fr);
   border-radius: 16px; overflow: hidden; background: var(--bcd-main, #313338); border: 1px solid var(--bcd-line, rgba(255,255,255,0.06));
   box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55); animation: bcd-msg-in 0.22s ease;
