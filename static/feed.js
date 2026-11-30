@@ -70,8 +70,28 @@
     return String(v.toLocaleString("tr-TR"));
   }
 
-  function avatarNode(person) {
-    const face = el("span", "avatar feed-avatar");
+  function openAuthorProfile(username) {
+    const id = String(username || "").trim();
+    if (!id) return;
+    if (window.bcdProfileCard && window.bcdProfileCard.showCentered) {
+      window.bcdProfileCard.showCentered(id);
+    } else if (window.bcdProfileCard) {
+      window.bcdProfileCard.showAt(id, window.innerWidth / 2, window.innerHeight / 2, { reopen: true, full: true });
+    }
+  }
+
+  function avatarNode(person, clickable) {
+    const face = el(clickable ? "button" : "span", "avatar feed-avatar" + (clickable ? " is-profile-link" : ""));
+    if (clickable) {
+      face.type = "button";
+      face.title = "Profili görüntüle";
+      face.setAttribute("aria-label", (person.name || person.username || "Profil") + " profili");
+      face.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        openAuthorProfile(person.username);
+      });
+    }
     if (window.bcdAvatar) window.bcdAvatar(face, { name: person.name || person.username, avatarUrl: person.avatar });
     else face.textContent = String(person.name || person.username || "?").charAt(0).toUpperCase();
     return face;
@@ -233,10 +253,17 @@
       users.replaceChildren();
       (state.suggestions.users || []).forEach((user) => {
         const row = el("div", "feed-suggest-row");
-        row.append(avatarNode(user));
-        const meta = el("div", "feed-suggest-meta");
+        row.append(avatarNode(user, true));
+        const meta = el("button", "feed-suggest-meta is-profile-link");
+        meta.type = "button";
+        meta.title = "Profili görüntüle";
         meta.append(el("strong", "", user.name || user.username));
         meta.append(el("span", "", user.bio || user.title || "İçerik üreticisi"));
+        meta.addEventListener("click", (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          openAuthorProfile(user.username);
+        });
         const follow = el("button", "feed-follow-btn" + (user.following ? " is-on" : ""), user.following ? "Takipte" : "+ Takip et");
         follow.type = "button";
         follow.addEventListener("click", async () => {
@@ -348,11 +375,19 @@
   function postCard(post) {
     const card = el("article", "feed-card");
     card.dataset.id = post.id;
+    const author = post.author || {};
     const head = el("header", "feed-card-head");
-    head.append(avatarNode(post.author || {}));
-    const who = el("div", "feed-card-who");
-    who.append(el("strong", "", (post.author && post.author.name) || "Üye"));
-    who.append(el("span", "", "@" + ((post.author && post.author.username) || "?") + " · " + timeAgo(post.created_at)));
+    head.append(avatarNode(author, true));
+    const who = el("button", "feed-card-who is-profile-link");
+    who.type = "button";
+    who.title = "Profili görüntüle";
+    who.append(el("strong", "", author.name || "Üye"));
+    who.append(el("span", "", "@" + (author.username || "?") + " · " + timeAgo(post.created_at)));
+    who.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      openAuthorProfile(author.username);
+    });
     head.append(who);
     if (post.topic) head.append(topicBadge(post.topic, { className: "feed-badge topic-badge", compact: true, size: 12, labelText: post.topic }));
     const follow = el("button", "feed-follow-btn feed-follow-ghost" + (post.following_author ? " is-on" : ""), post.following_author ? "Takipte" : "Takip et");
