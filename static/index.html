@@ -256,7 +256,7 @@
       .iso-bob, .iso-arm, .iso-screen, .role-dot { animation: none !important; }
     }
   </style>
-  <link rel="stylesheet" href="/style.css?v=20261130-20">
+  <link rel="stylesheet" href="/style.css?v=20261130-21">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Comic+Neue:wght@700&family=Figtree:wght@500;600;700&family=Orbitron:wght@700&family=Pacifico&family=Permanent+Marker&family=Press+Start+2P&family=Roboto+Mono:wght@700&family=Syne:wght@700;800&family=UnifrakturCook:wght@700&display=swap">
 </head>
 <body data-mode="team" class="members-off">
@@ -928,13 +928,21 @@
           <div class="feed-layout">
             <div id="feed-main-col" class="feed-main">
               <nav class="feed-tabs" aria-label="Akış sekmeleri">
-                <button type="button" class="is-on" data-feed-tab="all">Akış</button>
-                <button type="button" data-feed-tab="discover">Keşfet</button>
-                <button type="button" data-feed-tab="following">Takip ettiklerin</button>
-                <button type="button" data-feed-tab="reels">Reels</button>
-                <button id="feed-refresh" class="feed-refresh" type="button" title="Yenile" aria-label="Yenile">
-                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.3"/><path d="M21 3v6h-6"/></svg>
-                </button>
+                <div class="feed-tabs-left">
+                  <button type="button" class="is-on" data-feed-tab="all">Akış</button>
+                  <button type="button" data-feed-tab="discover">Keşfet</button>
+                  <button type="button" data-feed-tab="following">Takip ettiklerin</button>
+                  <button type="button" data-feed-tab="reels">Reels</button>
+                  <button id="feed-refresh" class="feed-refresh" type="button" title="Yenile" aria-label="Yenile">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.3"/><path d="M21 3v6h-6"/></svg>
+                  </button>
+                </div>
+                <div class="feed-tabs-right">
+                  <button id="feed-interests" class="feed-interests" type="button" title="İlgi alanlarım">
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 5.5L19.5 10l-5.2 2.2L12 18l-2.3-5.8L4.5 10l5.7-1.5L12 3z"/></svg>
+                    <span>İlgi alanlarım</span>
+                  </button>
+                </div>
               </nav>
               <div class="feed-composer">
                 <div class="feed-composer-top">
@@ -3656,7 +3664,7 @@
   <script src="/okey101.js?v=20261129-3"></script>
   <script src="/games.js?v=20261130-30"></script>
   <script src="/social.js?v=20261130-8"></script>
-  <script src="/feed.js?v=20261130-5"></script>
+  <script src="/feed.js?v=20261130-6"></script>
   <script src="/sharepop.js?v=20261128-2"></script>
   <script src="/peercard.js?v=20261128-3"></script>
   <script src="/settings.js?v=20261129-07"></script>

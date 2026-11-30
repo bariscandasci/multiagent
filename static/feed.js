@@ -741,6 +741,16 @@
     });
     document.getElementById("feed-refresh")?.addEventListener("click", refresh);
     document.getElementById("feed-new-pill")?.addEventListener("click", refresh);
+    document.getElementById("feed-interests")?.addEventListener("click", () => {
+      const side = document.querySelector(".feed-side");
+      const topics = document.getElementById("feed-topics-grid");
+      if (side) side.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      if (topics) {
+        topics.classList.add("is-pulse");
+        window.setTimeout(() => topics.classList.remove("is-pulse"), 900);
+      }
+      toast("Sağdaki Konular’dan ilgi alanını seç.");
+    });
     document.getElementById("feed-publish")?.addEventListener("click", publish);
     document.getElementById("feed-media-btn")?.addEventListener("click", () => {
       document.getElementById("feed-media-input")?.click();
