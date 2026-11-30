@@ -4722,12 +4722,12 @@ body[data-view="feed"] .discover-pane,
   font-size: 1.55rem !important;
   font-weight: 800 !important;
   line-height: 1.05 !important;
-  color: #f7f1e8 !important;
+  color: var(--text-primary, #f2f3f5) !important;
   letter-spacing: -0.04em;
 }
 .feed-nav-sub {
   margin: 0.35rem 0 0;
-  color: #9aa3b2;
+  color: var(--text-soft, #9aa3b2);
   font-size: 0.72rem;
   font-weight: 600;
   letter-spacing: 0.04em;
@@ -4736,7 +4736,7 @@ body[data-view="feed"] .discover-pane,
 .feed-nav-list { display: flex; flex-direction: column; gap: 0.28rem; }
 .feed-nav-item {
   display: flex !important; align-items: center; gap: 0.72rem; border-radius: 12px !important;
-  padding: 0.68rem 0.72rem !important; margin: 0 !important; color: #b7bec9 !important;
+  padding: 0.68rem 0.72rem !important; margin: 0 !important; color: var(--text-secondary, #b7bec9) !important;
   font-family: "Figtree", "Segoe UI", sans-serif !important;
   font-weight: 650 !important; font-size: 0.94rem !important;
   letter-spacing: -0.015em;
@@ -4752,17 +4752,7 @@ body[data-view="feed"] .discover-pane,
 .feed-nav-item .feed-nav-ico svg { display: block; }
 .feed-nav-label { min-width: 0; }
 .feed-nav-item.is-on,
-.feed-nav-item.is-on:hover {
-  background: linear-gradient(105deg, rgba(212, 163, 115, 0.22), rgba(212, 163, 115, 0.08)) !important;
-  color: #fff8ef !important;
-  border-color: rgba(212, 163, 115, 0.35) !important;
-  box-shadow: inset 3px 0 0 #d4a373;
-  transform: none !important;
-}
-.feed-nav-item.is-on .feed-nav-ico {
-  background: rgba(212, 163, 115, 0.22);
-  color: #f0d2b0;
-}
+.feed-nav-item.is-on:hover { transform: none !important; }
 .feed-nav-item:hover {
   background: rgba(255,255,255,0.045) !important;
   color: #fff !important;
@@ -4770,7 +4760,8 @@ body[data-view="feed"] .discover-pane,
 }
 .feed-nav-new {
   margin-left: auto; font-style: normal; font-size: 0.58rem; font-weight: 800; letter-spacing: 0.05em;
-  padding: 0.14rem 0.42rem; border-radius: 6px; background: #d4a373; color: #1a120c;
+  padding: 0.14rem 0.42rem; border-radius: 6px;
+  background: var(--bcd-accent, #6d5efc); color: #fff;
 }
 .feed-nav-item.is-on .feed-nav-new { background: rgba(255,255,255,0.22); color: #fff; }
 .feed-nav-muted { opacity: 0.72; margin-top: 0.45rem; }
