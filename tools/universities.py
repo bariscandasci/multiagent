@@ -167,7 +167,7 @@ def ensure_seed() -> None:
 
 
 def ensure_kbu_catalog() -> dict | None:
-    """Bölüm/hoca yoksa scraper+fallback ile bir kez doldurur."""
+    """Bölüm/hoca yoksa ağ beklemeden fallback kadroyu yazar (istek timeout olmasın)."""
     ensure_seed()
     uni_id = university_id_for_slug(KBU_SLUG)
     pool = _use_pg()
@@ -185,7 +185,9 @@ def ensure_kbu_catalog() -> dict | None:
             ).fetchone()[0]
     if int(count or 0) > 0:
         return None
-    return sync_kbu()
+    from scripts.scrape_kbu import scrape_and_apply
+
+    return scrape_and_apply(fallback_only=True)
 
 
 def _uni_by_slug(conn, slug: str, pg: bool) -> dict | None:
@@ -690,12 +692,12 @@ def upsert_professor(
         return pid
 
 
-def sync_kbu() -> dict:
+def sync_kbu(*, fallback_only: bool = False) -> dict:
     """Karabük Üniversitesi kadrosunu scraper + fallback ile günceller."""
     ensure_seed()
     from scripts.scrape_kbu import scrape_and_apply
 
-    return scrape_and_apply()
+    return scrape_and_apply(fallback_only=fallback_only)
 
 
 def university_id_for_slug(slug: str) -> str:

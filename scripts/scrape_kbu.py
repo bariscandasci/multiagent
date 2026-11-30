@@ -126,7 +126,7 @@ TITLE_RE = re.compile(
 )
 
 
-def _fetch(url: str, timeout: float = 12.0) -> str | None:
+def _fetch(url: str, timeout: float = 5.0) -> str | None:
     try:
         import httpx
 
@@ -251,7 +251,7 @@ def scrape_live() -> tuple[list[dict], list[str]]:
         warnings.append("Fakülte ana sayfasından bölüm bağlantısı alınamadı.")
         return payload, warnings
 
-    for label, href in links:
+    for label, href in links[:12]:
         html = _fetch(href)
         if not html:
             warnings.append(f"Açılamadı: {href}")
@@ -265,7 +265,7 @@ def scrape_live() -> tuple[list[dict], list[str]]:
                 if any(k in t for k in ("akademik kadro", "öğretim", "akademik personel", "kadromuz")):
                     staff_urls.append(urljoin(href, link["href"]))
         professors: list[dict] = []
-        for staff_url in staff_urls[:4]:
+        for staff_url in staff_urls[:2]:
             page = _fetch(staff_url) if staff_url != href else html
             if not page:
                 continue
@@ -309,34 +309,41 @@ def apply_payload(uni_id: str, payload: list[dict]) -> dict:
     return {"departments": departments, "professors": professors}
 
 
-def scrape_and_apply() -> dict:
+def scrape_and_apply(*, fallback_only: bool = False) -> dict:
+    """Kadro yazar. fallback_only=True: ağ beklemeden anında FALLBACK_DEPTS uygular."""
     from tools import universities as store
 
     store.ensure_seed()
     uni_id = store.university_id_for_slug(KBU_SLUG)
-    live, warnings = scrape_live()
+    warnings: list[str] = []
+    live: list[dict] = []
     used_fallback = False
-    payload = live
-    # Canlı çekimde bölüm az veya hoca yoksa fallback ile tamamla / değiştir.
-    live_prof_count = sum(len(item.get("professors") or []) for item in live)
-    if len(live) < 3 or live_prof_count < 5:
+
+    if fallback_only:
+        payload = list(FALLBACK_DEPTS)
         used_fallback = True
-        # Mevcut canlı bölümleri koru, eksikleri fallback'ten ekle
-        known = {str(item.get("department") or "").casefold() for item in live}
-        merged = list(live)
-        for item in FALLBACK_DEPTS:
-            key = str(item["department"]).casefold()
-            if key in known:
-                # Hoca listesi boşsa fallback hocaları kullan
-                for existing in merged:
-                    if str(existing.get("department") or "").casefold() == key:
-                        if not existing.get("professors"):
-                            existing["professors"] = item["professors"]
-                        break
-            else:
-                merged.append(item)
-        payload = merged
-        warnings.append("Canlı veri yetersiz; Mühendislik Fakültesi fallback kadrosu uygulandı.")
+        warnings.append("Boş kadro hızlı dolduruldu (fallback).")
+    else:
+        live, warnings = scrape_live()
+        payload = live
+        # Canlı çekimde bölüm az veya hoca yoksa fallback ile tamamla / değiştir.
+        live_prof_count = sum(len(item.get("professors") or []) for item in live)
+        if len(live) < 3 or live_prof_count < 5:
+            used_fallback = True
+            known = {str(item.get("department") or "").casefold() for item in live}
+            merged = list(live)
+            for item in FALLBACK_DEPTS:
+                key = str(item["department"]).casefold()
+                if key in known:
+                    for existing in merged:
+                        if str(existing.get("department") or "").casefold() == key:
+                            if not existing.get("professors"):
+                                existing["professors"] = item["professors"]
+                            break
+                else:
+                    merged.append(item)
+            payload = merged
+            warnings.append("Canlı veri yetersiz; Mühendislik Fakültesi fallback kadrosu uygulandı.")
 
     stats = apply_payload(uni_id, payload)
     return {
