@@ -6011,10 +6011,18 @@ body[data-view="feed"] .discover-pane,
   position: fixed !important; z-index: 99999 !important; min-width: 280px; max-width: min(380px, calc(100vw - 16px));
   padding: 0.7rem; border-radius: 12px; background: var(--bg-elevated, var(--bcd-raise));
   border: 1px solid var(--border-subtle, var(--bcd-line)); box-shadow: 0 18px 48px rgba(0,0,0,0.45); color: var(--text-primary);
-  pointer-events: auto !important; display: block;
+  pointer-events: auto !important;
 }
-.stage-pop[hidden], .channel-tool-pop[hidden], #notify-pop[hidden], #pin-pop[hidden], #pinned-messages-pop[hidden] {
-  display: none !important;
+.stage-pop[hidden], .channel-tool-pop[hidden], #notify-pop[hidden], #pin-pop[hidden], #pinned-messages-pop[hidden],
+.stage-pop:not(.is-open), .channel-tool-pop:not(.is-open), #notify-pop:not(.is-open), #pin-pop:not(.is-open), #pinned-messages-pop:not(.is-open) {
+  display: none !important; visibility: hidden !important; pointer-events: none !important;
+}
+.stage-pop.is-open,
+.channel-tool-pop.is-open,
+#notify-pop.is-open,
+#pin-pop.is-open,
+#pinned-messages-pop.is-open {
+  display: block !important; visibility: visible !important; opacity: 1 !important; pointer-events: auto !important;
 }
 #view-channels .stage-bar,
 #view-channels .stage-tools { overflow: visible !important; }

@@ -132,9 +132,10 @@
       node.hidden = true;
       node.setAttribute("hidden", "");
       node.classList.remove("is-open");
-      node.style.display = "none";
-      node.style.visibility = "";
-      node.style.opacity = "";
+      node.style.setProperty("display", "none", "important");
+      node.style.visibility = "hidden";
+      node.style.opacity = "0";
+      node.style.pointerEvents = "none";
     });
     if (!except) {
       openPopId = "";
@@ -144,21 +145,23 @@
   }
 
   function placePop(pop, anchor) {
-    if (!pop || !anchor) return;
+    if (!pop || !anchor || !anchor.getBoundingClientRect) return;
     const z = window.bcdUiZoom ? window.bcdUiZoom() : 1;
     const rect = anchor.getBoundingClientRect();
     pop.hidden = false;
     pop.removeAttribute("hidden");
     pop.classList.add("is-open");
-    pop.style.display = "block";
-    pop.style.visibility = "visible";
-    pop.style.opacity = "1";
-    // Önce görünür yap, sonra ölç.
-    const width = Math.max(pop.offsetWidth || 280, 260);
-    const left = Math.min(Math.max(8, rect.right / z - width), window.innerWidth / z - width - 8);
-    const top = Math.min(rect.bottom / z + 8, window.innerHeight / z - 40);
+    pop.style.setProperty("display", "block", "important");
+    pop.style.setProperty("visibility", "visible", "important");
+    pop.style.setProperty("opacity", "1", "important");
+    pop.style.setProperty("pointer-events", "auto", "important");
     pop.style.position = "fixed";
     pop.style.zIndex = "99999";
+    // Önce görünür yap, sonra ölç.
+    const width = Math.max(pop.offsetWidth || 280, 260);
+    const height = Math.max(pop.offsetHeight || 120, 80);
+    const left = Math.min(Math.max(8, rect.right / z - width), window.innerWidth / z - width - 8);
+    const top = Math.min(Math.max(8, rect.bottom / z + 8), window.innerHeight / z - height - 8);
     pop.style.left = left + "px";
     pop.style.top = top + "px";
   }
@@ -425,25 +428,44 @@
     });
   }
 
-  async function openPinMenu(anchor) {
+  function isPinPopOpen() {
+    const pop = document.getElementById("pin-pop");
+    return Boolean(pop && pop.classList.contains("is-open") && !pop.hidden);
+  }
+
+  async function openPinMenu(anchor, forceOpen) {
+    const btn = (anchor && anchor.closest)
+      ? (anchor.closest(".tool-pin, #channel-pin-btn, #btn-pinned-messages") || anchor)
+      : (document.getElementById("btn-pinned-messages") || anchor);
+    if (!btn) return;
     const channel = currentChannel();
     const pop = ensurePinPop();
     const now = Date.now();
-    // Aynı tıklamada ikinci dinleyici gelirse kapatma (toggle yarışı).
-    if (openPopId === "pin" && !pop.hidden) {
-      if (now - pinOpenStamp < 450) return;
+    // Aynı tıklamanın ikinci tetiklemesini yut; gerçek toggle için forceOpen kullan.
+    if (!forceOpen && isPinPopOpen() && openPopId === "pin") {
+      if (now - pinOpenStamp < 500) return;
       closePops();
       return;
     }
     pinOpenStamp = now;
-    pinPopAnchor = anchor;
+    pinPopAnchor = btn;
     closePops(pop);
     openPopId = "pin";
-    placePop(pop, anchor);
-    const pinBtn = document.getElementById("btn-pinned-messages") || anchor;
-    if (pinBtn) pinBtn.setAttribute("aria-expanded", "true");
-    await fillPinList(pop.querySelector("#pin-pop-list"), channel, anchor);
-    placePop(pop, anchor);
+    btn.setAttribute("aria-expanded", "true");
+    placePop(pop, btn);
+    try {
+      await fillPinList(pop.querySelector("#pin-pop-list"), channel, btn);
+    } catch (_) {
+      const list = pop.querySelector("#pin-pop-list");
+      if (list) {
+        list.replaceChildren(Object.assign(document.createElement("p"), {
+          className: "stage-pop-empty",
+          textContent: "Sabitlenen mesajlar yüklenemedi.",
+        }));
+      }
+    }
+    // Liste dolduktan sonra konum/görünürlüğü yeniden kilitle.
+    if (openPopId === "pin") placePop(pop, btn);
   }
 
   async function togglePinMessage(msg) {
@@ -490,16 +512,34 @@
     btn.style.webkitAppRegion = "no-drag";
   }
 
+  function bindPinButtonDirect(btn) {
+    if (!btn || btn.dataset.pinDirect === "1") return;
+    btn.dataset.pinDirect = "1";
+    btn.addEventListener("click", (event) => {
+      // Capture delegasyon zaten işlediyse tekrar açma/kapa.
+      if (event.defaultPrevented) return;
+      event.preventDefault();
+      event.stopPropagation();
+      openPinMenu(btn);
+    });
+  }
+
   function bindChannelTools() {
     notifyButtons().forEach((btn) => bindToolButton(btn));
-    pinButtons().forEach((btn) => bindToolButton(btn));
+    pinButtons().forEach((btn) => {
+      bindToolButton(btn);
+      bindPinButtonDirect(btn);
+    });
     loadNotify(currentChannel());
+    fetchPins(currentChannel()).catch(() => paintPinBadge(0));
   }
 
   // Capture fazında bağla — üst katman / drag region click'i yutsa bile yakalanır.
   document.addEventListener("click", (event) => {
-    const bell = event.target.closest && event.target.closest(".tool-bell, #channel-notify-btn");
-    const pin = event.target.closest && event.target.closest(".tool-pin, #channel-pin-btn, #btn-pinned-messages");
+    const target = event.target;
+    if (!target || !target.closest) return;
+    const bell = target.closest(".tool-bell, #channel-notify-btn");
+    const pin = target.closest(".tool-pin, #channel-pin-btn, #btn-pinned-messages");
     if (bell) {
       event.preventDefault();
       event.stopPropagation();
@@ -514,7 +554,8 @@
       openPinMenu(pin);
       return;
     }
-    if (!event.target.closest(".stage-pop, .channel-tool-pop, #pin-pop, #pinned-messages-pop")) closePops();
+    if (target.closest(".stage-pop, .channel-tool-pop, #pin-pop, #pinned-messages-pop, #notify-pop")) return;
+    closePops();
   }, true);
 
   document.addEventListener("keydown", (event) => {
