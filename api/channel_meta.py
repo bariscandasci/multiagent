@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 
 from api.auth import effective_account
 from tools import channel_meta as store
+from tools import communities as communities_store
 
 router = APIRouter(prefix="/api/channel-meta", tags=["kanal-meta"])
 
@@ -39,6 +40,42 @@ def _username(request: Request) -> str:
     if not username:
         raise HTTPException(status_code=401, detail="Giriş gerekli.")
     return username
+
+
+def _account(request: Request) -> dict:
+    account = effective_account(request.scope)
+    if not account or not account.get("username"):
+        raise HTTPException(status_code=401, detail="Giriş gerekli.")
+    return account
+
+
+def _require_pin_layout(community_id: str, account: dict) -> dict:
+    doc = communities_store.load(community_id)
+    if doc is None:
+        raise HTTPException(status_code=404, detail="Topluluk bulunamadı.")
+    try:
+        communities_store._require(doc, account, None)
+    except communities_store.CommunityError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.detail) from exc
+    if not (
+        communities_store.can(doc, account, "pin_channels")
+        or communities_store.can(doc, account, "manage_channels")
+        or communities_store.can(doc, account, "manage_server")
+    ):
+        raise HTTPException(status_code=403, detail="Kanal sabitleme yetkiniz yok.")
+    return doc
+
+
+async def _broadcast_layout(community_id: str) -> None:
+    from api.presence import get_hub
+
+    hub = get_hub()
+    await hub.broadcast({
+        "type": "channel_layout",
+        "id": community_id,
+        "pinned": store.get_pinned_channels(community_id),
+    })
+    await hub.broadcast_community(community_id)
 
 
 @router.get("/{channel}/pins")
@@ -88,19 +125,49 @@ async def get_order(community_id: str) -> dict:
 
 
 @router.put("/order/{community_id}")
-async def put_order(community_id: str, body: OrderBody) -> dict:
-    rows = [item.model_dump() for item in body.order]
-    return {"order": store.set_order(community_id, rows)}
+async def put_order(community_id: str, body: OrderBody, request: Request) -> dict:
+    # Eski uç: artık kişisel sıra istemcide tutulur; yazma yok sayılır.
+    _account(request)
+    return {"order": store.get_order(community_id)}
 
 
 @router.post("/order")
-async def post_order(body: OrderBody) -> dict:
-    """Kalıcı kanal/kategori sırası (community_id gövdede)."""
+async def post_order(body: OrderBody, request: Request) -> dict:
+    """Eski global sıra yazımı — geriye uyum için yok sayılır."""
+    _account(request)
     community_id = str(body.community_id or "").strip()
     if not community_id:
         raise HTTPException(status_code=400, detail="community_id gerekli.")
-    rows = [
-        {"name": item.name, "category_id": item.category_id}
-        for item in body.order
-    ]
-    return {"order": store.set_order(community_id, rows), "community_id": community_id}
+    return {"order": store.get_order(community_id), "community_id": community_id, "ignored": True}
+
+
+@router.get("/layout/{community_id}")
+async def get_layout(community_id: str) -> dict:
+    return {
+        "community_id": community_id,
+        "pinned": store.get_pinned_channels(community_id),
+        "order": store.get_order(community_id),
+    }
+
+
+@router.put("/layout/{community_id}")
+async def put_layout(community_id: str, body: OrderBody, request: Request) -> dict:
+    account = _account(request)
+    _require_pin_layout(community_id, account)
+    rows = [{"name": item.name, "category_id": item.category_id} for item in body.order]
+    pinned = store.set_pinned_channels(community_id, rows)
+    await _broadcast_layout(community_id)
+    return {"community_id": community_id, "pinned": pinned}
+
+
+@router.post("/layout")
+async def post_layout(body: OrderBody, request: Request) -> dict:
+    community_id = str(body.community_id or "").strip()
+    if not community_id:
+        raise HTTPException(status_code=400, detail="community_id gerekli.")
+    account = _account(request)
+    _require_pin_layout(community_id, account)
+    rows = [{"name": item.name, "category_id": item.category_id} for item in body.order]
+    pinned = store.set_pinned_channels(community_id, rows)
+    await _broadcast_layout(community_id)
+    return {"community_id": community_id, "pinned": pinned}

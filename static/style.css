@@ -6109,6 +6109,18 @@ body[data-view="feed"] .discover-pane,
 
 .channel-tools { display: none !important; }
 .nav-btn.has-tools .voice-cap-badge { opacity: 1 !important; }
+.channel-pinned-section {
+  margin: 0.15rem 0 0.55rem; padding: 0.2rem 0 0.35rem;
+  border-bottom: 1px solid rgba(255,255,255,0.06);
+}
+.channel-pinned-head { display: flex; align-items: center; gap: 0.4rem; }
+.channel-pinned-hint {
+  margin-left: auto; font-size: 0.64rem; font-weight: 700; letter-spacing: 0.02em;
+  text-transform: none; color: var(--text-muted); opacity: 0.85;
+}
+.channel-pinned-body { display: flex; flex-direction: column; gap: 0.05rem; min-height: 8px; }
+.community-channel-block.is-pinned-channel .nav-btn { color: #fff; }
+.ch-pin-mark { font-size: 0.72rem; margin-right: 0.2rem; opacity: 0.9; }
 .channel-drag-handle {
   flex: none; display: inline-grid; place-items: center;
   width: 22px; height: 28px; margin-left: 2px; border-radius: 6px;

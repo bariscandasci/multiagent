@@ -466,29 +466,42 @@
     return Boolean(row && row.collapsed);
   }
 
-  function canReorderChannels() {
-    if (has("manage_channels")) return true;
+  function canPinChannels() {
+    if (has("pin_channels") || has("manage_channels") || has("manage_server")) return true;
     if (window.officeRole === "founder") return true;
     const role = state.detail && state.detail.role;
-    return Boolean(role && (role.id === "owner" || role.id === "admin" || Number(role.rank) >= 90));
+    return Boolean(role && (role.id === "owner" || role.id === "admin"));
   }
 
-  function appendChannelRow(box, channel, mark) {
-    // Satır + ses listesi tek blok: sürüklerken roster ayrılmasın.
-    const block = el("div", "community-channel-block");
+  // Sabitlenenler dışındaki kanallar: herkes kendi düzenini sürükleyebilir.
+  function canReorderPersonal() {
+    return Boolean(state.detail);
+  }
+
+  function canReorderChannels() {
+    return canPinChannels() || canReorderPersonal();
+  }
+
+  function appendChannelRow(box, channel, mark, opts) {
+    const options = opts || {};
+    const pinned = Boolean(options.pinned);
+    const block = el("div", "community-channel-block" + (pinned ? " is-pinned-channel" : ""));
     const name = channel.name || String(channel.key || "").split(":").pop();
     const kind = channel.kind === "voice" ? "voice" : "text";
     block.dataset.channelKey = channel.key;
     block.dataset.channelName = name;
     block.dataset.categoryId = channel.category_id || "";
     block.dataset.channelKind = kind;
-    if (canReorderChannels()) block.classList.add("is-reorderable");
+    block.dataset.pinned = pinned ? "1" : "0";
+    const canDrag = pinned ? canPinChannels() : canReorderPersonal();
+    if (canDrag) block.classList.add("is-reorderable");
 
     const row = el("div", "community-channel");
     row.dataset.channelKey = channel.key;
     row.dataset.channelName = name;
     row.dataset.categoryId = channel.category_id || "";
     row.dataset.channelKind = kind;
+    row.dataset.pinned = pinned ? "1" : "0";
 
     const button = el("button", "nav-btn");
     button.type = "button";
@@ -498,6 +511,7 @@
     const labelText = channel.is_temp_generator && !String(channel.label || "").includes("➕")
       ? ("➕ " + (channel.label || "Özel Oda Oluştur"))
       : channel.label;
+    if (pinned) button.append(el("span", "ch-pin-mark", "📌"));
     button.append(el("span", "ch-name", labelText));
     if (window.bcdEnsureChannelIcon) window.bcdEnsureChannelIcon(button, kind === "voice" ? "voice" : "text", channel);
     else if (window.bcdTopics && window.bcdTopics.channelIcon) {
@@ -506,7 +520,6 @@
       button.prepend(el("span", "ch", mark));
     }
     if (window.bcdApplyChannelLockMark) window.bcdApplyChannelLockMark(button, channel);
-    // Ana topluluk (bcd) eski HTML id'lerine bağlı: collab/nav kırılmasın.
     const bare = String(channel.name || channel.key || "");
     if (bare === "genel" || channel.key === "genel") button.id = "nav-genel";
     if (bare === "projeler" || channel.key === "projeler") button.id = "nav-projeler";
@@ -529,10 +542,9 @@
       }
     });
     row.append(button);
-    if (canReorderChannels()) {
-      // span: Chromium'da <button draggable> çoğu zaman sürüklenmez.
+    if (canDrag) {
       const handle = el("span", "channel-drag-handle");
-      handle.title = "Sürükleyerek sırala";
+      handle.title = pinned ? "Sabit sırayı sürükle (herkese)" : "Kişisel sıranı sürükle";
       handle.setAttribute("aria-label", "Kanalı sürükle");
       handle.setAttribute("role", "button");
       handle.tabIndex = 0;
@@ -550,50 +562,59 @@
     box.append(block);
   }
 
-  const channelOrderCache = new Map(); // communityId -> [{name, category_id}]
+  const pinnedLayoutCache = new Map();
+  const personalOrderCache = new Map();
+  const PERSONAL_LS_KEY = "bcd-channel-order-personal";
   const ORDER_LS_KEY = "bcd-channel-order";
 
-  function readLocalOrder(communityId) {
+  function readPersonalOrder(communityId) {
     try {
-      const map = JSON.parse(localStorage.getItem(ORDER_LS_KEY) || "{}");
-      return Array.isArray(map[communityId]) ? map[communityId] : [];
+      const map = JSON.parse(localStorage.getItem(PERSONAL_LS_KEY) || "{}");
+      if (Array.isArray(map[communityId]) && map[communityId].length) return map[communityId];
+      const legacy = JSON.parse(localStorage.getItem(ORDER_LS_KEY) || "{}");
+      return Array.isArray(legacy[communityId]) ? legacy[communityId] : [];
     } catch (_) {
       return [];
     }
   }
 
-  function writeLocalOrder(communityId, order) {
+  function writePersonalOrder(communityId, order) {
     try {
-      const map = JSON.parse(localStorage.getItem(ORDER_LS_KEY) || "{}");
+      const map = JSON.parse(localStorage.getItem(PERSONAL_LS_KEY) || "{}");
       map[communityId] = order;
-      localStorage.setItem(ORDER_LS_KEY, JSON.stringify(map));
+      localStorage.setItem(PERSONAL_LS_KEY, JSON.stringify(map));
     } catch (_) { /* depolama kapalı */ }
   }
 
-  function orderFor(communityId) {
-    if (channelOrderCache.has(communityId)) return channelOrderCache.get(communityId) || [];
-    return readLocalOrder(communityId);
+  function pinnedFor(communityId) {
+    return pinnedLayoutCache.get(communityId) || [];
   }
 
-  function applySavedChannelOrder(channels, communityId) {
-    const order = (orderFor(communityId) || []).filter((item) => item && item.name && !String(item.name).startsWith("__cat__:"));
-    if (!order.length || !Array.isArray(channels)) return channels;
-    const rank = new Map(order.map((item, index) => [item.name, index]));
-    const next = channels.slice().sort((a, b) => {
+  function personalFor(communityId) {
+    if (personalOrderCache.has(communityId)) return personalOrderCache.get(communityId) || [];
+    return readPersonalOrder(communityId);
+  }
+
+  function sortByOrder(channels, order) {
+    const rows = (order || []).filter((item) => item && item.name && !String(item.name).startsWith("__cat__:"));
+    if (!rows.length || !Array.isArray(channels)) return channels;
+    const rank = new Map(rows.map((item, index) => [item.name, index]));
+    return channels.slice().sort((a, b) => {
       const ai = rank.has(a.name) ? rank.get(a.name) : 9999;
       const bi = rank.has(b.name) ? rank.get(b.name) : 9999;
       return ai - bi;
     });
-    next.forEach((channel) => {
-      const hit = order.find((item) => item.name === channel.name);
-      if (hit && "category_id" in hit) channel.category_id = hit.category_id || "";
-    });
-    return next;
+  }
+
+  function applySavedChannelOrder(channels, communityId) {
+    const pinnedNames = new Set(pinnedFor(communityId).map((item) => item.name));
+    const personal = personalFor(communityId).filter((item) => item && item.name && !pinnedNames.has(item.name));
+    return sortByOrder(channels, personal.concat(pinnedFor(communityId)));
   }
 
   function applySavedCategoryOrder(categories, communityId) {
-    const order = orderFor(communityId);
-    if (!order || !order.length || !Array.isArray(categories)) return categories;
+    const order = personalFor(communityId).concat(pinnedFor(communityId));
+    if (!order.length || !Array.isArray(categories)) return categories;
     const rank = new Map();
     let score = 0;
     order.forEach((item) => {
@@ -609,67 +630,45 @@
     });
   }
 
-  async function loadChannelOrder(communityId, force) {
+  async function loadChannelLayout(communityId, force) {
     if (!communityId) return;
-    const local = readLocalOrder(communityId);
-    const had = channelOrderCache.has(communityId);
-    if (!had && local.length) channelOrderCache.set(communityId, local);
-    if (had && !force) return;
+    const local = readPersonalOrder(communityId);
+    if (!personalOrderCache.has(communityId) && local.length) personalOrderCache.set(communityId, local);
+    if (pinnedLayoutCache.has(communityId) && !force) return;
     try {
-      const body = await api("/api/channel-meta/order/" + encodeURIComponent(communityId));
-      const rows = Array.isArray(body.order) ? body.order : [];
-      channelOrderCache.set(communityId, rows);
-      if (rows.length) writeLocalOrder(communityId, rows);
+      const body = await api("/api/channel-meta/layout/" + encodeURIComponent(communityId));
+      const pinned = Array.isArray(body.pinned) ? body.pinned : [];
+      pinnedLayoutCache.set(communityId, pinned);
+      if (!personalOrderCache.has(communityId) || !personalFor(communityId).length) {
+        const legacy = Array.isArray(body.order) ? body.order : [];
+        const pinnedNames = new Set(pinned.map((item) => item.name));
+        const seeded = legacy.filter((item) => item && item.name && !pinnedNames.has(item.name) && !String(item.name).startsWith("__cat__:"));
+        if (seeded.length) {
+          personalOrderCache.set(communityId, seeded);
+          writePersonalOrder(communityId, seeded);
+        }
+      }
     } catch (_) {
-      if (!channelOrderCache.has(communityId)) channelOrderCache.set(communityId, local);
+      if (!pinnedLayoutCache.has(communityId)) pinnedLayoutCache.set(communityId, []);
     }
   }
 
-  function syncDetailChannelsFromDom(order) {
-    if (!state.detail || !Array.isArray(state.detail.channels)) return;
-    const byName = new Map(state.detail.channels.map((row) => [row.name, row]));
-    const next = [];
-    order.forEach((item) => {
-      if (!item || String(item.name || "").startsWith("__cat__:")) return;
-      const row = byName.get(item.name);
-      if (!row) return;
-      row.category_id = item.category_id || "";
-      next.push(row);
-      byName.delete(item.name);
-    });
-    byName.forEach((row) => next.push(row));
-    state.detail.channels = next;
-    if (Array.isArray(state.detail.categories)) {
-      const seen = [];
-      const byId = new Map(state.detail.categories.map((row) => [row.id, row]));
-      order.forEach((item) => {
-        const cid = item.category_id;
-        if (!cid || !byId.has(cid) || seen.includes(cid)) return;
-        seen.push(cid);
-      });
-      const ordered = seen.map((id) => byId.get(id)).filter(Boolean);
-      byId.forEach((row, id) => { if (!seen.includes(id)) ordered.push(row); });
-      state.detail.categories = ordered;
-    }
-  }
-
-  async function persistChannelOrder() {
-    const box = document.getElementById("community-channels");
-    if (!box || !canReorderChannels()) return;
-    clearDropMarks(box);
+  function collectDomOrder(box, pinnedOnly) {
     const order = [];
     const seen = new Set();
     const pushNode = (node, categoryId) => {
       const name = node.dataset.channelName;
       if (!name || seen.has(name)) return;
+      const isPinned = node.dataset.pinned === "1" || Boolean(node.closest(".channel-pinned-section"));
+      if (pinnedOnly === true && !isPinned) return;
+      if (pinnedOnly === false && isPinned) return;
       seen.add(name);
       order.push({ name, category_id: categoryId || node.dataset.categoryId || "" });
     };
-    // Kategori sırasını koru: her kategoriyi DOM sırasıyla gez, kanalları ekle.
     box.querySelectorAll(".channel-category").forEach((cat) => {
       const cid = cat.dataset.categoryId || "";
       const rows = cat.querySelectorAll(".community-channel-block[data-channel-name], .community-channel[data-channel-name]");
-      if (!rows.length && cid) {
+      if (!rows.length && cid && pinnedOnly !== true) {
         order.push({ name: "__cat__:" + cid, category_id: cid });
         return;
       }
@@ -679,28 +678,84 @@
       const cat = node.closest(".channel-category");
       pushNode(node, (cat && cat.dataset.categoryId) || "");
     });
-    channelOrderCache.set(state.active, order);
-    writeLocalOrder(state.active, order);
-    syncDetailChannelsFromDom(order);
-    try {
-      await api("/api/channel-meta/order", {
-        method: "POST",
-        body: { community_id: state.active, order },
-      });
-      for (const item of order) {
-        if (String(item.name || "").startsWith("__cat__:")) continue;
-        const channel = ((state.detail && state.detail.channels) || []).find((row) => row.name === item.name);
-        if (!channel) continue;
-        const key = channel.key || (state.active + ":" + item.name);
-        if (String(channel.category_id || "") === String(item.category_id || "")) continue;
-        await api("/api/channels/" + encodeURIComponent(key), {
-          method: "PATCH",
-          body: { category_id: item.category_id || "" },
+    return order;
+  }
+
+  async function persistChannelOrder() {
+    const box = document.getElementById("community-channels");
+    if (!box) return;
+    clearDropMarks(box);
+
+    const pinnedOrder = collectDomOrder(box, true);
+    const personalOrder = collectDomOrder(box, false);
+
+    personalOrderCache.set(state.active, personalOrder);
+    writePersonalOrder(state.active, personalOrder);
+
+    const prev = pinnedFor(state.active);
+    const pinnedChanged = canPinChannels() && (
+      prev.length !== pinnedOrder.length
+      || prev.some((item, i) => !pinnedOrder[i] || pinnedOrder[i].name !== item.name)
+    );
+
+    if (pinnedChanged) {
+      pinnedLayoutCache.set(state.active, pinnedOrder);
+      try {
+        await api("/api/channel-meta/layout", {
+          method: "POST",
+          body: { community_id: state.active, order: pinnedOrder },
         });
-        channel.category_id = item.category_id || "";
+      } catch (error) {
+        toast(error.message || "Sabit sıralama kaydedilemedi.");
+        await loadChannelLayout(state.active, true);
+        paintChannelList();
+        return;
       }
+    }
+
+    if (has("manage_channels")) {
+      try {
+        const all = pinnedOrder.concat(personalOrder);
+        for (const item of all) {
+          if (String(item.name || "").startsWith("__cat__:")) continue;
+          const channel = ((state.detail && state.detail.channels) || []).find((row) => row.name === item.name);
+          if (!channel) continue;
+          const key = channel.key || (state.active + ":" + item.name);
+          if (String(channel.category_id || "") === String(item.category_id || "")) continue;
+          await api("/api/channels/" + encodeURIComponent(key), {
+            method: "PATCH",
+            body: { category_id: item.category_id || "" },
+          });
+          channel.category_id = item.category_id || "";
+        }
+      } catch (error) {
+        toast(error.message || "Kategori güncellenemedi.");
+      }
+    }
+  }
+
+  async function setChannelPinned(channelName, pinned) {
+    if (!canPinChannels()) return toast("Kanal sabitleme yetkiniz yok.");
+    const name = String(channelName || "").trim();
+    if (!name) return;
+    const channels = (state.detail && state.detail.channels) || [];
+    const row = channels.find((item) => item.name === name);
+    let next = pinnedFor(state.active).slice().filter((item) => item.name !== name);
+    if (pinned) {
+      next.unshift({ name, category_id: (row && row.category_id) || "" });
+    }
+    pinnedLayoutCache.set(state.active, next);
+    try {
+      await api("/api/channel-meta/layout", {
+        method: "POST",
+        body: { community_id: state.active, order: next },
+      });
+      paintChannelList();
+      toast(pinned ? "Kanal sabitlendi (herkese görünür)." : "Sabitleme kaldırıldı.");
     } catch (error) {
-      toast(error.message || "Sıralama kaydedilemedi.");
+      toast(error.message || "Sabitleme kaydedilemedi.");
+      await loadChannelLayout(state.active, true);
+      paintChannelList();
     }
   }
 
@@ -801,17 +856,45 @@
         return;
       }
       if (!dragNode) return;
+      const dragPinned = dragNode.dataset.pinned === "1";
+      if (dragPinned && !canPinChannels()) return;
+      const overPinnedBody = targetNode.closest(".channel-pinned-body");
       const overUnit = channelDragUnit(targetNode);
       const overBody = targetNode.closest(".channel-category-body");
+      // Sabit / kişisel bölgeler arası geçiş yalnız pin yetkisiyle.
+      if (overPinnedBody) {
+        if (!canPinChannels()) return;
+        if (overUnit && overUnit !== dragNode) {
+          const rect = overUnit.getBoundingClientRect();
+          const before = clientY < rect.top + rect.height / 2;
+          if (applyDropMove(dragNode, overUnit, before)) {
+            dragNode.dataset.pinned = "1";
+            didReorder = true;
+          }
+          markDropEdge(overUnit, before);
+        } else if (dragNode.parentNode !== overPinnedBody) {
+          overPinnedBody.appendChild(dragNode);
+          dragNode.dataset.pinned = "1";
+          didReorder = true;
+        }
+        return;
+      }
+      if (dragPinned && !overPinnedBody) {
+        // Sabitten çıkarma = unpin (yetki gerekir)
+        if (!canPinChannels()) return;
+      }
       if (overUnit && overUnit !== dragNode) {
-        if (!sameChannelKindGroup(dragNode, overUnit)) return;
-        if (overUnit.parentNode !== dragNode.parentNode && !overBody) return;
+        if (overUnit.dataset.pinned === "1" && !canPinChannels()) return;
+        if (!sameChannelKindGroup(dragNode, overUnit) && overUnit.dataset.pinned !== "1") return;
+        if (overUnit.parentNode !== dragNode.parentNode && !overBody && overUnit.dataset.pinned !== "1") return;
         const rect = overUnit.getBoundingClientRect();
         const before = clientY < rect.top + rect.height / 2;
         if (overUnit.parentNode !== dragNode.parentNode && overBody) {
           overBody.insertBefore(dragNode, before ? overUnit : overUnit.nextSibling);
+          dragNode.dataset.pinned = "0";
           didReorder = true;
         } else if (applyDropMove(dragNode, overUnit, before)) {
+          if (overUnit.dataset.pinned !== "1") dragNode.dataset.pinned = "0";
           didReorder = true;
         }
         markDropEdge(overUnit, before);
@@ -820,6 +903,7 @@
         if (overCat) overCat.classList.add("is-drop-target");
         if (dragNode.parentNode !== overBody) {
           overBody.appendChild(dragNode);
+          dragNode.dataset.pinned = "0";
           didReorder = true;
         }
       }
@@ -846,6 +930,7 @@
       dragNode = channelDragUnit(handle);
       dragCat = null;
       if (!dragNode) return;
+      if (dragNode.dataset.pinned === "1" && !canPinChannels()) return;
       didReorder = false;
       mouseMode = true;
       box.classList.add("is-reordering");
@@ -864,7 +949,12 @@
       if (handle) {
         dragNode = channelDragUnit(handle);
         dragCat = null;
-      } else if (catHead) {
+        if (dragNode && dragNode.dataset.pinned === "1" && !canPinChannels()) {
+          event.preventDefault();
+          dragNode = null;
+          return;
+        }
+      } else if (catHead && canPinChannels()) {
         dragCat = catHead.closest(".channel-category");
         dragNode = null;
       } else {
@@ -923,11 +1013,20 @@
     if (!useDynamic) return;
 
     const categories = applySavedCategoryOrder(Array.isArray(detail.categories) ? detail.categories.slice() : [], state.active);
-    const channels = applySavedChannelOrder(rawChannels.slice(), state.active);
+    const allChannels = rawChannels.slice();
+    const pinnedNames = new Set(pinnedFor(state.active).map((item) => item.name));
+    const pinnedChannels = sortByOrder(
+      allChannels.filter((channel) => pinnedNames.has(channel.name)),
+      pinnedFor(state.active),
+    );
+    const freeChannels = applySavedChannelOrder(
+      allChannels.filter((channel) => !pinnedNames.has(channel.name)),
+      state.active,
+    );
     const byCat = new Map();
     categories.forEach((cat) => byCat.set(cat.id, []));
     const uncategorized = [];
-    channels.forEach((channel) => {
+    freeChannels.forEach((channel) => {
       const cid = channel.category_id || "";
       if (cid && byCat.has(cid)) byCat.get(cid).push(channel);
       else uncategorized.push(channel);
@@ -950,8 +1049,27 @@
         head.append(add);
       }
       box.append(head);
-      filtered.forEach((channel) => appendChannelRow(box, channel, mark));
+      filtered.forEach((channel) => appendChannelRow(box, channel, mark, { pinned: false }));
     };
+
+    if (pinnedChannels.length || canPinChannels()) {
+      const pinnedWrap = el("div", "channel-pinned-section");
+      const pinnedHead = el("p", "side-kicker channel-pinned-head", "Sabitlenenler ");
+      if (canPinChannels()) {
+        pinnedHead.append(el("span", "channel-pinned-hint", "herkes görür"));
+      }
+      pinnedWrap.append(pinnedHead);
+      const pinnedBody = el("div", "channel-pinned-body");
+      if (pinnedChannels.length) {
+        pinnedChannels.forEach((channel) => {
+          appendChannelRow(pinnedBody, channel, channel.kind === "voice" ? "🔊" : "#", { pinned: true });
+        });
+      } else {
+        pinnedBody.append(el("p", "community-hint", "Sağ tık → Kanala sabitle"));
+      }
+      pinnedWrap.append(pinnedBody);
+      box.append(pinnedWrap);
+    }
 
     if (categories.length) {
       categories.forEach((cat) => {
@@ -959,7 +1077,7 @@
         wrap.dataset.categoryId = cat.id;
         const head = el("button", "channel-category-head", "");
         head.type = "button";
-        if (canReorderChannels()) {
+        if (canPinChannels()) {
           head.classList.add("is-reorderable");
           head.draggable = true;
         }
@@ -982,7 +1100,7 @@
         if (!collapsed) {
           const body = el("div", "channel-category-body");
           (byCat.get(cat.id) || []).forEach((channel) => {
-            appendChannelRow(body, channel, channel.kind === "voice" ? "🔊" : "#");
+            appendChannelRow(body, channel, channel.kind === "voice" ? "🔊" : "#", { pinned: false });
           });
           if (!(byCat.get(cat.id) || []).length) {
             body.append(el("p", "community-hint", "Bu kategoride kanal yok."));
@@ -1009,15 +1127,15 @@
         box.append(tools);
       }
     } else {
-      paintKindGroup(channels, "Metin Kanalları", "#", "text");
-      paintKindGroup(channels, "Sesli Kanallar", "🔊", "voice");
+      paintKindGroup(freeChannels, "Metin Kanalları", "#", "text");
+      paintKindGroup(freeChannels, "Sesli Kanallar", "🔊", "voice");
     }
     bindChannelDrag(box);
     if (window.bcdFillVoiceRosters) window.bcdFillVoiceRosters();
-    // Sunucu / localStorage sırası: ilk boyamada eksikse yükle ve yeniden çiz.
-    const hadCache = channelOrderCache.has(state.active);
-    loadChannelOrder(state.active).then(() => {
-      if (!hadCache && orderFor(state.active).length) paintChannelList();
+    const hadPinned = pinnedLayoutCache.has(state.active);
+    loadChannelLayout(state.active).then(() => {
+      if (!hadPinned && pinnedFor(state.active).length) paintChannelList();
+      else if (!hadPinned && personalFor(state.active).length) paintChannelList();
     });
   }
 
@@ -2285,6 +2403,7 @@
       ["manage_server", "Sunucu ayarlarını yönet"],
       ["manage_roles", "Rolleri yönet"],
       ["manage_channels", "Kanalları yönet"],
+      ["pin_channels", "Kanal sabitle"],
       ["kick_members", "Üye çıkar"],
       ["delete_messages", "Mesaj sil"],
       ["view_members", "Üye listesini gör"],
@@ -2662,6 +2781,9 @@
   });
   // Kanal yönetimi (static/channels.js) için: yetki ve topluluk ayrıntısı.
   window.bcdCanManageChannels = () => has("manage_channels");
+  window.bcdCanPinChannels = () => canPinChannels();
+  window.bcdSetChannelPinned = setChannelPinned;
+  window.bcdIsChannelPinned = (name) => pinnedFor(state.active).some((item) => item.name === name);
   window.bcdActiveCommunity = () => state.active;
   window.bcdMyRoleId = () => {
     const detail = state.detail;
@@ -2676,6 +2798,14 @@
       return;
     }
     refresh();
+  });
+  window.addEventListener("bcd:channel-layout", (event) => {
+    const payload = event.detail || {};
+    const id = payload.id || payload.community_id;
+    if (!id || id !== state.active) return;
+    if (Array.isArray(payload.pinned)) pinnedLayoutCache.set(id, payload.pinned);
+    else loadChannelLayout(id, true).then(() => paintChannelList());
+    paintChannelList();
   });
   refresh().then(() => {
     if (state.active !== DEFAULT_ID) select(state.active);

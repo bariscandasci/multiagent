@@ -1029,6 +1029,10 @@
       window.dispatchEvent(new CustomEvent("bcd:community", { detail: payload }));
       return;
     }
+    if (payload.type === "channel_layout") {
+      window.dispatchEvent(new CustomEvent("bcd:channel-layout", { detail: payload }));
+      return;
+    }
     if (payload.type === "chat") {
       appendChat(payload);
       noticeChannelMessage(payload);

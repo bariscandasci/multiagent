@@ -66,7 +66,10 @@ def boost_view(doc: dict) -> dict:
         "boosters": list(doc.get("boosters") or [])[-40:],
     }
 
-PERMISSIONS = ("manage_server", "manage_channels", "manage_roles", "kick_members", "delete_messages", "view_members")
+PERMISSIONS = (
+    "manage_server", "manage_channels", "manage_roles",
+    "kick_members", "delete_messages", "view_members", "pin_channels",
+)
 PERMISSION_LABELS = {
     "manage_server": "Sunucu ayarları",
     "manage_channels": "Kanal oluşturma / silme",
@@ -74,6 +77,7 @@ PERMISSION_LABELS = {
     "kick_members": "Üye atma",
     "delete_messages": "Mesaj silme",
     "view_members": "Üye listesini görüntüleme",
+    "pin_channels": "Kanal sabitleme (herkese görünür)",
 }
 BUILTIN_ROLES = (
     {"id": "owner", "name": "Kurucu", "color": "#e8c99a", "rank": 100, "permissions": list(PERMISSIONS), "builtin": True},
