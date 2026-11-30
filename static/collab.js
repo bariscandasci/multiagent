@@ -2936,7 +2936,10 @@
         return;
       }
     }
-    if (item.channel === "room") withFeed("room", own, () => appendRoomLine(item, false, true));
+    if (item.channel === "room") {
+      withFeed("room", own, () => appendRoomLine(item, false, true));
+      if (!own) bumpRoomUnread();
+    }
     else if (item.channel === channel) withFeed("channel", own, () => appendChannelLine(item, null, true));
   }
 
@@ -5218,6 +5221,23 @@
   document.getElementById("channel-text").addEventListener("input", (event) => noteTyping(channel, event.target.value));
   document.getElementById("room-text").addEventListener("input", (event) => noteTyping("room", event.target.value));
   const ROOM_CHAT_KEY = "bcd-room-chat-collapsed";
+  let roomUnread = 0;
+
+  function paintRoomUnread() {
+    const badge = document.getElementById("room-chat-unread");
+    if (!badge) return;
+    badge.hidden = roomUnread <= 0;
+    badge.textContent = roomUnread > 9 ? "9+" : String(roomUnread);
+    badge.title = roomUnread + " okunmamış mesaj";
+  }
+
+  // Sohbet daraltılmışken gelen mesajlar başlık yanında sayaç olarak görünür.
+  function bumpRoomUnread() {
+    const box = document.getElementById("room-chat");
+    if (!box || !box.classList.contains("is-collapsed")) return;
+    roomUnread += 1;
+    paintRoomUnread();
+  }
 
   function setRoomChatCollapsed(collapsed) {
     const box = document.getElementById("room-chat");
@@ -5225,6 +5245,12 @@
     if (!box || !toggle) return;
     box.classList.toggle("is-collapsed", collapsed);
     toggle.setAttribute("aria-expanded", collapsed ? "false" : "true");
+    if (!collapsed) {
+      roomUnread = 0;
+      paintRoomUnread();
+      const log = document.getElementById("room-log");
+      if (log) log.scrollTop = log.scrollHeight;
+    }
     const label = collapsed ? "Oda sohbetini aç" : "Oda sohbetini daralt";
     toggle.setAttribute("aria-label", label);
     toggle.title = label;
@@ -5252,10 +5278,22 @@
     }
     say("room", input.value, false);
     input.value = "";
+    // Gönderdikten sonra odak girişten çıkar: WASD yeniden karakteri yürütür.
+    input.blur();
+  });
+  // ESC: yazmayı bırak, odağı 3D sahneye ver.
+  document.getElementById("room-text").addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      event.target.blur();
+    }
   });
   document.getElementById("room-emoji").addEventListener("click", (event) => {
     const button = event.target.closest("[data-emoji]");
-    if (button) say("room", button.dataset.emoji, false);
+    if (!button) return;
+    say("room", button.dataset.emoji, false);
+    button.blur();
   });
   document.getElementById("room-join").addEventListener("click", joinVoice);
   document.getElementById("room-leave").addEventListener("click", (event) => {
