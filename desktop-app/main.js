@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, session, desktopCapturer, shell, net } = require("electron");
+const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, session, desktopCapturer, shell, net, screen: electronScreen } = require("electron");
 const { execFile } = require("child_process");
 const dns = require("dns");
 const https = require("https");
@@ -157,6 +157,112 @@ function createTray() {
 }
 
 ipcMain.on("desktop:show", showMain);
+
+// ---- Sağ üst bildirim pop-up'ı ----
+// Uygulama arka plandayken / simge durumundayken / tam ekran oyun açıkken olay (DM, etiket, arama,
+// odaya katılma) olursa: çerçevesiz, şeffaf, odak çalmayan, her zaman üstte küçük bir pencere.
+const POPUP_WIDTH = 360;
+const POPUP_MARGIN = 16;
+const POPUP_MAX_HEIGHT = 3 * 84 + 24;
+let popupWindow = null;
+let popupReady = false;
+let popupQueue = [];
+
+function placePopup(height) {
+  if (!popupWindow || popupWindow.isDestroyed()) return;
+  const area = electronScreen.getPrimaryDisplay().workArea;
+  popupWindow.setBounds({
+    x: area.x + area.width - POPUP_WIDTH - POPUP_MARGIN,
+    y: area.y + POPUP_MARGIN,
+    width: POPUP_WIDTH,
+    height: Math.min(Math.max(height, 1), POPUP_MAX_HEIGHT),
+  });
+}
+
+function ensurePopupWindow() {
+  if (popupWindow && !popupWindow.isDestroyed()) return popupWindow;
+  popupReady = false;
+  popupWindow = new BrowserWindow({
+    width: POPUP_WIDTH,
+    height: 1,
+    show: false,
+    frame: false,
+    transparent: true,
+    focusable: false,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    hasShadow: false,
+    webPreferences: {
+      preload: path.join(__dirname, "popup-preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      backgroundThrottling: false,
+    },
+  });
+  // Tam ekran oyunların da üstünde kalması için en yüksek seviye.
+  popupWindow.setAlwaysOnTop(true, "screen-saver");
+  popupWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  popupWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  popupWindow.webContents.on("will-navigate", (event) => event.preventDefault());
+  popupWindow.loadFile(path.join(__dirname, "popup.html"));
+  popupWindow.webContents.once("did-finish-load", () => {
+    popupReady = true;
+    popupQueue.splice(0).forEach((payload) => popupWindow.webContents.send("popup:add", payload));
+  });
+  popupWindow.on("closed", () => { popupWindow = null; popupReady = false; popupQueue = []; });
+  return popupWindow;
+}
+
+function hidePopup() {
+  if (popupWindow && !popupWindow.isDestroyed()) popupWindow.hide();
+}
+
+ipcMain.on("desktop:popup-show", (event, payload) => {
+  // Yalnız ana pencere bildirim isteyebilir.
+  if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents) return;
+  const clean = {
+    id: String((payload && payload.id) || ""),
+    key: String((payload && payload.key) || ""),
+    from: String((payload && payload.from) || "").slice(0, 60),
+    where: String((payload && payload.where) || "").slice(0, 80),
+    text: String((payload && payload.text) || "").slice(0, 160),
+    avatar: /^(https?:|data:image\/)/.test(String((payload && payload.avatar) || "")) ? String(payload.avatar) : "",
+    color: /^#[0-9a-f]{3,8}$/i.test(String((payload && payload.color) || "")) ? payload.color : "#5865f2",
+    accent: /^#[0-9a-f]{3,8}$/i.test(String((payload && payload.accent) || "")) ? payload.accent : "#5865f2",
+  };
+  if (!clean.id) return;
+  const win = ensurePopupWindow();
+  if (popupReady) win.webContents.send("popup:add", clean);
+  else popupQueue.push(clean);
+  placePopup(win.getBounds().height);
+  // showInactive: odağı çalmaz (oynanan tam ekran oyun etkilenmez).
+  if (!win.isVisible()) win.showInactive();
+  win.setAlwaysOnTop(true, "screen-saver");
+});
+
+ipcMain.on("popup:resize", (event, height) => {
+  if (!popupWindow || popupWindow.isDestroyed() || event.sender !== popupWindow.webContents) return;
+  if (!height) { hidePopup(); return; }
+  placePopup(height);
+  if (!popupWindow.isVisible()) popupWindow.showInactive();
+});
+
+ipcMain.on("popup:click", (event, id) => {
+  if (!popupWindow || popupWindow.isDestroyed() || event.sender !== popupWindow.webContents) return;
+  showMain();
+  const send = () => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("desktop:popup-click", String(id || ""));
+  };
+  // Pencere yeni açılıyorsa sayfanın yüklenmesini bekle.
+  if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents.isLoading()) mainWindow.webContents.once("did-finish-load", send);
+  else send();
+});
 ipcMain.on("desktop:minimize", (event) => {
   const win = BrowserWindow.fromWebContents(event.sender);
   if (win && !win.isDestroyed()) win.minimize();

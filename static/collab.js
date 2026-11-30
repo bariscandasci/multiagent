@@ -525,7 +525,7 @@
   const notifyPrefs = (() => {
     let saved = {};
     try { saved = JSON.parse(localStorage.getItem(NOTIFY_KEY) || "{}"); } catch (error) { saved = {}; }
-    return { sound: saved.sound !== false, desktop: saved.desktop !== false };
+    return { sound: saved.sound !== false, desktop: saved.desktop !== false, popup: saved.popup !== false };
   })();
   const unread = new Map();
   const mentionChannels = new Set();
@@ -625,6 +625,41 @@
     }
   }
 
+  // Masaüstü istemcide her zaman üstte, odak çalmayan sağ üst bildirim penceresi (desktop-app/popup.html).
+  const popupOpeners = new Map();
+  let popupSeq = 0;
+  function popupNotify(info) {
+    const desk = window.bcdDesktop;
+    if (!notifyPrefs.popup || !desk || typeof desk.showPopup !== "function") return false;
+    const id = "p" + Date.now().toString(36) + (popupSeq += 1);
+    popupOpeners.set(id, info.open || null);
+    if (popupOpeners.size > 24) popupOpeners.delete(popupOpeners.keys().next().value);
+    const accent = getComputedStyle(document.documentElement).getPropertyValue("--bcd-accent").trim();
+    try {
+      desk.showPopup({
+        id,
+        key: info.key || id,
+        from: String(info.from || "Ekip").slice(0, 60),
+        where: String(info.where || "").slice(0, 80),
+        text: String(info.text || "").slice(0, 160),
+        avatar: typeof info.avatar === "string" && /^(https?:|data:image\/)/.test(info.avatar) ? info.avatar : "",
+        color: hue(info.from),
+        accent: accent || "#5865f2",
+      });
+      return true;
+    } catch (error) {
+      return false;
+    }
+  }
+  if (window.bcdDesktop && typeof window.bcdDesktop.onPopupClick === "function") {
+    window.bcdDesktop.onPopupClick((id) => {
+      const open = popupOpeners.get(id);
+      popupOpeners.delete(id);
+      window.focus();
+      if (typeof open === "function") open();
+    });
+  }
+
   function paintUnread() {
     document.querySelectorAll("[data-channel-nav]").forEach((button) => {
       const key = button.dataset.channelNav;
@@ -681,7 +716,7 @@
       if (mention) mentionChannels.add(key);
       paintUnread();
     }
-    if (visible && !document.hidden) return;
+    if (visible && !document.hidden && document.hasFocus()) return;
     const owner = key.includes(":") ? key.split(":")[0] : "bcd";
     const info = {
       key: "ch:" + key,
@@ -699,8 +734,11 @@
       const force = Boolean(options && options.force);
       if (!force && profile().status === "busy") return;
       chime(force);
+      // Pencere odakta değilse (arka plan, simge durumu, tam ekran oyun): masaüstü sağ üst pop-up'ı.
+      const away = document.hidden || !document.hasFocus();
+      if (away && popupNotify(info)) return;
       if (!document.hidden) showToast(info);
-      else osNotify(info, force);
+      if (away) osNotify(info, force);
     },
     prefs: notifyPrefs,
     setPref(name, value) {
@@ -710,7 +748,9 @@
     },
   };
   window.bcdPaintUnread = paintUnread;
-  [["notify-sound", "sound"], ["notify-desktop", "desktop"]].forEach(([id, name]) => {
+  const popupRow = document.getElementById("notify-popup-row");
+  if (popupRow) popupRow.hidden = !(window.bcdDesktop && typeof window.bcdDesktop.showPopup === "function");
+  [["notify-sound", "sound"], ["notify-desktop", "desktop"], ["notify-popup", "popup"]].forEach(([id, name]) => {
     const box = document.getElementById(id);
     if (!box) return;
     box.checked = notifyPrefs[name];
@@ -885,7 +925,7 @@
         if (joined) voiceCue("join");
         else if (wasHere && !nowHere) voiceCue("leave");
       }
-      if (joined && document.hidden && window.bcdNotify) {
+      if (joined && (document.hidden || !document.hasFocus()) && window.bcdNotify) {
         window.bcdNotify.show({ key: "voice:" + payload.peer.id, from: payload.peer.name || "Biri", where: "Sesli kanal • " + voiceLabel, text: "kanala katıldı", open: () => window.showView && window.showView("voice") });
       }
       if (payload.peer.id === selfId) {

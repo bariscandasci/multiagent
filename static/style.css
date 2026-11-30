@@ -5966,3 +5966,4 @@ body.room-live .meet-bar .dock-text, body.room-live .meet-bar .dock-text.is-foll
   background: var(--bcd-accent); color: var(--accent-contrast, #fff); transition: filter 0.15s ease;
 }
 #room-form button[type="submit"]:hover { filter: brightness(1.12); }
+#notify-popup-row[hidden] { display: none !important; }

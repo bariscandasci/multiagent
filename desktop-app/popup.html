@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: https: http:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>BCD Bildirim</title>
+<style>
+  :root { --accent: #5865f2; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: transparent; overflow: hidden; font-family: Inter, "Segoe UI", system-ui, sans-serif; user-select: none; }
+  #stack { display: flex; flex-direction: column; gap: 8px; padding: 4px; width: 100%; }
+  .card {
+    position: relative; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 68px; padding: 10px 34px 10px 12px;
+    border-radius: 12px; cursor: pointer; color: #f2f3f5;
+    background: rgba(17, 19, 24, 0.92); border: 1px solid rgba(255, 255, 255, 0.15);
+    box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5), 0 8px 10px -6px rgba(0, 0, 0, 0.5);
+    overflow: hidden; animation: in 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+    transition: border-color 0.15s ease, opacity 0.28s ease, transform 0.28s ease;
+  }
+  .card:hover { border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
+  .card.out { opacity: 0; transform: translateX(24px); }
+  .card::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--accent); }
+  .avatar {
+    flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; overflow: hidden;
+    color: #fff; font-weight: 800; font-size: 0.95rem; background-size: cover; background-position: center;
+  }
+  .body { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 1px; }
+  .where { font-size: 0.66rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--accent); }
+  .who { font-size: 0.86rem; font-weight: 700; color: #fff; }
+  .text { font-size: 0.8rem; color: rgba(255, 255, 255, 0.78); }
+  .where, .who, .text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .close {
+    position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; display: grid; place-items: center; border: 0; border-radius: 6px;
+    background: transparent; color: rgba(255, 255, 255, 0.55); font-size: 1rem; line-height: 1; cursor: pointer; transition: background-color 0.15s, color 0.15s;
+  }
+  .close:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
+  .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: color-mix(in srgb, var(--accent) 70%, transparent); transform-origin: left; }
+  @keyframes in { from { opacity: 0; transform: translateX(28px) scale(0.98); } to { opacity: 1; transform: none; } }
+  @keyframes drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+  @media (prefers-reduced-motion: reduce) { .card { animation: none; } }
+</style>
+</head>
+<body>
+<div id="stack" aria-live="polite"></div>
+<script>
+  const MAX = 3, LIFE = 4500;
+  const stack = document.getElementById("stack");
+  const cards = [];
+
+  function report() { window.bcdPopup.resize(stack.children.length ? stack.offsetHeight : 0); }
+  new ResizeObserver(report).observe(stack);
+
+  function dismiss(entry, instant) {
+    if (entry.gone) return;
+    entry.gone = true;
+    clearTimeout(entry.timer);
+    const idx = cards.indexOf(entry);
+    if (idx >= 0) cards.splice(idx, 1);
+    if (instant) { entry.el.remove(); report(); return; }
+    entry.el.classList.add("out");
+    setTimeout(() => { entry.el.remove(); report(); }, 280);
+  }
+
+  function arm(entry) {
+    clearTimeout(entry.timer);
+    entry.left = Math.max(entry.left, 600);
+    entry.started = Date.now();
+    entry.bar.style.animation = "drain " + entry.left + "ms linear forwards";
+    entry.bar.style.animationPlayState = "running";
+    entry.timer = setTimeout(() => dismiss(entry), entry.left);
+  }
+
+  function add(p) {
+    document.documentElement.style.setProperty("--accent", p.accent || "#5865f2");
+    // Aynı kaynaktan (kanal / kişi) gelen bildirim eskisini yerinde yeniler.
+    const dup = cards.find((c) => c.key === p.key);
+    if (dup) dismiss(dup, true);
+    while (cards.length >= MAX) dismiss(cards[cards.length - 1], true);
+
+    const el = document.createElement("div");
+    el.className = "card";
+    el.setAttribute("role", "status");
+    const av = document.createElement("div");
+    av.className = "avatar";
+    if (p.avatar) av.style.backgroundImage = 'url("' + String(p.avatar).replace(/["\\]/g, "") + '")';
+    else { av.style.background = p.color || "#5865f2"; av.textContent = String(p.from || "?").trim().charAt(0).toLocaleUpperCase("tr"); }
+    const body = document.createElement("div");
+    body.className = "body";
+    const where = document.createElement("span"); where.className = "where"; where.textContent = p.where || "";
+    const who = document.createElement("span"); who.className = "who"; who.textContent = p.from || "";
+    const text = document.createElement("span"); text.className = "text"; text.textContent = p.text || "";
+    body.append(where, who, text);
+    const close = document.createElement("button");
+    close.type = "button"; close.className = "close"; close.setAttribute("aria-label", "Kapat"); close.textContent = "×";
+    const bar = document.createElement("div"); bar.className = "bar";
+    el.append(av, body, close, bar);
+    const entry = { id: p.id, key: p.key, el, bar, left: LIFE, started: 0, timer: 0, gone: false };
+
+    close.addEventListener("click", (event) => { event.stopPropagation(); dismiss(entry); });
+    el.addEventListener("click", () => { window.bcdPopup.click(entry.id); dismiss(entry); });
+    // Üzerine gelince sayaç durur, ayrılınca kalan süreyle devam eder.
+    el.addEventListener("mouseenter", () => {
+      clearTimeout(entry.timer);
+      entry.left -= Date.now() - entry.started;
+      bar.style.animationPlayState = "paused";
+    });
+    el.addEventListener("mouseleave", () => arm(entry));
+
+    stack.prepend(el);
+    cards.unshift(entry);
+    arm(entry);
+    report();
+  }
+
+  window.bcdPopup.onAdd(add);
+</script>
+</body>
+</html>
