@@ -703,6 +703,14 @@
     if (log) log.scrollTop = log.scrollHeight;
   }
 
+  function goFriendsHome() {
+    closeChat();
+    if (window.showView) window.showView("dm");
+    const homeBtn = document.getElementById("dm-friends-home");
+    if (homeBtn) homeBtn.classList.add("is-on");
+    paintDmHome();
+  }
+
   function syncDmSurface() {
     const inChat = Boolean(state.active);
     const home = document.getElementById("dm-empty");
@@ -713,6 +721,8 @@
     const findbar = document.getElementById("dm-findbar");
     const main = document.querySelector("#view-dm .dm-main");
     const title = document.getElementById("dm-title");
+    const back = document.getElementById("dm-back-friends");
+    const homeBtn = document.getElementById("dm-friends-home");
     if (home) {
       home.hidden = inChat;
       home.setAttribute("aria-hidden", inChat ? "true" : "false");
@@ -722,6 +732,12 @@
     if (typingBox && !inChat) typingBox.hidden = true;
     if (reply && !inChat) reply.hidden = true;
     if (findbar && !inChat) findbar.hidden = true;
+    if (back) {
+      back.hidden = !inChat;
+      if (inChat) back.removeAttribute("hidden");
+      else back.setAttribute("hidden", "");
+    }
+    if (homeBtn) homeBtn.classList.toggle("is-on", !inChat);
     if (main) {
       main.classList.toggle("is-dm-home", !inChat);
       main.classList.toggle("is-dm-chat", inChat);
@@ -1479,6 +1495,23 @@
     home.addEventListener("contextmenu", (event) => {
       event.preventDefault();
       openHomeMenu(event.clientX, event.clientY);
+    });
+  }
+  const friendsHome = document.getElementById("dm-friends-home");
+  if (friendsHome) {
+    friendsHome.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      goFriendsHome();
+      refresh();
+    });
+  }
+  const backFriends = document.getElementById("dm-back-friends");
+  if (backFriends) {
+    backFriends.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      goFriendsHome();
     });
   }
   new MutationObserver(() => {

@@ -5051,7 +5051,8 @@ body[data-view="feed"] .discover-pane,
 #view-channels .stage-tools .tool-bell,
 #view-channels .stage-tools .tool-pin,
 #channel-notify-btn,
-#channel-pin-btn {
+#channel-pin-btn,
+#btn-pinned-messages {
   pointer-events: auto !important;
   -webkit-app-region: no-drag !important;
   app-region: no-drag !important;
@@ -5061,7 +5062,9 @@ body[data-view="feed"] .discover-pane,
 #view-channels .stage-tools .tool-bell i,
 #view-channels .stage-tools .tool-pin i,
 #view-channels .stage-tools .tool-bell svg,
-#view-channels .stage-tools .tool-pin svg {
+#view-channels .stage-tools .tool-pin svg,
+#btn-pinned-messages i,
+#btn-pinned-messages svg {
   pointer-events: none;
 }
 .tool-mute-badge {
@@ -5076,13 +5079,49 @@ body[data-view="feed"] .discover-pane,
 .stage-pop,
 .channel-tool-pop,
 #notify-pop,
-#pin-pop {
-  position: fixed; z-index: 9999 !important; min-width: 260px; max-width: min(360px, calc(100vw - 16px));
+#pin-pop,
+#pinned-messages-pop {
+  position: fixed !important; z-index: 99999 !important; min-width: 280px; max-width: min(380px, calc(100vw - 16px));
   padding: 0.7rem; border-radius: 12px; background: var(--bg-elevated, var(--bcd-raise));
   border: 1px solid var(--border-subtle, var(--bcd-line)); box-shadow: 0 18px 48px rgba(0,0,0,0.45); color: #f2f3f5;
-  pointer-events: auto !important;
+  pointer-events: auto !important; display: block;
 }
-.stage-pop[hidden], .channel-tool-pop[hidden], #notify-pop[hidden], #pin-pop[hidden] { display: none !important; }
+.stage-pop[hidden], .channel-tool-pop[hidden], #notify-pop[hidden], #pin-pop[hidden], #pinned-messages-pop[hidden] {
+  display: none !important;
+}
+#view-channels .stage-bar,
+#view-channels .stage-tools { overflow: visible !important; }
+#btn-pinned-messages,
+.tool-pin,
+.channel-pin-btn {
+  pointer-events: auto !important;
+  -webkit-app-region: no-drag !important;
+  app-region: no-drag !important;
+  position: relative;
+  z-index: 8;
+}
+.pin-row-meta {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem;
+  margin-bottom: 0.15rem;
+}
+.pin-row-meta strong { margin: 0; min-width: 0; }
+.pin-row-meta time {
+  flex: none; color: #949ba4; font-size: 0.7rem; white-space: nowrap;
+}
+.dm-friends-home-btn { font-weight: 650; }
+.dm-back-friends {
+  flex: none; border: 0; border-radius: 8px; padding: 0.4rem 0.7rem;
+  background: rgba(255,255,255,0.06); color: #dbdee1; font: inherit; font-size: 0.8rem; font-weight: 700;
+  cursor: pointer; white-space: nowrap;
+}
+.dm-back-friends:hover { background: rgba(88,101,242,0.2); color: #fff; }
+.dm-back-friends[hidden] { display: none !important; }
+.dm-main.is-dm-chat .dm-back-friends { display: inline-flex; }
+.dm-main.is-dm-home .dm-back-friends { display: none !important; }
+.dm-friends-home-btn.is-on {
+  background: linear-gradient(90deg, rgba(88, 101, 242, 0.28), rgba(88, 101, 242, 0.08));
+  color: #fff;
+}
 .stage-pop > p { margin: 0 0 0.45rem; font-size: 0.78rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: #b5bac1; }
 .stage-pop-list { display: flex; flex-direction: column; gap: 0.25rem; max-height: 320px; overflow: auto; }
 .stage-pop-list button, .support-tabs button {

@@ -256,7 +256,7 @@
       .iso-bob, .iso-arm, .iso-screen, .role-dot { animation: none !important; }
     }
   </style>
-  <link rel="stylesheet" href="/style.css?v=20261130-8">
+  <link rel="stylesheet" href="/style.css?v=20261130-9">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Comic+Neue:wght@700&family=Orbitron:wght@700&family=Pacifico&family=Permanent+Marker&family=Press+Start+2P&family=Roboto+Mono:wght@700&family=UnifrakturCook:wght@700&display=swap">
 </head>
 <body data-mode="team" class="members-off">
@@ -380,6 +380,9 @@
           </div>
           <div id="pane-dm" class="hidden">
             <p class="side-kicker">Ana Sayfa</p>
+            <button id="dm-friends-home" class="nav-btn dm-friends-home-btn" type="button" title="Arkadaş Merkezi">
+              <i data-lucide="users" class="h-4 w-4"></i> Arkadaşlar / Ana Ekran
+            </button>
             <button id="nav-bots" class="nav-btn" type="button" data-view="bots"><i data-lucide="bot" class="h-4 w-4"></i> Bot Sistemi</button>
             <p class="side-kicker">Arkadaş ekle</p>
             <form id="friend-form" class="friend-form">
@@ -866,7 +869,7 @@
             <h2 id="channel-title" class="text-base font-semibold text-white"># genel</h2>
             <div class="stage-tools">
               <button id="channel-notify-btn" class="tool-bell" type="button" aria-label="Bildirimler" title="Bildirimler" aria-haspopup="menu" aria-expanded="false"><i data-lucide="bell" class="h-4 w-4"></i></button>
-              <button id="channel-pin-btn" class="tool-pin" type="button" aria-label="Sabitlenen mesajlar" title="Sabitlenen mesajlar" aria-haspopup="dialog" aria-expanded="false"><i data-lucide="pin" class="h-4 w-4"></i></button>
+              <button id="btn-pinned-messages" class="tool-pin channel-pin-btn" type="button" aria-label="Sabitlenen mesajlar" title="Sabitlenen mesajlar" aria-haspopup="dialog" aria-expanded="false"><i data-lucide="pin" class="h-4 w-4"></i></button>
               <!-- Üye panelini açıp kapatan tek buton (panel açıkken etkin görünür). -->
               <button id="member-toggle" type="button" aria-label="Üye listesini gizle" title="Üye listesi" aria-pressed="true"><i data-lucide="users" class="h-4 w-4"></i></button>
               <input id="message-search" type="search" placeholder="Mesajlarda ara" aria-label="Mesaj ara">
@@ -1005,6 +1008,7 @@
           <div class="dm-main">
             <header class="dm-bar">
               <div class="dm-who">
+                <button id="dm-back-friends" class="dm-back-friends" type="button" hidden title="Arkadaş Merkezi" aria-label="Arkadaş Merkezine dön">← Arkadaşlar</button>
                 <span id="dm-bar-avatar" class="avatar dm-bar-avatar" hidden></span>
                 <div class="dm-who-text">
                   <h2 id="dm-title">Doğrudan mesajlar</h2>
@@ -3562,7 +3566,7 @@
   <script src="/okey101_drag.js?v=20261129-1"></script>
   <script src="/okey101.js?v=20261129-3"></script>
   <script src="/games.js?v=20261129-29"></script>
-  <script src="/social.js?v=20261130-4"></script>
+  <script src="/social.js?v=20261130-5"></script>
   <script src="/feed.js?v=20261130-3"></script>
   <script src="/sharepop.js?v=20261128-2"></script>
   <script src="/peercard.js?v=20261128-3"></script>
@@ -3572,7 +3576,7 @@
   <script src="/profilecard.js?v=20261129-07"></script>
   <script src="/bots.js?v=20261129-14"></script>
   <script src="/minigames.js?v=20261128-3"></script>
-  <script src="/ux-hub.js?v=20261130-4"></script>
+  <script src="/ux-hub.js?v=20261130-5"></script>
   <script type="module" src="/office.js?v=20261130-2"></script>
   <script src="/app.js?v=20261130-5"></script>
 </body>
