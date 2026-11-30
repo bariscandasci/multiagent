@@ -1621,24 +1621,102 @@
 
     // Dosya / görsel ekle: /api/attachments'a yüklenir, mesaj olarak ek bağlantısı gider.
     const fileInput = document.getElementById("dm-file");
-    document.getElementById("dm-attach").addEventListener("click", () => fileInput.click());
-    fileInput.addEventListener("change", async () => {
-      const file = fileInput.files && fileInput.files[0];
-      fileInput.value = "";
-      if (!file || !state.active) return;
-      const form = new FormData();
-      form.append("file", file, file.name);
-      try {
-        const response = await fetch("/api/attachments", { method: "POST", body: form, credentials: "same-origin" });
-        const body = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(body.detail || "Dosya yüklenemedi.");
-        const name = String(body.name || file.name).replace(/[\[\]]/g, "").slice(0, 120);
-        sendText("[ek:" + body.id + ":" + (body.kind === "image" ? "image" : "file") + ":" + name + "]", replyTo ? replyTo.mid : "");
-        cancelCompose();
-      } catch (error) {
-        if (window.bcdToast) window.bcdToast(error.message, "error");
+    if (fileInput) {
+      fileInput.multiple = true;
+      if (!fileInput.getAttribute("accept")) {
+        fileInput.setAttribute("accept", ".png,.jpg,.jpeg,.webp,.gif,.mp4,.webm,.pdf,.zip,.docx,.xlsx,.pptx,.txt,.csv,.md,image/*,video/*");
       }
-    });
+    }
+    async function uploadDmFiles(list) {
+      if (!state.active) {
+        if (window.bcdToast) window.bcdToast("Önce bir sohbet açın.", "info");
+        return;
+      }
+      const files = Array.from(list || []).slice(0, 4);
+      if (!files.length) return;
+      if (Array.from(list || []).length > 4 && window.bcdToast) {
+        window.bcdToast("Bir seferde en fazla 4 dosya eklenir.", "info");
+      }
+      const reply = replyTo ? replyTo.mid : "";
+      for (const file of files) {
+        const form = new FormData();
+        form.append("file", file, file.name);
+        try {
+          const response = await fetch("/api/attachments", { method: "POST", body: form, credentials: "same-origin" });
+          const body = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error(body.detail || "Dosya yüklenemedi.");
+          const name = String(body.name || file.name).replace(/[\[\]]/g, "").slice(0, 120);
+          await sendText("[ek:" + body.id + ":" + (body.kind === "image" ? "image" : "file") + ":" + name + "]", reply);
+        } catch (error) {
+          if (window.bcdToast) window.bcdToast(error.message || "Dosya yüklenemedi.", "error");
+        }
+      }
+      cancelCompose();
+    }
+    const attachBtn = document.getElementById("dm-attach");
+    if (attachBtn && fileInput) {
+      attachBtn.addEventListener("click", () => fileInput.click());
+      fileInput.addEventListener("change", async () => {
+        const files = fileInput.files;
+        fileInput.value = "";
+        await uploadDmFiles(files);
+      });
+    }
+    // Sürükle-bırak: DM sohbet alanına dosya bırak.
+    const dmStage = document.getElementById("view-dm");
+    const dmMain = document.querySelector("#view-dm .dm-main") || dmStage;
+    const bindDrop = window.bcdBindFileDrop;
+    if (dmMain && bindDrop) {
+      bindDrop(dmMain, (files) => { uploadDmFiles(files); });
+    } else if (dmMain) {
+      let depth = 0;
+      let veil = dmMain.querySelector(":scope > .file-drop-veil");
+      if (!veil) {
+        veil = document.createElement("div");
+        veil.className = "file-drop-veil";
+        veil.hidden = true;
+        veil.innerHTML = "<div class='file-drop-card'><strong>Dosyaları bırak</strong><span>Doğrudan mesaja eklenir</span></div>";
+        if (getComputedStyle(dmMain).position === "static") dmMain.style.position = "relative";
+        dmMain.appendChild(veil);
+      }
+      const hasFiles = (event) => Array.from((event.dataTransfer && event.dataTransfer.types) || []).includes("Files");
+      const show = (on) => {
+        dmMain.classList.toggle("is-file-drop", on);
+        veil.hidden = !on;
+      };
+      dmMain.addEventListener("dragenter", (event) => {
+        if (!hasFiles(event)) return;
+        event.preventDefault();
+        depth += 1;
+        show(true);
+      });
+      dmMain.addEventListener("dragover", (event) => {
+        if (!hasFiles(event)) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "copy";
+      });
+      dmMain.addEventListener("dragleave", () => {
+        depth = Math.max(0, depth - 1);
+        if (!depth) show(false);
+      });
+      dmMain.addEventListener("drop", (event) => {
+        if (!hasFiles(event)) return;
+        event.preventDefault();
+        depth = 0;
+        show(false);
+        uploadDmFiles(event.dataTransfer.files);
+      });
+    }
+    const dmText = document.getElementById("dm-text");
+    if (dmText) {
+      dmText.addEventListener("paste", (event) => {
+        const items = Array.from((event.clipboardData && event.clipboardData.files) || []);
+        const images = items.filter((file) => /^image\//.test(file.type));
+        if (!images.length) return;
+        event.preventDefault();
+        uploadDmFiles(images);
+      });
+    }
 
     // Üst bar aksiyonları
     document.getElementById("dm-call").addEventListener("click", () => startCall(false));

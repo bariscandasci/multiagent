@@ -665,6 +665,32 @@ body.room-live.office-channels-off .office-channels-toggle { right: 12.5rem; }
 /* Sohbet ekleri */
 .attach-tray { display: flex; flex-wrap: wrap; gap: 0.45rem; margin: 0 1rem 0.4rem; padding: 0.45rem; border-radius: 10px; background: #111216; }
 .attach-tray[hidden] { display: none; }
+
+/* Sürükle-bırak dosya ekleme örtüsü (kanal + DM) */
+#view-channels, #view-dm .dm-main, .dm-stage .dm-main { position: relative; }
+.file-drop-veil {
+  position: absolute; inset: 0; z-index: 40;
+  display: grid; place-items: center;
+  padding: 1.25rem;
+  background: color-mix(in srgb, var(--bg-elevated, #1e1f22) 55%, rgba(10, 10, 14, 0.72));
+  border: 2px dashed var(--accent, #5865f2);
+  border-radius: 14px;
+  pointer-events: none;
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+}
+.file-drop-veil[hidden] { display: none !important; }
+.file-drop-card {
+  display: flex; flex-direction: column; align-items: center; gap: 0.35rem;
+  padding: 1rem 1.35rem; border-radius: 12px;
+  background: var(--bg-elevated, #1e1f22);
+  border: 1px solid var(--border-subtle, rgba(255,255,255,0.08));
+  box-shadow: 0 16px 40px rgba(0,0,0,0.35);
+  color: var(--text-primary, #f2f3f5); text-align: center;
+}
+.file-drop-card strong { font-size: 1rem; font-weight: 750; color: #fff; }
+.file-drop-card span { font-size: 0.82rem; color: var(--text-muted, #949ba4); }
+.is-file-drop { outline: none; }
 .attach-chip {
   position: relative; display: flex; align-items: center; gap: 0.45rem; max-width: 15rem; padding: 0.3rem 1.8rem 0.3rem 0.3rem;
   border-radius: 8px; background: #2b2d31; color: #dbdee1; font-size: 0.74rem;

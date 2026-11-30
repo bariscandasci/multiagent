@@ -4789,6 +4789,74 @@
     });
   }
 
+  // Sürükle-bırak: kanal sohbetine dosya/görsel ekle.
+  function bindFileDropZone(host, onFiles) {
+    if (!host || host.dataset.fileDropBound === "1") return;
+    host.dataset.fileDropBound = "1";
+    if (getComputedStyle(host).position === "static") host.style.position = "relative";
+    let veil = host.querySelector(":scope > .file-drop-veil");
+    if (!veil) {
+      veil = document.createElement("div");
+      veil.className = "file-drop-veil";
+      veil.hidden = true;
+      veil.setAttribute("aria-hidden", "true");
+      veil.innerHTML = "<div class='file-drop-card'><strong>Dosyaları bırak</strong><span>Görsel, video veya belge eklenir</span></div>";
+      host.appendChild(veil);
+    }
+    let depth = 0;
+    const hasFiles = (event) => {
+      const types = event.dataTransfer && event.dataTransfer.types;
+      if (!types) return false;
+      return Array.from(types).includes("Files");
+    };
+    const show = (on) => {
+      host.classList.toggle("is-file-drop", on);
+      veil.hidden = !on;
+      if (on) veil.removeAttribute("hidden");
+      else veil.setAttribute("hidden", "");
+    };
+    host.addEventListener("dragenter", (event) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      depth += 1;
+      show(true);
+    });
+    host.addEventListener("dragover", (event) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      event.dataTransfer.dropEffect = "copy";
+      show(true);
+    });
+    host.addEventListener("dragleave", (event) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      depth = Math.max(0, depth - 1);
+      if (!depth) show(false);
+    });
+    host.addEventListener("drop", (event) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      depth = 0;
+      show(false);
+      const files = event.dataTransfer && event.dataTransfer.files;
+      if (files && files.length) onFiles(files);
+    });
+  }
+
+  const channelStage = document.getElementById("view-channels");
+  if (channelStage) {
+    bindFileDropZone(channelStage, (files) => {
+      addFiles(files);
+      const input = document.getElementById("channel-text");
+      if (input) input.focus();
+    });
+  }
+  window.bcdAddChannelFiles = addFiles;
+  window.bcdBindFileDrop = bindFileDropZone;
+
   const COMPOSER_GIFS = [
     { cat: "Tepki", url: "https://media.giphy.com/media/3oEjI6SIIHBdRxXI40/giphy.gif", label: "Alkış" },
     { cat: "Tepki", url: "https://media.giphy.com/media/l0MYt5jPR6QX5pnqM/giphy.gif", label: "Evet" },
