@@ -256,7 +256,7 @@
       .iso-bob, .iso-arm, .iso-screen, .role-dot { animation: none !important; }
     }
   </style>
-  <link rel="stylesheet" href="/style.css?v=20261130-17">
+  <link rel="stylesheet" href="/style.css?v=20261130-18">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Comic+Neue:wght@700&family=Figtree:wght@500;600;700&family=Orbitron:wght@700&family=Pacifico&family=Permanent+Marker&family=Press+Start+2P&family=Roboto+Mono:wght@700&family=Syne:wght@700;800&family=UnifrakturCook:wght@700&display=swap">
 </head>
 <body data-mode="team" class="members-off">
@@ -932,8 +932,10 @@
                 <button type="button" class="is-on" data-feed-tab="all">Akış</button>
                 <button type="button" data-feed-tab="discover">Keşfet</button>
                 <button type="button" data-feed-tab="following">Takip ettiklerin</button>
-                <button type="button" data-feed-tab="reels">Videolar</button>
-                <button id="feed-refresh" class="feed-refresh" type="button" title="Yenile" aria-label="Yenile">↻</button>
+                <button type="button" data-feed-tab="reels">Reels</button>
+                <button id="feed-refresh" class="feed-refresh" type="button" title="Yenile" aria-label="Yenile">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.3"/><path d="M21 3v6h-6"/></svg>
+                </button>
               </nav>
               <div class="feed-composer">
                 <div class="feed-composer-top">
@@ -942,29 +944,80 @@
                 </div>
                 <div id="feed-media-preview" class="feed-media-preview" hidden></div>
                 <input id="feed-link-url" class="feed-link-input" type="url" placeholder="YouTube, GIF veya medya URL" aria-label="Bağlantı" hidden>
-                <div id="feed-topic-picker" class="feed-topic-picker" aria-label="Konu seç"></div>
+                <div id="feed-topic-picker" class="feed-topic-picker" aria-label="Konu seç" hidden></div>
                 <div class="feed-composer-tools">
-                  <button id="feed-media-btn" type="button" title="Görsel / video" aria-label="Görsel">🖼</button>
+                  <button id="feed-media-btn" type="button" title="Görsel" aria-label="Görsel">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="m21 15-4.5-4.5L7 20"/></svg>
+                  </button>
                   <input id="feed-media-input" type="file" accept="image/*,video/*" hidden>
-                  <button id="feed-emoji-btn" type="button" title="Emoji" aria-label="Emoji">😊</button>
-                  <button id="feed-gif-btn" type="button" title="GIF" aria-label="GIF">GIF</button>
-                  <button id="feed-poll-btn" type="button" title="Anket" aria-label="Anket">📊</button>
-                  <button id="feed-code-btn" type="button" title="Kod / link" aria-label="Bağlantı">&lt;/&gt;</button>
+                  <button id="feed-code-btn" type="button" title="Video / bağlantı" aria-label="Bağlantı">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M8 20h8M12 18v2"/></svg>
+                  </button>
+                  <button id="feed-poll-btn" type="button" title="Anket" aria-label="Anket">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19V10M10 19V5M16 19v-7M22 19H2"/></svg>
+                  </button>
+                  <button id="feed-gif-btn" type="button" title="GIF" aria-label="GIF">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 9.5h2.2a1.8 1.8 0 0 1 0 3.6H8V15M14 9.5V15M14 12h2.2"/></svg>
+                  </button>
+                  <button id="feed-emoji-btn" type="button" title="Emoji" aria-label="Emoji">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 10h.01M15.5 10h.01M8.2 14.2a4.2 4.2 0 0 0 7.6 0"/></svg>
+                  </button>
+                  <button id="feed-topic-toggle" type="button" title="Kategori" aria-label="Kategori">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8h14M8 4v4M16 4v4M6 12h5v7l1.5-1 1.5 1v-7h5"/></svg>
+                    <span>Kategori</span>
+                  </button>
                   <button id="feed-publish" class="feed-publish" type="button">Paylaş</button>
                 </div>
               </div>
               <div class="feed-sort-row">
-                <button type="button" data-feed-sort="popular">Popüler</button>
-                <button type="button" class="is-on" data-feed-sort="new">En yeni</button>
+                <div class="feed-sort-pill" role="group" aria-label="Sıralama">
+                  <button type="button" data-feed-sort="popular">Popüler</button>
+                  <button type="button" class="is-on" data-feed-sort="new">En yeni</button>
+                </div>
                 <button id="feed-new-pill" class="feed-new-pill" type="button" hidden>Yeni gönderileri göster</button>
               </div>
               <div id="feed-list" class="feed-list" aria-live="polite"></div>
             </div>
             <div id="feed-notes-panel" class="feed-notes" hidden>
-              <h2>Kişisel notlar</h2>
-              <p>Hızlı karalama — yalnızca sende kalır.</p>
-              <textarea id="feed-notes-text" rows="16" maxlength="8000" placeholder="Notlarını buraya yaz…"></textarea>
-              <button id="feed-notes-save" class="feed-publish" type="button">Kaydet</button>
+              <header class="feed-notes-bar">
+                <div class="feed-notes-title">
+                  <span class="feed-notes-mark" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l4 4v14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M14 3v4h4M9 12h6M9 16h4"/></svg>
+                  </span>
+                  <strong>Kişisel notlar</strong>
+                </div>
+                <div class="feed-notes-actions">
+                  <label class="feed-notes-search">
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                    <input id="feed-notes-query" type="search" placeholder="Mesajları ara" aria-label="Notlarda ara" autocomplete="off">
+                  </label>
+                  <button id="feed-notes-refresh" class="feed-notes-icon-btn is-fresh" type="button" title="Yenile" aria-label="Yenile">
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.3"/><path d="M21 3v6h-6"/></svg>
+                  </button>
+                </div>
+              </header>
+              <div class="feed-notes-body">
+                <div id="feed-notes-empty" class="feed-notes-empty">
+                  <div class="feed-notes-badge" aria-hidden="true">n!</div>
+                  <h2>Kişisel notlar</h2>
+                  <span class="feed-notes-wave" aria-hidden="true"></span>
+                  <p>Düşünceleriniz ve hatırlatıcılarınız için özel alanınız</p>
+                </div>
+                <div id="feed-notes-log" class="feed-notes-log" aria-live="polite" hidden></div>
+                <textarea id="feed-notes-text" hidden maxlength="8000" aria-hidden="true"></textarea>
+              </div>
+              <form id="feed-notes-form" class="feed-notes-composer">
+                <button id="feed-notes-attach" class="feed-notes-plus" type="button" title="Ekle" aria-label="Ekle">+</button>
+                <input id="feed-notes-input" type="text" maxlength="2000" placeholder="Kişisel notlar grubuna mesaj gönder" aria-label="Not mesajı" autocomplete="off">
+                <div class="feed-notes-composer-tools">
+                  <button type="button" id="feed-notes-emoji" title="Emoji" aria-label="Emoji">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 10h.01M15.5 10h.01M8.2 14.2a4.2 4.2 0 0 0 7.6 0"/></svg>
+                  </button>
+                  <button type="submit" id="feed-notes-save" class="feed-notes-send" title="Gönder" aria-label="Gönder">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M3.2 11.1 20.5 3.4c.7-.3 1.4.4 1.1 1.1L13.9 21.8c-.3.7-1.3.6-1.5-.2l-1.8-6.6-6.6-1.8c-.8-.2-.9-1.2-.2-1.5z"/></svg>
+                  </button>
+                </div>
+              </form>
             </div>
             <aside class="feed-side" aria-label="Keşfet paneli">
               <section class="feed-side-card feed-side-tools">
@@ -3602,7 +3655,7 @@
   <script src="/okey101.js?v=20261129-3"></script>
   <script src="/games.js?v=20261129-29"></script>
   <script src="/social.js?v=20261130-7"></script>
-  <script src="/feed.js?v=20261130-4"></script>
+  <script src="/feed.js?v=20261130-5"></script>
   <script src="/sharepop.js?v=20261128-2"></script>
   <script src="/peercard.js?v=20261128-3"></script>
   <script src="/settings.js?v=20261129-07"></script>
