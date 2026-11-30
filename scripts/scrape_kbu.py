@@ -534,6 +534,49 @@ async def scrape_catalog(progress: ProgressCb | None = None) -> tuple[list[dict[
     return payload, warnings
 
 
+def seed_path() -> Path:
+    # data/*.json gitignore'da; seed repoda taşınır.
+    return ROOT / "storage" / "kbu_catalog_seed.json"
+
+
+def load_seed_payload() -> list[dict[str, Any]]:
+    path = seed_path()
+    if not path.exists():
+        return []
+    try:
+        import json
+
+        data = json.loads(path.read_text(encoding="utf-8"))
+        payload = data.get("payload") if isinstance(data, dict) else data
+        return list(payload or [])
+    except Exception:
+        return []
+
+
+def _run_asyncio(coro):
+    """Çalışan event loop varsa ayrı thread'de asyncio.run."""
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(coro)
+
+    result: dict[str, Any] = {}
+    error: list[BaseException] = []
+
+    def worker() -> None:
+        try:
+            result["value"] = asyncio.run(coro)
+        except BaseException as exc:  # noqa: BLE001 — thread sınırından geçir
+            error.append(exc)
+
+    thread = threading.Thread(target=worker, name="kbu-asyncio", daemon=True)
+    thread.start()
+    thread.join()
+    if error:
+        raise error[0]
+    return result.get("value")
+
+
 def apply_payload(uni_id: str, payload: list[dict], *, progress: ProgressCb | None = None) -> dict:
     from tools import universities as store
 
@@ -601,20 +644,100 @@ def scrape_and_apply(*, fallback_only: bool = False, progress: ProgressCb | None
     )
 
     if fallback_only:
-        # Boş katalog için anlık sahte veri yok; arka plan gerçek sync beklenir.
-        _set_sync(status="idle", message="Gerçek tarama gerekli.", source="")
-        return {"ok": True, "university": KBU_SLUG, "source": "none", "departments": 0, "professors": 0, "warnings": ["fallback devre dışı"]}
+        payload = load_seed_payload()
+        if not payload:
+            _set_sync(status="error", message="Seed yok.", error="Seed yok.", finished_at=time.time())
+            return {"ok": False, "university": KBU_SLUG, "source": "none", "departments": 0, "professors": 0, "warnings": ["seed yok"]}
+        stats = apply_payload(uni_id, payload, progress=on_progress)
+        faculties = len({str(item.get("faculty") or "") for item in payload})
+        _set_sync(
+            status="done",
+            faculties=faculties,
+            departments=stats["departments"],
+            professors=stats["professors"],
+            message="Seed kadro yüklendi",
+            warnings=[],
+            source="seed",
+            finished_at=time.time(),
+            error="",
+        )
+        return {"ok": True, "university": KBU_SLUG, "source": "seed", "warnings": [], "faculties": faculties, **stats}
+
+    warnings: list[str] = []
+    source = "live"
+    seed = load_seed_payload()
+
+    # 1) Seed önce — Railway gibi canlı taramanın engellendiği ortamda katalog boş kalmasın.
+    from tools import universities as store_mod
+
+    needs_seed = False
+    try:
+        needs_seed = bool(store_mod.is_placeholder_catalog(uni_id))
+        if not needs_seed:
+            # get_university çağırma (ensure/sync döngüsü olmasın); doğrudan say.
+            pool = store_mod._use_pg()
+            if pool is not None:
+                with pool.connection() as conn:
+                    profs = store_mod._counts_for(conn, uni_id, True).get("professors") or 0
+            else:
+                with store_mod._sqlite() as conn:
+                    profs = store_mod._counts_for(conn, uni_id, False).get("professors") or 0
+            needs_seed = int(profs) < 50
+    except Exception:
+        needs_seed = True
+
+    if seed and needs_seed:
+        on_progress({"message": "Kayıtlı KBÜ kadrosu yükleniyor…", "departments": 0, "professors": 0})
+        seed_stats = apply_payload(uni_id, seed, progress=on_progress)
+        on_progress(
+            {
+                "message": "Seed yüklendi, canlı tarama deneniyor…",
+                "departments": seed_stats.get("departments") or 0,
+                "professors": seed_stats.get("professors") or 0,
+                "faculties": len({str(i.get("faculty") or "") for i in seed}),
+            }
+        )
+        source = "seed"
+        warnings.append("Kayıtlı KBÜ seed kadrosu uygulandı.")
+
+    # 2) Canlı tarama (başarısız olsa seed kalır).
+    live_payload: list[dict[str, Any]] = []
+    try:
+        live_payload, live_warnings = _run_asyncio(scrape_catalog(on_progress))
+        warnings.extend(live_warnings or [])
+    except Exception as exc:
+        warnings.append(f"Canlı tarama hatası: {exc}")
+        live_payload = []
+
+    payload = live_payload
+    if payload:
+        source = "live"
+    elif seed:
+        payload = seed
+        source = "seed"
+        if "Kayıtlı KBÜ seed kadrosu uygulandı." not in warnings:
+            warnings.append("Canlı tarama sonuç vermedi; kayıtlı KBÜ seed kadrosu yüklendi.")
+    else:
+        err = "Canlı tarama sonuç vermedi ve seed bulunamadı."
+        _set_sync(status="error", message=err, error=err, finished_at=time.time(), warnings=warnings)
+        raise RuntimeError(err)
 
     try:
-        payload, warnings = asyncio.run(scrape_catalog(on_progress))
-        if not payload:
-            raise RuntimeError("Canlı tarama sonuç vermedi.")
-        stats = apply_payload(uni_id, payload, progress=on_progress)
+        # Seed zaten yazıldıysa ve live boşsa tekrar yazmaya gerek yok.
+        if source == "seed" and needs_seed and not live_payload:
+            stats = {
+                "departments": len(payload),
+                "professors": sum(len(x.get("professors") or []) for x in payload),
+                "removed_placeholders": 0,
+                "removed_stale": 0,
+            }
+        else:
+            stats = apply_payload(uni_id, payload, progress=on_progress)
         faculties = len({str(item.get("faculty") or "") for item in payload})
         result = {
             "ok": True,
             "university": KBU_SLUG,
-            "source": "live",
+            "source": source,
             "warnings": warnings,
             "faculties": faculties,
             **stats,
@@ -624,9 +747,9 @@ def scrape_and_apply(*, fallback_only: bool = False, progress: ProgressCb | None
             faculties=faculties,
             departments=stats["departments"],
             professors=stats["professors"],
-            message="Tamamlandı",
+            message="Tamamlandı" + (" (seed)" if source == "seed" else ""),
             warnings=warnings,
-            source="live",
+            source=source,
             finished_at=time.time(),
             error="",
         )

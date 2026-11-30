@@ -303,12 +303,10 @@ def ensure_kbu_catalog() -> dict | None:
             profs = _counts_for(conn, uni_id, False).get("professors") or 0
 
     placeholder = is_placeholder_catalog(uni_id)
-    if placeholder:
-        clear_kbu_catalog()
+    if placeholder or int(count or 0) <= 0 or int(profs or 0) <= 0:
+        # HTTP'yi kilitleme: seed+canlı tarama arka plan thread'inde.
         return start_kbu_sync()
-    if int(count or 0) > 0 and int(profs or 0) > 0:
-        return None
-    return start_kbu_sync()
+    return None
 
 
 def _uni_by_slug(conn, slug: str, pg: bool) -> dict | None:

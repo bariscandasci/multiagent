@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 
 from api.auth import LOCAL_USERNAME, effective_account
@@ -114,12 +114,8 @@ async def sync_status(slug: str) -> dict:
 @router.post("/universities/{slug}/sync")
 @router.post("/universities/{slug}/sync-kbü")
 @router.post("/universities/{slug}/sync-kbu")
-async def sync_university(slug: str, request: Request, background_tasks: BackgroundTasks) -> dict:
-    # Giriş yeterli; uzun tarama arka planda çalışır, hemen 200 döner.
+async def sync_university(slug: str, request: Request) -> dict:
+    # Giriş yeterli; ayrı thread'de çalışır (BackgroundTasks içinde asyncio.run patlamasın).
     _user(request, required=False)
     _kbu_slug(slug)
-    current = await _call(store.sync_status)
-    if current.get("status") == "running":
-        return {"status": "running", "message": current.get("message") or "Tarama sürüyor…"}
-    background_tasks.add_task(store.run_kbu_sync)
-    return {"status": "running", "message": "KBÜ kadrosu arka planda çekiliyor…"}
+    return await _call(store.start_kbu_sync)
