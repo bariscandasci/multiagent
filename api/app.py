@@ -595,6 +595,7 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     from api.feed import router as feed_router
     from api.support import router as support_router
     from api.channel_meta import router as channel_meta_router
+    from api.universities import router as universities_router
 
     app.include_router(account_router)
     app.include_router(connections_router)
@@ -609,6 +610,7 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     app.include_router(bots_router)
     app.include_router(support_router)
     app.include_router(channel_meta_router)
+    app.include_router(universities_router)
     runner = orchestrator or get_orchestrator()
     try:
         get_hub().load_persisted()

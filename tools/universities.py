@@ -1,0 +1,689 @@
+"""Üniversite kataloğu: üniversite / bölüm / hoca / akademik materyal.
+
+DATABASE_URL doluysa storage/schema.sql tabloları; değilse ofis SQLite (api.db.connect).
+Karabük Üniversitesi ilk kurulumda seed + scraper ile doldurulur.
+"""
+
+from __future__ import annotations
+
+import re
+import secrets
+from datetime import datetime, timezone
+from typing import Any
+
+MATERIAL_TYPES = ("not", "cikmis", "slayt")
+EXAM_TERMS = ("Vize", "Final", "Büt", "Genel")
+KBU_SLUG = "karabuk-universitesi"
+
+_SQLITE_SCHEMA = """
+CREATE TABLE IF NOT EXISTS universities (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    slug TEXT NOT NULL UNIQUE,
+    city TEXT NOT NULL DEFAULT '',
+    logo_url TEXT NOT NULL DEFAULT '',
+    domain TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS university_departments (
+    id TEXT PRIMARY KEY,
+    university_id TEXT NOT NULL,
+    faculty_name TEXT NOT NULL DEFAULT '',
+    department_name TEXT NOT NULL DEFAULT '',
+    source_url TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS uni_dept_uni ON university_departments (university_id);
+CREATE TABLE IF NOT EXISTS university_professors (
+    id TEXT PRIMARY KEY,
+    department_id TEXT NOT NULL,
+    title TEXT NOT NULL DEFAULT '',
+    full_name TEXT NOT NULL DEFAULT '',
+    photo_url TEXT NOT NULL DEFAULT '',
+    email TEXT NOT NULL DEFAULT '',
+    profile_url TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS uni_prof_dept ON university_professors (department_id);
+CREATE TABLE IF NOT EXISTS academic_materials (
+    id TEXT PRIMARY KEY,
+    professor_id TEXT NOT NULL,
+    course_name TEXT NOT NULL DEFAULT '',
+    material_type TEXT NOT NULL DEFAULT 'not',
+    exam_term TEXT NOT NULL DEFAULT 'Genel',
+    academic_year TEXT NOT NULL DEFAULT '',
+    title TEXT NOT NULL DEFAULT '',
+    file_url TEXT NOT NULL DEFAULT '',
+    uploader_id TEXT NOT NULL DEFAULT '',
+    upvotes INTEGER NOT NULL DEFAULT 0,
+    downloads INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS uni_mat_prof ON academic_materials (professor_id, created_at DESC);
+CREATE TABLE IF NOT EXISTS academic_material_votes (
+    material_id TEXT NOT NULL,
+    username TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (material_id, username)
+);
+"""
+
+
+class UniversityError(ValueError):
+    def __init__(self, status: int, detail: str) -> None:
+        super().__init__(detail)
+        self.status = status
+        self.detail = detail
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def _id(prefix: str) -> str:
+    return f"{prefix}-{secrets.token_hex(8)}"
+
+
+_PG_CACHE: Any = Ellipsis  # Ellipsis = henüz denenmedi
+
+
+def _sqlite():
+    import sqlite3
+
+    from config import ROOT
+
+    path = ROOT / "data" / "bcd_ofis.db"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(path, timeout=5)
+    conn.row_factory = sqlite3.Row
+    conn.executescript(_SQLITE_SCHEMA)
+    return conn
+
+
+def _slugify(value: str) -> str:
+    folds = str.maketrans(
+        {
+            "ı": "i", "İ": "i", "ş": "s", "Ş": "s", "ğ": "g", "Ğ": "g",
+            "ü": "u", "Ü": "u", "ö": "o", "Ö": "o", "ç": "c", "Ç": "c",
+        }
+    )
+    text = " ".join(str(value or "").split()).translate(folds).casefold()
+    text = re.sub(r"[^a-z0-9]+", "-", text).strip("-")
+    return text[:64] or "item"
+
+
+def _use_pg() -> Any:
+    """Postgres havuzu; bağlantı kurulamazsa None (SQLite'a düş). Sonuç önbelleğe alınır."""
+    global _PG_CACHE
+    if _PG_CACHE is not Ellipsis:
+        return _PG_CACHE
+    from tools.json_store import database_url
+
+    url = database_url()
+    if not url:
+        _PG_CACHE = None
+        return None
+    try:
+        import psycopg
+
+        # Kısa probe — bozuk DATABASE_URL istekleri 10 sn kilitlemesin.
+        with psycopg.connect(url, connect_timeout=2) as probe:
+            row = probe.execute(
+                "select 1 from information_schema.tables "
+                "where table_schema = 'public' and table_name = 'universities' limit 1"
+            ).fetchone()
+            if not row:
+                raise RuntimeError("universities tablosu yok")
+        from storage.postgres import get_pool
+
+        _PG_CACHE = get_pool(url)
+        return _PG_CACHE
+    except Exception:
+        _PG_CACHE = None
+        return None
+
+
+def ensure_seed() -> None:
+    """Karabük Üniversitesi kaydını yoksa ekler."""
+    pool = _use_pg()
+    if pool is not None:
+        with pool.connection() as conn:
+            row = conn.execute(
+                "select id from universities where slug = %s", (KBU_SLUG,)
+            ).fetchone()
+            if row:
+                return
+            conn.execute(
+                "insert into universities (id, name, slug, city, logo_url, domain) "
+                "values (%s,%s,%s,%s,%s,%s) on conflict (slug) do nothing",
+                (_id("uni"), "Karabük Üniversitesi", KBU_SLUG, "Karabük", "", "karabuk.edu.tr"),
+            )
+        return
+    with _sqlite() as conn:
+        row = conn.execute("SELECT id FROM universities WHERE slug = ?", (KBU_SLUG,)).fetchone()
+        if row:
+            return
+        conn.execute(
+            "INSERT OR IGNORE INTO universities (id, name, slug, city, logo_url, domain) VALUES (?,?,?,?,?,?)",
+            (_id("uni"), "Karabük Üniversitesi", KBU_SLUG, "Karabük", "", "karabuk.edu.tr"),
+        )
+
+
+def _uni_by_slug(conn, slug: str, pg: bool) -> dict | None:
+    if pg:
+        row = conn.execute("select * from universities where slug = %s", (slug,)).fetchone()
+        return dict(row) if row else None
+    row = conn.execute("SELECT * FROM universities WHERE slug = ?", (slug,)).fetchone()
+    return dict(row) if row else None
+
+
+def _counts_for(conn, uni_id: str, pg: bool) -> dict:
+    if pg:
+        deps = conn.execute(
+            "select count(*) as c from university_departments where university_id = %s", (uni_id,)
+        ).fetchone()["c"]
+        profs = conn.execute(
+            "select count(*) as c from university_professors p "
+            "join university_departments d on d.id = p.department_id where d.university_id = %s",
+            (uni_id,),
+        ).fetchone()["c"]
+        mats = conn.execute(
+            "select count(*) as c from academic_materials m "
+            "join university_professors p on p.id = m.professor_id "
+            "join university_departments d on d.id = p.department_id where d.university_id = %s",
+            (uni_id,),
+        ).fetchone()["c"]
+    else:
+        deps = conn.execute(
+            "SELECT COUNT(*) FROM university_departments WHERE university_id = ?", (uni_id,)
+        ).fetchone()[0]
+        profs = conn.execute(
+            "SELECT COUNT(*) FROM university_professors p "
+            "JOIN university_departments d ON d.id = p.department_id WHERE d.university_id = ?",
+            (uni_id,),
+        ).fetchone()[0]
+        mats = conn.execute(
+            "SELECT COUNT(*) FROM academic_materials m "
+            "JOIN university_professors p ON p.id = m.professor_id "
+            "JOIN university_departments d ON d.id = p.department_id WHERE d.university_id = ?",
+            (uni_id,),
+        ).fetchone()[0]
+    return {"departments": int(deps or 0), "professors": int(profs or 0), "materials": int(mats or 0)}
+
+
+def list_universities() -> dict:
+    ensure_seed()
+    pool = _use_pg()
+    if pool is not None:
+        with pool.connection() as conn:
+            rows = [dict(r) for r in conn.execute("select * from universities order by name").fetchall()]
+            out = []
+            for row in rows:
+                item = dict(row)
+                item["counts"] = _counts_for(conn, item["id"], True)
+                out.append(item)
+            return {"universities": out}
+    with _sqlite() as conn:
+        rows = [dict(r) for r in conn.execute("SELECT * FROM universities ORDER BY name").fetchall()]
+        out = []
+        for row in rows:
+            item = dict(row)
+            item["counts"] = _counts_for(conn, item["id"], False)
+            out.append(item)
+        return {"universities": out}
+
+
+def get_university(slug: str) -> dict:
+    ensure_seed()
+    slug = str(slug or "").strip()
+    pool = _use_pg()
+    if pool is not None:
+        with pool.connection() as conn:
+            uni = _uni_by_slug(conn, slug, True)
+            if not uni:
+                raise UniversityError(404, "Üniversite bulunamadı.")
+            deps = [dict(r) for r in conn.execute(
+                "select * from university_departments where university_id = %s "
+                "order by faculty_name, department_name",
+                (uni["id"],),
+            ).fetchall()]
+            faculties: dict[str, list] = {}
+            for dep in deps:
+                faculties.setdefault(dep["faculty_name"] or "Diğer", []).append(dep)
+            return {
+                "university": uni,
+                "counts": _counts_for(conn, uni["id"], True),
+                "faculties": [
+                    {"name": name, "departments": items} for name, items in faculties.items()
+                ],
+            }
+    with _sqlite() as conn:
+        uni = _uni_by_slug(conn, slug, False)
+        if not uni:
+            raise UniversityError(404, "Üniversite bulunamadı.")
+        deps = [dict(r) for r in conn.execute(
+            "SELECT * FROM university_departments WHERE university_id = ? "
+            "ORDER BY faculty_name, department_name",
+            (uni["id"],),
+        ).fetchall()]
+        faculties: dict[str, list] = {}
+        for dep in deps:
+            faculties.setdefault(dep["faculty_name"] or "Diğer", []).append(dep)
+        return {
+            "university": uni,
+            "counts": _counts_for(conn, uni["id"], False),
+            "faculties": [
+                {"name": name, "departments": items} for name, items in faculties.items()
+            ],
+        }
+
+
+def list_professors(slug: str, department_id: str = "", q: str = "") -> dict:
+    ensure_seed()
+    detail = get_university(slug)
+    uni = detail["university"]
+    needle = str(q or "").strip().casefold()
+    dept = str(department_id or "").strip()
+
+    def _enrich(conn, rows: list[dict], pg: bool) -> list[dict]:
+        out = []
+        for row in rows:
+            item = dict(row)
+            pid = item["id"]
+            if pg:
+                mats = conn.execute(
+                    "select material_type, count(*) as c from academic_materials "
+                    "where professor_id = %s group by material_type",
+                    (pid,),
+                ).fetchall()
+                dep = conn.execute(
+                    "select faculty_name, department_name from university_departments where id = %s",
+                    (item["department_id"],),
+                ).fetchone()
+            else:
+                mats = conn.execute(
+                    "SELECT material_type, COUNT(*) AS c FROM academic_materials "
+                    "WHERE professor_id = ? GROUP BY material_type",
+                    (pid,),
+                ).fetchall()
+                dep = conn.execute(
+                    "SELECT faculty_name, department_name FROM university_departments WHERE id = ?",
+                    (item["department_id"],),
+                ).fetchone()
+            counts = {"not": 0, "cikmis": 0, "slayt": 0, "total": 0}
+            for m in mats:
+                key = str(m["material_type"] if pg or isinstance(m, dict) else m[0])
+                val = int(m["c"] if pg or isinstance(m, dict) else m[1])
+                if key in counts:
+                    counts[key] = val
+                counts["total"] += val
+            item["material_counts"] = counts
+            if dep:
+                item["faculty_name"] = dep["faculty_name"] if pg or isinstance(dep, dict) else dep[0]
+                item["department_name"] = dep["department_name"] if pg or isinstance(dep, dict) else dep[1]
+            else:
+                item["faculty_name"] = ""
+                item["department_name"] = ""
+            if needle:
+                blob = " ".join([
+                    item.get("full_name") or "",
+                    item.get("title") or "",
+                    item.get("department_name") or "",
+                    item.get("faculty_name") or "",
+                ]).casefold()
+                if needle not in blob:
+                    continue
+            out.append(item)
+        return out
+
+    pool = _use_pg()
+    if pool is not None:
+        with pool.connection() as conn:
+            if dept:
+                rows = [dict(r) for r in conn.execute(
+                    "select p.* from university_professors p "
+                    "join university_departments d on d.id = p.department_id "
+                    "where d.university_id = %s and p.department_id = %s "
+                    "order by p.full_name",
+                    (uni["id"], dept),
+                ).fetchall()]
+            else:
+                rows = [dict(r) for r in conn.execute(
+                    "select p.* from university_professors p "
+                    "join university_departments d on d.id = p.department_id "
+                    "where d.university_id = %s order by p.full_name",
+                    (uni["id"],),
+                ).fetchall()]
+            return {"professors": _enrich(conn, rows, True), "university": uni}
+    with _sqlite() as conn:
+        if dept:
+            rows = [dict(r) for r in conn.execute(
+                "SELECT p.* FROM university_professors p "
+                "JOIN university_departments d ON d.id = p.department_id "
+                "WHERE d.university_id = ? AND p.department_id = ? "
+                "ORDER BY p.full_name",
+                (uni["id"], dept),
+            ).fetchall()]
+        else:
+            rows = [dict(r) for r in conn.execute(
+                "SELECT p.* FROM university_professors p "
+                "JOIN university_departments d ON d.id = p.department_id "
+                "WHERE d.university_id = ? ORDER BY p.full_name",
+                (uni["id"],),
+            ).fetchall()]
+        return {"professors": _enrich(conn, rows, False), "university": uni}
+
+
+def list_materials(professor_id: str, material_type: str = "") -> dict:
+    pid = str(professor_id or "").strip()
+    if not pid:
+        raise UniversityError(404, "Hoca bulunamadı.")
+    kind = str(material_type or "").strip()
+    pool = _use_pg()
+    if pool is not None:
+        with pool.connection() as conn:
+            prof = conn.execute("select * from university_professors where id = %s", (pid,)).fetchone()
+            if not prof:
+                raise UniversityError(404, "Hoca bulunamadı.")
+            if kind in MATERIAL_TYPES:
+                rows = conn.execute(
+                    "select * from academic_materials where professor_id = %s and material_type = %s "
+                    "order by created_at desc",
+                    (pid, kind),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "select * from academic_materials where professor_id = %s order by created_at desc",
+                    (pid,),
+                ).fetchall()
+            return {"professor": dict(prof), "materials": [dict(r) for r in rows]}
+    with _sqlite() as conn:
+        prof = conn.execute("SELECT * FROM university_professors WHERE id = ?", (pid,)).fetchone()
+        if not prof:
+            raise UniversityError(404, "Hoca bulunamadı.")
+        if kind in MATERIAL_TYPES:
+            rows = conn.execute(
+                "SELECT * FROM academic_materials WHERE professor_id = ? AND material_type = ? "
+                "ORDER BY created_at DESC",
+                (pid, kind),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT * FROM academic_materials WHERE professor_id = ? ORDER BY created_at DESC",
+                (pid,),
+            ).fetchall()
+        return {"professor": dict(prof), "materials": [dict(r) for r in rows]}
+
+
+def create_material(
+    professor_id: str,
+    *,
+    uploader_id: str,
+    course_name: str,
+    material_type: str,
+    exam_term: str,
+    academic_year: str,
+    title: str,
+    file_url: str,
+) -> dict:
+    pid = str(professor_id or "").strip()
+    mtype = str(material_type or "not").strip()
+    term = str(exam_term or "Genel").strip()
+    if mtype not in MATERIAL_TYPES:
+        raise UniversityError(400, "Geçersiz materyal türü.")
+    if term not in EXAM_TERMS:
+        raise UniversityError(400, "Geçersiz dönem.")
+    if not str(file_url or "").strip():
+        raise UniversityError(400, "Dosya gerekli.")
+    mid = _id("mat")
+    row = {
+        "id": mid,
+        "professor_id": pid,
+        "course_name": str(course_name or "").strip()[:120],
+        "material_type": mtype,
+        "exam_term": term,
+        "academic_year": str(academic_year or "").strip()[:20],
+        "title": str(title or course_name or "Materyal").strip()[:200],
+        "file_url": str(file_url).strip()[:400],
+        "uploader_id": str(uploader_id or "").strip()[:64],
+        "upvotes": 0,
+        "downloads": 0,
+        "created_at": _now(),
+    }
+    pool = _use_pg()
+    if pool is not None:
+        with pool.connection() as conn:
+            if not conn.execute("select id from university_professors where id = %s", (pid,)).fetchone():
+                raise UniversityError(404, "Hoca bulunamadı.")
+            conn.execute(
+                "insert into academic_materials "
+                "(id, professor_id, course_name, material_type, exam_term, academic_year, title, "
+                "file_url, uploader_id, upvotes, downloads, created_at) "
+                "values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                (
+                    row["id"], row["professor_id"], row["course_name"], row["material_type"],
+                    row["exam_term"], row["academic_year"], row["title"], row["file_url"],
+                    row["uploader_id"], row["upvotes"], row["downloads"], row["created_at"],
+                ),
+            )
+        return {"material": row}
+    with _sqlite() as conn:
+        if not conn.execute("SELECT id FROM university_professors WHERE id = ?", (pid,)).fetchone():
+            raise UniversityError(404, "Hoca bulunamadı.")
+        conn.execute(
+            "INSERT INTO academic_materials "
+            "(id, professor_id, course_name, material_type, exam_term, academic_year, title, "
+            "file_url, uploader_id, upvotes, downloads, created_at) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            (
+                row["id"], row["professor_id"], row["course_name"], row["material_type"],
+                row["exam_term"], row["academic_year"], row["title"], row["file_url"],
+                row["uploader_id"], row["upvotes"], row["downloads"], row["created_at"],
+            ),
+        )
+    return {"material": row}
+
+
+def upvote_material(material_id: str, username: str) -> dict:
+    mid = str(material_id or "").strip()
+    user = str(username or "").strip().casefold()
+    if not mid or not user:
+        raise UniversityError(400, "Geçersiz istek.")
+    pool = _use_pg()
+    if pool is not None:
+        with pool.connection() as conn:
+            mat = conn.execute("select * from academic_materials where id = %s", (mid,)).fetchone()
+            if not mat:
+                raise UniversityError(404, "Materyal bulunamadı.")
+            exists = conn.execute(
+                "select 1 from academic_material_votes where material_id = %s and username = %s",
+                (mid, user),
+            ).fetchone()
+            if exists:
+                return {"material": dict(mat), "voted": True}
+            conn.execute(
+                "insert into academic_material_votes (material_id, username, created_at) values (%s,%s,%s)",
+                (mid, user, _now()),
+            )
+            conn.execute(
+                "update academic_materials set upvotes = upvotes + 1 where id = %s", (mid,)
+            )
+            mat = conn.execute("select * from academic_materials where id = %s", (mid,)).fetchone()
+            return {"material": dict(mat), "voted": True}
+    with _sqlite() as conn:
+        mat = conn.execute("SELECT * FROM academic_materials WHERE id = ?", (mid,)).fetchone()
+        if not mat:
+            raise UniversityError(404, "Materyal bulunamadı.")
+        exists = conn.execute(
+            "SELECT 1 FROM academic_material_votes WHERE material_id = ? AND username = ?",
+            (mid, user),
+        ).fetchone()
+        if exists:
+            return {"material": dict(mat), "voted": True}
+        conn.execute(
+            "INSERT INTO academic_material_votes (material_id, username, created_at) VALUES (?,?,?)",
+            (mid, user, _now()),
+        )
+        conn.execute("UPDATE academic_materials SET upvotes = upvotes + 1 WHERE id = ?", (mid,))
+        mat = conn.execute("SELECT * FROM academic_materials WHERE id = ?", (mid,)).fetchone()
+        return {"material": dict(mat), "voted": True}
+
+
+def bump_download(material_id: str) -> dict:
+    mid = str(material_id or "").strip()
+    pool = _use_pg()
+    if pool is not None:
+        with pool.connection() as conn:
+            conn.execute(
+                "update academic_materials set downloads = downloads + 1 where id = %s", (mid,)
+            )
+            mat = conn.execute("select * from academic_materials where id = %s", (mid,)).fetchone()
+            if not mat:
+                raise UniversityError(404, "Materyal bulunamadı.")
+            return {"material": dict(mat)}
+    with _sqlite() as conn:
+        conn.execute("UPDATE academic_materials SET downloads = downloads + 1 WHERE id = ?", (mid,))
+        mat = conn.execute("SELECT * FROM academic_materials WHERE id = ?", (mid,)).fetchone()
+        if not mat:
+            raise UniversityError(404, "Materyal bulunamadı.")
+        return {"material": dict(mat)}
+
+
+def upsert_department(university_id: str, faculty: str, department: str, source_url: str = "") -> str:
+    """Bölümü upsert eder; department id döner."""
+    fac = str(faculty or "").strip()[:120] or "Diğer"
+    dep = str(department or "").strip()[:120]
+    if not dep:
+        raise UniversityError(400, "Bölüm adı gerekli.")
+    source = str(source_url or "").strip()[:400]
+    pool = _use_pg()
+    if pool is not None:
+        with pool.connection() as conn:
+            row = conn.execute(
+                "select id from university_departments where university_id = %s "
+                "and faculty_name = %s and department_name = %s",
+                (university_id, fac, dep),
+            ).fetchone()
+            if row:
+                did = row["id"]
+                if source:
+                    conn.execute(
+                        "update university_departments set source_url = %s where id = %s",
+                        (source, did),
+                    )
+                return did
+            did = _id("dep")
+            conn.execute(
+                "insert into university_departments (id, university_id, faculty_name, department_name, source_url) "
+                "values (%s,%s,%s,%s,%s)",
+                (did, university_id, fac, dep, source),
+            )
+            return did
+    with _sqlite() as conn:
+        row = conn.execute(
+            "SELECT id FROM university_departments WHERE university_id = ? "
+            "AND faculty_name = ? AND department_name = ?",
+            (university_id, fac, dep),
+        ).fetchone()
+        if row:
+            did = row["id"]
+            if source:
+                conn.execute(
+                    "UPDATE university_departments SET source_url = ? WHERE id = ?",
+                    (source, did),
+                )
+            return did
+        did = _id("dep")
+        conn.execute(
+            "INSERT INTO university_departments (id, university_id, faculty_name, department_name, source_url) "
+            "VALUES (?,?,?,?,?)",
+            (did, university_id, fac, dep, source),
+        )
+        return did
+
+
+def upsert_professor(
+    department_id: str,
+    *,
+    title: str,
+    full_name: str,
+    photo_url: str = "",
+    email: str = "",
+    profile_url: str = "",
+) -> str:
+    name = str(full_name or "").strip()[:120]
+    if not name:
+        raise UniversityError(400, "Hoca adı gerekli.")
+    title_s = str(title or "").strip()[:80]
+    photo = str(photo_url or "").strip()[:400]
+    mail = str(email or "").strip()[:120]
+    profile = str(profile_url or "").strip()[:400]
+    pool = _use_pg()
+    if pool is not None:
+        with pool.connection() as conn:
+            row = conn.execute(
+                "select id from university_professors where department_id = %s and full_name = %s",
+                (department_id, name),
+            ).fetchone()
+            if row:
+                pid = row["id"]
+                conn.execute(
+                    "update university_professors set title = %s, photo_url = coalesce(nullif(%s,''), photo_url), "
+                    "email = coalesce(nullif(%s,''), email), profile_url = coalesce(nullif(%s,''), profile_url) "
+                    "where id = %s",
+                    (title_s, photo, mail, profile, pid),
+                )
+                return pid
+            pid = _id("prof")
+            conn.execute(
+                "insert into university_professors "
+                "(id, department_id, title, full_name, photo_url, email, profile_url) "
+                "values (%s,%s,%s,%s,%s,%s,%s)",
+                (pid, department_id, title_s, name, photo, mail, profile),
+            )
+            return pid
+    with _sqlite() as conn:
+        row = conn.execute(
+            "SELECT id FROM university_professors WHERE department_id = ? AND full_name = ?",
+            (department_id, name),
+        ).fetchone()
+        if row:
+            pid = row["id"]
+            conn.execute(
+                "UPDATE university_professors SET title = ?, "
+                "photo_url = CASE WHEN ? != '' THEN ? ELSE photo_url END, "
+                "email = CASE WHEN ? != '' THEN ? ELSE email END, "
+                "profile_url = CASE WHEN ? != '' THEN ? ELSE profile_url END "
+                "WHERE id = ?",
+                (title_s, photo, photo, mail, mail, profile, profile, pid),
+            )
+            return pid
+        pid = _id("prof")
+        conn.execute(
+            "INSERT INTO university_professors "
+            "(id, department_id, title, full_name, photo_url, email, profile_url) "
+            "VALUES (?,?,?,?,?,?,?)",
+            (pid, department_id, title_s, name, photo, mail, profile),
+        )
+        return pid
+
+
+def sync_kbu() -> dict:
+    """Karabük Üniversitesi kadrosunu scraper + fallback ile günceller."""
+    ensure_seed()
+    from scripts.scrape_kbu import scrape_and_apply
+
+    return scrape_and_apply()
+
+
+def university_id_for_slug(slug: str) -> str:
+    ensure_seed()
+    pool = _use_pg()
+    if pool is not None:
+        with pool.connection() as conn:
+            row = conn.execute("select id from universities where slug = %s", (slug,)).fetchone()
+            if not row:
+                raise UniversityError(404, "Üniversite bulunamadı.")
+            return row["id"]
+    with _sqlite() as conn:
+        row = conn.execute("SELECT id FROM universities WHERE slug = ?", (slug,)).fetchone()
+        if not row:
+            raise UniversityError(404, "Üniversite bulunamadı.")
+        return row["id"]
