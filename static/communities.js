@@ -466,50 +466,65 @@
     return Boolean(row && row.collapsed);
   }
 
+  function canReorderChannels() {
+    if (has("manage_channels")) return true;
+    const role = state.detail && state.detail.role;
+    return Boolean(role && (role.id === "owner" || Number(role.rank) >= 90));
+  }
+
   function appendChannelRow(box, channel, mark) {
+    // Satır + ses listesi tek blok: sürüklerken roster ayrılmasın.
+    const block = el("div", "community-channel-block");
+    const name = channel.name || String(channel.key || "").split(":").pop();
+    const kind = channel.kind === "voice" ? "voice" : "text";
+    block.dataset.channelKey = channel.key;
+    block.dataset.channelName = name;
+    block.dataset.categoryId = channel.category_id || "";
+    block.dataset.channelKind = kind;
+    if (canReorderChannels()) block.classList.add("is-reorderable");
+
     const row = el("div", "community-channel");
     row.dataset.channelKey = channel.key;
-    row.dataset.channelName = channel.name || String(channel.key || "").split(":").pop();
+    row.dataset.channelName = name;
     row.dataset.categoryId = channel.category_id || "";
-    if (has("manage_channels")) {
-      row.draggable = true;
-      row.setAttribute("draggable", "true");
-    }
+    row.dataset.channelKind = kind;
+
     const button = el("button", "nav-btn");
     button.type = "button";
-    // Buton tıklaması sürüklemeyi engellemesin: satırdan drag başlasın.
-    if (has("manage_channels")) {
-      button.draggable = true;
-      button.setAttribute("draggable", "true");
-    }
     button.dataset.channelNav = channel.key;
-    button.dataset.channelKind = channel.kind;
-    if (channel.kind === "voice") button.dataset.voiceNav = channel.key;
+    button.dataset.channelKind = kind;
+    if (kind === "voice") button.dataset.voiceNav = channel.key;
     const labelText = channel.is_temp_generator && !String(channel.label || "").includes("➕")
       ? ("➕ " + (channel.label || "Özel Oda Oluştur"))
       : channel.label;
     button.append(el("span", "ch-name", labelText));
-    if (window.bcdEnsureChannelIcon) window.bcdEnsureChannelIcon(button, channel.kind === "voice" ? "voice" : "text", channel);
+    if (window.bcdEnsureChannelIcon) window.bcdEnsureChannelIcon(button, kind === "voice" ? "voice" : "text", channel);
     else if (window.bcdTopics && window.bcdTopics.channelIcon) {
-      button.prepend(window.bcdTopics.channelIcon(channel.kind === "voice" ? "voice" : "text", channel));
+      button.prepend(window.bcdTopics.channelIcon(kind === "voice" ? "voice" : "text", channel));
     } else {
       button.prepend(el("span", "ch", mark));
     }
     if (window.bcdApplyChannelLockMark) window.bcdApplyChannelLockMark(button, channel);
-    button.addEventListener("click", () => {
-      if (channel.kind === "text") {
+    button.addEventListener("click", (event) => {
+      if (block.dataset.dragMoved === "1") {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      if (kind === "text") {
         if (window.openChannel) window.openChannel(channel.key);
       } else if (window.joinVoice) {
         window.joinVoice(channel.key, channel.label);
       }
     });
     row.append(button);
-    box.append(row);
-    if (channel.kind === "voice" && !channel.is_temp_generator) {
+    block.append(row);
+    if (kind === "voice" && !channel.is_temp_generator) {
       const roster = el("ul", "voice-roster");
       roster.dataset.voiceRoster = channel.key;
-      box.append(roster);
+      block.append(roster);
     }
+    box.append(block);
   }
 
   const channelOrderCache = new Map(); // communityId -> [{name, category_id}]
@@ -617,33 +632,29 @@
 
   async function persistChannelOrder() {
     const box = document.getElementById("community-channels");
-    if (!box || !has("manage_channels")) return;
+    if (!box || !canReorderChannels()) return;
     clearDropMarks(box);
     const order = [];
     const seen = new Set();
+    const pushNode = (node, categoryId) => {
+      const name = node.dataset.channelName;
+      if (!name || seen.has(name)) return;
+      seen.add(name);
+      order.push({ name, category_id: categoryId || node.dataset.categoryId || "" });
+    };
     // Kategori sırasını koru: her kategoriyi DOM sırasıyla gez, kanalları ekle.
     box.querySelectorAll(".channel-category").forEach((cat) => {
       const cid = cat.dataset.categoryId || "";
-      const rows = cat.querySelectorAll(".community-channel[data-channel-name]");
+      const rows = cat.querySelectorAll(".community-channel-block[data-channel-name], .community-channel[data-channel-name]");
       if (!rows.length && cid) {
         order.push({ name: "__cat__:" + cid, category_id: cid });
         return;
       }
-      rows.forEach((node) => {
-        seen.add(node.dataset.channelName);
-        order.push({
-          name: node.dataset.channelName,
-          category_id: cid || node.dataset.categoryId || "",
-        });
-      });
+      rows.forEach((node) => pushNode(node, cid));
     });
-    box.querySelectorAll(".community-channel[data-channel-name]").forEach((node) => {
-      if (seen.has(node.dataset.channelName)) return;
+    box.querySelectorAll(".community-channel-block[data-channel-name], .community-channel[data-channel-name]").forEach((node) => {
       const cat = node.closest(".channel-category");
-      order.push({
-        name: node.dataset.channelName,
-        category_id: (cat && cat.dataset.categoryId) || node.dataset.categoryId || "",
-      });
+      pushNode(node, (cat && cat.dataset.categoryId) || "");
     });
     channelOrderCache.set(state.active, order);
     writeLocalOrder(state.active, order);
@@ -693,115 +704,145 @@
     else parent.insertBefore(dragNode, target.nextSibling);
   }
 
+  function channelDragUnit(node) {
+    if (!node || !node.closest) return null;
+    return node.closest(".community-channel-block") || node.closest(".community-channel");
+  }
+
   function bindChannelDrag(box) {
     if (!box || box.dataset.dndBound === "1") return;
     box.dataset.dndBound = "1";
-    let dragRow = null;
+    let dragNode = null;
     let dragCat = null;
     let dropTarget = null;
     let dropBefore = true;
-    box.addEventListener("dragstart", (event) => {
-      if (!has("manage_channels")) return;
-      const catHead = event.target.closest(".channel-category-head");
-      if (catHead) {
-        const wrap = catHead.closest(".channel-category");
-        if (!wrap) return;
-        dragCat = wrap;
-        dragRow = null;
-        wrap.classList.add("is-dragging");
-        event.dataTransfer.effectAllowed = "move";
-        try { event.dataTransfer.setData("text/plain", "cat:" + (wrap.dataset.categoryId || "")); } catch (_) { /* IE */ }
-        return;
-      }
-      const row = event.target.closest(".community-channel");
-      if (!row) return;
-      // Buton/ikon üzerinden başlayan sürüklemeyi satıra bağla.
-      dragRow = row;
-      dragCat = null;
-      row.classList.add("is-dragging");
-      event.dataTransfer.effectAllowed = "move";
-      try { event.dataTransfer.setData("text/plain", row.dataset.channelKey || ""); } catch (_) { /* IE */ }
-    });
-    box.addEventListener("dragend", () => {
-      if (dragRow) dragRow.classList.remove("is-dragging");
+    let pointerId = 0;
+    let startY = 0;
+    let dragging = false;
+
+    const finishPointerDrag = () => {
+      if (!dragNode && !dragCat) return;
+      if (dragNode) dragNode.classList.remove("is-dragging");
       if (dragCat) dragCat.classList.remove("is-dragging");
-      if (dropTarget) {
-        if (dragCat && dropTarget.classList && dropTarget.classList.contains("channel-category")) {
+      box.classList.remove("is-reordering");
+      if (dragging && dropTarget) {
+        if (dragCat && dropTarget.classList.contains("channel-category")) {
           applyDropMove(dragCat, dropTarget, dropBefore);
-        } else if (dragRow) {
-          if (dropTarget.classList && dropTarget.classList.contains("channel-category-body")) {
-            dropTarget.appendChild(dragRow);
+        } else if (dragNode) {
+          if (dropTarget.classList.contains("channel-category-body")) {
+            dropTarget.appendChild(dragNode);
           } else {
-            applyDropMove(dragRow, dropTarget, dropBefore);
+            applyDropMove(dragNode, dropTarget, dropBefore);
           }
-          const wrap = dragRow.closest(".channel-category");
-          dragRow.dataset.categoryId = (wrap && wrap.dataset.categoryId) || "";
+          const wrap = dragNode.closest(".channel-category");
+          const cid = (wrap && wrap.dataset.categoryId) || "";
+          dragNode.dataset.categoryId = cid;
+          const inner = dragNode.querySelector(".community-channel");
+          if (inner) inner.dataset.categoryId = cid;
         }
+        persistChannelOrder();
+      }
+      if (dragNode) {
+        const moved = dragging;
+        window.setTimeout(() => {
+          if (dragNode) dragNode.dataset.dragMoved = moved ? "1" : "";
+          window.setTimeout(() => { if (dragNode) dragNode.dataset.dragMoved = ""; }, 50);
+        }, 0);
       }
       clearDropMarks(box);
-      dragRow = null;
+      dragNode = null;
       dragCat = null;
       dropTarget = null;
-      persistChannelOrder();
-    });
-    box.addEventListener("dragover", (event) => {
-      if (!dragRow && !dragCat) return;
-      event.preventDefault();
-      event.stopPropagation();
-      event.dataTransfer.dropEffect = "move";
+      dragging = false;
+      pointerId = 0;
+    };
+
+    const updateHover = (clientY, clientX) => {
+      const under = document.elementFromPoint(clientX, clientY);
+      if (!under || !box.contains(under)) return;
       if (dragCat) {
-        const overCat = event.target.closest(".channel-category");
-        if (overCat && overCat !== dragCat) {
+        const overCat = under.closest(".channel-category");
+        if (overCat && overCat !== dragCat && overCat.parentNode === dragCat.parentNode) {
           const rect = overCat.getBoundingClientRect();
-          dropBefore = event.clientY < rect.top + rect.height / 2;
+          dropBefore = clientY < rect.top + rect.height / 2;
           dropTarget = overCat;
           markDropEdge(overCat, dropBefore);
         }
         return;
       }
-      const overRow = event.target.closest(".community-channel");
-      const overBody = event.target.closest(".channel-category-body");
-      const overCat = event.target.closest(".channel-category");
-      if (overRow && overRow !== dragRow) {
-        const rect = overRow.getBoundingClientRect();
-        dropBefore = event.clientY < rect.top + rect.height / 2;
-        dropTarget = overRow;
-        markDropEdge(overRow, dropBefore);
-      } else if (overBody) {
+      if (!dragNode) return;
+      const overUnit = channelDragUnit(under);
+      const overBody = under.closest(".channel-category-body");
+      if (overUnit && overUnit !== dragNode) {
+        // Metin ↔ ses karışmasın (kind gruplarında).
+        if (dragNode.dataset.channelKind && overUnit.dataset.channelKind
+          && dragNode.dataset.channelKind !== overUnit.dataset.channelKind
+          && !dragNode.closest(".channel-category") && !overUnit.closest(".channel-category")) {
+          return;
+        }
+        if (overUnit.parentNode !== dragNode.parentNode && !overBody) return;
+        const rect = overUnit.getBoundingClientRect();
+        dropBefore = clientY < rect.top + rect.height / 2;
+        dropTarget = overUnit;
+        markDropEdge(overUnit, dropBefore);
+      } else if (overBody && dragNode.closest(".channel-category")) {
         clearDropMarks(box);
+        const overCat = overBody.closest(".channel-category");
         if (overCat) overCat.classList.add("is-drop-target");
-        // Boş / kategori gövdesi: dropTarget olarak body tutulur.
         dropTarget = overBody;
         dropBefore = false;
-      } else if (overCat) {
-        const body = overCat.querySelector(".channel-category-body");
-        if (body) {
-          clearDropMarks(box);
-          overCat.classList.add("is-drop-target");
-          dropTarget = body;
-          dropBefore = false;
-        }
       }
+    };
+
+    box.addEventListener("pointerdown", (event) => {
+      if (!canReorderChannels() || event.button !== 0) return;
+      if (event.target.closest(".channel-add, .voice-roster, a, input, textarea")) return;
+      const catHead = event.target.closest(".channel-category-head");
+      if (catHead) {
+        const wrap = catHead.closest(".channel-category");
+        if (!wrap) return;
+        dragCat = wrap;
+        dragNode = null;
+        pointerId = event.pointerId;
+        startY = event.clientY;
+        dragging = false;
+        try { box.setPointerCapture(event.pointerId); } catch (_) { /* yok */ }
+        return;
+      }
+      const unit = channelDragUnit(event.target);
+      if (!unit || !unit.classList.contains("is-reorderable") && !canReorderChannels()) return;
+      if (!unit.classList.contains("is-reorderable")) unit.classList.add("is-reorderable");
+      dragNode = unit;
+      dragCat = null;
+      pointerId = event.pointerId;
+      startY = event.clientY;
+      dragging = false;
+      unit.dataset.dragMoved = "";
+      try { box.setPointerCapture(event.pointerId); } catch (_) { /* yok */ }
     });
-    box.addEventListener("drop", (event) => {
-      if (!dragRow && !dragCat) return;
-      event.preventDefault();
-      event.stopPropagation();
-      if (dropTarget) {
-        if (dragCat && dropTarget.classList && dropTarget.classList.contains("channel-category")) {
-          applyDropMove(dragCat, dropTarget, dropBefore);
-        } else if (dragRow) {
-          if (dropTarget.classList && dropTarget.classList.contains("channel-category-body")) {
-            dropTarget.appendChild(dragRow);
-          } else {
-            applyDropMove(dragRow, dropTarget, dropBefore);
-          }
-          const wrap = dragRow.closest(".channel-category");
-          dragRow.dataset.categoryId = (wrap && wrap.dataset.categoryId) || "";
-        }
+
+    box.addEventListener("pointermove", (event) => {
+      if ((!dragNode && !dragCat) || event.pointerId !== pointerId) return;
+      if (!dragging && Math.abs(event.clientY - startY) < 5) return;
+      if (!dragging) {
+        dragging = true;
+        box.classList.add("is-reordering");
+        if (dragNode) dragNode.classList.add("is-dragging");
+        if (dragCat) dragCat.classList.add("is-dragging");
       }
-      clearDropMarks(box);
-      dropTarget = null;
+      event.preventDefault();
+      updateHover(event.clientY, event.clientX);
+    });
+
+    box.addEventListener("pointerup", (event) => {
+      if (event.pointerId !== pointerId) return;
+      try { box.releasePointerCapture(event.pointerId); } catch (_) { /* yok */ }
+      finishPointerDrag();
+    });
+    box.addEventListener("pointercancel", (event) => {
+      if (event.pointerId !== pointerId) return;
+      dragging = false;
+      finishPointerDrag();
     });
   }
 
@@ -854,10 +895,7 @@
         wrap.dataset.categoryId = cat.id;
         const head = el("button", "channel-category-head", "");
         head.type = "button";
-        if (has("manage_channels")) {
-          head.draggable = true;
-          head.setAttribute("draggable", "true");
-        }
+        if (canReorderChannels()) head.classList.add("is-reorderable");
         const collapsed = isCatCollapsed(cat.id);
         head.append(
           el("span", "channel-category-caret", collapsed ? "▸" : "▾"),
