@@ -5401,29 +5401,24 @@ body[data-view="feed"] .discover-pane,
 
 .channel-tools { display: none !important; }
 .nav-btn.has-tools .voice-cap-badge { opacity: 1 !important; }
-.community-channel-block.is-reorderable,
-.community-channel.is-reorderable,
-.channel-category-head.is-reorderable,
-.community-channel-block.is-reorderable .nav-btn { cursor: grab; touch-action: none; user-select: none; }
-.community-channel-block.is-reorderable:active,
-.community-channel-block.is-reorderable:active .nav-btn,
-.channel-category-head.is-reorderable:active { cursor: grabbing; }
-.community-channels.is-reordering,
-.community-channels.is-reordering .nav-btn { user-select: none; }
+.channel-drag-handle {
+  flex: none; display: inline-grid; place-items: center;
+  width: 22px; height: 28px; margin-left: 2px; border-radius: 6px;
+  color: #949ba4; font-size: 12px; letter-spacing: -2px; line-height: 1;
+  cursor: grab; user-select: none; touch-action: none;
+  opacity: 0.55; -webkit-user-drag: element;
+}
+.community-channel:hover .channel-drag-handle,
+.community-channel-block.is-dragging .channel-drag-handle { opacity: 1; color: #dbdee1; }
+.channel-drag-handle:active,
+body.is-channel-dnd .channel-drag-handle { cursor: grabbing; }
+.channel-category-head.is-reorderable { cursor: grab; }
 .community-channels.is-reordering .nav-btn:hover { transform: none !important; }
 body.is-channel-dnd,
 body.is-channel-dnd * { cursor: grabbing !important; }
 .community-channel-block.is-dragging,
 .community-channel.is-dragging,
-.channel-category.is-dragging { opacity: 0.35; }
-.channel-drag-ghost {
-  position: fixed; z-index: 12000; pointer-events: none; margin: 0;
-  opacity: 0.92; border-radius: 8px;
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(88, 101, 242, 0.45);
-  background: rgba(30, 31, 34, 0.96);
-  transform: scale(1.02);
-}
-.channel-drag-ghost .voice-roster { display: none; }
+.channel-category.is-dragging { opacity: 0.4; }
 .community-channel-block.drop-before,
 .community-channel.drop-before,
 .channel-category.drop-before {
