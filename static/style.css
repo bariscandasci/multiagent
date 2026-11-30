@@ -5587,3 +5587,151 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .music-btn { flex: 1 1 0; width: auto; height: 30px; border-radius: var(--bcd-radius); background: color-mix(in srgb, var(--bcd-accent) 10%, transparent); }
 .music-btn:hover { background: color-mix(in srgb, var(--bcd-accent) 24%, transparent); }
 .music-dock .music-buttons .music-btn { flex: 1 1 0; width: auto; min-width: 0; }
+
+/* =====================================================================
+   3D Oda arayüzü: tek tasarım sistemi (koyu cam + aktif tema vurgusu)
+   ===================================================================== */
+:root {
+  --hud-bg: rgba(17, 19, 24, 0.85);
+  --hud-border: rgba(255, 255, 255, 0.10);
+  --hud-radius: 12px;
+  --hud-h: 40px;
+  --hud-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+}
+/* Ortak cam yüzey */
+.camera-hud, .camera-hud-pop, body.room-live .room-theme, body.room-live .office-channels-toggle,
+body.room-live .meet-bar, .action-pill, .office-return, .game-join-bar,
+#office-floor .room-chat, .screen-pip-restore, .game-leave-table, .game-hud {
+  background: var(--hud-bg) !important; border: 1px solid var(--hud-border) !important; border-radius: var(--hud-radius);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); box-shadow: var(--hud-shadow); color: var(--text-secondary);
+}
+
+/* Sol üst kapsül: [← Odadan Çık] [Kamera: Takip (V)] [?] */
+#office-floor .office-exit { display: none !important; }
+.camera-hud {
+  position: absolute; top: 1rem; left: 1rem; z-index: var(--z-canvas-ui, 15);
+  display: inline-flex; flex-direction: row; align-items: center; gap: 0.25rem; width: auto; max-width: calc(100% - 2rem);
+  height: var(--hud-h); padding: 0 0.35rem; pointer-events: auto; font-size: 0.78rem;
+}
+.camera-hud .hud-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; height: 30px; padding: 0 0.7rem;
+  border: 0; border-radius: 8px; background: transparent; color: var(--text-secondary); font: inherit; font-weight: 650; white-space: nowrap; cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.camera-hud .hud-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--bcd-accent) 20%, transparent); color: var(--text-primary); }
+.camera-hud .hud-btn:disabled { opacity: 0.6; cursor: default; }
+.camera-hud .hud-mode { color: var(--text-primary); border-left: 1px solid var(--hud-border); border-radius: 0 8px 8px 0; margin-left: 2px; padding-left: 0.8rem; }
+.camera-hud .hud-help { width: 30px; padding: 0; border-radius: 50%; color: var(--bcd-accent); font-weight: 800; }
+.camera-hud-pop {
+  display: none; position: absolute; top: calc(100% + 8px); left: 0; z-index: 2; min-width: 14.5rem; max-width: calc(100vw - 2rem);
+  flex-direction: column; gap: 0.35rem; padding: 0.7rem 0.8rem; font-size: 0.74rem;
+}
+.camera-hud.is-open .camera-hud-pop, .camera-hud .hud-help:hover + .camera-hud-pop, .camera-hud .hud-help:focus-visible + .camera-hud-pop, .camera-hud-pop:hover { display: flex; }
+.camera-hud-hint { display: flex; align-items: center; gap: 0.5rem; color: var(--text-soft); white-space: nowrap; }
+.camera-hud-vol { justify-content: space-between; }
+.camera-hud-vol input { flex: 1; min-width: 0; accent-color: var(--bcd-accent); }
+.camera-hud kbd, .action-pill-item kbd {
+  min-width: 22px; height: 22px; padding: 0 6px; display: inline-grid; place-items: center; border-radius: 6px;
+  background: color-mix(in srgb, var(--bcd-accent) 22%, transparent); color: var(--text-primary);
+  border: 1px solid color-mix(in srgb, var(--bcd-accent) 45%, transparent); font: 700 0.7rem/1 ui-monospace, monospace;
+}
+.office-return { position: absolute; top: calc(1rem + var(--hud-h) + 0.5rem); left: 1rem; height: 32px; padding: 0 0.8rem; color: var(--text-primary); }
+
+/* Sağ üst: Oda seçici + kanal çubuğu düğmesi, kapsülle aynı h-10 cam stil */
+body.room-live .room-theme {
+  top: 1rem; right: 1rem; height: var(--hud-h); padding: 0 0.4rem 0 0.8rem; box-sizing: border-box; font-size: 0.78rem; max-width: calc(100% - 2rem);
+}
+body.room-live .room-theme select { height: 30px; border-radius: 8px; border: 1px solid var(--hud-border); background: color-mix(in srgb, var(--bcd-raise) 70%, transparent); color: var(--text-primary); }
+body.room-live .office-channels-toggle, body.room-live.office-channels-off .office-channels-toggle {
+  top: 1rem; height: var(--hud-h); padding: 0 0.8rem; border-radius: var(--hud-radius);
+}
+
+/* Tek bağlamsal ipucu: alt çubuğun hemen üstünde (bottom-20), asla çakışmaz */
+body.room-live .action-pill { bottom: 5.25rem; padding: 4px; gap: 2px; border-radius: var(--hud-radius); z-index: 31; }
+.action-pill-item { height: 32px; color: var(--text-primary); border-radius: 8px; }
+button.action-pill-item:hover { background: color-mix(in srgb, var(--bcd-accent) 20%, transparent); }
+.action-pill-item + .action-pill-item { border-left: 1px solid var(--hud-border); border-radius: 8px; }
+/* Masa kurulumu açıkken sahne ipuçları gizlenir */
+body:has(.game-setup:not(.hidden):not([hidden])) .action-pill,
+body:has(.game-setup:not(.hidden):not([hidden])) .camera-hud,
+body:has(.game-setup:not(.hidden):not([hidden])) .office-actions,
+body:has(.game-setup:not(.hidden):not([hidden])) .room-theme { display: none !important; }
+
+/* Alt kontrol barı (bottom-5): yalnız medya + görünüm düğmeleri */
+body.room-live .meet-bar { bottom: 1.25rem; padding: 0.4rem 0.5rem; gap: 0.35rem; }
+body.room-live .meet-bar .dock-btn { border-radius: 8px; }
+
+/* Sağ alt aksiyon alanı (bottom-5 right-5): masa kurulumu + oda sohbeti tek sütunda */
+.office-actions {
+  position: absolute; right: 1.25rem; bottom: 1.25rem; z-index: var(--z-room-chat, 30);
+  display: flex; flex-direction: column; align-items: flex-end; gap: 0.5rem;
+  width: min(20rem, calc(100% - 2.5rem)); max-height: calc(100% - 7rem); pointer-events: none;
+}
+.office-actions > * { pointer-events: auto; }
+.office-actions .game-join-bar {
+  position: static; width: 100%; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between;
+  gap: 0.6rem; padding: 0.45rem 0.55rem 0.45rem 0.8rem; font-size: 0.8rem; color: var(--text-secondary); pointer-events: auto;
+}
+.office-actions .game-join-bar.hidden { display: none !important; }
+.office-actions .game-join-bar span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.office-actions .game-join-bar button {
+  flex: none; height: 30px; padding: 0 0.8rem; border: 0; border-radius: 8px; cursor: pointer; font-weight: 700;
+  background: var(--bcd-accent); color: var(--accent-contrast, #fff); transition: filter 0.15s ease;
+}
+.office-actions .game-join-bar button:hover { filter: brightness(1.12); }
+#office-floor .office-actions .room-chat, body.room-live #office-floor .office-actions .room-chat {
+  position: static; width: 100%; max-height: none; min-height: 0; box-sizing: border-box; display: flex; flex-direction: column;
+}
+#office-floor .office-actions .room-chat.is-collapsed { width: auto; align-self: flex-end; }
+.game-leave-table { top: auto; bottom: 5.25rem; right: 1.25rem; transform: none; color: var(--text-primary); font-weight: 650; }
+
+/* Masa kurulum modalı: sade koyu cam, gradyansız */
+.game-setup { background: rgba(8, 10, 14, 0.5); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); z-index: 80; }
+.game-setup-card {
+  width: min(400px, calc(100vw / var(--app-zoom, 1) - 2rem)); max-height: calc(100% - 2rem); overflow-y: auto; border-radius: var(--hud-radius);
+  padding: 1rem; background: #14171f; border: 1px solid var(--hud-border); color: var(--text-secondary); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+.game-setup-x { color: var(--text-muted); width: 28px; height: 28px; border-radius: 8px; transition: background-color 0.15s, color 0.15s; }
+.game-setup-x:hover { background: rgba(255, 255, 255, 0.08); color: var(--text-primary); }
+.game-setup-banner, .game-setup-banner[data-kind] {
+  background: transparent; box-shadow: none; padding: 0 1.6rem 0.8rem 0; margin-bottom: 0.8rem; gap: 0.75rem;
+  border-bottom: 1px solid var(--hud-border); border-radius: 0;
+}
+.game-setup-icon { width: 44px; height: 44px; border-radius: 10px; font-size: 1.35rem; background: color-mix(in srgb, var(--bcd-accent) 16%, transparent); box-shadow: none; }
+.game-setup-slot { color: var(--text-muted); opacity: 1; }
+.game-setup-banner h2 { color: var(--text-primary); font-size: 1.1rem; }
+.game-setup-banner p:last-child { color: var(--text-muted); font-size: 0.82rem; opacity: 1; }
+.game-setup-label { color: var(--text-soft); font-size: 0.74rem; letter-spacing: 0.04em; text-transform: uppercase; }
+.game-setup-game, .game-setup-timer {
+  border-radius: 10px; aspect-ratio: auto; min-height: 56px; background: rgba(255, 255, 255, 0.04); color: var(--text-secondary);
+  border: 1px solid var(--hud-border); box-shadow: none; transition: background-color 0.15s, border-color 0.15s;
+}
+.game-setup-game:hover, .game-setup-timer:hover { background: rgba(255, 255, 255, 0.08); }
+.game-setup-timer em { color: var(--text-muted); }
+.game-setup-game.is-on, .game-setup-timer.is-on {
+  background: color-mix(in srgb, var(--bcd-accent) 20%, transparent); border-color: var(--bcd-accent); box-shadow: none; color: var(--text-primary);
+}
+.game-setup-bots { color: var(--text-secondary); font-size: 0.84rem; }
+.game-setup-bots input { accent-color: var(--bcd-accent); }
+.game-setup-go {
+  height: 42px; padding: 0; border-radius: 10px; background: var(--bcd-accent); color: var(--accent-contrast, #fff); box-shadow: none; font-weight: 700; font-size: 0.92rem;
+  transition: filter 0.15s ease;
+}
+.game-setup-go:hover { filter: brightness(1.12); }
+
+/* Sahne içi etiketler: aynı cam dil, yumuşak gizlenme */
+.game-table-label, .game-seat-tag {
+  background: var(--hud-bg); color: var(--text-primary); border: 1px solid var(--hud-border); border-radius: 999px;
+  box-shadow: none; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); transition: opacity 0.2s ease;
+}
+.role-tag, .avatar-bubble, .office-bubble, .dept-sign { transition: opacity 0.2s ease; }
+@media (max-width: 720px) {
+  .camera-hud .hud-mode { display: none; }
+  .office-actions { width: calc(100% - 2.5rem); }
+}
+/* Kanal çubuğu düğmesi Oda Seçici'nin soluna oturur (üst üste binmez) */
+body.room-live .office-channels-toggle, body.room-live.office-channels-off .office-channels-toggle { right: 18.75rem; color: var(--text-primary); }
+/* Alt çubuk: kamera modu düğmesi tema vurgusuyla */
+body.room-live .meet-bar .dock-text, body.room-live .meet-bar .dock-text.is-follow, body.room-live .meet-bar .dock-text.is-first, body.room-live .meet-bar .dock-text.is-free {
+  color: var(--text-primary); border-color: color-mix(in srgb, var(--bcd-accent) 45%, transparent); background: color-mix(in srgb, var(--bcd-accent) 14%, transparent);
+}

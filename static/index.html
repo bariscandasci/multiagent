@@ -256,7 +256,7 @@
       .iso-bob, .iso-arm, .iso-screen, .role-dot { animation: none !important; }
     }
   </style>
-  <link rel="stylesheet" href="/style.css?v=20261130-15">
+  <link rel="stylesheet" href="/style.css?v=20261130-17">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Comic+Neue:wght@700&family=Orbitron:wght@700&family=Pacifico&family=Permanent+Marker&family=Press+Start+2P&family=Roboto+Mono:wght@700&family=UnifrakturCook:wght@700&display=swap">
 </head>
 <body data-mode="team" class="members-off">
@@ -763,8 +763,6 @@
               </div>
               <span class="dock-sep" aria-hidden="true"></span>
               <button id="camera-mode-toggle" class="dock-btn dock-text is-follow" type="button" aria-pressed="true" data-mode="follow">Takip Kamerası</button>
-              <button id="office-sit" class="dock-btn dock-text" type="button">Otur / Kalk (E)</button>
-              <button id="meet-exit" class="dock-btn dock-text" type="button">3D Odadan Çık</button>
               <button id="meet-leave" class="dock-btn hangup" type="button" aria-label="Odadan ayrıl" data-tip="Ayrıl"><i data-lucide="phone-off" class="h-[18px] w-[18px]"></i></button>
             </div>
             <form id="office-task" class="iso-dock">
@@ -2916,7 +2914,8 @@
       showView(inVoice ? "voice" : "channels");
     }
     document.getElementById("office-exit").addEventListener("click", leaveOfficeView);
-    document.getElementById("meet-exit").addEventListener("click", leaveOfficeView);
+    const meetExit = document.getElementById("meet-exit");
+    if (meetExit) meetExit.addEventListener("click", leaveOfficeView);
     document.getElementById("nav-command").addEventListener("click", () => showView("command"));
     document.getElementById("nav-office").addEventListener("click", (event) => {
       event.stopPropagation();
@@ -3565,7 +3564,7 @@
   <script src="/okey101_rules.js?v=20261129-1"></script>
   <script src="/okey101_drag.js?v=20261129-1"></script>
   <script src="/okey101.js?v=20261129-3"></script>
-  <script src="/games.js?v=20261129-29"></script>
+  <script src="/games.js?v=20261130-30"></script>
   <script src="/social.js?v=20261130-7"></script>
   <script src="/feed.js?v=20261130-3"></script>
   <script src="/sharepop.js?v=20261128-2"></script>
@@ -3577,7 +3576,7 @@
   <script src="/bots.js?v=20261129-14"></script>
   <script src="/minigames.js?v=20261128-3"></script>
   <script src="/ux-hub.js?v=20261130-5"></script>
-  <script type="module" src="/office.js?v=20261130-3"></script>
+  <script type="module" src="/office.js?v=20261130-4"></script>
   <script src="/app.js?v=20261130-6"></script>
 </body>
 </html>
