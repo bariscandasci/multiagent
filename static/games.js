@@ -1432,7 +1432,12 @@
     armTimer();
   }
 
+  let setupBusy = false;
   function confirmSetup() {
+    // Çift tıklama / çift tetik aynı masayı iki kez kurmasın.
+    if (setupBusy) return;
+    setupBusy = true;
+    setTimeout(() => { setupBusy = false; }, 1500);
     const opt = GAME_OPTS.find((item) => item.id === setupKind) || GAME_OPTS[0];
     const tableId = opt.id;
     activeTable = tableId;
@@ -1447,16 +1452,15 @@
       window.bcdSetGameTableLabel(activeSlot || offered || "masa1", (offeredLabel || "Masa") + " · " + opt.label);
     }
     beginPlay(tableId);
-    if (setupFillBots.checked) {
-      const need = Math.max(0, opt.players - 1);
-      for (let i = 0; i < need; i += 1) send({ type: "game", action: "add_bot", table_id: tableId });
-    }
-    setTimeout(() => send({
+    // Botlar ve el başlangıcı tek istekle: sunucu koltukları el 'play' olmadan ÖNCE doldurur, sonra dağıtır.
+    // (Ayrı add_bot istekleri el başladıktan sonra ulaşıp "El sırasında bot eklenemez" hatası veriyordu.)
+    send({
       type: "game",
       action: "start",
       table_id: tableId,
       turn_seconds: setupTimer,
-    }), 200);
+      fill_bots: Boolean(setupFillBots.checked),
+    });
   }
 
   function leavePlay() {
@@ -1519,6 +1523,9 @@
   });
   window.bcdOkeyRack = { mode: () => (rackMode ? "rack3d" : "legacy"), debug: () => ({ lastDrop, st: (states[activeTable] ? { turn: states[activeTable].turn, you: states[activeTable].you, ph: (states[activeTable].public || {}).turn_phase, hand: (states[activeTable].hand || []).length, disc: (states[activeTable].public || {}).discards } : null), rackSlots: rackSlots.map((t) => (t && t.id) || null), selectedTileId }) };
   document.getElementById("okey-btn-bots")?.addEventListener("click", () => {
+    // Bot yalnız el başlamadan önce eklenir.
+    const st = states[activeTable];
+    if (st && st.phase === "play") return;
     send({ type: "game", action: "add_bot", table_id: activeTable });
   });
   document.getElementById("okey-btn-indicator").addEventListener("click", () => {
