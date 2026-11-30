@@ -4062,6 +4062,7 @@
     if (voiceOn) voiceCue("leave");
     stopOwnMedia();
     voiceOn = false;
+    if (stopSpeakingWatch) stopSpeakingWatch();
     speaking = false;
     window.officeSpeaking = false;
     if (localStream) {
@@ -4771,7 +4772,9 @@
     }
   }
 
+  let stopSpeakingWatch = null;
   function watchSpeaking() {
+    if (stopSpeakingWatch) stopSpeakingWatch();
     if (!localStream || typeof AudioContext === "undefined") return;
     const context = new AudioContext();
     const source = context.createMediaStreamSource(localStream);
@@ -4779,9 +4782,20 @@
     analyser.fftSize = 512;
     source.connect(analyser);
     const bins = new Uint8Array(analyser.frequencyBinCount);
+    let stopped = false;
+    stopSpeakingWatch = () => {
+      if (stopped) return;
+      stopped = true;
+      window.cancelAnimationFrame(analyserTick);
+      analyserTick = 0;
+      try { source.disconnect(); } catch (error) { /* zaten bağlı değil */ }
+      if (context.state !== "closed") context.close().catch(() => {});
+      stopSpeakingWatch = null;
+    };
     const tick = () => {
+      if (stopped) return;
       if (!voiceOn) {
-        context.close();
+        stopSpeakingWatch();
         return;
       }
       analyser.getByteFrequencyData(bins);
