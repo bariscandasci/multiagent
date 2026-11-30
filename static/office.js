@@ -1247,6 +1247,7 @@ function applyGameLighting(on) {
 }
 
 function clearGameRoom() {
+  resetTableScene("");
   const onGameSeat = pose === "sit" && seats.some((seat) => seat.userData && (seat.userData.gameTable || seat.userData.gameRoom) && seat.userData.seatId === ownSeatId);
   clearGamePlay();
   leaveGameTable({ silent: true });
@@ -1257,6 +1258,7 @@ function clearGameRoom() {
     savedFloorMaterial = null;
   }
   if (gameRoomGroup && scene) {
+    disposeLabelsIn(gameRoomGroup);
     const remove = [];
     seats.forEach((seat) => {
       if (seat.userData && (seat.userData.gameTable || seat.userData.gameRoom)) remove.push(seat);
@@ -1802,7 +1804,10 @@ function enterTableCamera(slotId) {
     slotId,
     zoom: 1,
     seatDir: seatDir.clone(),
+    look: { yaw: 0, pitch: 0, ty: 0, tp: 0 },
   };
+  tableLookKeys.l = tableLookKeys.r = tableLookKeys.u = tableLookKeys.d = false;
+  tableLookDrag = null;
   tableCamActive = true;
   held.f = held.b = held.l = held.r = false;
   travel = null;
@@ -1819,9 +1824,10 @@ function enterTableCamera(slotId) {
 
 function leaveGameTable(options = {}) {
   const wasActive = tableCamActive;
+  const leftSlot = tableCam ? tableCam.slotId : "";
+  resetTableScene(leftSlot);
   tableCamActive = false;
   tableCam = null;
-  clearGamePlay();
   setLeaveTableVisible(false);
   if (wasActive) {
     setFounderFirstPerson(false);
@@ -1855,6 +1861,7 @@ function sitAtGameTable(slotId, seatIndex) {
   forward.applyQuaternion(chair.getWorldQuaternion(new THREE.Quaternion()));
   const yaw = Math.atan2(forward.x, forward.z);
   travel = null;
+  resetTableScene(slotId);
   releaseOwnSeat();
   ownSeatId = chair.userData.seatId || "";
   founder.position.set(sit.x, 0, sit.z);
@@ -1945,7 +1952,7 @@ window.bcdOkeyPublicSync = (state) => {
   if (!meta || !meta.group) return;
   const live = state.phase === "play" || state.phase === "ended";
   if (live) syncTableOccupants(slotId, state);
-  else if (meta.occupantGroup) { meta.group.remove(meta.occupantGroup); meta.occupantGroup = null; }
+  else clearTableOccupants(slotId);
   if (state.you != null) return; // oturan oyuncu kendi örneğiyle (okey101.js) çizer
   let inst = okeyPublics.get(slotId);
   if (!live) { if (inst) inst.detachPublic(); return; }
@@ -2158,9 +2165,26 @@ function cardFaceTexture(card) {
   });
 }
 
+/** Masadan kalkış / oyun değişimi: 3D modüller, genel katman, oturanlar ve oyun yüzeyi sıfırlanır. */
+function resetTableScene(slotId) {
+  try { if (okey101Rack) okey101Rack.unmount(); } catch (_) { /* yok */ }
+  try { if (table3dMod) table3dMod.unmount(); } catch (_) { /* yok */ }
+  table3dMod = null;
+  table3dKind = "";
+  const sid = slotId || (playSurface && playSurface.slotId) || (tableCam && tableCam.slotId) || "";
+  const targets = sid ? [sid] : Object.keys(gameTableMeta);
+  targets.forEach((id) => {
+    const inst = okeyPublics.get(id);
+    if (inst) inst.detachPublic();
+    clearTableOccupants(id);
+  });
+  clearGamePlay();
+}
+
 function clearTableOccupants(slotId) {
   const meta = slotId ? gameTableMeta[slotId] : null;
   if (!meta || !meta.occupantGroup) return;
+  disposeLabelsIn(meta.occupantGroup);
   if (meta.occupantGroup.parent) meta.occupantGroup.parent.remove(meta.occupantGroup);
   meta.occupantGroup = null;
 }
@@ -2169,6 +2193,7 @@ function clearGamePlay() {
   clearPlayHover();
   if (playSurface && playSurface.slotId) clearTableOccupants(playSurface.slotId);
   if (playSurface && playSurface.group && playSurface.group.parent) {
+    disposeLabelsIn(playSurface.group);
     playSurface.group.parent.remove(playSurface.group);
   }
   playSurface = null;
@@ -2593,10 +2618,7 @@ window.bcdChairFor = chairFor;
 function syncTableOccupants(slotId, state) {
   const meta = gameTableMeta[slotId];
   if (!meta || !meta.group) return;
-  if (meta.occupantGroup) {
-    meta.group.remove(meta.occupantGroup);
-    meta.occupantGroup = null;
-  }
+  clearTableOccupants(slotId);
   const og = new THREE.Group();
   og.name = "table-occupants";
   const chairs = seats.filter((seat) => seat.userData && seat.userData.gameTable === slotId);
@@ -3488,12 +3510,33 @@ function applyStations() {
   });
 }
 
+function removeTrackedLabel(el) {
+  if (!el) return;
+  for (let i = trackedLabels.length - 1; i >= 0; i -= 1) {
+    if (trackedLabels[i].element === el) trackedLabels.splice(i, 1);
+  }
+  el.remove();
+}
+
+/** Bir nesne ağacındaki tüm CSS2D/HUD etiket elemanlarını DOM'dan ve takip listesinden siler. */
+function disposeLabelsIn(root) {
+  if (!root) return;
+  root.traverse((node) => {
+    if (node.element instanceof Element) removeTrackedLabel(node.element);
+  });
+}
+
 function clearBots() {
   botEntries.forEach((entry) => {
-    scene.remove(entry.group);
-    if (entry.tag) entry.tag.remove();
+    if (entry.group) {
+      disposeLabelsIn(entry.group);
+      if (entry.group.parent) entry.group.parent.remove(entry.group);
+    }
+    removeTrackedLabel(entry.tag);
   });
   botEntries.length = 0;
+  // Güvence: kayıt dışı kalmış (öksüz) bot etiketi DOM'da asla kalmasın.
+  document.querySelectorAll(".bot-tag").forEach((el) => removeTrackedLabel(el));
   for (let index = obstacles.length - 1; index >= 0; index -= 1) {
     if (obstacles[index].bot) obstacles.splice(index, 1);
   }
@@ -3523,6 +3566,7 @@ function buildBots() {
     group.add(person);
     const tag = document.createElement("div");
     tag.className = "bot-tag";
+    tag.dataset.botId = bot.id;
     tag.textContent = bot.name;
     if (bot.role) {
       const role = document.createElement("small");
@@ -3849,6 +3893,7 @@ function releaseOwnSeat() {
 function standUp() {
   const wasSitting = pose === "sit";
   if (tableCamActive) {
+    resetTableScene(tableCam ? tableCam.slotId : "");
     tableCamActive = false;
     tableCam = null;
     setLeaveTableVisible(false);
@@ -4426,6 +4471,75 @@ function toggleFreeCam() {
   setCameraMode(camMode === "free" ? charMode : "free");
 }
 
+// ---- Masada serbest bakış (sağ tık sürükle / Q-E / oklar; C = ıstakaya dön) ----
+const TABLE_LOOK_YAW = THREE.MathUtils.degToRad(110);
+const TABLE_LOOK_PITCH_MIN = THREE.MathUtils.degToRad(-45);
+const TABLE_LOOK_PITCH_MAX = THREE.MathUtils.degToRad(60);
+const tableLookKeys = { l: false, r: false, u: false, d: false };
+let tableLookDrag = null;
+let tableLookTick = 0;
+const _lookYawQ = new THREE.Quaternion();
+const _lookPitchQ = new THREE.Quaternion();
+const _AXIS_Y = new THREE.Vector3(0, 1, 0);
+const _AXIS_X = new THREE.Vector3(1, 0, 0);
+
+function nudgeTableLook(dyaw, dpitch) {
+  if (!tableCam || !tableCam.look) return;
+  const l = tableCam.look;
+  l.ty = THREE.MathUtils.clamp(l.ty + dyaw, -TABLE_LOOK_YAW, TABLE_LOOK_YAW);
+  l.tp = THREE.MathUtils.clamp(l.tp + dpitch, TABLE_LOOK_PITCH_MIN, TABLE_LOOK_PITCH_MAX);
+}
+
+function recenterTableLook() {
+  if (!tableCam || !tableCam.look) return;
+  tableCam.look.ty = 0;
+  tableCam.look.tp = 0; // lerp ile yumuşakça ıstakaya döner
+}
+
+function applyTableLook(outQuat) {
+  const l = tableCam && tableCam.look;
+  if (!l) return;
+  const now = performance.now();
+  const dt = Math.min(0.05, tableLookTick ? (now - tableLookTick) / 1000 : 0.016);
+  tableLookTick = now;
+  const k = tableLookKeys;
+  if (k.l || k.r || k.u || k.d) nudgeTableLook(((k.l ? 1 : 0) - (k.r ? 1 : 0)) * 1.4 * dt, ((k.u ? 1 : 0) - (k.d ? 1 : 0)) * 1.0 * dt);
+  const a = 1 - Math.exp(-12 * dt);
+  l.yaw += (l.ty - l.yaw) * a;
+  l.pitch += (l.tp - l.pitch) * a;
+  if (Math.abs(l.yaw) < 1e-4 && Math.abs(l.pitch) < 1e-4) return;
+  _lookYawQ.setFromAxisAngle(_AXIS_Y, l.yaw);
+  _lookPitchQ.setFromAxisAngle(_AXIS_X, l.pitch);
+  outQuat.premultiply(_lookYawQ).multiply(_lookPitchQ);
+}
+
+window.addEventListener("keydown", (event) => {
+  if (!tableCamActive || !tableCam || !officeVisible() || event.metaKey || event.ctrlKey || event.altKey) return;
+  if (isTypingTarget(event.target) || isTypingTarget(document.activeElement)) return;
+  const map = { KeyQ: "l", ArrowLeft: "l", KeyE: "r", ArrowRight: "r", ArrowUp: "u", ArrowDown: "d" };
+  if (event.code === "KeyC") { recenterTableLook(); event.preventDefault(); return; }
+  const key = map[event.code];
+  if (!key) return;
+  tableLookKeys[key] = true;
+  event.preventDefault();
+}, true);
+window.addEventListener("keyup", (event) => {
+  const map = { KeyQ: "l", ArrowLeft: "l", KeyE: "r", ArrowRight: "r", ArrowUp: "u", ArrowDown: "d" };
+  if (map[event.code]) tableLookKeys[map[event.code]] = false;
+});
+window.addEventListener("blur", () => { tableLookKeys.l = tableLookKeys.r = tableLookKeys.u = tableLookKeys.d = false; tableLookDrag = null; });
+window.addEventListener("pointermove", (event) => {
+  if (!tableLookDrag || !tableCamActive) return;
+  const dx = event.clientX - tableLookDrag.x;
+  const dy = event.clientY - tableLookDrag.y;
+  tableLookDrag.x = event.clientX;
+  tableLookDrag.y = event.clientY;
+  nudgeTableLook(-dx * 0.0045, -dy * 0.0045);
+});
+window.addEventListener("pointerup", (event) => {
+  if (tableLookDrag && event.button === 2) tableLookDrag = null;
+});
+
 function cameraGoal(outPos, outQuat) {
   if (camMode === "monitor" && monitor) {
     outPos.copy(monitor.position);
@@ -4440,6 +4554,7 @@ function cameraGoal(outPos, outQuat) {
     tableCam.position.copy(outPos);
     rigMatrix.lookAt(outPos, tableCam.target, camera.up);
     outQuat.setFromRotationMatrix(rigMatrix);
+    applyTableLook(outQuat);
     return;
   }
   if (camMode === "first") {
@@ -5099,7 +5214,17 @@ function openPeerCard(peerId, x, y) {
 
 function bindOfficeInput(canvas) {
   let down = null;
+  canvas.addEventListener("contextmenu", (event) => {
+    if (tableCamActive) event.preventDefault();
+  });
   canvas.addEventListener("pointerdown", (event) => {
+    if (tableCamActive && event.button === 2) {
+      event.preventDefault();
+      tableLookDrag = { x: event.clientX, y: event.clientY };
+      try { canvas.setPointerCapture(event.pointerId); } catch (_) { /* ignore */ }
+      return;
+    }
+    if (tableCamActive && event.button !== 0) return;
     if (tableCamActive && playSurface && handlePlayPointerDown(event)) {
       down = { x: event.clientX, y: event.clientY, play: true };
       try { canvas.setPointerCapture(event.pointerId); } catch (_) { /* ignore */ }
@@ -6583,7 +6708,9 @@ function pinLabels() {
     labelPoint.project(camera);
     const bubble = el.querySelector(".avatar-bubble");
     const detached = item.object3d !== founder && !isInScene(item.object3d);
-    if (detached || labelPoint.z > 1 || (group === founder && (camMode === "first" || camMode === "monitor"))) {
+    let shown = true;
+    for (let node = group; node; node = node.parent) { if (node.visible === false) { shown = false; break; } }
+    if (!shown || detached || labelPoint.z > 1 || (group === founder && (camMode === "first" || camMode === "monitor"))) {
       el.style.display = "none";
       if (bubble) bubble.style.display = "none";
       return;
