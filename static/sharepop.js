@@ -44,6 +44,33 @@
     return form;
   }
 
+  function webTvForm() {
+    const wrap = el("div", "share-pop-web");
+    const form = el("form", "share-pop-yt");
+    form.dataset.shareAction = "web";
+    const input = el("input");
+    input.type = "url";
+    input.inputMode = "url";
+    input.placeholder = "https://...";
+    input.autocomplete = "off";
+    input.setAttribute("aria-label", "Web adresi");
+    const go = el("button", "share-pop-btn is-primary", "TV'de paylaş");
+    go.type = "submit";
+    form.append(input, go);
+    const chips = el("div", "share-pop-chips");
+    const yt = el("button", "share-pop-chip", "YouTube");
+    yt.type = "button";
+    yt.dataset.shareAction = "chipYt";
+    yt.title = "YouTube bağlantısı";
+    const web = el("button", "share-pop-chip", "Web");
+    web.type = "button";
+    web.dataset.shareAction = "chipWeb";
+    web.title = "Genel web adresi";
+    chips.append(yt, web);
+    wrap.append(form, chips);
+    return wrap;
+  }
+
   function section(title, ...children) {
     const box = el("div", "share-pop-section");
     box.append(el("p", "share-pop-label", title), ...children);
@@ -83,8 +110,9 @@
       pop.append(
         head,
         section("Duvar ekranı", button("share", "Duvara Ekran Yansıt", "is-wide")),
-        section("YouTube", youtubeForm("Duvara yansıtılacak YouTube bağlantısı", "Duvara Yansıt"),
-          button("closeVideo", "Videoyu Kapat", "is-danger is-wide")),
+        section("Web adresi", webTvForm(),
+          button("closeVideo", "Yayını Kapat", "is-danger is-wide")),
+        section("YouTube", youtubeForm("YouTube bağlantısı (isteğe bağlı)", "Duvara Yansıt")),
         section("Sahne", scene, button("board", "Varsayılan Durum Panosu", "is-wide is-quiet")),
         note,
       );
@@ -101,11 +129,14 @@
   function media() {
     const state = window.bcdMediaState ? window.bcdMediaState() : {};
     const youtube = window.officeYoutubeState ? window.officeYoutubeState() : null;
+    const wall = window.officeWallState ? window.officeWallState() : null;
     const wallShare = Boolean(window.officeShareStream && window.officeShareStream());
+    const webLive = Boolean(wall && (wall.mode === "web" || wall.mode === "video") && wall.url);
     return {
       ownShare: Boolean(state.isScreenSharing),
       anyShare: Boolean(state.isScreenSharing) || wallShare,
       youtube: Boolean(youtube && youtube.videoId && youtube.mode === "youtube"),
+      web: webLive,
     };
   }
 
@@ -131,12 +162,12 @@
       share.classList.toggle("is-on", now.ownShare);
     }
     const stop = pop.querySelector('[data-share-action="stop"]');
-    if (stop) stop.hidden = !(now.anyShare || now.youtube);
+    if (stop) stop.hidden = !(now.anyShare || now.youtube || now.web);
     const closeVideo = pop.querySelector('[data-share-action="closeVideo"]');
-    if (closeVideo) closeVideo.hidden = !now.youtube;
+    if (closeVideo) closeVideo.hidden = !(now.youtube || now.web);
     const focus2d = pop.querySelector('[data-share-action="focus2d"]');
     if (focus2d) {
-      const live = now.anyShare || now.youtube;
+      const live = now.anyShare || now.youtube || now.web;
       focus2d.disabled = !live;
       focus2d.title = live ? "" : "Önce bir ekran ya da video paylaşın.";
       focus2d.setAttribute("aria-pressed", document.body.classList.contains("stage-focus") ? "true" : "false");
@@ -259,6 +290,12 @@
       if (ctl) ctl.toggleFocus();
     } else if (action === "lights") {
       if (ctl) ctl.toggleLights();
+    } else if (action === "chipYt" || action === "chipWeb") {
+      const input = pops[openKind] && pops[openKind].querySelector('form[data-share-action="web"] input');
+      if (input) {
+        input.placeholder = action === "chipYt" ? "https://youtube.com/watch?v=..." : "https://...";
+        input.focus();
+      }
     }
     if (window.bcdPaintShareButtons) window.bcdPaintShareButtons();
     paint();
@@ -266,16 +303,22 @@
 
   function onYoutube(event) {
     event.preventDefault();
-    const input = event.target.querySelector("input");
+    const form = event.target;
+    const input = form.querySelector("input");
     const value = input ? input.value.trim() : "";
     if (!value) {
       if (input) input.focus();
       return;
     }
     ensureScene();
-    if (window.showWallYoutube) window.showWallYoutube(value);
+    const kind = form.dataset.shareAction || "youtube";
+    if (kind === "web" && window.showWallWeb) window.showWallWeb(value);
+    else if (window.showWallWeb) window.showWallWeb(value);
+    else if (window.showWallYoutube) window.showWallYoutube(value);
     else if (window.officePlayYoutube) window.officePlayYoutube(value);
-    if (window.officeYoutubeState && window.officeYoutubeState()) input.value = "";
+    const wall = window.officeWallState ? window.officeWallState() : null;
+    const yt = window.officeYoutubeState ? window.officeYoutubeState() : null;
+    if ((wall && wall.url) || (yt && yt.videoId)) input.value = "";
     paint();
   }
 
@@ -301,6 +344,6 @@
   window.setInterval(() => {
     if (!document.body.classList.contains("stage-focus")) return;
     const now = media();
-    if (!now.anyShare && !now.youtube) setFocus2d(false);
+    if (!now.anyShare && !now.youtube && !now.web) setFocus2d(false);
   }, 1500);
 })();

@@ -4894,6 +4894,14 @@ body.density-compact .channel-log .msg-gutter-time { width: 32px; }
 .share-pop-label { margin: 0; color: var(--text-muted); font-size: 0.66rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
 .share-pop-row { display: flex; gap: 6px; }
 .share-pop-row > * { flex: 1 1 0; min-width: 0; }
+.share-pop-web { display: flex; flex-direction: column; gap: 6px; }
+.share-pop-chips { display: flex; gap: 6px; }
+.share-pop-chip {
+  flex: 0 0 auto; min-height: 28px; padding: 0 10px; border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 7px; background: rgba(255, 255, 255, 0.04); color: var(--text-soft); font: inherit;
+  font-size: 0.72rem; cursor: pointer;
+}
+.share-pop-chip:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
 .share-pop-yt { display: flex; gap: 6px; }
 .share-pop-yt input { flex: 1; min-width: 0; height: 32px; padding: 0 9px; border-radius: 7px; border: 1px solid rgba(255, 255, 255, 0.1);
   background: var(--bcd-rail); color: var(--text-primary); font-size: 0.78rem; }
