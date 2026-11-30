@@ -53,10 +53,19 @@ function destroyWallBrowser() {
 
 function clampWallBounds(bounds) {
   const box = bounds && typeof bounds === "object" ? bounds : {};
-  const x = Math.max(0, Math.round(Number(box.x) || 0));
-  const y = Math.max(0, Math.round(Number(box.y) || 0));
-  const width = Math.max(0, Math.round(Number(box.width) || 0));
-  const height = Math.max(0, Math.round(Number(box.height) || 0));
+  let x = Math.max(0, Math.round(Number(box.x) || 0));
+  let y = Math.max(0, Math.round(Number(box.y) || 0));
+  let width = Math.max(0, Math.round(Number(box.width) || 0));
+  let height = Math.max(0, Math.round(Number(box.height) || 0));
+  // 0×0 görünmez kalmasın: en az küçük bir sinema alanı.
+  if (width < 160 || height < 90) {
+    const disp = electronScreen.getPrimaryDisplay();
+    const area = (disp && disp.workAreaSize) || { width: 1280, height: 800 };
+    width = Math.max(480, Math.floor(area.width * 0.55));
+    height = Math.max(270, Math.floor(width * 9 / 16));
+    x = Math.max(40, Math.floor((area.width - width) / 2));
+    y = Math.max(40, Math.floor((area.height - height) / 2));
+  }
   return { x, y, width, height };
 }
 
