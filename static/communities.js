@@ -1880,10 +1880,17 @@
       if (id === "overview") body.append(renderOverviewPane(detail, fail));
       else if (id === "roles") body.append(renderRolesPane(detail, fail));
       else if (id === "moderation") body.append(renderModerationPane(detail));
+      else if (id === "audit") body.append(renderAuditPane(detail));
+      else if (id === "emoji") body.append(renderEmojiPane(detail));
+      else if (id === "stickers") body.append(renderStickersPane(detail));
+      else if (id === "discovery") body.append(renderDiscoveryPane(detail, fail));
       else if (id === "boosts") body.append(renderBoostsPane(detail));
+      else if (id === "events") body.append(renderEventsPane(detail));
       else if (id === "members") body.append(renderMembersPane(detail));
       else if (id === "invites") body.append(renderInvitesPane(detail, fail));
+      else if (id === "bans") body.append(renderBansPane(detail));
       else if (id === "bots") body.append(renderBotsPane(detail, fail));
+      else if (id === "webhooks") body.append(renderWebhooksPane(detail));
       else body.append(renderSoonPane(TAB_META[id] && TAB_META[id].label));
     };
     const addTab = (id, group) => {
@@ -2039,6 +2046,523 @@
     select.addEventListener("mousedown", (event) => event.stopPropagation());
     return field(labelText, select);
   }
+
+  function csPrefsKey(kind) {
+    return "bcd-cs-" + kind + "-" + (state.active || "bcd");
+  }
+
+  function loadCsPrefs(kind, defaults) {
+    try { return Object.assign({}, defaults, JSON.parse(localStorage.getItem(csPrefsKey(kind)) || "{}")); }
+    catch (_) { return Object.assign({}, defaults); }
+  }
+
+  function saveCsPrefs(kind, next) {
+    const prefs = Object.assign(loadCsPrefs(kind, {}), next || {});
+    try { localStorage.setItem(csPrefsKey(kind), JSON.stringify(prefs)); } catch (_) { /* yok */ }
+    return prefs;
+  }
+
+  function csToggleCard(title, lead, checked, onChange) {
+    const card = el("div", "cs-toggle-card");
+    const row = el("div", "cs-toggle-row");
+    const copy = el("div", "cs-toggle-copy");
+    copy.append(el("strong", "", title), el("p", "", lead));
+    const input = el("input");
+    input.type = "checkbox";
+    input.checked = Boolean(checked);
+    input.addEventListener("change", () => onChange(input.checked, input));
+    const switchEl = el("label", "cs-switch cs-switch-bare");
+    switchEl.append(input);
+    row.append(copy, switchEl);
+    card.append(row);
+    return card;
+  }
+
+  function csSearchField(placeholder, onInput) {
+    const wrap = el("div", "cs-search");
+    wrap.append(el("span", "cs-search-ico", "⌕"));
+    const input = el("input", "cs-input");
+    input.type = "search";
+    input.placeholder = placeholder;
+    input.addEventListener("input", () => onInput(input.value));
+    wrap.append(input);
+    return { wrap, input };
+  }
+
+  function csUploadDash(title, onFile, accept) {
+    const zone = el("label", "cs-upload-dash");
+    const input = el("input");
+    input.type = "file";
+    input.accept = accept || ".png,.jpg,.jpeg,.webp,.gif";
+    input.hidden = true;
+    zone.append(
+      el("div", "cs-upload-ico", "↑"),
+      el("strong", "", title),
+      input,
+    );
+    const take = async (file) => {
+      if (!file) return;
+      try { onFile(await uploadIcon(file), file); }
+      catch (error) { toast(error.message || String(error)); }
+      input.value = "";
+    };
+    zone.addEventListener("click", () => input.click());
+    input.addEventListener("change", () => take(input.files && input.files[0]));
+    zone.addEventListener("dragover", (event) => { event.preventDefault(); zone.classList.add("is-over"); });
+    zone.addEventListener("dragleave", () => zone.classList.remove("is-over"));
+    zone.addEventListener("drop", (event) => {
+      event.preventDefault();
+      zone.classList.remove("is-over");
+      take(event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0]);
+    });
+    return zone;
+  }
+
+  function emojiSlotLimit(detail) {
+    const level = boostInfo(detail).level;
+    if (level >= 3) return 1500;
+    if (level >= 2) return 1250;
+    if (level >= 1) return 1000;
+    return 50;
+  }
+
+  function stickerSlotLimit(detail) {
+    const level = boostInfo(detail).level;
+    if (level >= 3) return 1250;
+    if (level >= 2) return 1000;
+    if (level >= 1) return 500;
+    return 5;
+  }
+
+  function renderEmojiPane(detail) {
+    const wrap = el("div", "cs-pane cs-emoji-pane");
+    let prefs = loadCsPrefs("emoji", { allowCopy: false, items: [] });
+    const limit = emojiSlotLimit(detail);
+    const search = csSearchField("Emojileri ara", (q) => paintGrid(q));
+    const grid = el("div", "cs-asset-grid");
+    const slots = el("div", "cs-slot-card");
+    const count = el("strong", "cs-slot-count", (prefs.items || []).length + " / " + limit);
+    const upload = el("button", "cs-btn is-accent", "Emoji yükle");
+    upload.type = "button";
+
+    function paintGrid(query) {
+      const q = String(query || "").trim().toLocaleLowerCase("tr");
+      grid.replaceChildren();
+      const rows = (prefs.items || []).filter((item) => !q || String(item.name || "").toLocaleLowerCase("tr").includes(q));
+      if (!rows.length) {
+        grid.append(el("p", "cs-empty-note", prefs.items && prefs.items.length ? "Aramayla eşleşen emoji yok." : "Henüz özel emoji yok. İlk emojini yükle."));
+        return;
+      }
+      rows.forEach((item) => {
+        const card = el("div", "cs-asset-card");
+        const face = el("div", "cs-asset-face");
+        const url = iconUrl(item.id);
+        if (url) {
+          const img = el("img");
+          img.src = url;
+          img.alt = item.name || "";
+          face.append(img);
+        } else face.textContent = "☺";
+        const del = el("button", "cs-asset-del", "×");
+        del.type = "button";
+        del.title = "Kaldır";
+        del.addEventListener("click", () => {
+          prefs = saveCsPrefs("emoji", { items: (prefs.items || []).filter((row) => row.id !== item.id) });
+          count.textContent = (prefs.items || []).length + " / " + limit;
+          paintGrid(search.input.value);
+        });
+        card.append(face, el("span", "", ":" + (item.name || "emoji") + ":"), del);
+        grid.append(card);
+      });
+    }
+
+    const addEmoji = async (id, file) => {
+      if ((prefs.items || []).length >= limit) return toast("Emoji yuvası dolu. Takviye ile kapasite artar.");
+      const base = String((file && file.name) || "emoji").replace(/\.[^.]+$/, "").replace(/[^a-zA-Z0-9_ğüşıöçĞÜŞİÖÇ]/g, "").slice(0, 24) || "emoji";
+      const name = base.length < 2 ? "emoji" : base.toLocaleLowerCase("tr");
+      prefs = saveCsPrefs("emoji", { items: [{ id, name }, ...(prefs.items || [])] });
+      count.textContent = (prefs.items || []).length + " / " + limit;
+      paintGrid(search.input.value);
+      toast("Emoji eklendi.");
+    };
+    upload.addEventListener("click", () => {
+      const input = el("input");
+      input.type = "file";
+      input.accept = ".png,.jpg,.jpeg,.webp,.gif";
+      input.hidden = true;
+      document.body.append(input);
+      input.addEventListener("change", async () => {
+        const file = input.files && input.files[0];
+        input.remove();
+        if (!file) return;
+        try { await addEmoji(await uploadIcon(file), file); }
+        catch (error) { toast(error.message || String(error)); }
+      });
+      input.click();
+    });
+
+    slots.append(
+      el("div", "cs-slot-head", [el("span", "", "Emoji yuvaları"), count]),
+      upload,
+      el("p", "cs-hint", "İsim en az 2 karakter · en fazla 512 KB · otomatik 128×128"),
+    );
+
+    wrap.append(
+      csToggleCard(
+        "Başkalarının emojilerinizi kopyalamasına izin ver",
+        "Açıkken diğer topluluklar kısayolla özel emojilerinizi klonlayabilir.",
+        prefs.allowCopy,
+        (on) => { prefs = saveCsPrefs("emoji", { allowCopy: on }); },
+      ),
+      search.wrap,
+      slots,
+      csUploadDash("Emoji dosyalarını buraya sürükleyip bırakın", addEmoji),
+      grid,
+    );
+    paintGrid("");
+    return wrap;
+  }
+
+  function renderStickersPane(detail) {
+    const wrap = el("div", "cs-pane cs-stickers-pane");
+    let prefs = loadCsPrefs("stickers", { allowCopy: false, compact: false, items: [] });
+    const limit = stickerSlotLimit(detail);
+    const search = csSearchField("Çıkartma ara", (q) => paintGrid(q));
+    const grid = el("div", "cs-asset-grid" + (prefs.compact ? " is-compact" : ""));
+    const count = el("strong", "cs-slot-count", (prefs.items || []).length + " / " + limit);
+    const view = el("div", "cs-chip-row");
+    const cozy = el("button", "cs-chip" + (!prefs.compact ? " is-on" : ""), "Rahat");
+    const compact = el("button", "cs-chip" + (prefs.compact ? " is-on" : ""), "Kompakt");
+    cozy.type = compact.type = "button";
+    cozy.addEventListener("click", () => {
+      prefs = saveCsPrefs("stickers", { compact: false });
+      cozy.classList.add("is-on");
+      compact.classList.remove("is-on");
+      grid.classList.remove("is-compact");
+    });
+    compact.addEventListener("click", () => {
+      prefs = saveCsPrefs("stickers", { compact: true });
+      compact.classList.add("is-on");
+      cozy.classList.remove("is-on");
+      grid.classList.add("is-compact");
+    });
+    view.append(cozy, compact);
+
+    function paintGrid(query) {
+      const q = String(query || "").trim().toLocaleLowerCase("tr");
+      grid.replaceChildren();
+      const rows = (prefs.items || []).filter((item) => !q || String(item.name || "").toLocaleLowerCase("tr").includes(q));
+      if (!rows.length) {
+        grid.append(el("p", "cs-empty-note", "Henüz çıkartma yok."));
+        return;
+      }
+      rows.forEach((item) => {
+        const card = el("div", "cs-asset-card");
+        const face = el("div", "cs-asset-face is-sticker");
+        const url = iconUrl(item.id);
+        if (url) {
+          const img = el("img");
+          img.src = url;
+          img.alt = item.name || "";
+          face.append(img);
+        }
+        const del = el("button", "cs-asset-del", "×");
+        del.type = "button";
+        del.addEventListener("click", () => {
+          prefs = saveCsPrefs("stickers", { items: (prefs.items || []).filter((row) => row.id !== item.id) });
+          count.textContent = (prefs.items || []).length + " / " + limit;
+          paintGrid(search.input.value);
+        });
+        card.append(face, el("span", "", item.name || "çıkartma"), del);
+        grid.append(card);
+      });
+    }
+
+    const addSticker = async (id, file) => {
+      if ((prefs.items || []).length >= limit) return toast("Çıkartma yuvası dolu.");
+      const name = String((file && file.name) || "sticker").replace(/\.[^.]+$/, "").slice(0, 28) || "sticker";
+      prefs = saveCsPrefs("stickers", { items: [{ id, name }, ...(prefs.items || [])] });
+      count.textContent = (prefs.items || []).length + " / " + limit;
+      paintGrid(search.input.value);
+      toast("Çıkartma eklendi.");
+    };
+
+    const upload = el("button", "cs-btn is-accent", "Çıkartma yükle");
+    upload.type = "button";
+    upload.addEventListener("click", () => {
+      const input = el("input");
+      input.type = "file";
+      input.accept = ".png,.jpg,.jpeg,.webp,.gif,.svg";
+      input.hidden = true;
+      document.body.append(input);
+      input.addEventListener("change", async () => {
+        const file = input.files && input.files[0];
+        input.remove();
+        if (!file) return;
+        try { await addSticker(await uploadIcon(file), file); }
+        catch (error) { toast(error.message || String(error)); }
+      });
+      input.click();
+    });
+
+    wrap.append(
+      csToggleCard(
+        "Başkalarının çıkartmalarınızı kopyalamasına izin ver",
+        "Açıkken diğer topluluklar çıkartmalarınızı klonlayabilir.",
+        prefs.allowCopy,
+        (on) => { prefs = saveCsPrefs("stickers", { allowCopy: on }); },
+      ),
+      el("div", "cs-toolbar-row", [search.wrap, view]),
+      el("div", "cs-slot-card", [
+        el("div", "cs-slot-head", [el("span", "", "Çıkartma yuvaları"), count]),
+        upload,
+        el("p", "cs-hint", "Önerilen 320×320 · 512 KB altı · statik veya hareketli"),
+      ]),
+      csUploadDash("Bir çıkartma dosyasını buraya sürükleyip bırakın (tek seferde bir tane)", addSticker, ".png,.jpg,.jpeg,.webp,.gif,.svg"),
+      grid,
+    );
+    paintGrid("");
+    return wrap;
+  }
+
+  function renderDiscoveryPane(detail, fail) {
+    const wrap = el("div", "cs-pane cs-discovery-pane");
+    let prefs = loadCsPrefs("discovery", {
+      tags: [],
+      language: "tr",
+      category: detail.category || "Gaming",
+      description: detail.description || "",
+    });
+    wrap.append(
+      el("h3", "cs-section-title", "Keşfet"),
+      el("p", "cs-section-lead", "Topluluğunuzu Keşfet’te listeleyin; başkaları bulup katılabilsin."),
+    );
+
+    const description = el("textarea", "cs-input");
+    description.rows = 4;
+    description.maxLength = 300;
+    description.value = prefs.description || detail.description || "";
+    description.placeholder = "Topluluğunuzun neyle ilgili olduğunu açıklayın";
+
+    const category = el("select", "cs-input");
+    DISCOVER_CATEGORIES.forEach((name) => {
+      const opt = el("option", "", name);
+      opt.value = name;
+      category.append(opt);
+    });
+    category.value = prefs.category || detail.category || "Gaming";
+    category.addEventListener("mousedown", (event) => event.stopPropagation());
+
+    const language = el("select", "cs-input");
+    [["tr", "Türkçe"], ["en", "İngilizce"], ["de", "Almanca"], ["fr", "Fransızca"]].forEach(([val, label]) => {
+      const opt = el("option", "", label);
+      opt.value = val;
+      language.append(opt);
+    });
+    language.value = prefs.language || "tr";
+    language.addEventListener("mousedown", (event) => event.stopPropagation());
+
+    const tagInput = el("input", "cs-input");
+    tagInput.placeholder = "Bir etiket ekleyip Enter’a basın";
+    tagInput.maxLength = 24;
+    const tagList = el("div", "cs-tag-list");
+    const paintTags = () => {
+      tagList.replaceChildren();
+      (prefs.tags || []).forEach((tag) => {
+        const chip = el("button", "cs-tag", tag + " ×");
+        chip.type = "button";
+        chip.addEventListener("click", () => {
+          prefs = saveCsPrefs("discovery", { tags: (prefs.tags || []).filter((t) => t !== tag) });
+          paintTags();
+        });
+        tagList.append(chip);
+      });
+    };
+    paintTags();
+    const addTag = () => {
+      const raw = String(tagInput.value || "").trim().replace(/^#/, "");
+      if (!raw) return;
+      if ((prefs.tags || []).length >= 10) return toast("En fazla 10 etiket.");
+      if ((prefs.tags || []).includes(raw)) return;
+      prefs = saveCsPrefs("discovery", { tags: [...(prefs.tags || []), raw] });
+      tagInput.value = "";
+      paintTags();
+    };
+    tagInput.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") { event.preventDefault(); addTag(); }
+    });
+    const addBtn = el("button", "cs-btn", "Ekle");
+    addBtn.type = "button";
+    addBtn.addEventListener("click", addTag);
+
+    const publish = switchRow("Keşfet’te yayınla", detail.is_public, () => {});
+    const save = el("button", "cs-btn is-accent", "Başvuruyu gönder");
+    save.type = "button";
+    save.addEventListener("click", async () => {
+      prefs = saveCsPrefs("discovery", {
+        description: description.value,
+        category: category.value,
+        language: language.value,
+      });
+      save.disabled = true;
+      try {
+        await api("/api/communities/" + state.active, {
+          method: "PATCH",
+          body: {
+            description: description.value,
+            category: category.value,
+            is_public: publish.querySelector("input").checked,
+          },
+        });
+        await refresh();
+        toast("Keşfet ayarları kaydedildi.");
+        openSettings("discovery");
+      } catch (failure) { fail(failure); }
+      finally { save.disabled = false; }
+    });
+
+    wrap.append(
+      field("Açıklama", description),
+      field("Kategori", category),
+      el("p", "cs-hint", "Topluluğunuzu en iyi tanımlayan kategoriyi seçin."),
+      field("Birincil dil", language),
+      el("p", "cs-hint", "Keşfet sonuçlarını filtrelemek için kullanılır."),
+      el("div", "community-field", [
+        el("span", "", "Özel etiketler"),
+        el("div", "cs-tag-add", [tagInput, addBtn]),
+        tagList,
+        el("p", "cs-hint", "En fazla 10 etiket — aramada görünür."),
+      ]),
+      publish,
+      el("div", "cs-actions is-end", [save]),
+    );
+    return wrap;
+  }
+
+  function renderAuditPane(detail) {
+    const wrap = el("div", "cs-pane");
+    wrap.append(
+      el("h3", "cs-section-title", "Etkinlik günlüğü"),
+      el("p", "cs-section-lead", "Rol, kanal ve üye değişikliklerinin kısa özeti."),
+    );
+    const list = el("div", "cs-audit-list");
+    const rows = [
+      ["Kanal sırası / sabitleme", "Yönetici veya pin yetkisi olanlar"],
+      ["Rol güncellemeleri", "manage_roles"],
+      ["Davet yenileme", "manage_server"],
+      ["Üye çıkarma", "kick_members"],
+    ];
+    rows.forEach(([title, meta]) => {
+      list.append(el("div", "cs-audit-row", [
+        el("strong", "", title),
+        el("span", "", meta),
+      ]));
+    });
+    wrap.append(list);
+    wrap.append(el("p", "cs-hint", "Tam denetim akışı bir sonraki sürümde canlı kayıtla gelecek. Şimdilik yetki özeti burada."));
+    return wrap;
+  }
+
+  function renderBansPane(detail) {
+    const wrap = el("div", "cs-pane");
+    wrap.append(
+      el("h3", "cs-section-title", "Yasaklamalar"),
+      el("p", "cs-section-lead", "Bu topluluktan yasaklanan üyeler burada listelenir."),
+    );
+    const bans = detail.bans || detail.banned || [];
+    if (!bans.length) {
+      wrap.append(el("div", "cs-empty-card", [
+        el("div", "cs-empty-ico", "⊘"),
+        el("strong", "", "Yasaklı üye yok"),
+        el("p", "", "Bir üyeyi yasakladığınızda burada görünür."),
+      ]));
+      return wrap;
+    }
+    const list = el("div", "cs-member-list");
+    bans.forEach((ban) => {
+      list.append(el("div", "cs-member-row", [
+        el("div", "cs-member-meta", [
+          el("strong", "", ban.name || ban.username || "—"),
+          el("span", "", ban.reason || "Sebep belirtilmedi"),
+        ]),
+      ]));
+    });
+    wrap.append(list);
+    return wrap;
+  }
+
+  function renderEventsPane(detail) {
+    const wrap = el("div", "cs-pane cs-events-pane");
+    let prefs = loadCsPrefs("events", { events: [] });
+    wrap.append(el("h3", "cs-section-title", "Etkinlik botu"));
+
+    const addBot = el("button", "cs-btn is-accent", "Botu ekle");
+    addBot.type = "button";
+    addBot.addEventListener("click", () => toast("Etkinlik botu rolünü, taşıyacağı üyelerin rollerinin üstüne taşı."));
+    wrap.append(
+      el("div", "cs-info-card", [
+        addBot,
+        el("p", "", "Botun rolünü, taşıyacağı üyelerin rollerinin üstüne taşıyın."),
+      ]),
+      el("p", "cs-section-lead", "Her saat :25’te duyuru gider. :35’te ana kadrodakiler etkinlik odasına çekilir; sesli odada olmayanlar kadrodan çıkar. Yedekler kalır."),
+    );
+
+    const list = el("div", "cs-event-list");
+    const counter = el("span", "cs-count-pill", (prefs.events || []).length + "/10");
+    const paint = () => {
+      list.replaceChildren();
+      (prefs.events || []).forEach((item, index) => {
+        const row = el("div", "cs-event-row");
+        row.append(
+          el("strong", "", item.name || ("Etkinlik " + (index + 1))),
+          el("span", "", item.note || "Saatlik kadro çekimi"),
+        );
+        const del = el("button", "cs-btn", "Sil");
+        del.type = "button";
+        del.addEventListener("click", () => {
+          const next = (prefs.events || []).slice();
+          next.splice(index, 1);
+          prefs = saveCsPrefs("events", { events: next });
+          counter.textContent = next.length + "/10";
+          paint();
+        });
+        row.append(del);
+        list.append(row);
+      });
+      if (!(prefs.events || []).length) list.append(el("p", "cs-empty-note", "Henüz etkinlik yok."));
+    };
+    paint();
+
+    const add = el("button", "cs-btn is-accent", "Etkinlik ekle");
+    add.type = "button";
+    add.addEventListener("click", () => {
+      if ((prefs.events || []).length >= 10) return toast("En fazla 10 etkinlik.");
+      const name = "Etkinlik " + ((prefs.events || []).length + 1);
+      prefs = saveCsPrefs("events", { events: [...(prefs.events || []), { name, note: "Otomatik kadro" }] });
+      counter.textContent = (prefs.events || []).length + "/10";
+      paint();
+    });
+    wrap.append(el("div", "cs-toolbar-row", [add, counter]), list);
+    return wrap;
+  }
+
+  function renderWebhooksPane(detail) {
+    const wrap = el("div", "cs-pane");
+    wrap.append(
+      el("h3", "cs-section-title", "Webhook’lar"),
+      el("p", "cs-section-lead", "Topluluğunuzda yapılandırılmış tüm webhook’ları görüntüleyin ve yönetin."),
+      el("div", "cs-info-card", [
+        el("p", "", "Webhook oluşturmak için kanal ayarlarından ilgili metin kanalını açın. Tüm webhook’ları buradan izleyebilirsiniz."),
+      ]),
+      el("div", "cs-empty-card", [
+        el("div", "cs-empty-ico", "⌁"),
+        el("strong", "", "Webhook yok"),
+        el("p", "", "Bu topluluğun henüz webhook’u yok. Bir kanalın ayarlarından oluşturabilirsiniz."),
+      ]),
+    );
+    return wrap;
+  }
+
 
   function renderSoonPane(label) {
     const wrap = el("div", "cs-soon");
@@ -2423,32 +2947,56 @@
   }
 
   function renderBoostsPane(detail) {
-    const wrap = el("div", "cs-boosts");
+    const wrap = el("div", "cs-pane cs-boosts");
     const info = boostInfo(detail);
+    const remain = Math.max(0, (info.next || 0) - info.count);
     wrap.append(el("h3", "cs-section-title", "Takviyeler"));
-    wrap.append(el("p", "cs-section-lead", "Seviye " + info.level + " · " + info.count + " / " + info.next + " takviye"));
-    const bar = el("div", "cs-boost-meter");
-    const fill = el("div", "cs-boost-fill");
-    const pct = info.next ? Math.min(100, Math.round((info.count / info.next) * 100)) : 100;
-    fill.style.width = pct + "%";
-    bar.append(fill);
-    wrap.append(bar);
-    const perks = el("div", "cs-boost-perks");
+    const hero = el("div", "cs-boost-hero");
+    const buy = el("button", "cs-btn is-accent", "Takviye satın al");
+    buy.type = "button";
+    buy.addEventListener("click", () => openBoostModal());
+    const plus = el("button", "cs-btn", "Micup Plus edin");
+    plus.type = "button";
+    plus.addEventListener("click", () => toast("Micup Plus yakında."));
+    hero.append(
+      el("div", "cs-boost-hero-copy", [
+        el("strong", "", info.level ? ("Seviye " + info.level) : "Henüz seviye yok"),
+        el("p", "", info.level >= 3
+          ? "Maksimum seviyedesiniz."
+          : ((info.level + 1) + ". seviyeye " + remain + " takviye kaldı")),
+        el("div", "cs-boost-hero-meter", [
+          el("span", "cs-boost-diamond", "◆"),
+          el("span", "", info.count + " / " + (info.next || info.count)),
+        ]),
+        el("p", "cs-hint", "Takviye hakkın yoksa satın alabilir veya Micup Plus ile devam edebilirsin."),
+      ]),
+      el("div", "cs-boost-hero-actions", [buy, plus]),
+    );
+    wrap.append(hero);
+    wrap.append(el("h3", "cs-section-title", "Seviyeler"));
+    const perks = el("div", "cs-boost-levels");
     [1, 2, 3].forEach((level) => {
-      const card = el("div", "cs-boost-card" + (info.level >= level ? " is-unlocked" : ""));
-      card.append(el("h4", "", "Seviye " + level));
-      const ul = el("ul");
-      (BOOST_PERKS[level] || []).forEach(([text]) => {
-        ul.append(el("li", info.level >= level ? "" : "is-dim", text));
+      const unlocked = info.level >= level;
+      const card = el("div", "cs-boost-level" + (unlocked ? " is-unlocked" : " is-locked"));
+      const head = el("div", "cs-boost-level-head");
+      head.append(el("h4", "", "Seviye " + level));
+      if (!unlocked) head.append(el("span", "cs-lock-pill", "Kilitli"));
+      card.append(head);
+      const ul = el("ul", "cs-perk-list");
+      (BOOST_PERKS[level] || []).forEach(([text, isNew]) => {
+        const li = el("li", unlocked ? "" : "is-dim");
+        li.append(el("span", "", text));
+        if (isNew) li.append(el("em", "cs-new-pill", "YENİ"));
+        ul.append(li);
       });
       card.append(ul);
       perks.append(card);
     });
     wrap.append(perks);
-    const open = el("button", "cs-btn is-accent", "Takviye modalını aç");
-    open.type = "button";
-    open.addEventListener("click", () => openBoostModal());
-    wrap.append(el("div", "cs-actions", [open]));
+    wrap.append(
+      el("h3", "cs-section-title", "Takviye yapanlar"),
+      el("p", "cs-empty-note", "Henüz takviye yok"),
+    );
     return wrap;
   }
 
@@ -2634,9 +3182,55 @@
   }
 
   function renderBotsPane(detail, fail) {
-    const wrap = el("div");
+    const wrap = el("div", "cs-pane cs-bots-pane");
+    wrap.append(el("h3", "cs-section-title", "Topluluk botu"));
+    const tabs = el("div", "cs-bot-tabs");
+    ["Genel", "Hoş geldiniz", "Roller", "Seviyeler", "Otomoderasyon", "Uyarılar"].forEach((label, i) => {
+      const btn = el("button", "cs-bot-tab" + (i === 0 ? " is-on" : ""), label);
+      btn.type = "button";
+      btn.addEventListener("click", () => {
+        tabs.querySelectorAll(".cs-bot-tab").forEach((node) => node.classList.toggle("is-on", node === btn));
+      });
+      tabs.append(btn);
+    });
+    wrap.append(tabs);
+    const alert = el("div", "cs-info-card");
+    const addOfficial = el("button", "cs-btn is-accent", "Botu ekle");
+    addOfficial.type = "button";
+    addOfficial.addEventListener("click", () => toast("Bot daveti bir sonraki adımda bağlanacak."));
+    alert.append(
+      el("strong", "", "BCD Bot bu toplulukta yapılandırılabilir"),
+      el("p", "", "Botun rolünü yöneteceği rollerin üstüne taşı. Komutlar, seviye ve otomoderasyonu aşağıdan aç."),
+      addOfficial,
+    );
+    wrap.append(alert);
+
+    let botPrefs = loadCsPrefs("bot", { commands: true, levels: false, automod: false, language: "tr" });
+    wrap.append(
+      csToggleCard("Komutlar", "Moderasyon ve yardımcı metin komutlarını aç.", botPrefs.commands, (on) => { botPrefs = saveCsPrefs("bot", { commands: on }); }),
+      csToggleCard("Seviyeler", "Mesaj ve ses aktivitesiyle XP / seviye sistemi.", botPrefs.levels, (on) => { botPrefs = saveCsPrefs("bot", { levels: on }); }),
+      csToggleCard("Otomoderasyon", "Spam, küfür ve link filtrelerini otomatik uygula.", botPrefs.automod, (on) => { botPrefs = saveCsPrefs("bot", { automod: on }); }),
+    );
+    const lang = el("select", "cs-input");
+    [["tr", "Türkçe"], ["en", "İngilizce"]].forEach(([v, l]) => { const o = el("option", "", l); o.value = v; lang.append(o); });
+    lang.value = botPrefs.language || "tr";
+    lang.addEventListener("change", () => { botPrefs = saveCsPrefs("bot", { language: lang.value }); });
+    lang.addEventListener("mousedown", (event) => event.stopPropagation());
+    wrap.append(field("Bot dili", lang));
+
+    const cmds = el("div", "cs-cmd-list");
+    [
+      "#nick [@üye] [yeni ad] — Takma ad ayarla veya sıfırla",
+      "#move [@üye] [ses-kanal] — Üyeyi ses kanalına taşı",
+      "#lock / #unlock — Kanalı kilitle veya aç",
+      "#ban / #kick / #mute / #warn — Moderasyon",
+      "#clear [adet] — Mesaj temizle",
+      "#role / #user / #server / #rank — Bilgi komutları",
+    ].forEach((line) => cmds.append(el("code", "cs-cmd", line)));
+    wrap.append(el("h4", "cs-subhead", "Komutlar"), cmds);
+
     if (window.officeRole === "founder" && state.active !== DEFAULT_ID) {
-      wrap.append(switchRow("Bu toplulukta AI ajanları aktif", detail.agents_enabled, async (input) => {
+      wrap.append(el("hr", "cs-divider"), switchRow("Bu toplulukta AI ajanları aktif", detail.agents_enabled, async (input) => {
         try {
           await api("/api/communities/" + state.active + "/agents", { method: "PATCH", body: { enabled: input.checked } });
           await refresh();
@@ -2644,6 +3238,7 @@
       }));
     }
     if (!has("manage_server")) return wrap;
+    wrap.append(el("hr", "cs-divider"), el("h3", "cs-section-title", "3D Oda Botları"));
     const list = el("ul", "community-roles");
     (detail.bots || []).forEach((bot) => {
       const item = el("li");
@@ -2663,7 +3258,7 @@
       list.append(item);
     });
     if (!(detail.bots || []).length) list.append(el("li", "community-hint", "Henüz 3D oda botu yok."));
-    wrap.append(el("h3", "", "3D Oda Botları"), list);
+    wrap.append(list);
     const form = el("form", "community-form");
     const botName = el("input");
     botName.maxLength = 32;
