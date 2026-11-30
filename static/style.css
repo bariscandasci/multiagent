@@ -4949,17 +4949,21 @@ body[data-view="feed"] .discover-pane,
 .feed-empty { color: var(--feed-muted); text-align: center; padding: 2.5rem 1rem; }
 .feed-card {
   padding: 1.05rem 0.15rem 0.95rem; border-radius: 0;
-  background: transparent;
+  background: transparent !important;
   border: 0;
   border-bottom: 1px solid var(--feed-line);
-  box-shadow: none;
-  transition: background 0.14s ease;
+  box-shadow: none !important;
+  outline: none;
+  transform: none !important;
 }
-.feed-card:hover {
+.feed-card:hover,
+.feed-card:focus,
+.feed-card:focus-within {
+  background: transparent !important;
   border-color: var(--feed-line);
-  background: color-mix(in srgb, var(--feed-purple) 5%, transparent);
-  transform: none;
-  box-shadow: none;
+  box-shadow: none !important;
+  outline: none;
+  transform: none !important;
 }
 .feed-card:last-child { border-bottom: 0; }
 .feed-card-head { display: flex; align-items: center; gap: 0.55rem; margin-bottom: 0.55rem; }
