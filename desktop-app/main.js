@@ -743,8 +743,34 @@ function createWindow(options) {
     if (activeGame) broadcastActivity(activeGame);
     else scanGames(true);
   });
+  // Ağ / DNS / sunucu hatasında simsiyah ekran yerine yerel offline.html.
+  mainWindow.webContents.on("did-fail-load", (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+    if (!isMainFrame || !mainWindow || mainWindow.isDestroyed()) return;
+    // -3 = ERR_ABORTED (yönlendirme); yok say.
+    if (errorCode === -3) return;
+    const current = String(mainWindow.webContents.getURL() || "");
+    if (current.includes("offline.html")) return;
+    const failed = String(validatedURL || START_URL);
+    showOfflinePage(failed);
+  });
   mainWindow.loadURL(START_URL);
   return mainWindow;
+}
+
+function offlinePageUrl(targetUrl) {
+  const file = path.join(__dirname, "offline.html");
+  const target = encodeURIComponent(String(targetUrl || START_URL));
+  return `file://${file.replace(/\\/g, "/")}?target=${target}`;
+}
+
+function showOfflinePage(targetUrl) {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const dest = offlinePageUrl(targetUrl || START_URL);
+  mainWindow.loadURL(dest).catch(() => {});
+  if (!mainWindow.isVisible()) {
+    try { mainWindow.show(); } catch (_) { /* yok */ }
+  }
+  closeSplash();
 }
 
 function openMain() {

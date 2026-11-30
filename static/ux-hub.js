@@ -59,16 +59,25 @@
   function setOffline(on, reason) {
     const layer = ensureOffline();
     const next = Boolean(on);
-    if (next === offlineShown) return;
+    if (next === offlineShown && layer.classList.contains("is-on") === next) return;
     offlineShown = next;
     layer.hidden = !next;
     layer.classList.toggle("is-on", next);
     document.body.classList.toggle("is-offline", next);
+    // Web: mevcut arayüzü bozmadan cam kart; arka plan yarı saydam kalır.
     if (!next) {
       failStreak = 0;
       window.dispatchEvent(new CustomEvent("bcd:connection-restored", { detail: { reason: reason || "online" } }));
     }
   }
+
+  // index.html'deki #offline-retry (ensureOffline dinamik oluşturmasa bile)
+  document.addEventListener("click", (event) => {
+    if (event.target && event.target.id === "offline-retry") {
+      window.dispatchEvent(new CustomEvent("bcd:force-reconnect"));
+      pingHealth(true);
+    }
+  });
 
   function pingHealth(force) {
     return fetch("/api/health", { credentials: "same-origin", cache: "no-store" })

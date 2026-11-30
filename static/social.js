@@ -719,26 +719,34 @@
     const friendsHost = document.getElementById("dm-home-friends");
     const activityHost = document.getElementById("dm-home-activity-list");
     if (!root || !friendsHost || root.hidden) return;
+    const query = String((document.getElementById("dm-home-query") || {}).value || "").trim().toLocaleLowerCase("tr");
     const online = state.friends.filter((person) => {
       const status = String(person.status || person.presence || "").toLowerCase();
-      return status === "online" || status === "idle" || status === "dnd" || person.online === true;
+      return status === "online" || status === "idle" || status === "dnd" || status === "busy" || person.online === true;
     });
-    const pool = dmHomeTab === "online" ? online
+    let pool = dmHomeTab === "online" ? online
       : dmHomeTab === "all" ? state.friends
       : dmHomeTab === "pending" ? state.incoming
       : [];
+    if (query) {
+      pool = pool.filter((person) => (person.name + " " + person.username).toLocaleLowerCase("tr").includes(query));
+    }
     friendsHost.replaceChildren();
     if (dmHomeTab === "add") {
       const card = el("div", "dm-friend-card");
-      card.innerHTML = "<div class='dm-friend-meta'><strong>Arkadaş ekle</strong><span>Soldaki paneldan kullanıcı adı yazarak istek gönder.</span></div>";
+      const meta = el("div", "dm-friend-meta");
+      meta.append(el("strong", "", "Arkadaş ekle"), el("span", "", "Soldaki panelden kullanıcı adı yazarak istek gönder."));
       friendsHost.append(card);
+      card.append(meta);
     } else if (!pool.length) {
-      friendsHost.append(el("div", "dm-friend-card", [
-        el("div", "dm-friend-meta", [
-          el("strong", "", dmHomeTab === "pending" ? "Bekleyen istek yok" : "Burada kimse yok"),
-          el("span", "", "Arkadaş ekleyerek sohbete başlayabilirsin."),
-        ]),
-      ]));
+      const card = el("div", "dm-friend-card");
+      const meta = el("div", "dm-friend-meta");
+      meta.append(
+        el("strong", "", dmHomeTab === "pending" ? "Bekleyen istek yok" : (query ? "Eşleşen arkadaş yok" : "Burada kimse yok")),
+        el("span", "", "Arkadaş ekleyerek sohbete başlayabilirsin."),
+      );
+      card.append(meta);
+      friendsHost.append(card);
     } else {
       pool.forEach((person) => {
         const card = el("div", "dm-friend-card");
@@ -748,20 +756,31 @@
         meta.append(el("strong", "", person.name || person.username));
         const where = person.voice_channel || person.activity || person.game;
         meta.append(el("span", "", where
-          ? ("Şu an " + where + (String(where).includes("#") ? "" : " · canlı"))
+          ? ("Şu an " + (String(where).startsWith("#") ? where : ("#" + where)))
           : label));
         const actions = el("div", "dm-friend-actions");
         if (dmHomeTab === "pending") {
-          actions.append(
-            actionButton("Kabul", "Kabul et", () => act("/api/social/requests/" + encodeURIComponent(person.username) + "/accept", "POST", person.name + " artık arkadaşın.")),
-            actionButton("Reddet", "Reddet", () => act("/api/social/requests/" + encodeURIComponent(person.username), "DELETE", "İstek reddedildi."), true),
-          );
+          const accept = el("button", "is-text", "Kabul");
+          accept.type = "button";
+          accept.title = "Kabul et";
+          accept.addEventListener("click", () => act("/api/social/requests/" + encodeURIComponent(person.username) + "/accept", "POST", person.name + " artık arkadaşın."));
+          const deny = el("button", "is-text", "Reddet");
+          deny.type = "button";
+          deny.title = "Reddet";
+          deny.addEventListener("click", () => act("/api/social/requests/" + encodeURIComponent(person.username), "DELETE", "İstek reddedildi."));
+          actions.append(accept, deny);
         } else {
-          const msg = el("button", "", "Mesaj Gönder");
+          const msg = el("button", "");
           msg.type = "button";
+          msg.dataset.act = "msg";
+          msg.title = "Mesaj Gönder";
+          msg.setAttribute("aria-label", "Mesaj Gönder");
           msg.addEventListener("click", () => openChat(person.username));
-          const call = el("button", "is-voice", "Sesli Ara");
+          const call = el("button", "is-voice");
           call.type = "button";
+          call.dataset.act = "call";
+          call.title = "Sesli Ara";
+          call.setAttribute("aria-label", "Sesli Ara");
           call.addEventListener("click", () => {
             openChat(person.username);
             const btn = document.getElementById("dm-call");
@@ -778,13 +797,13 @@
       const activities = [];
       state.friends.forEach((person) => {
         if (person.game) activities.push({ name: person.name, text: "Oyun · " + person.game });
-        else if (person.voice_channel) activities.push({ name: person.name, text: "Sesli · " + person.voice_channel });
+        else if (person.voice_channel) activities.push({ name: person.name, text: "Sesli · #" + String(person.voice_channel).replace(/^#/, "") });
         else if (person.office) activities.push({ name: person.name, text: "3D Ofis" });
         else if (person.music) activities.push({ name: person.name, text: "Müzik · " + person.music });
       });
       if (!activities.length) {
         activities.push({ name: "BCD Ofis", text: "3D Ofis · odaya girilebilir" });
-        activities.push({ name: "Müzik", text: "Müzik Botu ile çalma listesi aç" });
+        activities.push({ name: "Müzik Botu", text: "Çalma listesi & birlikte dinle" });
       }
       activities.slice(0, 8).forEach((item) => {
         const card = el("div", "dm-activity-card");
@@ -804,6 +823,9 @@
       const input = document.getElementById("friend-name");
       if (input) input.focus();
     }
+  });
+  document.addEventListener("input", (event) => {
+    if (event.target && event.target.id === "dm-home-query") paintDmHome();
   });
 
   // ---- Üst bar ve sağ profil paneli ----

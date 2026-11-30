@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BCD Ofis — Bağlantı Yok</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; min-height: 100%; height: 100%;
+      font-family: "Segoe UI", system-ui, sans-serif;
+      background: radial-gradient(1200px 600px at 20% -10%, #1a2240 0%, transparent 55%),
+                  radial-gradient(900px 500px at 100% 100%, #2a1540 0%, transparent 50%),
+                  #0b0d11;
+      color: #f2f3f5;
+      display: grid; place-items: center;
+      -webkit-app-region: drag;
+    }
+    .card {
+      width: min(420px, calc(100vw - 2rem));
+      padding: 2rem 1.6rem 1.5rem;
+      border-radius: 20px;
+      background: rgba(24, 27, 36, 0.82);
+      border: 1px solid rgba(255,255,255,0.08);
+      box-shadow: 0 28px 70px rgba(0,0,0,0.45);
+      text-align: center;
+      backdrop-filter: blur(14px);
+      -webkit-app-region: no-drag;
+      animation: pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    @keyframes pop { from { transform: translateY(10px) scale(0.96); opacity: 0; } to { transform: none; opacity: 1; } }
+    .wifi {
+      width: 88px; height: 88px; margin: 0 auto 1.1rem; position: relative;
+      color: #8b93ff;
+    }
+    .wifi svg { width: 100%; height: 100%; }
+    .wifi::after {
+      content: ""; position: absolute; inset: 8px; border-radius: 50%;
+      border: 2px solid transparent; border-top-color: #5865f2;
+      animation: spin 1.2s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    h1 { margin: 0 0 0.45rem; font-size: 1.35rem; font-weight: 800; }
+    p { margin: 0 0 1.2rem; color: #b5bac1; font-size: 0.95rem; line-height: 1.45; }
+    .status { margin: 0 0 1rem; font-size: 0.8rem; color: #949ba4; min-height: 1.2em; }
+    button {
+      border: 0; border-radius: 999px; padding: 0.72rem 1.35rem;
+      background: #5865f2; color: #fff; font: inherit; font-weight: 700; cursor: pointer;
+    }
+    button:hover { filter: brightness(1.08); }
+    button:disabled { opacity: 0.6; cursor: wait; }
+  </style>
+</head>
+<body>
+  <div class="card" role="alertdialog" aria-labelledby="title" aria-describedby="desc">
+    <div class="wifi" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+        <path d="M5 12.5a10 10 0 0 1 14 0"/>
+        <path d="M8.5 15.5a5.5 5.5 0 0 1 7 0"/>
+        <circle cx="12" cy="19" r="1.2" fill="currentColor" stroke="none"/>
+        <path d="M4 5l16 14" opacity="0.85"/>
+      </svg>
+    </div>
+    <h1 id="title">İnternet Bağlantısı Yok</h1>
+    <p id="desc">BCD Ofis sunucusuna ulaşılamıyor. Bağlantı gelince uygulama otomatik açılacak.</p>
+    <p class="status" id="status">Bağlantı kontrol ediliyor…</p>
+    <button type="button" id="retry">Tekrar Dene</button>
+  </div>
+  <script>
+    const TARGET = (typeof window.bcdOfflineTarget === "string" && window.bcdOfflineTarget)
+      || new URLSearchParams(location.search).get("target")
+      || "https://web-production-a8fb4588.up.railway.app/app";
+    const status = document.getElementById("status");
+    const retry = document.getElementById("retry");
+    let busy = false;
+
+    async function probe() {
+      if (busy) return false;
+      busy = true;
+      retry.disabled = true;
+      status.textContent = "Bağlantı kontrol ediliyor…";
+      try {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 4000);
+        const url = new URL("/api/health", TARGET).toString();
+        const res = await fetch(url, { cache: "no-store", mode: "cors", signal: ctrl.signal });
+        clearTimeout(timer);
+        if (!res.ok) throw new Error("health");
+        status.textContent = "Bağlantı geldi, açılıyor…";
+        location.href = TARGET;
+        return true;
+      } catch (_) {
+        status.textContent = navigator.onLine
+          ? "Sunucuya ulaşılamıyor. Birazdan yeniden denenecek."
+          : "İnternet bağlantısı yok. Bekleniyor…";
+        return false;
+      } finally {
+        busy = false;
+        retry.disabled = false;
+      }
+    }
+
+    retry.addEventListener("click", () => { probe(); });
+    window.addEventListener("online", () => { probe(); });
+    setInterval(probe, 3000);
+    probe();
+  </script>
+</body>
+</html>

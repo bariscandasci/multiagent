@@ -6355,16 +6355,21 @@ function attachNameLabel(el, object3d) {
 
 function pinLabels() {
   const host = document.getElementById("office-floor");
-  if (!camera || !host || !trackedLabels.length) return;
-  const width = host.clientWidth;
-  const height = host.clientHeight;
+  const canvas = renderer && renderer.domElement;
+  if (!camera || !host || !canvas || !trackedLabels.length) return;
+  // Canvas'ın gerçek ekran dikdörtgeni (window.innerWidth değil) — kayma kök sebebi.
+  const canvasRect = canvas.getBoundingClientRect();
+  const hostRect = host.getBoundingClientRect();
+  const width = canvasRect.width;
+  const height = canvasRect.height;
   if (!width || !height) return;
-  const camDist = camera.position.length();
+  const offsetX = canvasRect.left - hostRect.left;
+  const offsetY = canvasRect.top - hostRect.top;
+  const camDist = camera.position.distanceTo(controls && controls.target ? controls.target : camera.position);
   trackedLabels.forEach((item) => {
     const group = item.object3d;
     const el = item.element;
     if (!group || !el) return;
-    // Tek konumlandırma yolu: baş kemiği + 0.35; CSS2D ile çakışma yok.
     const avatar = group.userData && group.userData.avatar;
     if (avatar && avatar.head && avatar.head.parent) {
       avatar.head.getWorldPosition(labelPoint);
@@ -6376,18 +6381,18 @@ function pinLabels() {
     labelPoint.project(camera);
     const bubble = el.querySelector(".avatar-bubble");
     const detached = item.object3d !== founder && !isInScene(item.object3d);
-    if (detached || labelPoint.z > 1 || (group === founder && (camMode === "first" || camMode === "monitor"))) {
+    // Kamera arkasında (NDC z > 1) veya sahneden kopuk etiketleri gizle.
+    if (detached || labelPoint.z > 1 || labelPoint.z < -1 || (group === founder && (camMode === "first" || camMode === "monitor"))) {
       el.style.visibility = "hidden";
       if (bubble) bubble.style.visibility = "hidden";
       return;
     }
     el.style.visibility = "visible";
     if (bubble) bubble.style.visibility = "visible";
-    const x = Math.round((labelPoint.x * 0.5 + 0.5) * width);
-    const y = Math.round((-labelPoint.y * 0.5 + 0.5) * height);
-    // Sabit okunaklı piksel boyutu; uzaklıkta hafif küçülme (0.85–1.05).
-    const scale = Math.max(0.85, Math.min(1.05, 8 / Math.max(4, camDist)));
-    el.style.transform = "translate(-50%, -100%) translate(" + x + "px, " + y + "px) scale(" + scale.toFixed(3) + ")";
+    const x = Math.round(offsetX + (labelPoint.x * 0.5 + 0.5) * width);
+    const y = Math.round(offsetY + (-labelPoint.y * 0.5 + 0.5) * height);
+    const scale = Math.max(0.88, Math.min(1.05, 9 / Math.max(5, camDist || 8)));
+    el.style.transform = "translate3d(" + x + "px, " + y + "px, 0) translate(-50%, -100%) scale(" + scale.toFixed(3) + ")";
   });
 }
 
