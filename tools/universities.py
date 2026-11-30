@@ -42,6 +42,14 @@ CREATE TABLE IF NOT EXISTS university_professors (
     profile_url TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS uni_prof_dept ON university_professors (department_id);
+CREATE TABLE IF NOT EXISTS university_courses (
+    id TEXT PRIMARY KEY,
+    professor_id TEXT NOT NULL,
+    course_name TEXT NOT NULL DEFAULT '',
+    years TEXT NOT NULL DEFAULT '',
+    source_url TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS uni_course_prof ON university_courses (professor_id, course_name);
 CREATE TABLE IF NOT EXISTS academic_materials (
     id TEXT PRIMARY KEY,
     professor_id TEXT NOT NULL,
@@ -283,29 +291,28 @@ def clear_kbu_catalog() -> dict:
 
 
 def ensure_kbu_catalog() -> dict | None:
-    """Boş veya eski örnek kadroysa arka planda gerçek KBÜ taramasını başlatır."""
+    """Boş/örnek/şişmiş kadroyu yerel seed ile doldurur. Canlı tarama YOK."""
     ensure_seed()
     uni_id = university_id_for_slug(KBU_SLUG)
     pool = _use_pg()
     if pool is not None:
         with pool.connection() as conn:
-            count = conn.execute(
-                "select count(*) as c from university_departments where university_id = %s",
-                (uni_id,),
-            ).fetchone()["c"]
-            profs = _counts_for(conn, uni_id, True).get("professors") or 0
+            profs = int(_counts_for(conn, uni_id, True).get("professors") or 0)
     else:
         with _sqlite() as conn:
-            count = conn.execute(
-                "SELECT COUNT(*) FROM university_departments WHERE university_id = ?",
-                (uni_id,),
-            ).fetchone()[0]
-            profs = _counts_for(conn, uni_id, False).get("professors") or 0
+            profs = int(_counts_for(conn, uni_id, False).get("professors") or 0)
 
     placeholder = is_placeholder_catalog(uni_id)
-    if placeholder or int(count or 0) <= 0 or int(profs or 0) <= 0:
-        # HTTP'yi kilitleme: seed+canlı tarama arka plan thread'inde.
-        return start_kbu_sync()
+    inflated = profs >= 1500
+    if placeholder or profs < 50 or inflated:
+        from scripts.scrape_kbu import scrape_and_apply
+
+        if inflated or placeholder:
+            try:
+                clear_kbu_catalog()
+            except Exception:
+                pass
+        return scrape_and_apply(fallback_only=True)
     return None
 
 
@@ -534,12 +541,103 @@ def list_professors(
         return _finalize(conn, rows, False, dict(uni))
 
 
+def upsert_course(professor_id: str, course_name: str, years: str = "", source_url: str = "") -> str:
+    pid = str(professor_id or "").strip()
+    name = " ".join(str(course_name or "").split())[:200]
+    if not pid or not name:
+        raise UniversityError(400, "Ders adı gerekli.")
+    years_s = " ".join(str(years or "").split())[:40]
+    source = str(source_url or "").strip()[:400]
+    pool = _use_pg()
+    if pool is not None:
+        with pool.connection() as conn:
+            if not conn.execute("select id from university_professors where id = %s", (pid,)).fetchone():
+                raise UniversityError(404, "Hoca bulunamadı.")
+            row = conn.execute(
+                "select id from university_courses where professor_id = %s and course_name = %s",
+                (pid, name),
+            ).fetchone()
+            if row:
+                cid = row["id"]
+                conn.execute(
+                    "update university_courses set years = coalesce(nullif(%s,''), years), "
+                    "source_url = coalesce(nullif(%s,''), source_url) where id = %s",
+                    (years_s, source, cid),
+                )
+                return cid
+            cid = _id("crs")
+            conn.execute(
+                "insert into university_courses (id, professor_id, course_name, years, source_url) "
+                "values (%s,%s,%s,%s,%s)",
+                (cid, pid, name, years_s, source),
+            )
+            return cid
+    with _sqlite() as conn:
+        if not conn.execute("SELECT id FROM university_professors WHERE id = ?", (pid,)).fetchone():
+            raise UniversityError(404, "Hoca bulunamadı.")
+        row = conn.execute(
+            "SELECT id FROM university_courses WHERE professor_id = ? AND course_name = ?",
+            (pid, name),
+        ).fetchone()
+        if row:
+            cid = row["id"]
+            conn.execute(
+                "UPDATE university_courses SET "
+                "years = CASE WHEN ? != '' THEN ? ELSE years END, "
+                "source_url = CASE WHEN ? != '' THEN ? ELSE source_url END WHERE id = ?",
+                (years_s, years_s, source, source, cid),
+            )
+            return cid
+        cid = _id("crs")
+        conn.execute(
+            "INSERT INTO university_courses (id, professor_id, course_name, years, source_url) "
+            "VALUES (?,?,?,?,?)",
+            (cid, pid, name, years_s, source),
+        )
+        return cid
+
+
 def list_materials(professor_id: str, material_type: str = "") -> dict:
     pid = str(professor_id or "").strip()
     if not pid:
         raise UniversityError(404, "Hoca bulunamadı.")
     kind = str(material_type or "").strip()
     pool = _use_pg()
+
+    def _pack(conn, prof, mats, courses, pg: bool) -> dict:
+        by_course: dict[str, dict] = {}
+        for course in courses:
+            cname = course["course_name"]
+            by_course[cname] = {
+                "id": course["id"],
+                "course_name": cname,
+                "years": course.get("years") or "",
+                "materials": {"not": [], "cikmis": [], "slayt": []},
+                "counts": {"not": 0, "cikmis": 0, "slayt": 0, "total": 0},
+            }
+        for mat in mats:
+            item = dict(mat)
+            cname = str(item.get("course_name") or "").strip() or "Genel"
+            if cname not in by_course:
+                by_course[cname] = {
+                    "id": "",
+                    "course_name": cname,
+                    "years": "",
+                    "materials": {"not": [], "cikmis": [], "slayt": []},
+                    "counts": {"not": 0, "cikmis": 0, "slayt": 0, "total": 0},
+                }
+            mtype = str(item.get("material_type") or "not")
+            if mtype not in by_course[cname]["materials"]:
+                mtype = "not"
+            by_course[cname]["materials"][mtype].append(item)
+            by_course[cname]["counts"][mtype] = by_course[cname]["counts"].get(mtype, 0) + 1
+            by_course[cname]["counts"]["total"] += 1
+        return {
+            "professor": dict(prof),
+            "materials": [dict(r) for r in mats],
+            "courses": list(by_course.values()),
+        }
+
     if pool is not None:
         with pool.connection() as conn:
             prof = conn.execute("select * from university_professors where id = %s", (pid,)).fetchone()
@@ -556,8 +654,14 @@ def list_materials(professor_id: str, material_type: str = "") -> dict:
                     "select * from academic_materials where professor_id = %s order by created_at desc",
                     (pid,),
                 ).fetchall()
-            return {"professor": dict(prof), "materials": [dict(r) for r in rows]}
+            courses = [dict(r) for r in conn.execute(
+                "select * from university_courses where professor_id = %s order by course_name",
+                (pid,),
+            ).fetchall()]
+            return _pack(conn, prof, rows, courses, True)
     with _sqlite() as conn:
+        # SQLite şemasında courses tablosu yoksa oluştur.
+        conn.executescript(_SQLITE_SCHEMA)
         prof = conn.execute("SELECT * FROM university_professors WHERE id = ?", (pid,)).fetchone()
         if not prof:
             raise UniversityError(404, "Hoca bulunamadı.")
@@ -572,7 +676,11 @@ def list_materials(professor_id: str, material_type: str = "") -> dict:
                 "SELECT * FROM academic_materials WHERE professor_id = ? ORDER BY created_at DESC",
                 (pid,),
             ).fetchall()
-        return {"professor": dict(prof), "materials": [dict(r) for r in rows]}
+        courses = [dict(r) for r in conn.execute(
+            "SELECT * FROM university_courses WHERE professor_id = ? ORDER BY course_name",
+            (pid,),
+        ).fetchall()]
+        return _pack(conn, prof, rows, courses, False)
 
 
 def create_material(

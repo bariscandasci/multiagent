@@ -391,6 +391,14 @@ create table if not exists university_professors (
     profile_url text not null default ''
 );
 create index if not exists uni_prof_dept on university_professors (department_id);
+create table if not exists university_courses (
+    id text primary key,
+    professor_id text not null references university_professors (id) on delete cascade,
+    course_name text not null default '',
+    years text not null default '',
+    source_url text not null default ''
+);
+create index if not exists uni_course_prof on university_courses (professor_id, course_name);
 create table if not exists academic_materials (
     id text primary key,
     professor_id text not null references university_professors (id) on delete cascade,
@@ -427,7 +435,7 @@ begin
         'friendships', 'direct_messages',
         'social_posts', 'social_post_likes', 'social_post_comments', 'user_follows', 'social_notes',
         'universities', 'university_departments', 'university_professors',
-        'academic_materials', 'academic_material_votes'
+        'university_courses', 'academic_materials', 'academic_material_votes'
     ] loop
         execute format('alter table %I enable row level security', t);
         if exists (select 1 from pg_roles where rolname = 'anon') then

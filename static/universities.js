@@ -10,10 +10,9 @@
     selectedDept: "",
     selectedProf: null,
     materials: [],
+    courses: [],
     matTab: "all",
     query: "",
-    syncPoll: 0,
-    syncing: false,
   };
 
   function $(id) { return document.getElementById(id); }
@@ -65,42 +64,14 @@
   async function loadCatalog() {
     setStatus("Yükleniyor…");
     try {
-      // Takılı sync varsa durumu netleştir.
-      try {
-        const sync = await api("/api/universities/" + encodeURIComponent(SLUG) + "/sync-status");
-        if (sync.status === "running") watchSyncProgress(false);
-        else if (sync.status === "done" || sync.status === "idle" || sync.status === "error") {
-          state.syncing = false;
-          stopSyncPoll();
-        }
-      } catch (_) { /* ignore */ }
-
-      let detail = await api("/api/universities/" + encodeURIComponent(SLUG));
-      const counts = detail.counts || {};
-      // Boş VEYA eski 10/25 örnek kadro → gerçek taramayı zorla.
-      // 3250'lik tekrarlı seed de stale sayılır (hedef ~800 tekil hoca).
-      const profs = Number(counts.professors || 0);
-      const deps = Number(counts.departments || 0);
-      const looksStale =
-        !(deps || profs)
-        || (deps <= 12 && profs <= 30)
-        || (profs >= 2000 && deps >= 150);
-      if (looksStale && !state.syncing) {
-        setStatus("KBÜ kadrosu düzenleniyor…");
-        try {
-          await api("/api/universities/" + encodeURIComponent(SLUG) + "/sync", { method: "POST" });
-          watchSyncProgress(true);
-        } catch (syncError) {
-          setStatus(syncError.message || String(syncError));
-        }
-      }
+      const detail = await api("/api/universities/" + encodeURIComponent(SLUG));
       state.uni = detail.university;
       state.faculties = detail.faculties || [];
       paintHero(detail.counts || {});
       paintDeptFilter();
       state.offset = 0;
       await loadProfessors({ reset: true });
-      if (!state.syncing) setStatus("");
+      setStatus("");
     } catch (error) {
       setStatus(error.message || String(error));
     }
@@ -169,9 +140,7 @@
     if (!grid) return;
     grid.replaceChildren();
     if (!state.professors.length) {
-      grid.append(el("div", "uni-empty", state.syncing
-        ? "Kadro taranıyor; tamamlanınca hocalar burada listelenir."
-        : "Bu filtrede hoca bulunamadı. Kadroyu güncellemeyi deneyin."));
+      grid.append(el("div", "uni-empty", "Bu filtrede hoca bulunamadı."));
       return;
     }
     const frag = document.createDocumentFragment();
@@ -242,6 +211,7 @@
     const qs = type ? ("?type=" + encodeURIComponent(type)) : "";
     const body = await api("/api/professors/" + encodeURIComponent(state.selectedProf.id) + "/materials" + qs);
     state.materials = body.materials || [];
+    state.courses = body.courses || [];
     paintMaterials();
   }
 
@@ -249,10 +219,33 @@
     const list = $("uni-mat-list");
     if (!list) return;
     list.replaceChildren();
-    if (!state.materials.length) {
-      list.append(el("div", "uni-empty", "Henüz materyal yok. İlk notu veya çıkmış soruyu yükleyin."));
+
+    const courses = state.courses || [];
+    if (!courses.length && !state.materials.length) {
+      list.append(el("div", "uni-empty", "Bu hoca için henüz ders kaydı yok. Kadroyu yerleştirip dersleri yükleyin."));
       return;
     }
+
+    if (courses.length) {
+      courses.forEach((course) => {
+        const card = el("article", "uni-course-card");
+        const counts = course.counts || {};
+        card.append(
+          el("div", "uni-course-head", [
+            el("strong", "", course.course_name || "Ders"),
+            el("span", "uni-course-years", course.years || ""),
+          ]),
+          el("div", "uni-course-slots", [
+            slotBlock(course, "not", "Not", counts.not || 0),
+            slotBlock(course, "cikmis", "Çıkmış", counts.cikmis || 0),
+            slotBlock(course, "slayt", "Slayt", counts.slayt || 0),
+          ]),
+        );
+        list.append(card);
+      });
+      return;
+    }
+
     state.materials.forEach((mat) => {
       const card = el("article", "uni-mat-card");
       card.append(
@@ -262,50 +255,43 @@
           el("p", "", [mat.course_name, mat.exam_term, mat.academic_year].filter(Boolean).join(" · ")),
         ]),
       );
-      const actions = el("div", "uni-mat-actions");
-      const down = el("a", "uni-btn", "İndir");
-      down.href = mat.file_url || "#";
-      down.target = "_blank";
-      down.rel = "noopener";
-      down.addEventListener("click", () => {
-        api("/api/materials/" + encodeURIComponent(mat.id) + "/download", { method: "POST" }).catch(() => {});
-      });
-      const up = el("button", "uni-btn", "Faydalı (" + (mat.upvotes || 0) + ")");
-      up.type = "button";
-      up.addEventListener("click", async () => {
-        try {
-          const res = await api("/api/materials/" + encodeURIComponent(mat.id) + "/upvote", { method: "POST" });
-          mat.upvotes = (res.material && res.material.upvotes) || mat.upvotes;
-          up.textContent = "Faydalı (" + mat.upvotes + ")";
-          toast("Oyunuz kaydedildi.");
-        } catch (error) { toast(error.message || String(error), "error"); }
-      });
-      const ai = el("button", "uni-btn is-accent", "AI ile Özetle");
-      ai.type = "button";
-      ai.addEventListener("click", () => sendToAi(mat));
-      actions.append(down, up, ai);
-      card.append(actions);
       list.append(card);
     });
   }
 
-  function sendToAi(mat) {
-    const prompt = [
-      "Şu akademik materyali özetle ve mümkünse soru çözümü öner:",
-      "Başlık: " + (mat.title || ""),
-      "Ders: " + (mat.course_name || ""),
-      "Tür: " + typeLabel(mat.material_type),
-      "Dönem: " + (mat.exam_term || "") + " " + (mat.academic_year || ""),
-      "Dosya: " + (mat.file_url || ""),
-    ].join("\n");
-    if (window.showView) window.showView("command", "command");
-    const input = document.getElementById("command-input") || document.querySelector("#view-command textarea, #chat-input, #agent-input");
-    if (input) {
-      input.value = prompt;
-      input.focus();
-      input.dispatchEvent(new Event("input"));
+  function slotBlock(course, kind, label, count) {
+    const wrap = el("div", "uni-course-slot");
+    wrap.append(
+      el("span", "uni-course-slot-label", label),
+      el("strong", "", String(count)),
+    );
+    const mats = ((course.materials || {})[kind]) || [];
+    if (mats.length) {
+      mats.slice(0, 3).forEach((mat) => {
+        const link = el("a", "uni-course-file", mat.title || mat.file_url || "Dosya");
+        link.href = mat.file_url || "#";
+        link.target = "_blank";
+        link.rel = "noopener";
+        wrap.append(link);
+      });
+    } else {
+      wrap.append(el("em", "uni-course-empty", "Henüz dosya yok — yükleyebilirsiniz"));
     }
-    toast("Materyal AI komut merkezine aktarıldı.");
+    const upload = el("button", "uni-btn", "Yükle");
+    upload.type = "button";
+    upload.addEventListener("click", () => {
+      if (!state.selectedProf) return;
+      const form = $("uni-upload-form");
+      if (form) {
+        const courseInput = form.querySelector("[name=course_name]");
+        const typeInput = form.querySelector("[name=material_type]");
+        if (courseInput) courseInput.value = course.course_name || "";
+        if (typeInput) typeInput.value = kind;
+      }
+      openUploadModal(true);
+    });
+    wrap.append(upload);
+    return wrap;
   }
 
   function openUploadModal(open) {
@@ -341,96 +327,22 @@
     }
   }
 
-  function stopSyncPoll() {
-    if (state.syncPoll) {
-      clearInterval(state.syncPoll);
-      state.syncPoll = 0;
-    }
-  }
-
-  async function refreshSyncStatus() {
-    const res = await api("/api/universities/" + encodeURIComponent(SLUG) + "/sync-status");
-    const deps = res.departments || 0;
-    const profs = res.professors || 0;
-    const status = res.status || "idle";
-    const msg = res.message || "";
-    if (status === "running") {
-      state.syncing = true;
-      const started = Number(res.started_at || 0);
-      const ageSec = started ? ((Date.now() / 1000) - started) : 0;
-      // Eski takılı sync (Tekrarlar ayıklanıyor…) 25 sn sonra yeniden tetikle.
-      if (ageSec > 25) {
-        stopSyncPoll();
-        state.syncing = false;
-        setStatus("Senkron yeniden başlatılıyor…");
-        try {
-          await api("/api/universities/" + encodeURIComponent(SLUG) + "/sync", { method: "POST" });
-          watchSyncProgress(true);
-        } catch (error) {
-          setStatus(error.message || String(error));
-        }
-        return "restart";
-      }
-      setStatus(msg || ("KBÜ kadrosu güncelleniyor: " + deps + " bölüm, " + profs + " hoca…"));
-      return "running";
-    }
-    if (status === "done") {
-      state.syncing = false;
-      stopSyncPoll();
-      const btn = $("uni-sync-btn");
-      if (btn) btn.disabled = false;
-      setStatus("Kadro güncellendi · " + deps + " bölüm / " + profs + " hoca");
-      toast("Kadro güncellendi · " + profs + " hoca / " + deps + " bölüm");
-      // loadCatalog döngüsünü kır: sadece veriyi yenile.
-      try {
-        const detail = await api("/api/universities/" + encodeURIComponent(SLUG));
-        state.uni = detail.university;
-        state.faculties = detail.faculties || [];
-        paintHero(detail.counts || {});
-        paintDeptFilter();
-        state.offset = 0;
-        await loadProfessors({ reset: true });
-      } catch (_) { /* ignore */ }
-      setTimeout(() => { if (!state.syncing) setStatus(""); }, 2500);
-      return "done";
-    }
-    if (status === "error") {
-      state.syncing = false;
-      setStatus(res.error || res.message || "Tarama başarısız.");
-      toast(res.error || res.message || "Tarama başarısız.", "error");
-      stopSyncPoll();
-      const btn = $("uni-sync-btn");
-      if (btn) btn.disabled = false;
-      return "error";
-    }
-    state.syncing = false;
-    stopSyncPoll();
-    return status;
-  }
-
-  function watchSyncProgress(force) {
-    if (state.syncPoll && !force) return;
-    stopSyncPoll();
-    state.syncing = true;
-    const btn = $("uni-sync-btn");
-    if (btn) btn.disabled = true;
-    refreshSyncStatus().catch(() => {});
-    state.syncPoll = setInterval(() => {
-      refreshSyncStatus().catch((error) => {
-        setStatus(error.message || String(error));
-      });
-    }, 2000);
-  }
-
   async function syncKbu() {
     const btn = $("uni-sync-btn");
     if (btn) btn.disabled = true;
+    setStatus("Kayıtlı kadro yerleştiriliyor…");
     try {
+      // Canlı tarama yok — sadece seed.
       await api("/api/universities/" + encodeURIComponent(SLUG) + "/sync", { method: "POST" });
-      setStatus("KBÜ kadrosu çekiliyor…");
-      watchSyncProgress(true);
+      // Seed senkronu hızlı bitsin; 1 sn sonra yenile.
+      await new Promise((r) => setTimeout(r, 1200));
+      await loadCatalog();
+      toast("Kadro yerleştirildi.");
+      setStatus("");
     } catch (error) {
       toast(error.message || String(error), "error");
+      setStatus(error.message || String(error));
+    } finally {
       if (btn) btn.disabled = false;
     }
   }
@@ -439,7 +351,10 @@
     const rail = $("mode-universities");
     if (rail) rail.addEventListener("click", openView);
     const sync = $("uni-sync-btn");
-    if (sync) sync.addEventListener("click", syncKbu);
+    if (sync) {
+      sync.textContent = "Kadroyu Yerleştir";
+      sync.addEventListener("click", syncKbu);
+    }
     const dept = $("uni-dept-filter");
     if (dept) dept.addEventListener("change", () => {
       state.selectedDept = dept.value;

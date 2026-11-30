@@ -639,6 +639,10 @@ def seed_path() -> Path:
     return ROOT / "storage" / "kbu_catalog_seed.json"
 
 
+def courses_seed_path() -> Path:
+    return ROOT / "storage" / "kbu_courses_seed.json"
+
+
 def load_seed_payload() -> list[dict[str, Any]]:
     path = seed_path()
     if not path.exists():
@@ -651,6 +655,50 @@ def load_seed_payload() -> list[dict[str, Any]]:
         return list(payload or [])
     except Exception:
         return []
+
+
+def apply_courses_seed() -> dict[str, Any]:
+    """Repodaki ders seed'ini hoca adına göre eşleyip yazar (ağ yok)."""
+    import json
+
+    from tools import universities as store
+
+    path = courses_seed_path()
+    if not path.exists():
+        return {"ok": False, "courses": 0, "matched": 0}
+    data = json.loads(path.read_text(encoding="utf-8"))
+    rows = data.get("courses") if isinstance(data, dict) else data
+    # hoca adı -> id
+    name_map: dict[str, str] = {}
+    offset = 0
+    while True:
+        page = store.list_professors(KBU_SLUG, limit=200, offset=offset)
+        batch = page.get("professors") or []
+        if not batch:
+            break
+        for prof in batch:
+            key = _norm_space(prof.get("full_name") or "").casefold()
+            if key and key not in name_map:
+                name_map[key] = prof["id"]
+        offset += len(batch)
+        if offset >= int(page.get("total") or 0):
+            break
+    matched = 0
+    written = 0
+    for row in rows or []:
+        key = _norm_space(row.get("professor_name") or "").casefold()
+        pid = name_map.get(key)
+        if not pid:
+            continue
+        matched += 1
+        store.upsert_course(
+            pid,
+            row.get("course_name") or "",
+            years=row.get("years") or "",
+            source_url=row.get("source_url") or "",
+        )
+        written += 1
+    return {"ok": True, "courses": written, "matched_rows": matched, "professors": len(name_map)}
 
 
 def _run_asyncio(coro):
@@ -756,19 +804,29 @@ def scrape_and_apply(*, fallback_only: bool = False, progress: ProgressCb | None
             _set_sync(status="error", message="Seed yok.", error="Seed yok.", finished_at=time.time())
             return {"ok": False, "university": KBU_SLUG, "source": "none", "departments": 0, "professors": 0, "warnings": ["seed yok"]}
         stats = apply_payload(uni_id, payload, progress=on_progress)
+        on_progress({"message": "Ders seed yazılıyor…", "departments": stats.get("departments") or 0, "professors": stats.get("professors") or 0})
+        course_stats = apply_courses_seed()
         faculties = len({str(item.get("faculty") or "") for item in payload})
         _set_sync(
             status="done",
             faculties=faculties,
             departments=stats["departments"],
             professors=stats["professors"],
-            message="Seed kadro yüklendi",
+            message="Seed kadro + dersler yüklendi",
             warnings=[],
             source="seed",
             finished_at=time.time(),
             error="",
         )
-        return {"ok": True, "university": KBU_SLUG, "source": "seed", "warnings": [], "faculties": faculties, **stats}
+        return {
+            "ok": True,
+            "university": KBU_SLUG,
+            "source": "seed",
+            "warnings": [],
+            "faculties": faculties,
+            "courses_seed": course_stats,
+            **stats,
+        }
 
     import os
 
@@ -896,21 +954,159 @@ def scrape_and_apply(*, fallback_only: bool = False, progress: ProgressCb | None
 
 
 def run_kbu_sync() -> dict:
-    """Arka plan / CLI için güvenli sarmalayıcı."""
-    # Takılı running varsa önce düşür.
+    """Arka plan / CLI — canlı tarama kapalı; sadece temiz seed."""
     status = get_sync_status()
     if status.get("status") == "running":
         return dict(status)
     try:
-        return scrape_and_apply(fallback_only=False)
+        return scrape_and_apply(fallback_only=True)
     except Exception as exc:
         _set_sync(status="error", message=str(exc), error=str(exc), finished_at=time.time())
         return {"ok": False, "status": "error", "error": str(exc), **get_sync_status()}
 
 
+def _unis_slug(profile_url: str) -> str:
+    text = str(profile_url or "").strip()
+    if not text:
+        return ""
+    m = re.search(r"/akademisyen(?:-detay)?/(?:ozgecmis/)?([^/?#]+)", text)
+    if m:
+        return m.group(1).strip()
+    return text.rstrip("/").rsplit("/", 1)[-1]
+
+
+def parse_verilen_dersler(html: str) -> list[dict[str, str]]:
+    soup = _soup(html)
+    if not soup:
+        return []
+    out: list[dict[str, str]] = []
+    for card in soup.select(".card"):
+        title = card.select_one(".card-title")
+        if not title or "verilen dersler" not in title.get_text(" ", strip=True).casefold():
+            continue
+        body = card.select_one(".verilen-dersler") or card
+        for row in body.select(".d-flex.flex-row"):
+            name_el = row.select_one(".flex-grow-1")
+            year_el = row.select_one(".flex-shrink-0")
+            name = _norm_space(name_el.get_text(" ", strip=True) if name_el else "")
+            years = _norm_space(year_el.get_text(" ", strip=True) if year_el else "")
+            if name:
+                out.append({"course_name": name, "years": years})
+        break
+    return out
+
+
+async def scrape_courses_for_catalog(progress: ProgressCb | None = None) -> dict[str, Any]:
+    """UNIS özgeçmişinden 'Verilen Dersler' çeker ve university_courses'a yazar."""
+    from tools import universities as store
+
+    store.ensure_seed()
+    uni = store.get_university(KBU_SLUG)
+    # Tüm hocaları sayfalayarak al.
+    all_profs: list[dict] = []
+    offset = 0
+    while True:
+        page = store.list_professors(KBU_SLUG, limit=200, offset=offset)
+        batch = page.get("professors") or []
+        if not batch:
+            break
+        all_profs.extend(batch)
+        offset += len(batch)
+        if offset >= int(page.get("total") or 0):
+            break
+
+    targets = [p for p in all_profs if _unis_slug(p.get("profile_url") or "")]
+    done = 0
+    courses = 0
+    miss = 0
+
+    async with AsyncFetcher(concurrency=10) as fetcher:
+        sem = asyncio.Semaphore(10)
+
+        async def one(prof: dict) -> int:
+            nonlocal done, miss
+            slug = _unis_slug(prof.get("profile_url") or "")
+            url = f"https://unis.karabuk.edu.tr/akademisyen-detay/ozgecmis/{slug}"
+            async with sem:
+                html = await fetcher.get_text(url)
+            done += 1
+            if progress and done % 25 == 0:
+                progress({"message": f"Dersler taranıyor: {done}/{len(targets)} hoca", "professors": done})
+            if not html:
+                return 0
+            rows = parse_verilen_dersler(html)
+            if not rows:
+                return 0
+            added = 0
+            for row in rows:
+                store.upsert_course(
+                    prof["id"],
+                    row["course_name"],
+                    years=row.get("years") or "",
+                    source_url=url,
+                )
+                added += 1
+            return added
+
+        results = await asyncio.gather(*(one(p) for p in targets), return_exceptions=True)
+        for item in results:
+            if isinstance(item, int):
+                if item:
+                    courses += item
+                else:
+                    miss += 1
+            else:
+                miss += 1
+
+    return {
+        "professors_checked": len(targets),
+        "courses": courses,
+        "without_courses": miss,
+        "university": uni.get("university"),
+    }
+
+
+def install_local_catalog(*, with_courses: bool = True) -> dict[str, Any]:
+    """Seed kadroyu yerleştir; isteğe bağlı UNIS derslerini çek."""
+    from tools import universities as store
+
+    store.ensure_seed()
+    uni_id = store.university_id_for_slug(KBU_SLUG)
+    # Şişmiş/tekrarlı kadroyu temiz seed ile değiştir.
+    try:
+        pool = store._use_pg()
+        if pool is not None:
+            with pool.connection() as conn:
+                profs = int(store._counts_for(conn, uni_id, True).get("professors") or 0)
+        else:
+            with store._sqlite() as conn:
+                profs = int(store._counts_for(conn, uni_id, False).get("professors") or 0)
+    except Exception:
+        profs = 0
+    if profs >= 1500 or profs < 50 or store.is_placeholder_catalog(uni_id):
+        try:
+            store.clear_kbu_catalog()
+        except Exception:
+            pass
+    staff = scrape_and_apply(fallback_only=True)
+    course_stats: dict[str, Any] = {}
+    if with_courses:
+        print("UNIS verilen dersler çekiliyor…", flush=True)
+        course_stats = _run_asyncio(scrape_courses_for_catalog(None))
+    detail = store.get_university(KBU_SLUG)
+    return {"staff": staff, "courses": course_stats, "counts": detail.get("counts")}
+
+
 def main() -> int:
-    print("KBÜ akademik kadro taraması başlıyor…", flush=True)
-    result = run_kbu_sync()
+    args = set(sys.argv[1:])
+    if "--install" in args or "--seed" in args:
+        print("Yerel KBÜ seed + ders kurulumu…", flush=True)
+        result = install_local_catalog(with_courses="--no-courses" not in args)
+        print(result, flush=True)
+        return 0
+
+    print("KBÜ akademik kadro (seed) yerleşiyor…", flush=True)
+    result = scrape_and_apply(fallback_only=True)
     print(result, flush=True)
     from tools import universities as store
 

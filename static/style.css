@@ -7054,6 +7054,27 @@ body:not([data-view="office"]) #game-root, body:not([data-view="office"]) .turn-
 .uni-mat-main strong { color: #fff; font-size: 0.92rem; }
 .uni-mat-main p { margin: 0; color: var(--text-muted); font-size: 0.78rem; }
 .uni-mat-actions { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.uni-course-card {
+  display: flex; flex-direction: column; gap: 0.65rem;
+  padding: 0.85rem 0.95rem; border-radius: 14px;
+  background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06);
+}
+.uni-course-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; }
+.uni-course-head strong { color: #fff; font-size: 0.95rem; }
+.uni-course-years { color: var(--text-muted); font-size: 0.78rem; white-space: nowrap; }
+.uni-course-slots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
+.uni-course-slot {
+  display: flex; flex-direction: column; gap: 0.25rem;
+  padding: 0.55rem 0.6rem; border-radius: 10px; background: rgba(0,0,0,0.18);
+}
+.uni-course-slot-label { color: var(--text-soft); font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+.uni-course-slot strong { color: #fff; font-size: 1.05rem; }
+.uni-course-empty { color: var(--text-muted); font-size: 0.72rem; font-style: normal; }
+.uni-course-file { color: #9ecbff; font-size: 0.75rem; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.uni-course-slot .uni-btn { margin-top: 0.2rem; font-size: 0.72rem; padding: 0.25rem 0.45rem; }
+@media (max-width: 820px) {
+  .uni-course-slots { grid-template-columns: 1fr; }
+}
 .uni-modal {
   position: fixed; inset: 0; z-index: 120; display: grid; place-items: center;
   background: rgba(0,0,0,0.55); padding: 1rem;
