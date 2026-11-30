@@ -643,6 +643,10 @@ def courses_seed_path() -> Path:
     return ROOT / "storage" / "kbu_courses_seed.json"
 
 
+def contacts_seed_path() -> Path:
+    return ROOT / "storage" / "kbu_contacts_seed.json"
+
+
 def load_seed_payload() -> list[dict[str, Any]]:
     path = seed_path()
     if not path.exists():
@@ -806,13 +810,14 @@ def scrape_and_apply(*, fallback_only: bool = False, progress: ProgressCb | None
         stats = apply_payload(uni_id, payload, progress=on_progress)
         on_progress({"message": "Ders seed yazılıyor…", "departments": stats.get("departments") or 0, "professors": stats.get("professors") or 0})
         course_stats = apply_courses_seed()
+        contact_stats = apply_contacts_seed()
         faculties = len({str(item.get("faculty") or "") for item in payload})
         _set_sync(
             status="done",
             faculties=faculties,
             departments=stats["departments"],
             professors=stats["professors"],
-            message="Seed kadro + dersler yüklendi",
+            message="Seed kadro + ders + iletişim yüklendi",
             warnings=[],
             source="seed",
             finished_at=time.time(),
@@ -825,6 +830,7 @@ def scrape_and_apply(*, fallback_only: bool = False, progress: ProgressCb | None
             "warnings": [],
             "faculties": faculties,
             "courses_seed": course_stats,
+            "contacts_seed": contact_stats,
             **stats,
         }
 
@@ -975,6 +981,42 @@ def _unis_slug(profile_url: str) -> str:
     return text.rstrip("/").rsplit("/", 1)[-1]
 
 
+def parse_contact_info(html: str) -> dict[str, str]:
+    """UNIS profilinden e-posta + dahili/telefon çeker."""
+    soup = _soup(html)
+    email = ""
+    phone = ""
+    if soup:
+        for el in soup.select("a.Contact[data-bs-title], a.Contact[title]"):
+            tip = _norm_space(el.get("data-bs-title") or el.get("title") or "")
+            if not tip:
+                continue
+            if "@" in tip and "unis@" not in tip.casefold():
+                if tip.casefold().endswith("@karabuk.edu.tr") or "@" in tip:
+                    email = tip
+            elif re.search(r"\d{3}", tip) and ("370" in tip or tip.startswith("0") or tip.startswith("(")):
+                phone = tip
+        if not email:
+            for a in soup.select('a[href^="mailto:"]'):
+                mail = (a.get("href") or "").split(":", 1)[-1].strip()
+                if mail and "unis@" not in mail.casefold():
+                    email = mail
+                    break
+        if not phone:
+            for a in soup.select('a[href^="tel:"]'):
+                phone = (a.get("href") or "").split(":", 1)[-1].strip()
+                if phone:
+                    break
+    if not email:
+        for mail in re.findall(r"[\w.+-]+@karabuk\.edu\.tr", html or "", flags=re.I):
+            if not mail.casefold().startswith("unis@"):
+                email = mail
+                break
+    # Normalize phone: (370)418-4168 -> 0 (370) 418 4168 style keep compact
+    phone = re.sub(r"\s+", "", phone)
+    return {"email": email, "phone": phone}
+
+
 def parse_verilen_dersler(html: str) -> list[dict[str, str]]:
     soup = _soup(html)
     if not soup:
@@ -994,6 +1036,88 @@ def parse_verilen_dersler(html: str) -> list[dict[str, str]]:
                 out.append({"course_name": name, "years": years})
         break
     return out
+
+
+async def scrape_contacts_for_catalog(progress: ProgressCb | None = None) -> dict[str, Any]:
+    """UNIS profilinden e-posta / telefon çeker."""
+    from tools import universities as store
+
+    store.ensure_seed()
+    all_profs: list[dict] = []
+    offset = 0
+    while True:
+        page = store.list_professors(KBU_SLUG, limit=200, offset=offset)
+        batch = page.get("professors") or []
+        if not batch:
+            break
+        all_profs.extend(batch)
+        offset += len(batch)
+        if offset >= int(page.get("total") or 0):
+            break
+
+    targets = [p for p in all_profs if _unis_slug(p.get("profile_url") or "")]
+    filled = 0
+    checked = 0
+
+    async with AsyncFetcher(concurrency=10) as fetcher:
+        async def one(prof: dict) -> dict[str, str]:
+            nonlocal checked, filled
+            slug = _unis_slug(prof.get("profile_url") or "")
+            url = f"https://unis.karabuk.edu.tr/akademisyen/{slug}"
+            html = await fetcher.get_text(url)
+            checked += 1
+            if progress and checked % 40 == 0:
+                progress({"message": f"İletişim: {checked}/{len(targets)}", "professors": checked})
+            if not html:
+                return {}
+            info = parse_contact_info(html)
+            if info.get("email") or info.get("phone"):
+                store.update_professor_contact(prof["id"], email=info.get("email") or "", phone=info.get("phone") or "")
+                filled += 1
+            return info
+
+        await asyncio.gather(*(one(p) for p in targets), return_exceptions=True)
+
+    return {"professors_checked": len(targets), "with_contact": filled}
+
+
+def apply_contacts_seed() -> dict[str, Any]:
+    import json
+
+    from tools import universities as store
+
+    path = contacts_seed_path()
+    if not path.exists():
+        return {"ok": False, "updated": 0}
+    data = json.loads(path.read_text(encoding="utf-8"))
+    rows = data.get("contacts") if isinstance(data, dict) else data
+    name_map: dict[str, str] = {}
+    offset = 0
+    while True:
+        page = store.list_professors(KBU_SLUG, limit=200, offset=offset)
+        batch = page.get("professors") or []
+        if not batch:
+            break
+        for prof in batch:
+            key = _norm_space(prof.get("full_name") or "").casefold()
+            if key and key not in name_map:
+                name_map[key] = prof["id"]
+        offset += len(batch)
+        if offset >= int(page.get("total") or 0):
+            break
+    updated = 0
+    for row in rows or []:
+        key = _norm_space(row.get("professor_name") or "").casefold()
+        pid = name_map.get(key)
+        if not pid:
+            continue
+        store.update_professor_contact(
+            pid,
+            email=row.get("email") or "",
+            phone=row.get("phone") or "",
+        )
+        updated += 1
+    return {"ok": True, "updated": updated}
 
 
 async def scrape_courses_for_catalog(progress: ProgressCb | None = None) -> dict[str, Any]:
@@ -1066,8 +1190,8 @@ async def scrape_courses_for_catalog(progress: ProgressCb | None = None) -> dict
     }
 
 
-def install_local_catalog(*, with_courses: bool = True) -> dict[str, Any]:
-    """Seed kadroyu yerleştir; isteğe bağlı UNIS derslerini çek."""
+def install_local_catalog(*, with_courses: bool = True, with_contacts: bool = True) -> dict[str, Any]:
+    """Seed kadroyu yerleştir; isteğe bağlı UNIS ders/iletişim çek."""
     from tools import universities as store
 
     store.ensure_seed()
@@ -1090,18 +1214,35 @@ def install_local_catalog(*, with_courses: bool = True) -> dict[str, Any]:
             pass
     staff = scrape_and_apply(fallback_only=True)
     course_stats: dict[str, Any] = {}
+    contact_stats: dict[str, Any] = {}
     if with_courses:
         print("UNIS verilen dersler çekiliyor…", flush=True)
         course_stats = _run_asyncio(scrape_courses_for_catalog(None))
+    if with_contacts:
+        print("UNIS e-posta / telefon çekiliyor…", flush=True)
+        contact_stats = _run_asyncio(scrape_contacts_for_catalog(None))
     detail = store.get_university(KBU_SLUG)
-    return {"staff": staff, "courses": course_stats, "counts": detail.get("counts")}
+    return {
+        "staff": staff,
+        "courses": course_stats,
+        "contacts": contact_stats,
+        "counts": detail.get("counts"),
+    }
 
 
 def main() -> int:
     args = set(sys.argv[1:])
+    if "--contacts" in args:
+        print("UNIS iletişim bilgileri çekiliyor…", flush=True)
+        result = _run_asyncio(scrape_contacts_for_catalog(None))
+        print(result, flush=True)
+        return 0
     if "--install" in args or "--seed" in args:
-        print("Yerel KBÜ seed + ders kurulumu…", flush=True)
-        result = install_local_catalog(with_courses="--no-courses" not in args)
+        print("Yerel KBÜ seed + ders + iletişim kurulumu…", flush=True)
+        result = install_local_catalog(
+            with_courses="--no-courses" not in args,
+            with_contacts="--no-contacts" not in args,
+        )
         print(result, flush=True)
         return 0
 

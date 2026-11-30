@@ -7054,6 +7054,11 @@ body:not([data-view="office"]) #game-root, body:not([data-view="office"]) .turn-
 .uni-mat-main strong { color: #fff; font-size: 0.92rem; }
 .uni-mat-main p { margin: 0; color: var(--text-muted); font-size: 0.78rem; }
 .uni-mat-actions { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.uni-prof-contact {
+  display: flex; flex-direction: column; gap: 0.1rem;
+  color: var(--text-muted); font-size: 0.72rem; line-height: 1.25;
+}
+.uni-prof-mail, .uni-prof-phone { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .uni-course-card {
   display: flex; flex-direction: column; gap: 0.65rem;
   padding: 0.85rem 0.95rem; border-radius: 14px;

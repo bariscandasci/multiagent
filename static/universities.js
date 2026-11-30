@@ -158,12 +158,16 @@
         face.append(img);
       } else face.textContent = initials(prof.full_name);
       const counts = prof.material_counts || {};
+      const contactBits = [];
+      if (prof.email) contactBits.push(el("span", "uni-prof-mail", prof.email));
+      if (prof.phone) contactBits.push(el("span", "uni-prof-phone", prof.phone));
       card.append(
         face,
         el("div", "uni-prof-body", [
           el("span", "uni-prof-title", prof.title || "Öğretim Üyesi"),
           el("strong", "", prof.full_name || "—"),
           el("span", "uni-prof-dept", prof.department_name || ""),
+          contactBits.length ? el("div", "uni-prof-contact", contactBits) : null,
           el("div", "uni-prof-counts", [
             el("span", "", (counts.not || 0) + " not"),
             el("span", "", (counts.cikmis || 0) + " çıkmış"),
@@ -197,7 +201,9 @@
     const title = $("uni-archive-title");
     const sub = $("uni-archive-sub");
     if (title) title.textContent = prof.full_name || "Hoca";
-    if (sub) sub.textContent = [prof.title, prof.department_name].filter(Boolean).join(" · ");
+    if (sub) {
+      sub.textContent = [prof.title, prof.department_name, prof.email, prof.phone].filter(Boolean).join(" · ");
+    }
     document.querySelectorAll(".uni-mat-tab").forEach((btn) => {
       btn.classList.toggle("is-on", btn.dataset.matTab === "all");
     });

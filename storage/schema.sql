@@ -388,8 +388,10 @@ create table if not exists university_professors (
     full_name text not null default '',
     photo_url text not null default '',
     email text not null default '',
+    phone text not null default '',
     profile_url text not null default ''
 );
+alter table university_professors add column if not exists phone text not null default '';
 create index if not exists uni_prof_dept on university_professors (department_id);
 create table if not exists university_courses (
     id text primary key,

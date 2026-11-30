@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS university_professors (
     full_name TEXT NOT NULL DEFAULT '',
     photo_url TEXT NOT NULL DEFAULT '',
     email TEXT NOT NULL DEFAULT '',
+    phone TEXT NOT NULL DEFAULT '',
     profile_url TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS uni_prof_dept ON university_professors (department_id);
@@ -102,6 +103,11 @@ def _sqlite():
     conn = sqlite3.connect(path, timeout=5)
     conn.row_factory = sqlite3.Row
     conn.executescript(_SQLITE_SCHEMA)
+    # Eski DB'lerde phone kolonu yoksa ekle.
+    cols = {str(r[1]) for r in conn.execute("PRAGMA table_info(university_professors)").fetchall()}
+    if "phone" not in cols:
+        conn.execute("ALTER TABLE university_professors ADD COLUMN phone TEXT NOT NULL DEFAULT ''")
+        conn.commit()
     return conn
 
 
@@ -290,6 +296,28 @@ def clear_kbu_catalog() -> dict:
     return {"removed_professors": removed_prof, "removed_departments": removed_dep}
 
 
+def _contact_fill_count(uni_id: str) -> int:
+    """Kaç hocanın e-posta veya telefonu dolu."""
+    pool = _use_pg()
+    if pool is not None:
+        with pool.connection() as conn:
+            row = conn.execute(
+                "select count(*) as c from university_professors p "
+                "join university_departments d on d.id = p.department_id "
+                "where d.university_id = %s and (coalesce(p.email,'') <> '' or coalesce(p.phone,'') <> '')",
+                (uni_id,),
+            ).fetchone()
+            return int(row["c"] if row else 0)
+    with _sqlite() as conn:
+        row = conn.execute(
+            "SELECT COUNT(*) AS c FROM university_professors p "
+            "JOIN university_departments d ON d.id = p.department_id "
+            "WHERE d.university_id = ? AND (COALESCE(p.email,'') <> '' OR COALESCE(p.phone,'') <> '')",
+            (uni_id,),
+        ).fetchone()
+        return int(row["c"] if row else 0)
+
+
 def ensure_kbu_catalog() -> dict | None:
     """Boş/örnek/şişmiş kadroyu yerel seed ile doldurur. Canlı tarama YOK."""
     ensure_seed()
@@ -313,6 +341,15 @@ def ensure_kbu_catalog() -> dict | None:
             except Exception:
                 pass
         return scrape_and_apply(fallback_only=True)
+
+    # Mevcut kadro varsa ama iletişim boşsa seed'den doldur (Railway).
+    if profs >= 50 and _contact_fill_count(uni_id) < 50:
+        try:
+            from scripts.scrape_kbu import apply_contacts_seed
+
+            return {"contacts_seed": apply_contacts_seed()}
+        except Exception:
+            return None
     return None
 
 
@@ -877,6 +914,7 @@ def upsert_professor(
     full_name: str,
     photo_url: str = "",
     email: str = "",
+    phone: str = "",
     profile_url: str = "",
 ) -> str:
     name = str(full_name or "").strip()[:120]
@@ -885,6 +923,7 @@ def upsert_professor(
     title_s = str(title or "").strip()[:80]
     photo = str(photo_url or "").strip()[:400]
     mail = str(email or "").strip()[:120]
+    phone_s = str(phone or "").strip()[:40]
     profile = str(profile_url or "").strip()[:400]
     pool = _use_pg()
     if pool is not None:
@@ -897,17 +936,18 @@ def upsert_professor(
                 pid = row["id"]
                 conn.execute(
                     "update university_professors set title = %s, photo_url = coalesce(nullif(%s,''), photo_url), "
-                    "email = coalesce(nullif(%s,''), email), profile_url = coalesce(nullif(%s,''), profile_url) "
+                    "email = coalesce(nullif(%s,''), email), phone = coalesce(nullif(%s,''), phone), "
+                    "profile_url = coalesce(nullif(%s,''), profile_url) "
                     "where id = %s",
-                    (title_s, photo, mail, profile, pid),
+                    (title_s, photo, mail, phone_s, profile, pid),
                 )
                 return pid
             pid = _id("prof")
             conn.execute(
                 "insert into university_professors "
-                "(id, department_id, title, full_name, photo_url, email, profile_url) "
-                "values (%s,%s,%s,%s,%s,%s,%s)",
-                (pid, department_id, title_s, name, photo, mail, profile),
+                "(id, department_id, title, full_name, photo_url, email, phone, profile_url) "
+                "values (%s,%s,%s,%s,%s,%s,%s,%s)",
+                (pid, department_id, title_s, name, photo, mail, phone_s, profile),
             )
             return pid
     with _sqlite() as conn:
@@ -921,19 +961,48 @@ def upsert_professor(
                 "UPDATE university_professors SET title = ?, "
                 "photo_url = CASE WHEN ? != '' THEN ? ELSE photo_url END, "
                 "email = CASE WHEN ? != '' THEN ? ELSE email END, "
+                "phone = CASE WHEN ? != '' THEN ? ELSE phone END, "
                 "profile_url = CASE WHEN ? != '' THEN ? ELSE profile_url END "
                 "WHERE id = ?",
-                (title_s, photo, photo, mail, mail, profile, profile, pid),
+                (title_s, photo, photo, mail, mail, phone_s, phone_s, profile, profile, pid),
             )
             return pid
         pid = _id("prof")
         conn.execute(
             "INSERT INTO university_professors "
-            "(id, department_id, title, full_name, photo_url, email, profile_url) "
-            "VALUES (?,?,?,?,?,?,?)",
-            (pid, department_id, title_s, name, photo, mail, profile),
+            "(id, department_id, title, full_name, photo_url, email, phone, profile_url) "
+            "VALUES (?,?,?,?,?,?,?,?)",
+            (pid, department_id, title_s, name, photo, mail, phone_s, profile),
         )
         return pid
+
+
+def update_professor_contact(professor_id: str, *, email: str = "", phone: str = "") -> None:
+    pid = str(professor_id or "").strip()
+    if not pid:
+        return
+    mail = str(email or "").strip()[:120]
+    phone_s = str(phone or "").strip()[:40]
+    if not mail and not phone_s:
+        return
+    pool = _use_pg()
+    if pool is not None:
+        with pool.connection() as conn:
+            conn.execute(
+                "update university_professors set "
+                "email = coalesce(nullif(%s,''), email), "
+                "phone = coalesce(nullif(%s,''), phone) where id = %s",
+                (mail, phone_s, pid),
+            )
+        return
+    with _sqlite() as conn:
+        conn.execute(
+            "UPDATE university_professors SET "
+            "email = CASE WHEN ? != '' THEN ? ELSE email END, "
+            "phone = CASE WHEN ? != '' THEN ? ELSE phone END "
+            "WHERE id = ?",
+            (mail, mail, phone_s, phone_s, pid),
+        )
 
 
 def dedupe_professors_by_name(university_id: str) -> int:
