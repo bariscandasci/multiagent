@@ -315,6 +315,61 @@
     return row;
   }
 
+  // Tam profil: tek aksiyon şeridi — birincil iletişim + sakin ikincil işlemler.
+  function fullActions(data) {
+    const wrap = el("div", "profile-pop-toolbar");
+    if (data.relation === "self") {
+      wrap.append(button("Profili Düzenle", "is-primary profile-pop-btn-main", editOwnProfile));
+      return wrap;
+    }
+    const friend = data.relation === "friend";
+    const primary = el("div", "profile-pop-toolbar-primary");
+    primary.append(button("Mesaj", "is-primary profile-pop-btn-main", friend ? () => {
+      close();
+      if (window.bcdSocial) window.bcdSocial.openChat(data.username);
+    } : null, friend ? "Mesaj gönder" : "Özel mesaj için önce arkadaş olun."));
+    if (friend && window.bcdSocial && window.bcdSocial.call) {
+      primary.append(button("Ara", "profile-pop-btn-call", () => {
+        close();
+        window.bcdSocial.call(data.username, false);
+      }, "Sesli ara"));
+    }
+    const peer = open && open.peer;
+    if (peer && window.bcdUserVolume) {
+      primary.append(button("Ses", "is-ghost profile-pop-btn-soft", (event) => {
+        const rect = event.currentTarget.getBoundingClientRect();
+        close();
+        window.bcdUserVolume.open(peer, rect.left, rect.top, false);
+      }, "Kullanıcı ses ayarları"));
+    }
+    wrap.append(primary);
+
+    const secondary = el("div", "profile-pop-toolbar-secondary");
+    const user = encodeURIComponent(data.username);
+    if (data.relation === "none") {
+      secondary.append(button("Arkadaş Ekle", "profile-pop-btn-soft", act(data, "/api/social/requests", "POST", "Arkadaşlık isteği gönderildi.", { username: data.username })));
+    } else if (data.relation === "incoming") {
+      secondary.append(button("İsteği Kabul Et", "profile-pop-btn-soft", act(data, "/api/social/requests/" + user + "/accept", "POST", "Artık arkadaşsınız.")));
+    } else if (data.relation === "outgoing") {
+      secondary.append(button("İsteği Geri Çek", "is-ghost profile-pop-btn-link", act(data, "/api/social/requests/" + user, "DELETE", "İstek geri çekildi.")));
+    } else if (friend) {
+      secondary.append(button("Arkadaşlıktan çıkar", "is-ghost profile-pop-btn-link", async () => {
+        if (await ask("Arkadaşlıktan Çıkar", data.name + " arkadaşlıktan çıkarılsın mı?", "Çıkar")) act(data, "/api/social/friends/" + user, "DELETE", "Arkadaşlıktan çıkarıldı.")();
+      }));
+    }
+    if (data.relation === "blocked") {
+      secondary.append(button("Engeli kaldır", "is-ghost profile-pop-btn-link", act(data, "/api/social/blocks/" + user, "DELETE", "Engel kaldırıldı.")));
+    } else {
+      secondary.append(button("Engelle", "is-ghost profile-pop-btn-danger", async () => {
+        if (await ask("Engelle", data.name + " engellensin mi? Arkadaşlığınız silinir; istek ve mesaj gönderemezsiniz.", "Engelle")) {
+          act(data, "/api/social/blocks", "POST", "Kullanıcı engellendi.", { username: data.username })();
+        }
+      }));
+    }
+    if (secondary.childNodes.length) wrap.append(secondary);
+    return wrap;
+  }
+
   function editOwnProfile() {
     close();
     const modal = document.getElementById("profile-modal");
@@ -464,21 +519,31 @@
     closeButton.setAttribute("aria-label", "Profil kartını kapat");
     closeButton.addEventListener("click", close);
     const body = el("div", "acc-card-body");
+    const identity = el("div", "profile-pop-identity");
+    identity.append(avatarNode(data));
+    const who = el("div", "profile-pop-who");
     const plate = el("p", "acc-card-plate");
     const name = el("span", "profile-pop-name");
-    if (window.bcdPaintStyledName && !data.limited) window.bcdPaintStyledName(name, data.name, style);
+    // Tam kartta okunabilir isim; kısa popover'da stil/efekt korunur.
+    if (!full && window.bcdPaintStyledName && !data.limited) window.bcdPaintStyledName(name, data.name, style);
     else name.textContent = data.name;
     plate.append(name);
-    const handle = el("p", "profile-pop-handle", "@" + data.username);
+    who.append(plate);
+    who.append(el("p", "profile-pop-handle", "@" + data.username));
     const activity = currentActivity(data);
     const state = activity ? "playing" : data.status;
-    const status = el("p", "profile-pop-meta", STATUS[state] || "Çevrimdışı");
+    const metaRow = el("div", "profile-pop-meta-row");
+    if (!data.limited && (style.pronouns || data.title)) {
+      metaRow.append(el("span", "profile-pop-title", style.pronouns || data.title));
+    }
+    const status = el("span", "profile-pop-meta", STATUS[state] || "Çevrimdışı");
     status.dataset.status = state;
-    body.append(avatarNode(data), plate, handle);
-    if (!data.limited && (style.pronouns || data.title)) body.append(el("p", "profile-pop-title", style.pronouns || data.title));
-    body.append(status);
+    metaRow.append(status);
+    who.append(metaRow);
+    identity.append(who);
+    body.append(identity);
     if (data.limited) {
-      body.append(el("p", "profile-pop-private", "🔒 Bu kullanıcı profil ayrıntılarını gizli tutuyor."));
+      body.append(el("p", "profile-pop-private", "Bu kullanıcı profil ayrıntılarını gizli tutuyor."));
     } else {
       const about = el("section", "profile-pop-section");
       if (activity) about.append(activityNode(activity));
@@ -487,7 +552,9 @@
         const date = new Date(data.created_at);
         if (!Number.isNaN(date.getTime())) about.append(el("h4", "", "Üyelik tarihi"), el("p", "", date.toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" })));
       }
-      if ((data.mutual_communities || []).length && data.relation !== "self") about.append(mutualBadges(data.mutual_communities));
+      if ((data.mutual_communities || []).length && data.relation !== "self" && !full) {
+        about.append(mutualBadges(data.mutual_communities));
+      }
       if (!full && (data.connections || []).length) {
         const links = el("div", "profile-pop-links");
         data.connections.forEach((item) => {
@@ -507,7 +574,7 @@
       if (about.childNodes.length) body.append(about);
       if (full) body.append(tabsNode(data));
     }
-    if (full) body.append(relationButtons(data), callRow(data));
+    if (full) body.append(fullActions(data));
     else body.append(quickFooter(data));
     body.append(el("p", "profile-pop-note settings-note"));
     box.replaceChildren(banner, el("div", "acc-card-effect"), closeButton, body);
