@@ -5036,7 +5036,12 @@ body[data-view="feed"] .discover-pane,
 .feed-comments { margin-top: 0.65rem; padding-top: 0.65rem; border-top: 1px solid var(--feed-line); }
 .feed-comment { display: flex; gap: 0.45rem; margin-bottom: 0.5rem; }
 .feed-comment .avatar, .feed-comment .feed-avatar { width: 28px; height: 28px; }
-.feed-comment strong { display: block; font-size: 0.76rem; color: #fff; }
+.feed-comment strong,
+.feed-comment-name {
+  display: block; font-size: 0.76rem; color: #fff; font-weight: 700;
+  border: 0; background: transparent; padding: 0; cursor: pointer; font: inherit; text-align: left;
+}
+.feed-comment-name:hover { text-decoration: underline; text-underline-offset: 2px; }
 .feed-comment p { margin: 0.1rem 0 0; font-size: 0.8rem; color: #d5d8de; }
 .feed-comment-form { display: flex; gap: 0.35rem; margin-top: 0.35rem; }
 .feed-comment-form input {

@@ -506,10 +506,19 @@
   }
 
   function renderComment(row) {
+    const author = row.author || {};
     const item = el("div", "feed-comment");
-    item.append(avatarNode(row.author || {}));
+    item.append(avatarNode(author, true));
     const body = el("div");
-    body.append(el("strong", "", (row.author && row.author.name) || "Üye"));
+    const name = el("button", "feed-comment-name is-profile-link", author.name || "Üye");
+    name.type = "button";
+    name.title = "Profili görüntüle";
+    name.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      openAuthorProfile(author.username);
+    });
+    body.append(name);
     body.append(el("p", "", row.text || ""));
     item.append(body);
     return item;
