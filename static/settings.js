@@ -64,6 +64,7 @@
       const flags = processingFlags();
       return {
         deviceId: prefs.input ? { exact: prefs.input } : undefined,
+        channelCount: 1, // konuşma için mono yeterli: kodlama CPU'su ve bant genişliği yarıya iner
         noiseSuppression: flags.noise,
         echoCancellation: flags.echo,
         autoGainControl: flags.gain,
@@ -72,7 +73,11 @@
     process: processMic,
     outputVolume: () => Math.min(200, Math.max(0, Number(prefs.outputVolume) || 0)),
     pushToTalk: () => prefs.voiceMode === "ptt" && Boolean(prefs.pttKey),
-    video: () => (prefs.camera ? { deviceId: { exact: prefs.camera } } : true),
+    // Küçük katılımcı kartları için 640x480 @ 24fps (1080p60 yerine CPU / bant genişliği tasarrufu).
+    video: () => Object.assign(
+      { width: { ideal: 640, max: 640 }, height: { ideal: 480, max: 480 }, frameRate: { ideal: 24, max: 24 } },
+      prefs.camera ? { deviceId: { exact: prefs.camera } } : {}
+    ),
     output: () => prefs.output,
   };
 
