@@ -553,6 +553,12 @@
 
   // 3D kipte bindirme, 3D tuvalin üzerine oturur; tuvalin dışı (kenar çubukları) açık kalır.
   function syncRect() {
+    // Katman 3D sahne kapsayıcısının (#office-floor) içinde: CSS (absolute inset-0) zaten tuvalle örtüşür.
+    // Ekran koordinatı yazmak katmanı iki kez kaydırır.
+    if (root.parentElement && root.parentElement.id === "office-floor") {
+      root.style.left = root.style.top = root.style.width = root.style.height = "";
+      return;
+    }
     if (S.mode !== "3d") {
       root.style.left = root.style.top = root.style.width = root.style.height = "";
       return;
