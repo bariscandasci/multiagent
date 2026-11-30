@@ -716,3 +716,18 @@ def test_classic_full_game_with_bots_terminates_cleanly():
         assert all(n in (13, 14, 15) for n in sizes), sizes
     assert table["phase"] == "ended"
     assert table["public"]["result"] is not None
+
+
+def test_table_slot_is_stored_and_exposed_to_spectators():
+    from api.table_games import reset_table_games
+    games = reset_table_games(bot_delay=0.0)
+    peer = {"name": "Ali", "avatar": "", "user_id": "ali"}
+    games.handle("h1", peer, {"action": "join", "table_id": "okey101", "slot": "masa2"})
+    games.handle("h1", peer, {"action": "start", "table_id": "okey101", "fill_bots": True, "slot": "masa2"})
+    spectator = games.public_state("okey101", "")
+    assert spectator["slot"] == "masa2" and spectator["phase"] == "play" and "hand" not in spectator
+    # İzleyici elleri göremez ama taş sayılarını, desteyi, gösterge ve atış yığınlarını görür.
+    assert spectator["public"]["hand_counts"] and spectator["public"]["indicator"] and "discards" in spectator["public"]
+    # Geçersiz slot adı kabul edilmez
+    games.handle("h1", peer, {"action": "join", "table_id": "duzokey", "slot": "../x"})
+    assert games.public_state("duzokey", "")["slot"] == ""

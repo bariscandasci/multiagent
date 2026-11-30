@@ -30,7 +30,7 @@ class HudLabel extends CSS2DObject {
   }
 }
 import { CSS3DObject, CSS3DRenderer } from "three/addons/renderers/CSS3DRenderer.js";
-import { createOkey101Rack } from "/okey101_3d.js?v=20261129-2";
+import { createOkey101Rack } from "/okey101_3d.js?v=20261130-3";
 import { createPisti3D, createTavla3D } from "/table3d_games.js?v=20261129-1";
 
 const HOME = {
@@ -1935,6 +1935,30 @@ function setTableCameraProfile(profile) {
   return true;
 }
 
+const okeyPublics = new Map(); // slot -> yalnız genel katman için ıstaka örneği (masada oturmayan izleyiciler)
+
+/** Sunucu durumunu masanın 3D genel katmanına yansıtır: oturmayanlar (izleyiciler) için de çalışır. */
+window.bcdOkeyPublicSync = (state) => {
+  if (!state || !renderer) return;
+  const slotId = state.slot;
+  const meta = slotId && gameTableMeta[slotId];
+  if (!meta || !meta.group) return;
+  const live = state.phase === "play" || state.phase === "ended";
+  if (live) syncTableOccupants(slotId, state);
+  else if (meta.occupantGroup) { meta.group.remove(meta.occupantGroup); meta.occupantGroup = null; }
+  if (state.you != null) return; // oturan oyuncu kendi örneğiyle (okey101.js) çizer
+  let inst = okeyPublics.get(slotId);
+  if (!live) { if (inst) inst.detachPublic(); return; }
+  if (!inst) {
+    inst = createOkey101Rack({ canvas: renderer.domElement, getCamera: () => camera });
+    okeyPublics.set(slotId, inst);
+  }
+  if (inst.publicParent() !== meta.group) inst.attachPublic(meta.group);
+  inst.setPublic(state, { baseYaw: 0 });
+};
+
+window.bcdOkeyPublicStats = () => [...okeyPublics].map(([slot, inst]) => [slot, inst.stats()]);
+
 window.bcdOkey101Rack = {
   /** 3D masa modu yalnız oyuncu masaya oturmuşken ve WebGL sahnesi hazırken vardır. */
   available: () => Boolean(tableCamActive && tableCam && camera && renderer && officeVisible()),
@@ -1954,11 +1978,13 @@ window.bcdOkey101Rack = {
   refit: () => setTableCameraProfile(tableCam && tableCam.profile === "rack3d" ? "rack3d" : "default"),
   tune(values) { Object.assign(okey101Rig, values || {}); return setTableCameraProfile("rack3d"); },
   setRack: (slots, okey, evaluation) => { if (okey101Rack) okey101Rack.setRack(slots, okey, evaluation); },
+  setPublic: (state, flags) => { if (okey101Rack) okey101Rack.setPublic(state, flags); },
   setCallbacks: (callbacks) => { if (okey101Rack) okey101Rack.setCallbacks(callbacks); },
   cancelDrag: () => { if (okey101Rack) okey101Rack.cancelDrag(); },
   isDragging: () => Boolean(okey101Rack && okey101Rack.dragging),
   canvasRect: () => (renderer ? renderer.domElement.getBoundingClientRect() : null),
   slotScreenPoint: (index) => (okey101Rack ? okey101Rack.slotScreenPoint(index) : null),
+  pickScreenPoint: (kind) => (okey101Rack ? okey101Rack.pickScreenPoint(kind) : null),
   stats: () => (okey101Rack ? okey101Rack.stats() : null),
 };
 
@@ -2547,7 +2573,7 @@ function syncGamePlay(state, slotId) {
     selectedTileId: keepTile || null,
   };
   if (state.phase !== "play") return;
-  if (state.kind === "okey101" || state.kind === "duzokey") return; // Okey 101 / Düz Okey tam ekran masada oynanır (static/okey101.js); 3D'de taş çizilmez
+  if (state.kind === "okey101" || state.kind === "duzokey") { window.bcdOkeyPublicSync(state); return; } // masa nesneleri okey101_3d.js genel katmanında
   if (state.kind === "okey") {
     if (!state.rack3d) buildOkeyPlay(group, state); // rack3d: taşlar ortak 3D ıstakada (okey101_3d.js)
     syncTableOccupants(slotId, state);
@@ -2557,6 +2583,12 @@ function syncGamePlay(state, slotId) {
   if (state.kind === "pisti") buildPistiPlay(group, state);
   else if (state.kind === "tavla") buildTavlaPlay(group, state);
 }
+
+// Okey 101 / Düz Okey: koltuk s, sandalye (4 - s) % 4'e oturur; böylece sıra bir sonraki oyuncunun sağında olur
+// (sol komşunun taşı alınır, taş sağa atılır) ve 3D masa sunucudaki sıra düzeniyle birebir örtüşür.
+const isEngineOkey = (kind) => kind === "okey101" || kind === "duzokey";
+const chairFor = (kind, seat) => (isEngineOkey(kind) ? (4 - seat) % 4 : seat);
+window.bcdChairFor = chairFor;
 
 function syncTableOccupants(slotId, state) {
   const meta = gameTableMeta[slotId];
@@ -2573,7 +2605,9 @@ function syncTableOccupants(slotId, state) {
     if (!player) return;
     // Yerel oyuncu zaten founder ile oturuyor
     if (state.you != null && seatIndex === state.you && !player.bot) return;
-    const chair = chairs.find((c) => c.userData.gameSeat === seatIndex);
+    // Okey masalarında yalnız botlar figürle gösterilir; insanlar kendi avatarlarıyla oturur
+    if (isEngineOkey(state.kind) && !player.bot) return;
+    const chair = chairs.find((c) => c.userData.gameSeat === chairFor(state.kind, seatIndex));
     if (!chair) return;
     const fig = new THREE.Group();
     // Sandalye oturma noktasının biraz üstünde / içe

@@ -213,7 +213,7 @@
     '    <div class="o101-title"><strong id="o101-name">Okey 101</strong><span id="o101-round"></span></div>',
     '    <div id="o101-status" class="o101-status" role="status" aria-live="polite"></div>',
     '    <button id="o101-view" class="o101-btn is-ghost" type="button" title="Istaka görünümü">2D Masa</button>',
-    '    <button id="o101-leave" class="o101-btn is-ghost" type="button">Masadan Kalk</button>',
+    '    <button id="o101-leave" class="o101-btn is-ghost" type="button">Masadan Kalk (ESC)</button>',
     "  </header>",
     '  <main class="o101-felt" id="o101-felt">',
     '    <section class="o101-corner nw" id="o101-nw" aria-label="Üst sol oyuncu"></section>',
@@ -389,11 +389,13 @@
     let text = "";
     if (state.phase === "ended") text = "El bitti";
     else if (myTurn()) {
-      text = canDraw() ? "Sıra sende: desteden ya da soldan bir taş çek" : "Sıra sende: bir taşı sağa at (sürükle ya da çift tıkla)";
+      const left = remaining();
+      text = "SIRA SENDE — " + (canDraw() ? "desteden ya da soldan bir taş çek" : "bir taşı sağdaki yuvaya at (sürükle ya da çift tıkla)") + (left != null ? "  ·  " + left + " sn" : "");
     } else {
       const who = (state.players || [])[state.turn];
       text = "Sıra: " + (who ? who.name : "—");
     }
+    if (state.kind === "okey101" && state.phase === "play") text += "  ·  Açılış Puanı: " + (S.evaluation ? S.evaluation.score : 0) + " / 101";
     status.textContent = text;
     hint.textContent = state.phase === "play" ? "Elinde " + (state.hand || []).length + " taş" : "";
     const left = remaining();
@@ -535,6 +537,8 @@
     renderResult();
     if (!isDragging()) renderRack();
     else renderToolbar();
+    // 3D masa: deste, gösterge, atış yığınları, rakip ıstakaları ve açılan perler gerçek nesneler olarak güncellenir
+    if (S.mode === "3d" && rack3d() && rack3d().setPublic) rack3d().setPublic(S.state, { canDraw: canDraw(), canDiscard: canDiscard() });
   }
 
   // ------------------------------------------------------------------ açma / kapama
@@ -566,6 +570,11 @@
     },
     onDouble: (id) => {
       if (Date.now() - S.lastDragAt > 700) discardTile(id);
+    },
+    // 3D deste ya da soldaki atış yığınına tıklama
+    onPick: (kind) => {
+      if (kind === "stock") drawStock();
+      else if (kind === "take") drawLeft();
     },
   };
 
@@ -723,6 +732,12 @@
 
   $("o101-stock").addEventListener("click", drawStock);
   $("o101-leave").addEventListener("click", leaveTable);
+  window.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !S.open || S.mode !== "3d" || isDragging() || event.defaultPrevented) return;
+    const tag = event.target && event.target.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    leaveTable();
+  });
   $("o101-view").addEventListener("click", () => {
     S.prefer2d = S.mode === "3d";
     setMode(S.mode === "3d" ? "2d" : "3d");

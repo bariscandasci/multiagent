@@ -312,6 +312,7 @@ class TableGames:
             "public": dict(table.get("public") or {}),
             "scores": dict(table.get("scores") or {}),
             "log": list(table.get("log") or [])[-10:],
+            "slot": str(table.get("slot") or ""),
         }
         if peer_id and peer_id in (table.get("hands") or {}):
             view["hand"] = list(table["hands"][peer_id])
@@ -406,6 +407,9 @@ class TableGames:
     def _handle101(self, table: dict[str, Any], peer_id: str, peer: dict[str, Any], action: str, payload: dict[str, Any]) -> dict[str, Any] | None:
         tid = table["id"]
         engine = self.okey101
+        slot = str(payload.get("slot") or "")
+        if slot and action in {"join", "start"} and len(slot) <= 24 and slot.replace("_", "").isalnum():
+            table["slot"] = slot  # odadaki hangi masa: izleyiciler 3D nesneleri doğru masada çizer
 
         def fail(message: str) -> dict[str, Any]:
             return {"type": "game", "error": message, "table_id": tid, "_direct": True}
