@@ -468,8 +468,9 @@
 
   function canReorderChannels() {
     if (has("manage_channels")) return true;
+    if (window.officeRole === "founder") return true;
     const role = state.detail && state.detail.role;
-    return Boolean(role && (role.id === "owner" || Number(role.rank) >= 90));
+    return Boolean(role && (role.id === "owner" || role.id === "admin" || Number(role.rank) >= 90));
   }
 
   function appendChannelRow(box, channel, mark) {
@@ -505,6 +506,16 @@
       button.prepend(el("span", "ch", mark));
     }
     if (window.bcdApplyChannelLockMark) window.bcdApplyChannelLockMark(button, channel);
+    // Ana topluluk (bcd) eski HTML id'lerine bağlı: collab/nav kırılmasın.
+    const bare = String(channel.name || channel.key || "");
+    if (bare === "genel" || channel.key === "genel") button.id = "nav-genel";
+    if (bare === "projeler" || channel.key === "projeler") button.id = "nav-projeler";
+    if (bare === "room" || channel.key === "room") {
+      button.id = "nav-office";
+      const count = el("span", "ml-auto text-[11px] text-zinc-500", "0");
+      count.id = "room-count";
+      button.append(count);
+    }
     button.addEventListener("click", (event) => {
       if (block.dataset.dragMoved === "1") {
         event.preventDefault();
@@ -518,10 +529,22 @@
       }
     });
     row.append(button);
+    if (canReorderChannels()) {
+      // span: Chromium'da <button draggable> çoğu zaman sürüklenmez.
+      const handle = el("span", "channel-drag-handle");
+      handle.title = "Sürükleyerek sırala";
+      handle.setAttribute("aria-label", "Kanalı sürükle");
+      handle.setAttribute("role", "button");
+      handle.tabIndex = 0;
+      handle.textContent = "⋮⋮";
+      handle.draggable = true;
+      row.append(handle);
+    }
     block.append(row);
     if (kind === "voice" && !channel.is_temp_generator) {
       const roster = el("ul", "voice-roster");
       roster.dataset.voiceRoster = channel.key;
+      if (bare === "room" || channel.key === "room") roster.id = "voice-roster";
       block.append(roster);
     }
     box.append(block);
@@ -694,14 +717,20 @@
     clearDropMarks(box);
     if (!target) return;
     target.classList.add(before ? "drop-before" : "drop-after");
+    const line = document.createElement("div");
+    line.className = "channel-drop-line";
+    if (before) target.parentNode.insertBefore(line, target);
+    else target.parentNode.insertBefore(line, target.nextSibling);
   }
 
   function applyDropMove(dragNode, target, before) {
-    if (!dragNode || !target || dragNode === target) return;
+    if (!dragNode || !target || dragNode === target) return false;
     const parent = target.parentNode;
-    if (!parent) return;
-    if (before) parent.insertBefore(dragNode, target);
-    else parent.insertBefore(dragNode, target.nextSibling);
+    if (!parent) return false;
+    const next = before ? target : target.nextSibling;
+    if (next === dragNode || dragNode.nextSibling === next) return false;
+    parent.insertBefore(dragNode, next);
+    return true;
   }
 
   function channelDragUnit(node) {
@@ -709,140 +738,172 @@
     return node.closest(".community-channel-block") || node.closest(".community-channel");
   }
 
+  function sameChannelKindGroup(a, b) {
+    if (!a || !b) return false;
+    if (a.dataset.channelKind && b.dataset.channelKind && a.dataset.channelKind !== b.dataset.channelKind) {
+      if (!a.closest(".channel-category") && !b.closest(".channel-category")) return false;
+    }
+    return true;
+  }
+
+  function syncUnitCategory(node) {
+    if (!node) return;
+    const wrap = node.closest(".channel-category");
+    const cid = (wrap && wrap.dataset.categoryId) || "";
+    node.dataset.categoryId = cid;
+    const inner = node.querySelector(".community-channel");
+    if (inner) inner.dataset.categoryId = cid;
+  }
+
   function bindChannelDrag(box) {
     if (!box || box.dataset.dndBound === "1") return;
     box.dataset.dndBound = "1";
     let dragNode = null;
     let dragCat = null;
-    let dropTarget = null;
-    let dropBefore = true;
-    let pointerId = 0;
-    let startY = 0;
-    let dragging = false;
+    let didReorder = false;
+    let mouseMode = false;
 
-    const finishPointerDrag = () => {
-      if (!dragNode && !dragCat) return;
+    const endDrag = () => {
+      document.removeEventListener("mousemove", onMouseMove, true);
+      document.removeEventListener("mouseup", onMouseUp, true);
       if (dragNode) dragNode.classList.remove("is-dragging");
       if (dragCat) dragCat.classList.remove("is-dragging");
       box.classList.remove("is-reordering");
-      if (dragging && dropTarget) {
-        if (dragCat && dropTarget.classList.contains("channel-category")) {
-          applyDropMove(dragCat, dropTarget, dropBefore);
-        } else if (dragNode) {
-          if (dropTarget.classList.contains("channel-category-body")) {
-            dropTarget.appendChild(dragNode);
-          } else {
-            applyDropMove(dragNode, dropTarget, dropBefore);
-          }
-          const wrap = dragNode.closest(".channel-category");
-          const cid = (wrap && wrap.dataset.categoryId) || "";
-          dragNode.dataset.categoryId = cid;
-          const inner = dragNode.querySelector(".community-channel");
-          if (inner) inner.dataset.categoryId = cid;
-        }
+      document.body.classList.remove("is-channel-dnd");
+      clearDropMarks(box);
+      const moved = dragNode || dragCat;
+      const changed = didReorder;
+      if (changed) {
+        syncUnitCategory(dragNode);
         persistChannelOrder();
       }
-      if (dragNode) {
-        const moved = dragging;
-        window.setTimeout(() => {
-          if (dragNode) dragNode.dataset.dragMoved = moved ? "1" : "";
-          window.setTimeout(() => { if (dragNode) dragNode.dataset.dragMoved = ""; }, 50);
-        }, 0);
+      if (moved) {
+        moved.dataset.dragMoved = "1";
+        window.setTimeout(() => { moved.dataset.dragMoved = ""; }, 120);
       }
-      clearDropMarks(box);
       dragNode = null;
       dragCat = null;
-      dropTarget = null;
-      dragging = false;
-      pointerId = 0;
+      didReorder = false;
+      mouseMode = false;
     };
 
-    const updateHover = (clientY, clientX) => {
-      const under = document.elementFromPoint(clientX, clientY);
-      if (!under || !box.contains(under)) return;
+    const hoverReorder = (clientY, targetNode) => {
+      if (!targetNode || !box.contains(targetNode)) return;
+      clearDropMarks(box);
       if (dragCat) {
-        const overCat = under.closest(".channel-category");
+        const overCat = targetNode.closest(".channel-category");
         if (overCat && overCat !== dragCat && overCat.parentNode === dragCat.parentNode) {
           const rect = overCat.getBoundingClientRect();
-          dropBefore = clientY < rect.top + rect.height / 2;
-          dropTarget = overCat;
-          markDropEdge(overCat, dropBefore);
+          const before = clientY < rect.top + rect.height / 2;
+          if (applyDropMove(dragCat, overCat, before)) didReorder = true;
+          markDropEdge(overCat, before);
         }
         return;
       }
       if (!dragNode) return;
-      const overUnit = channelDragUnit(under);
-      const overBody = under.closest(".channel-category-body");
+      const overUnit = channelDragUnit(targetNode);
+      const overBody = targetNode.closest(".channel-category-body");
       if (overUnit && overUnit !== dragNode) {
-        // Metin ↔ ses karışmasın (kind gruplarında).
-        if (dragNode.dataset.channelKind && overUnit.dataset.channelKind
-          && dragNode.dataset.channelKind !== overUnit.dataset.channelKind
-          && !dragNode.closest(".channel-category") && !overUnit.closest(".channel-category")) {
-          return;
-        }
+        if (!sameChannelKindGroup(dragNode, overUnit)) return;
         if (overUnit.parentNode !== dragNode.parentNode && !overBody) return;
         const rect = overUnit.getBoundingClientRect();
-        dropBefore = clientY < rect.top + rect.height / 2;
-        dropTarget = overUnit;
-        markDropEdge(overUnit, dropBefore);
-      } else if (overBody && dragNode.closest(".channel-category")) {
-        clearDropMarks(box);
+        const before = clientY < rect.top + rect.height / 2;
+        if (overUnit.parentNode !== dragNode.parentNode && overBody) {
+          overBody.insertBefore(dragNode, before ? overUnit : overUnit.nextSibling);
+          didReorder = true;
+        } else if (applyDropMove(dragNode, overUnit, before)) {
+          didReorder = true;
+        }
+        markDropEdge(overUnit, before);
+      } else if (overBody && dragNode.closest(".channel-category") && !overUnit) {
         const overCat = overBody.closest(".channel-category");
         if (overCat) overCat.classList.add("is-drop-target");
-        dropTarget = overBody;
-        dropBefore = false;
+        if (dragNode.parentNode !== overBody) {
+          overBody.appendChild(dragNode);
+          didReorder = true;
+        }
       }
     };
 
-    box.addEventListener("pointerdown", (event) => {
+    function onMouseMove(event) {
+      if (!mouseMode || (!dragNode && !dragCat)) return;
+      event.preventDefault();
+      const under = document.elementFromPoint(event.clientX, event.clientY);
+      if (under) hoverReorder(event.clientY, under);
+    }
+    function onMouseUp() {
+      if (!mouseMode) return;
+      endDrag();
+    }
+
+    // Mouse: yalnızca ⋮⋮ tutamacından (kanal adına basınca tıklama bozulmasın).
+    box.addEventListener("mousedown", (event) => {
       if (!canReorderChannels() || event.button !== 0) return;
-      if (event.target.closest(".channel-add, .voice-roster, a, input, textarea")) return;
-      const catHead = event.target.closest(".channel-category-head");
-      if (catHead) {
-        const wrap = catHead.closest(".channel-category");
-        if (!wrap) return;
-        dragCat = wrap;
+      const handle = event.target.closest(".channel-drag-handle");
+      if (!handle) return;
+      event.preventDefault();
+      event.stopPropagation();
+      dragNode = channelDragUnit(handle);
+      dragCat = null;
+      if (!dragNode) return;
+      didReorder = false;
+      mouseMode = true;
+      box.classList.add("is-reordering");
+      document.body.classList.add("is-channel-dnd");
+      dragNode.classList.add("is-dragging");
+      document.addEventListener("mousemove", onMouseMove, true);
+      document.addEventListener("mouseup", onMouseUp, true);
+    });
+
+    // HTML5 DnD yedek: tutamak + kategori başlığı.
+    box.addEventListener("dragstart", (event) => {
+      if (!canReorderChannels()) { event.preventDefault(); return; }
+      if (mouseMode) { event.preventDefault(); return; }
+      const handle = event.target.closest(".channel-drag-handle");
+      const catHead = event.target.closest(".channel-category-head.is-reorderable");
+      if (handle) {
+        dragNode = channelDragUnit(handle);
+        dragCat = null;
+      } else if (catHead) {
+        dragCat = catHead.closest(".channel-category");
         dragNode = null;
-        pointerId = event.pointerId;
-        startY = event.clientY;
-        dragging = false;
-        try { box.setPointerCapture(event.pointerId); } catch (_) { /* yok */ }
+      } else {
+        event.preventDefault();
         return;
       }
-      const unit = channelDragUnit(event.target);
-      if (!unit || !unit.classList.contains("is-reorderable") && !canReorderChannels()) return;
-      if (!unit.classList.contains("is-reorderable")) unit.classList.add("is-reorderable");
-      dragNode = unit;
-      dragCat = null;
-      pointerId = event.pointerId;
-      startY = event.clientY;
-      dragging = false;
-      unit.dataset.dragMoved = "";
-      try { box.setPointerCapture(event.pointerId); } catch (_) { /* yok */ }
+      if (!dragNode && !dragCat) { event.preventDefault(); return; }
+      didReorder = false;
+      box.classList.add("is-reordering");
+      document.body.classList.add("is-channel-dnd");
+      if (dragNode) dragNode.classList.add("is-dragging");
+      if (dragCat) dragCat.classList.add("is-dragging");
+      try {
+        event.dataTransfer.effectAllowed = "move";
+        event.dataTransfer.setData("text/plain", (dragNode && dragNode.dataset.channelName) || "category");
+        const paint = dragNode || dragCat;
+        if (paint && event.dataTransfer.setDragImage) {
+          event.dataTransfer.setDragImage(paint, 16, 12);
+        }
+      } catch (_) { /* yok */ }
     });
 
-    box.addEventListener("pointermove", (event) => {
-      if ((!dragNode && !dragCat) || event.pointerId !== pointerId) return;
-      if (!dragging && Math.abs(event.clientY - startY) < 5) return;
-      if (!dragging) {
-        dragging = true;
-        box.classList.add("is-reordering");
-        if (dragNode) dragNode.classList.add("is-dragging");
-        if (dragCat) dragCat.classList.add("is-dragging");
-      }
+    box.addEventListener("dragover", (event) => {
+      if (mouseMode || (!dragNode && !dragCat)) return;
       event.preventDefault();
-      updateHover(event.clientY, event.clientX);
+      try { event.dataTransfer.dropEffect = "move"; } catch (_) { /* yok */ }
+      hoverReorder(event.clientY, event.target);
     });
 
-    box.addEventListener("pointerup", (event) => {
-      if (event.pointerId !== pointerId) return;
-      try { box.releasePointerCapture(event.pointerId); } catch (_) { /* yok */ }
-      finishPointerDrag();
+    box.addEventListener("drop", (event) => {
+      if (mouseMode || (!dragNode && !dragCat)) return;
+      event.preventDefault();
+      hoverReorder(event.clientY, event.target);
+      endDrag();
     });
-    box.addEventListener("pointercancel", (event) => {
-      if (event.pointerId !== pointerId) return;
-      dragging = false;
-      finishPointerDrag();
+
+    box.addEventListener("dragend", () => {
+      if (mouseMode || (!dragNode && !dragCat)) return;
+      endDrag();
     });
   }
 
@@ -851,15 +912,18 @@
     const box = document.getElementById("community-channels");
     const detail = state.detail;
     const isDefault = state.active === DEFAULT_ID;
-    if (defaults) defaults.hidden = !isDefault;
+    // BCD TECHNOLOGIES (bcd) eskiden sabit HTML idi → sıralama yoktu. Artık diğerleri gibi dinamik.
+    const rawChannels = detail && Array.isArray(detail.channels) ? detail.channels : [];
+    const useDynamic = Boolean(detail) && (!isDefault || rawChannels.length > 0);
+    if (defaults) defaults.hidden = useDynamic || !isDefault;
     document.querySelectorAll("#default-channels .channel-add").forEach((button) => { button.hidden = !has("manage_channels"); });
     if (!box) return;
-    box.hidden = isDefault;
+    box.hidden = !useDynamic;
     box.replaceChildren();
-    if (isDefault || !detail) return;
+    if (!useDynamic) return;
 
     const categories = applySavedCategoryOrder(Array.isArray(detail.categories) ? detail.categories.slice() : [], state.active);
-    const channels = applySavedChannelOrder(Array.isArray(detail.channels) ? detail.channels.slice() : [], state.active);
+    const channels = applySavedChannelOrder(rawChannels.slice(), state.active);
     const byCat = new Map();
     categories.forEach((cat) => byCat.set(cat.id, []));
     const uncategorized = [];
@@ -895,13 +959,22 @@
         wrap.dataset.categoryId = cat.id;
         const head = el("button", "channel-category-head", "");
         head.type = "button";
-        if (canReorderChannels()) head.classList.add("is-reorderable");
+        if (canReorderChannels()) {
+          head.classList.add("is-reorderable");
+          head.draggable = true;
+        }
         const collapsed = isCatCollapsed(cat.id);
         head.append(
           el("span", "channel-category-caret", collapsed ? "▸" : "▾"),
           el("span", "", String(cat.name || "").toLocaleUpperCase("tr")),
         );
-        head.addEventListener("click", () => {
+        head.addEventListener("click", (event) => {
+          const wrapEl = head.closest(".channel-category");
+          if (wrapEl && wrapEl.dataset.dragMoved === "1") {
+            event.preventDefault();
+            event.stopPropagation();
+            return;
+          }
           setCatCollapsed(cat.id, !isCatCollapsed(cat.id));
           paintChannelList();
         });
@@ -2019,7 +2092,7 @@
       const rows = (detail && Array.isArray(detail.categories)) ? detail.categories : [];
       return rows.map((row) => ({ id: String(row.id || ""), name: String(row.name || row.id || "") })).filter((row) => row.id);
     },
-    repaint: () => { if (state.active !== DEFAULT_ID) paintChannels(); },
+    repaint: () => { paintChannels(); },
     renderChannels: paintChannelList,
     paintChannelList,
     refresh,
@@ -2090,7 +2163,7 @@
     state.online = new Set(((event.detail && event.detail.online) || []).map((name) => String(name).toLocaleLowerCase("tr")));
     state.activities = (event.detail && event.detail.activities) || {};
     paintMembers();
-    if (state.active !== DEFAULT_ID) paintChannels();
+    paintChannels();
   });
   // Kanal yönetimi (static/channels.js) için: yetki ve topluluk ayrıntısı.
   window.bcdCanManageChannels = () => has("manage_channels");

@@ -256,8 +256,8 @@
       .iso-bob, .iso-arm, .iso-screen, .role-dot { animation: none !important; }
     }
   </style>
-  <link rel="stylesheet" href="/style.css?v=20261130-17">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Comic+Neue:wght@700&family=Orbitron:wght@700&family=Pacifico&family=Permanent+Marker&family=Press+Start+2P&family=Roboto+Mono:wght@700&family=UnifrakturCook:wght@700&display=swap">
+  <link rel="stylesheet" href="/style.css?v=20261130-18">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Comic+Neue:wght@700&family=Figtree:wght@500;600;700&family=Orbitron:wght@700&family=Pacifico&family=Permanent+Marker&family=Press+Start+2P&family=Roboto+Mono:wght@700&family=Syne:wght@700;800&family=UnifrakturCook:wght@700&display=swap">
 </head>
 <body data-mode="team" class="members-off">
   <header class="desk-titlebar" aria-label="Pencere">
@@ -368,15 +368,28 @@
             <p id="room-note" class="px-2 text-[11px] text-zinc-500" role="status"></p>
           </div>
           <div id="pane-discover" class="hidden discover-pane feed-nav-pane">
-            <p class="discover-pane-title feed-nav-brand">Akış</p>
-            <button class="nav-btn feed-nav-item is-on" type="button" data-feed-nav="feed"><span class="feed-nav-ico" aria-hidden="true">🏠</span> Ana akış</button>
-            <button class="nav-btn feed-nav-item" type="button" data-feed-nav="mine"><span class="feed-nav-ico" aria-hidden="true">📄</span> Gönderileriniz</button>
-            <button class="nav-btn feed-nav-item" type="button" data-feed-nav="notes"><span class="feed-nav-ico" aria-hidden="true">📝</span> Kişisel notlar</button>
-            <button class="nav-btn feed-nav-item" type="button" data-feed-nav="plus" title="BCD Plus"><span class="feed-nav-ico" aria-hidden="true">✦</span> Plus</button>
-            <button class="nav-btn feed-nav-item" type="button" data-feed-nav="themes" data-discover-tab="themes"><span class="feed-nav-ico" aria-hidden="true">🎨</span> Temalar</button>
-            <button class="nav-btn feed-nav-item" type="button" data-feed-nav="rank" id="week-rank-feed"><span class="feed-nav-ico" aria-hidden="true">🏆</span> Sıralama <em class="feed-nav-new">YENİ</em></button>
-            <button class="nav-btn feed-nav-item" type="button" data-feed-nav="bots"><span class="feed-nav-ico" aria-hidden="true">🤖</span> Bot Sistemi</button>
-            <button class="nav-btn feed-nav-item feed-nav-muted" type="button" data-feed-nav="communities" data-discover-tab="communities"><span class="feed-nav-ico" aria-hidden="true">🧭</span> Topluluklar</button>
+            <header class="feed-nav-head">
+              <p class="discover-pane-title feed-nav-brand">Akış</p>
+              <p class="feed-nav-sub">Paylaş · Not al · Botlarla çalış</p>
+            </header>
+            <nav class="feed-nav-list" aria-label="Akış menüsü">
+              <button class="nav-btn feed-nav-item is-on" type="button" data-feed-nav="feed">
+                <span class="feed-nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1z"/></svg></span>
+                <span class="feed-nav-label">Ana akış</span>
+              </button>
+              <button class="nav-btn feed-nav-item" type="button" data-feed-nav="mine">
+                <span class="feed-nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4h7l3 3v13a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/><path d="M15 4v3h3M9 12h6M9 16h4"/></svg></span>
+                <span class="feed-nav-label">Gönderileriniz</span>
+              </button>
+              <button class="nav-btn feed-nav-item" type="button" data-feed-nav="notes">
+                <span class="feed-nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l4 4v14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M14 3v4h4M9 12h6M9 16h3"/><path d="m15.5 14.5 2 2 3.5-3.5"/></svg></span>
+                <span class="feed-nav-label">Kişisel notlar</span>
+              </button>
+              <button class="nav-btn feed-nav-item" type="button" data-feed-nav="bots">
+                <span class="feed-nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="8" width="14" height="10" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01M9 18v2M15 18v2M5 12H3M21 12h-2"/></svg></span>
+                <span class="feed-nav-label">Bot Sistemi</span>
+              </button>
+            </nav>
           </div>
           <div id="pane-dm" class="hidden">
             <p class="side-kicker">Ana Sayfa</p>
@@ -952,6 +965,28 @@
               <button id="feed-notes-save" class="feed-publish" type="button">Kaydet</button>
             </div>
             <aside class="feed-side" aria-label="Keşfet paneli">
+              <section class="feed-side-card feed-side-tools">
+                <h3>Keşfet &amp; araçlar</h3>
+                <div class="feed-tool-grid">
+                  <button type="button" class="feed-tool" data-feed-nav="communities" data-discover-tab="communities">
+                    <span class="feed-tool-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18M3 12h18"/></svg></span>
+                    <span>Topluluklar</span>
+                  </button>
+                  <button type="button" class="feed-tool" data-feed-nav="themes" data-discover-tab="themes">
+                    <span class="feed-tool-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 9 9c0-1.5-1.8-1.5-1.8-3S21 7.5 21 6a9 9 0 0 0-9-3z"/><circle cx="7.5" cy="10.5" r="1"/><circle cx="9.5" cy="15.5" r="1"/><circle cx="14" cy="15" r="1"/></svg></span>
+                    <span>Temalar</span>
+                  </button>
+                  <button type="button" class="feed-tool" data-feed-nav="rank" id="week-rank-feed">
+                    <span class="feed-tool-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 6H4a2 2 0 0 0 2 4M17 6h3a2 2 0 0 1-2 4"/></svg></span>
+                    <span>Sıralama</span>
+                    <em class="feed-nav-new">YENİ</em>
+                  </button>
+                  <button type="button" class="feed-tool" data-feed-nav="plus" title="BCD Plus">
+                    <span class="feed-tool-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 5.5L19.5 10l-5.2 2.2L12 18l-2.3-5.8L4.5 10l5.7-1.5L12 3z"/></svg></span>
+                    <span>Plus</span>
+                  </button>
+                </div>
+              </section>
               <section class="feed-side-card">
                 <h3>Konular</h3>
                 <div id="feed-topics-grid" class="feed-topics-grid"></div>
@@ -3556,7 +3591,7 @@
   <script src="/collab.js?v=20261130-12"></script>
   <script src="/mobile.js?v=20261128-1"></script>
   <script src="/mentions.js?v=20261127-1"></script>
-  <script src="/communities.js?v=20261130-10"></script>
+  <script src="/communities.js?v=20261130-13"></script>
   <script src="/channels.js?v=20261130-6"></script>
   <script src="/chatshare.js?v=20261128-4"></script>
   <script src="/music.js?v=20261128-2"></script>
@@ -3566,7 +3601,7 @@
   <script src="/okey101.js?v=20261129-3"></script>
   <script src="/games.js?v=20261130-30"></script>
   <script src="/social.js?v=20261130-7"></script>
-  <script src="/feed.js?v=20261130-3"></script>
+  <script src="/feed.js?v=20261130-4"></script>
   <script src="/sharepop.js?v=20261128-2"></script>
   <script src="/peercard.js?v=20261128-3"></script>
   <script src="/settings.js?v=20261129-07"></script>
