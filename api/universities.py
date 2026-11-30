@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 
 from api.auth import LOCAL_USERNAME, effective_account
@@ -31,6 +31,11 @@ async def _call(func, *args, **kwargs):
         raise HTTPException(status_code=exc.status, detail=exc.detail) from exc
 
 
+def _kbu_slug(slug: str) -> None:
+    if slug not in (store.KBU_SLUG, "karabuk", "kbü", "kbu"):
+        raise HTTPException(status_code=400, detail="Yalnız Karabük Üniversitesi senkronize edilir.")
+
+
 @router.get("/universities")
 async def list_universities() -> dict:
     return await _call(store.list_universities)
@@ -42,8 +47,14 @@ async def get_university(slug: str) -> dict:
 
 
 @router.get("/universities/{slug}/professors")
-async def list_professors(slug: str, department_id: str = "", q: str = "") -> dict:
-    return await _call(store.list_professors, slug, department_id, q)
+async def list_professors(
+    slug: str,
+    department_id: str = "",
+    q: str = "",
+    limit: int = 60,
+    offset: int = 0,
+) -> dict:
+    return await _call(store.list_professors, slug, department_id, q, limit, offset)
 
 
 @router.get("/professors/{professor_id}/materials")
@@ -92,11 +103,23 @@ async def download_material(material_id: str) -> dict:
     return await _call(store.bump_download, material_id)
 
 
+@router.get("/universities/{slug}/sync-status")
+async def sync_status(slug: str) -> dict:
+    _kbu_slug(slug)
+    status = await _call(store.sync_status)
+    status.setdefault("status", "idle")
+    return status
+
+
+@router.post("/universities/{slug}/sync")
 @router.post("/universities/{slug}/sync-kbü")
 @router.post("/universities/{slug}/sync-kbu")
-async def sync_kbu(slug: str, request: Request) -> dict:
-    # Giriş yeterli; boş kadroda otomatik doldurma da aynı endpoint'i kullanır.
+async def sync_university(slug: str, request: Request, background_tasks: BackgroundTasks) -> dict:
+    # Giriş yeterli; uzun tarama arka planda çalışır, hemen 200 döner.
     _user(request, required=False)
-    if slug not in (store.KBU_SLUG, "karabuk", "kbü", "kbu"):
-        raise HTTPException(status_code=400, detail="Yalnız Karabük Üniversitesi senkronize edilir.")
-    return await _call(store.sync_kbu)
+    _kbu_slug(slug)
+    current = await _call(store.sync_status)
+    if current.get("status") == "running":
+        return {"status": "running", "message": current.get("message") or "Tarama sürüyor…"}
+    background_tasks.add_task(store.run_kbu_sync)
+    return {"status": "running", "message": "KBÜ kadrosu arka planda çekiliyor…"}

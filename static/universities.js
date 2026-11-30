@@ -1,14 +1,19 @@
 (function () {
   const SLUG = "karabuk-universitesi";
+  const PAGE_SIZE = 48;
   const state = {
     uni: null,
     faculties: [],
     professors: [],
+    totalProfessors: 0,
+    offset: 0,
     selectedDept: "",
     selectedProf: null,
     materials: [],
     matTab: "all",
     query: "",
+    syncPoll: 0,
+    syncing: false,
   };
 
   function $(id) { return document.getElementById(id); }
@@ -47,36 +52,39 @@
     return ({ not: "Ders Notu", cikmis: "Çıkmış Soru", slayt: "Slayt" })[kind] || kind;
   }
 
+  function setStatus(text) {
+    const status = $("uni-status");
+    if (status) status.textContent = text || "";
+  }
+
   function openView() {
     if (window.showView) window.showView("universities", "universities");
     loadCatalog();
   }
 
   async function loadCatalog() {
-    const status = $("uni-status");
-    if (status) status.textContent = "Yükleniyor…";
+    setStatus("Yükleniyor…");
     try {
       let detail = await api("/api/universities/" + encodeURIComponent(SLUG));
       const counts = detail.counts || {};
-      // Boş kadro: senkronu bir kez zorla, sonra yeniden oku.
-      if (!(counts.departments || counts.professors)) {
-        if (status) status.textContent = "Kadro çekiliyor…";
+      if (!(counts.departments || counts.professors) && !state.syncing) {
+        setStatus("KBÜ kadrosu çekiliyor…");
         try {
-          await api("/api/universities/" + encodeURIComponent(SLUG) + "/sync-kbu", { method: "POST" });
-          detail = await api("/api/universities/" + encodeURIComponent(SLUG));
+          await api("/api/universities/" + encodeURIComponent(SLUG) + "/sync", { method: "POST" });
+          watchSyncProgress(true);
         } catch (syncError) {
-          if (status) status.textContent = syncError.message || String(syncError);
+          setStatus(syncError.message || String(syncError));
         }
       }
       state.uni = detail.university;
       state.faculties = detail.faculties || [];
       paintHero(detail.counts || {});
       paintDeptFilter();
-      await loadProfessors();
-      if (status && status.textContent === "Yükleniyor…") status.textContent = "";
-      else if (status && status.textContent === "Kadro çekiliyor…") status.textContent = "";
+      state.offset = 0;
+      await loadProfessors({ reset: true });
+      if (!state.syncing) setStatus("");
     } catch (error) {
-      if (status) status.textContent = error.message || String(error);
+      setStatus(error.message || String(error));
     }
   }
 
@@ -115,15 +123,26 @@
     if (prev) select.value = prev;
   }
 
-  async function loadProfessors() {
+  async function loadProfessors(options) {
+    const reset = !!(options && options.reset);
+    const append = !!(options && options.append);
+    if (reset) {
+      state.offset = 0;
+      state.professors = [];
+    }
     const q = state.query || "";
     const dept = state.selectedDept || "";
     const params = new URLSearchParams();
     if (dept) params.set("department_id", dept);
     if (q) params.set("q", q);
-    const qs = params.toString() ? ("?" + params.toString()) : "";
-    const body = await api("/api/universities/" + encodeURIComponent(SLUG) + "/professors" + qs);
-    state.professors = body.professors || [];
+    params.set("limit", String(PAGE_SIZE));
+    params.set("offset", String(append ? state.offset : 0));
+    const body = await api("/api/universities/" + encodeURIComponent(SLUG) + "/professors?" + params.toString());
+    const page = body.professors || [];
+    state.totalProfessors = Number(body.total || page.length || 0);
+    if (append) state.professors = state.professors.concat(page);
+    else state.professors = page;
+    state.offset = state.professors.length;
     paintProfessorGrid();
   }
 
@@ -132,9 +151,12 @@
     if (!grid) return;
     grid.replaceChildren();
     if (!state.professors.length) {
-      grid.append(el("div", "uni-empty", "Bu filtrede hoca bulunamadı. Kadroyu güncellemeyi deneyin."));
+      grid.append(el("div", "uni-empty", state.syncing
+        ? "Kadro taranıyor; tamamlanınca hocalar burada listelenir."
+        : "Bu filtrede hoca bulunamadı. Kadroyu güncellemeyi deneyin."));
       return;
     }
+    const frag = document.createDocumentFragment();
     state.professors.forEach((prof) => {
       const card = el("button", "uni-prof-card");
       card.type = "button";
@@ -144,6 +166,7 @@
         img.src = prof.photo_url;
         img.alt = "";
         img.loading = "lazy";
+        img.decoding = "async";
         img.onerror = () => { face.textContent = initials(prof.full_name); img.remove(); };
         face.append(img);
       } else face.textContent = initials(prof.full_name);
@@ -162,8 +185,21 @@
         ]),
       );
       card.addEventListener("click", () => openProfessor(prof));
-      grid.append(card);
+      frag.append(card);
     });
+    grid.append(frag);
+
+    if (state.professors.length < state.totalProfessors) {
+      const more = el("button", "uni-btn uni-load-more", "Daha fazla göster (" + state.professors.length + " / " + state.totalProfessors + ")");
+      more.type = "button";
+      more.addEventListener("click", () => {
+        more.disabled = true;
+        loadProfessors({ append: true })
+          .catch((error) => toast(error.message || String(error), "error"))
+          .finally(() => { more.disabled = false; });
+      });
+      grid.append(more);
+    }
   }
 
   async function openProfessor(prof) {
@@ -271,7 +307,7 @@
     const btn = form.querySelector("[type=submit]");
     if (btn) btn.disabled = true;
     try {
-      const body = await api("/api/professors/" + encodeURIComponent(state.selectedProf.id) + "/materials", {
+      await api("/api/professors/" + encodeURIComponent(state.selectedProf.id) + "/materials", {
         method: "POST",
         body: data,
       });
@@ -279,8 +315,7 @@
       openUploadModal(false);
       form.reset();
       await loadMaterials();
-      await loadProfessors();
-      void body;
+      await loadProfessors({ reset: true });
     } catch (error) {
       toast(error.message || String(error), "error");
     } finally {
@@ -288,16 +323,69 @@
     }
   }
 
+  function stopSyncPoll() {
+    if (state.syncPoll) {
+      clearInterval(state.syncPoll);
+      state.syncPoll = 0;
+    }
+  }
+
+  async function refreshSyncStatus() {
+    const res = await api("/api/universities/" + encodeURIComponent(SLUG) + "/sync-status");
+    const deps = res.departments || 0;
+    const profs = res.professors || 0;
+    const status = res.status || "idle";
+    if (status === "running") {
+      state.syncing = true;
+      setStatus("KBÜ kadrosu çekiliyor: " + deps + " bölüm, " + profs + " hoca…");
+      return "running";
+    }
+    if (status === "done") {
+      state.syncing = false;
+      setStatus("Kadro güncellendi · " + deps + " bölüm / " + profs + " hoca");
+      toast("Kadro güncellendi · " + profs + " hoca / " + deps + " bölüm");
+      stopSyncPoll();
+      const btn = $("uni-sync-btn");
+      if (btn) btn.disabled = false;
+      await loadCatalog();
+      return "done";
+    }
+    if (status === "error") {
+      state.syncing = false;
+      setStatus(res.error || res.message || "Tarama başarısız.");
+      toast(res.error || res.message || "Tarama başarısız.", "error");
+      stopSyncPoll();
+      const btn = $("uni-sync-btn");
+      if (btn) btn.disabled = false;
+      return "error";
+    }
+    state.syncing = false;
+    return status;
+  }
+
+  function watchSyncProgress(force) {
+    if (state.syncPoll && !force) return;
+    stopSyncPoll();
+    state.syncing = true;
+    const btn = $("uni-sync-btn");
+    if (btn) btn.disabled = true;
+    refreshSyncStatus().catch(() => {});
+    state.syncPoll = setInterval(() => {
+      refreshSyncStatus().catch((error) => {
+        setStatus(error.message || String(error));
+      });
+    }, 2000);
+  }
+
   async function syncKbu() {
     const btn = $("uni-sync-btn");
     if (btn) btn.disabled = true;
     try {
-      const res = await api("/api/universities/" + encodeURIComponent(SLUG) + "/sync-kbu", { method: "POST" });
-      toast("Kadro güncellendi · " + (res.professors || 0) + " hoca / " + (res.departments || 0) + " bölüm");
-      await loadCatalog();
+      await api("/api/universities/" + encodeURIComponent(SLUG) + "/sync", { method: "POST" });
+      setStatus("KBÜ kadrosu çekiliyor…");
+      watchSyncProgress(true);
     } catch (error) {
       toast(error.message || String(error), "error");
-    } finally {
       if (btn) btn.disabled = false;
     }
   }
@@ -310,7 +398,7 @@
     const dept = $("uni-dept-filter");
     if (dept) dept.addEventListener("change", () => {
       state.selectedDept = dept.value;
-      loadProfessors().catch((error) => toast(error.message || String(error), "error"));
+      loadProfessors({ reset: true }).catch((error) => toast(error.message || String(error), "error"));
     });
     const search = $("uni-search");
     if (search) {
@@ -319,7 +407,7 @@
         clearTimeout(timer);
         timer = setTimeout(() => {
           state.query = search.value.trim();
-          loadProfessors().catch((error) => toast(error.message || String(error), "error"));
+          loadProfessors({ reset: true }).catch((error) => toast(error.message || String(error), "error"));
         }, 220);
       });
     }

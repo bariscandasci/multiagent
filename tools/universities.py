@@ -167,7 +167,7 @@ def ensure_seed() -> None:
 
 
 def ensure_kbu_catalog() -> dict | None:
-    """Bölüm/hoca yoksa ağ beklemeden fallback kadroyu yazar (istek timeout olmasın)."""
+    """Bölüm/hoca yoksa arka planda gerçek KBÜ taramasını başlatır (isteği bloklamaz)."""
     ensure_seed()
     uni_id = university_id_for_slug(KBU_SLUG)
     pool = _use_pg()
@@ -185,9 +185,7 @@ def ensure_kbu_catalog() -> dict | None:
             ).fetchone()[0]
     if int(count or 0) > 0:
         return None
-    from scripts.scrape_kbu import scrape_and_apply
-
-    return scrape_and_apply(fallback_only=True)
+    return start_kbu_sync()
 
 
 def _uni_by_slug(conn, slug: str, pg: bool) -> dict | None:
@@ -302,12 +300,26 @@ def get_university(slug: str) -> dict:
         }
 
 
-def list_professors(slug: str, department_id: str = "", q: str = "") -> dict:
+def list_professors(
+    slug: str,
+    department_id: str = "",
+    q: str = "",
+    limit: int = 60,
+    offset: int = 0,
+) -> dict:
     ensure_seed()
     detail = get_university(slug)
     uni = detail["university"]
     needle = str(q or "").strip().casefold()
     dept = str(department_id or "").strip()
+    try:
+        lim = max(1, min(200, int(limit or 60)))
+    except (TypeError, ValueError):
+        lim = 60
+    try:
+        off = max(0, int(offset or 0))
+    except (TypeError, ValueError):
+        off = 0
 
     def _enrich(conn, rows: list[dict], pg: bool) -> list[dict]:
         out = []
@@ -378,7 +390,16 @@ def list_professors(slug: str, department_id: str = "", q: str = "") -> dict:
                     "where d.university_id = %s order by p.full_name",
                     (uni["id"],),
                 ).fetchall()]
-            return {"professors": _enrich(conn, rows, True), "university": uni}
+            enriched = _enrich(conn, rows, True)
+            total = len(enriched)
+            page = enriched[off : off + lim]
+            return {
+                "professors": page,
+                "total": total,
+                "limit": lim,
+                "offset": off,
+                "university": uni,
+            }
     with _sqlite() as conn:
         if dept:
             rows = [dict(r) for r in conn.execute(
@@ -395,7 +416,16 @@ def list_professors(slug: str, department_id: str = "", q: str = "") -> dict:
                 "WHERE d.university_id = ? ORDER BY p.full_name",
                 (uni["id"],),
             ).fetchall()]
-        return {"professors": _enrich(conn, rows, False), "university": uni}
+        enriched = _enrich(conn, rows, False)
+        total = len(enriched)
+        page = enriched[off : off + lim]
+        return {
+            "professors": page,
+            "total": total,
+            "limit": lim,
+            "offset": off,
+            "university": uni,
+        }
 
 
 def list_materials(professor_id: str, material_type: str = "") -> dict:
@@ -692,12 +722,139 @@ def upsert_professor(
         return pid
 
 
+def purge_placeholder_professors(university_id: str, names: set[str] | list[str]) -> int:
+    """Örnek/fallback hoca adlarını siler (materyali olanlar korunur)."""
+    name_list = [str(n).strip() for n in names if str(n).strip()]
+    if not name_list:
+        return 0
+    removed = 0
+    pool = _use_pg()
+    if pool is not None:
+        with pool.connection() as conn:
+            rows = conn.execute(
+                "select p.id, p.full_name from university_professors p "
+                "join university_departments d on d.id = p.department_id "
+                "where d.university_id = %s",
+                (university_id,),
+            ).fetchall()
+            for row in rows:
+                if str(row["full_name"] or "").strip() not in name_list:
+                    continue
+                mats = conn.execute(
+                    "select 1 from academic_materials where professor_id = %s limit 1",
+                    (row["id"],),
+                ).fetchone()
+                if mats:
+                    continue
+                conn.execute("delete from university_professors where id = %s", (row["id"],))
+                removed += 1
+        return removed
+    with _sqlite() as conn:
+        rows = conn.execute(
+            "SELECT p.id, p.full_name FROM university_professors p "
+            "JOIN university_departments d ON d.id = p.department_id "
+            "WHERE d.university_id = ?",
+            (university_id,),
+        ).fetchall()
+        for row in rows:
+            if str(row["full_name"] or "").strip() not in name_list:
+                continue
+            mats = conn.execute(
+                "SELECT 1 FROM academic_materials WHERE professor_id = ? LIMIT 1",
+                (row["id"],),
+            ).fetchone()
+            if mats:
+                continue
+            conn.execute("DELETE FROM university_professors WHERE id = ?", (row["id"],))
+            removed += 1
+        conn.commit()
+    return removed
+
+
+def purge_professors_not_in(university_id: str, keep_ids: set[str]) -> int:
+    """Bu sync'te görülmeyen (ve materyali olmayan) hocaları temizler."""
+    keep = {str(x) for x in keep_ids if x}
+    if not keep:
+        return 0
+    removed = 0
+    pool = _use_pg()
+    if pool is not None:
+        with pool.connection() as conn:
+            rows = conn.execute(
+                "select p.id from university_professors p "
+                "join university_departments d on d.id = p.department_id "
+                "where d.university_id = %s",
+                (university_id,),
+            ).fetchall()
+            for row in rows:
+                pid = row["id"]
+                if pid in keep:
+                    continue
+                mats = conn.execute(
+                    "select 1 from academic_materials where professor_id = %s limit 1",
+                    (pid,),
+                ).fetchone()
+                if mats:
+                    continue
+                conn.execute("delete from university_professors where id = %s", (pid,))
+                removed += 1
+        return removed
+    with _sqlite() as conn:
+        rows = conn.execute(
+            "SELECT p.id FROM university_professors p "
+            "JOIN university_departments d ON d.id = p.department_id "
+            "WHERE d.university_id = ?",
+            (university_id,),
+        ).fetchall()
+        for row in rows:
+            pid = row["id"]
+            if pid in keep:
+                continue
+            mats = conn.execute(
+                "SELECT 1 FROM academic_materials WHERE professor_id = ? LIMIT 1",
+                (pid,),
+            ).fetchone()
+            if mats:
+                continue
+            conn.execute("DELETE FROM university_professors WHERE id = ?", (pid,))
+            removed += 1
+        conn.commit()
+    return removed
+
+
+def sync_status() -> dict:
+    from scripts.scrape_kbu import get_sync_status
+
+    return get_sync_status()
+
+
+def start_kbu_sync() -> dict:
+    """Tarama zaten çalışmıyorsa arka plan thread ile başlatır."""
+    import threading
+
+    from scripts.scrape_kbu import get_sync_status, run_kbu_sync
+
+    status = get_sync_status()
+    if status.get("status") == "running":
+        return {"status": "running", **status}
+    ensure_seed()
+    thread = threading.Thread(target=run_kbu_sync, name="kbu-sync", daemon=True)
+    thread.start()
+    return {"status": "running", "message": "KBÜ kadrosu arka planda çekiliyor…"}
+
+
 def sync_kbu(*, fallback_only: bool = False) -> dict:
-    """Karabük Üniversitesi kadrosunu scraper + fallback ile günceller."""
+    """Karabük Üniversitesi kadrosunu scraper ile günceller (senkron; CLI için)."""
     ensure_seed()
     from scripts.scrape_kbu import scrape_and_apply
 
     return scrape_and_apply(fallback_only=fallback_only)
+
+
+def run_kbu_sync() -> dict:
+    from scripts.scrape_kbu import run_kbu_sync as _run
+
+    return _run()
 
 
 def university_id_for_slug(slug: str) -> str:

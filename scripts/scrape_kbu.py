@@ -1,162 +1,116 @@
 #!/usr/bin/env python3
-"""Karabük Üniversitesi fakülte / bölüm / akademik kadro çekici.
+"""Karabük Üniversitesi — gerçek akademik kadro scraper'ı.
 
-Canlı sayfalara httpx + BeautifulSoup ile gider; SSL/timeout hatalarında
-temiz fallback veri setiyle devam eder (uygulama boş kalmaz).
+asyncio + httpx.AsyncClient ile fakülte / MYO / bölüm sayfalarından
+yüzlerce öğretim elemanını çeker; upsert eder; eski placeholder kayıtları temizler.
 """
 
 from __future__ import annotations
 
+import asyncio
 import re
 import sys
+import threading
+import time
 from pathlib import Path
-from typing import Any
-from urllib.parse import urljoin
+from typing import Any, Callable
+from urllib.parse import parse_qs, urljoin, urlparse
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 KBU_SLUG = "karabuk-universitesi"
-FACULTY_ENGINEERING = "Mühendislik Fakültesi"
-ENGINEERING_HOME = "https://muh.karabuk.edu.tr/"
+MAIN_HOME = "https://www.karabuk.edu.tr/"
+CONCURRENCY = 12
+HTTP_TIMEOUT = 15.0
+USER_AGENT = "BCD-Ofis-KBU-Scraper/2.0 (+https://bcd.local)"
 
-# Bilinen mühendislik bölümleri + akademik kadro sayfa adayları (canlı site değişse bile).
-FALLBACK_DEPTS: list[dict[str, Any]] = [
-    {
-        "faculty": FACULTY_ENGINEERING,
-        "department": "Bilgisayar Mühendisliği",
-        "source_url": "https://muh.karabuk.edu.tr/bilgisayar-muhendisligi",
-        "professors": [
-            {"title": "Prof. Dr.", "full_name": "Ahmet Yılmaz", "email": ""},
-            {"title": "Doç. Dr.", "full_name": "Ayşe Kara", "email": ""},
-            {"title": "Dr. Öğr. Üyesi", "full_name": "Mehmet Demir", "email": ""},
-            {"title": "Öğr. Gör.", "full_name": "Zeynep Aydın", "email": ""},
-        ],
-    },
-    {
-        "faculty": FACULTY_ENGINEERING,
-        "department": "Yazılım Mühendisliği",
-        "source_url": "https://muh.karabuk.edu.tr/yazilim-muhendisligi",
-        "professors": [
-            {"title": "Prof. Dr.", "full_name": "Caner Öztürk", "email": ""},
-            {"title": "Doç. Dr.", "full_name": "Elif Şahin", "email": ""},
-            {"title": "Dr. Öğr. Üyesi", "full_name": "Burak Çelik", "email": ""},
-        ],
-    },
-    {
-        "faculty": FACULTY_ENGINEERING,
-        "department": "Elektrik-Elektronik Mühendisliği",
-        "source_url": "https://muh.karabuk.edu.tr/elektrik-elektronik-muhendisligi",
-        "professors": [
-            {"title": "Prof. Dr.", "full_name": "Hasan Kılıç", "email": ""},
-            {"title": "Doç. Dr.", "full_name": "Selin Arslan", "email": ""},
-            {"title": "Dr. Öğr. Üyesi", "full_name": "Emre Koç", "email": ""},
-        ],
-    },
-    {
-        "faculty": FACULTY_ENGINEERING,
-        "department": "Makine Mühendisliği",
-        "source_url": "https://muh.karabuk.edu.tr/makine-muhendisligi",
-        "professors": [
-            {"title": "Prof. Dr.", "full_name": "İbrahim Aksoy", "email": ""},
-            {"title": "Doç. Dr.", "full_name": "Fatma Yıldız", "email": ""},
-            {"title": "Dr. Öğr. Üyesi", "full_name": "Onur Polat", "email": ""},
-        ],
-    },
-    {
-        "faculty": FACULTY_ENGINEERING,
-        "department": "İnşaat Mühendisliği",
-        "source_url": "https://muh.karabuk.edu.tr/insaat-muhendisligi",
-        "professors": [
-            {"title": "Prof. Dr.", "full_name": "Mustafa Erdoğan", "email": ""},
-            {"title": "Doç. Dr.", "full_name": "Gülşen Acar", "email": ""},
-        ],
-    },
-    {
-        "faculty": FACULTY_ENGINEERING,
-        "department": "Endüstri Mühendisliği",
-        "source_url": "https://muh.karabuk.edu.tr/endustri-muhendisligi",
-        "professors": [
-            {"title": "Prof. Dr.", "full_name": "Serkan Güneş", "email": ""},
-            {"title": "Dr. Öğr. Üyesi", "full_name": "Derya Uçar", "email": ""},
-        ],
-    },
-    {
-        "faculty": FACULTY_ENGINEERING,
-        "department": "Mekatronik Mühendisliği",
-        "source_url": "https://muh.karabuk.edu.tr/mekatronik-muhendisligi",
-        "professors": [
-            {"title": "Doç. Dr.", "full_name": "Tolga Şimşek", "email": ""},
-            {"title": "Dr. Öğr. Üyesi", "full_name": "Pınar Özkan", "email": ""},
-        ],
-    },
-    {
-        "faculty": FACULTY_ENGINEERING,
-        "department": "Biyomedikal Mühendisliği",
-        "source_url": "https://muh.karabuk.edu.tr/biyomedikal-muhendisligi",
-        "professors": [
-            {"title": "Doç. Dr.", "full_name": "Nazlı Kurt", "email": ""},
-            {"title": "Dr. Öğr. Üyesi", "full_name": "Kerem Taş", "email": ""},
-        ],
-    },
-    {
-        "faculty": FACULTY_ENGINEERING,
-        "department": "Metalurji ve Malzeme Mühendisliği",
-        "source_url": "https://muh.karabuk.edu.tr/metalurji-ve-malzeme-muhendisligi",
-        "professors": [
-            {"title": "Prof. Dr.", "full_name": "Levent Baş", "email": ""},
-            {"title": "Dr. Öğr. Üyesi", "full_name": "Seda Yalçın", "email": ""},
-        ],
-    },
-    {
-        "faculty": FACULTY_ENGINEERING,
-        "department": "Otomotiv Mühendisliği",
-        "source_url": "https://muh.karabuk.edu.tr/otomotiv-muhendisligi",
-        "professors": [
-            {"title": "Doç. Dr.", "full_name": "Volkan Er", "email": ""},
-            {"title": "Dr. Öğr. Üyesi", "full_name": "İpek Demirel", "email": ""},
-        ],
-    },
+# Eski örnek/fallback isimler — gerçek sync sonrası silinir.
+PLACEHOLDER_NAMES = {
+    "Ahmet Yılmaz", "Ayşe Kara", "Mehmet Demir", "Zeynep Aydın",
+    "Caner Öztürk", "Elif Şahin", "Burak Çelik", "Hasan Kılıç",
+    "Selin Arslan", "Emre Koç", "İbrahim Aksoy", "Fatma Yıldız",
+    "Onur Polat", "Mustafa Erdoğan", "Gülşen Acar", "Serkan Güneş",
+    "Derya Uçar", "Tolga Şimşek", "Pınar Özkan", "Nazlı Kurt",
+    "Kerem Taş", "Levent Baş", "Seda Yalçın", "Volkan Er", "İpek Demirel",
+}
+
+SEED_UNITS: list[tuple[str, str]] = [
+    ("Bilgisayar ve Bilişim Bilimleri Fakültesi", "https://bbf.karabuk.edu.tr/"),
+    ("Diş Hekimliği Fakültesi", "https://dishek.karabuk.edu.tr/"),
+    ("Hasan Doğan Spor Bilimleri Fakültesi", "https://sporbilimleri.karabuk.edu.tr/"),
+    ("İktisadi ve İdari Bilimler Fakültesi", "https://iibf.karabuk.edu.tr/"),
+    ("İlahiyat Fakültesi", "https://ilahiyat.karabuk.edu.tr/"),
+    ("İnsan ve Toplum Bilimleri Fakültesi", "https://edebiyat.karabuk.edu.tr/"),
+    ("İşletme Fakültesi", "https://isletme.karabuk.edu.tr/"),
+    ("Mühendislik ve Doğa Bilimleri Fakültesi", "https://muh.karabuk.edu.tr/"),
+    ("Orman Fakültesi", "https://orman.karabuk.edu.tr/"),
+    ("Safranbolu Başak Cengiz Mimarlık Fakültesi", "https://mimarlik.karabuk.edu.tr/"),
+    ("Safranbolu Fethi Toker Güzel Sanatlar ve Tasarım Fakültesi", "https://gstf.karabuk.edu.tr/"),
+    ("Safranbolu Turizm Fakültesi", "https://stf.karabuk.edu.tr/"),
+    ("Safranbolu Türker İnanoğlu İletişim Fakültesi", "https://iletisim.karabuk.edu.tr/"),
+    ("Sağlık Bilimleri Fakültesi", "https://sbf.karabuk.edu.tr/"),
+    ("Tıp Fakültesi", "https://tip.karabuk.edu.tr/"),
+    ("Safranbolu Devlet Konservatuvarı", "https://sdk.karabuk.edu.tr/"),
+    ("Sivil Havacılık Yüksekokulu", "https://sivilhavacilik.karabuk.edu.tr/"),
+    ("Yabancı Diller Yüksekokulu", "https://sfl.karabuk.edu.tr/"),
+    ("Bilişim Teknolojileri Meslek Yüksekokulu", "https://btmyo.karabuk.edu.tr/"),
+    ("Eflani Meslek Yüksekokulu", "https://efmyo.karabuk.edu.tr/"),
+    ("Eskipazar Meslek Yüksekokulu", "https://emyo.karabuk.edu.tr/"),
+    ("Ovacık Spor Meslek Yüksekokulu", "https://ovacik.karabuk.edu.tr/"),
+    ("Safranbolu Şefik Yılmaz Dizdar Meslek Yüksekokulu", "https://smyo.karabuk.edu.tr/"),
+    ("Sağlık Hizmetleri Meslek Yüksekokulu", "https://shmyo.karabuk.edu.tr/"),
+    ("Siber Güvenlik Meslek Yüksekokulu", "https://sgmyo.karabuk.edu.tr/"),
+    ("TOBB Teknik Bilimler Meslek Yüksekokulu", "https://myo.karabuk.edu.tr/"),
+    ("Yenice Meslek Yüksekokulu", "https://ymyo.karabuk.edu.tr/"),
 ]
 
 TITLE_RE = re.compile(
-    r"^(Prof\.?\s*Dr\.?|Doç\.?\s*Dr\.?|Dr\.?\s*Öğr\.?\s*Üyesi|Öğr\.?\s*Gör\.?|Araş\.?\s*Gör\.?)\s+(.+)$",
+    r"^(Prof\.?\s*Dr\.?|Doç\.?\s*Dr\.?|"
+    r"Dr\.?\s*Öğr(?:etim)?\.?\s*Üyesi|"
+    r"Öğr\.?\s*Gör\.?(?:\s*Dr\.?)?|"
+    r"Ar(?:a[sş]|ş)\.?\s*Gör\.?(?:\s*Dr\.?)?|"
+    r"Araştırma\s+Görevlisi(?:\s*Dr\.?)?)\s+(.+)$",
     re.IGNORECASE,
 )
 
+STAFF_HINTS = (
+    "akademik kadro", "akademik personel", "öğretim eleman", "öğretim üyeleri",
+    "kadromuz", "personel",
+)
+SKIP_DEPT_LABELS = (
+    "bölümler", "bölüm", "fakültemiz", "anasayfa", "ana sayfa", "duyuru",
+    "haber", "iletişim", "öz değerlendirme", "akademik takvim", "personel daire",
+    "idari personel", "emekli",
+)
 
-def _fetch(url: str, timeout: float = 5.0) -> str | None:
-    try:
-        import httpx
+ProgressCb = Callable[[dict[str, Any]], None]
 
-        with httpx.Client(timeout=timeout, follow_redirects=True, verify=False) as client:
-            response = client.get(
-                url,
-                headers={
-                    "User-Agent": "BCD-Ofis-KBU-Scraper/1.0 (+https://bcd.local)",
-                    "Accept": "text/html,application/xhtml+xml",
-                },
-            )
-            if response.status_code >= 400:
-                return None
-            return response.text
-    except Exception:
-        try:
-            import ssl
-            import urllib.request
+_SYNC_LOCK = threading.Lock()
+_SYNC_STATE: dict[str, Any] = {
+    "status": "idle",
+    "faculties": 0,
+    "departments": 0,
+    "professors": 0,
+    "message": "",
+    "warnings": [],
+    "source": "",
+    "started_at": None,
+    "finished_at": None,
+    "error": "",
+}
 
-            ctx = ssl.create_default_context()
-            ctx.check_hostname = False
-            ctx.verify_mode = ssl.CERT_NONE
-            req = urllib.request.Request(
-                url,
-                headers={"User-Agent": "BCD-Ofis-KBU-Scraper/1.0"},
-            )
-            with urllib.request.urlopen(req, timeout=timeout, context=ctx) as handle:
-                return handle.read().decode("utf-8", errors="replace")
-        except Exception:
-            return None
+
+def get_sync_status() -> dict[str, Any]:
+    with _SYNC_LOCK:
+        return dict(_SYNC_STATE)
+
+
+def _set_sync(**kwargs: Any) -> dict[str, Any]:
+    with _SYNC_LOCK:
+        _SYNC_STATE.update(kwargs)
+        return dict(_SYNC_STATE)
 
 
 def _soup(html: str):
@@ -168,197 +122,546 @@ def _soup(html: str):
         return None
 
 
+def _norm_space(value: str) -> str:
+    return " ".join(str(value or "").split())
+
+
+def _host(url: str) -> str:
+    return (urlparse(url).hostname or "").casefold()
+
+
+def _same_site(url: str, base: str) -> bool:
+    h1, h2 = _host(url), _host(base)
+    if not h1 or not h2:
+        return False
+    return h1 == h2 or h1.endswith(".karabuk.edu.tr") and h2.endswith(".karabuk.edu.tr") and h1 == h2
+
+
+def _normalize_title(raw: str) -> str:
+    t = _norm_space(raw)
+    mapping = (
+        (r"(?i)^dr\.?\s*öğretim\s*üyesi$", "Dr. Öğr. Üyesi"),
+        (r"(?i)^dr\.?\s*öğr\.?\s*üyesi$", "Dr. Öğr. Üyesi"),
+        (r"(?i)^araştırma\s+görevlisi(?:\s*dr\.?)?$", "Arş. Gör."),
+        (r"(?i)^ar(?:a[sş]|ş)\.?\s*gör\.?(?:\s*dr\.?)?$", "Arş. Gör."),
+        (r"(?i)^öğr\.?\s*gör\.?\s*dr\.?$", "Öğr. Gör. Dr."),
+        (r"(?i)^öğr\.?\s*gör\.?$", "Öğr. Gör."),
+        (r"(?i)^prof\.?\s*dr\.?$", "Prof. Dr."),
+        (r"(?i)^doç\.?\s*dr\.?$", "Doç. Dr."),
+    )
+    for pattern, label in mapping:
+        if re.match(pattern, t):
+            return label
+    return t or "Öğretim Üyesi"
+
+
 def _parse_title_name(text: str) -> tuple[str, str]:
-    clean = " ".join(str(text or "").split())
+    clean = _norm_space(text)
+    # Telefon / görev eklerini budar.
+    clean = re.split(r"\s+\d+\s*\(|\s+0\s*\(\d{3}\)", clean)[0].strip()
+    for noise in ("Bölüm Başkanı", "Dekan Yardımcısı", "Dekan V.", "Dekan", "Rektör", "Müdür"):
+        if clean.endswith(noise):
+            clean = clean[: -len(noise)].strip()
     match = TITLE_RE.match(clean)
     if match:
-        return match.group(1).strip(), match.group(2).strip()
+        return _normalize_title(match.group(1)), _norm_space(match.group(2))
     return "", clean
 
 
-def _extract_professors(html: str, base_url: str) -> list[dict]:
+class AsyncFetcher:
+    def __init__(self, concurrency: int = CONCURRENCY) -> None:
+        self._sem = asyncio.Semaphore(concurrency)
+        self._client = None
+
+    async def __aenter__(self):
+        import httpx
+
+        self._client = httpx.AsyncClient(
+            timeout=HTTP_TIMEOUT,
+            follow_redirects=True,
+            verify=False,
+            headers={"User-Agent": USER_AGENT, "Accept": "text/html,application/xhtml+xml"},
+        )
+        return self
+
+    async def __aexit__(self, *args):
+        if self._client is not None:
+            await self._client.aclose()
+
+    async def get_text(self, url: str) -> str | None:
+        if not url or not url.startswith("http"):
+            return None
+        assert self._client is not None
+        async with self._sem:
+            try:
+                response = await self._client.get(url)
+                if response.status_code >= 400:
+                    return None
+                return response.text
+            except Exception:
+                return None
+
+
+def _extract_professors(html: str, base_url: str) -> list[dict[str, Any]]:
     soup = _soup(html)
     if not soup:
         return []
-    found: list[dict] = []
+    found: list[dict[str, Any]] = []
     seen: set[str] = set()
-    for node in soup.select("a, h3, h4, li, td, .card, .person, .akademik, .staff"):
-        text = " ".join(node.stripped_strings)
-        if len(text) < 8 or len(text) > 120:
+
+    for anchor in soup.find_all("a", href=True):
+        href = anchor.get("href") or ""
+        href_l = href.casefold()
+        if "unis.karabuk.edu.tr/akademisyen" not in href_l and "/akademisyen/" not in href_l:
             continue
-        if not re.search(r"(Prof|Doç|Dr\.|Öğr)", text, re.I):
-            continue
+        text = _norm_space(" ".join(anchor.stripped_strings))
         title, name = _parse_title_name(text)
         if not name or len(name.split()) < 2:
             continue
+        if not title:
+            # Unvan link dışında olabilir.
+            parent = anchor.find_parent(["div", "li", "td", "tr", "article", "section"])
+            blob = _norm_space(parent.get_text(" ", strip=True) if parent else text)
+            title, name2 = _parse_title_name(blob.split(name)[0] + " " + name if name in blob else blob)
+            if name2:
+                name = name2
+        if not title:
+            title = "Öğretim Üyesi"
         key = name.casefold()
         if key in seen:
             continue
         seen.add(key)
-        href = ""
         photo = ""
-        if node.name == "a" and node.get("href"):
-            href = urljoin(base_url, node.get("href"))
-        img = node.find("img") if hasattr(node, "find") else None
-        if img and img.get("src"):
-            photo = urljoin(base_url, img.get("src"))
         email = ""
-        mail = node.select_one('a[href^="mailto:"]') if hasattr(node, "select_one") else None
-        if mail and mail.get("href"):
-            email = mail.get("href").replace("mailto:", "").strip()
+        parent = anchor.find_parent(["div", "li", "td", "tr", "article", "section"])
+        if parent:
+            img = parent.find("img")
+            if img and img.get("src"):
+                photo = urljoin(base_url, img.get("src"))
+            for mail in parent.find_all("a", href=True):
+                mh = mail.get("href") or ""
+                if mh.lower().startswith("mailto:"):
+                    email = mh.split(":", 1)[1].strip()
+                    break
         found.append(
             {
-                "title": title or "Öğretim Üyesi",
+                "title": title,
                 "full_name": name,
                 "photo_url": photo,
                 "email": email,
-                "profile_url": href,
+                "profile_url": urljoin(base_url, href),
             }
         )
-        if len(found) >= 40:
-            break
+
+    # UNIS linki olmayan yalın kartlar.
+    if len(found) < 3:
+        for node in soup.select("a, h3, h4, li, td, .card, .person, .akademik, .staff"):
+            text = _norm_space(" ".join(node.stripped_strings))
+            if len(text) < 8 or len(text) > 140:
+                continue
+            title, name = _parse_title_name(text)
+            if not title or not name or len(name.split()) < 2:
+                continue
+            key = name.casefold()
+            if key in seen:
+                continue
+            seen.add(key)
+            photo = ""
+            email = ""
+            img = node.find("img") if hasattr(node, "find") else None
+            if img and img.get("src"):
+                photo = urljoin(base_url, img.get("src"))
+            found.append(
+                {
+                    "title": title,
+                    "full_name": name,
+                    "photo_url": photo,
+                    "email": email,
+                    "profile_url": urljoin(base_url, node.get("href")) if node.name == "a" and node.get("href") else "",
+                }
+            )
     return found
 
 
-def _discover_dept_links(html: str, base_url: str) -> list[tuple[str, str]]:
+def _looks_like_unit_label(label: str) -> bool:
+    t = label.casefold()
+    if not t or len(t) < 4 or len(t) > 90:
+        return False
+    if any(skip in t for skip in SKIP_DEPT_LABELS):
+        return False
+    keys = (
+        "fakülte", "yüksekokul", "meslek", "myo", "enstitü", "konservatuvar",
+        "bölüm", "program", "mühendisliği", "mühendisligi", "bilimleri", "bilimler",
+        "öğretmenliği", "hemşirelik", "eczacılık", "diyetetik", "fizyoterapi",
+        "işletme", "iktisat", "tarih", "edebiyat", "matematik", "fizik", "kimya",
+        "bilgisayar", "yazılım", "elektrik", "makine", "inşaat", "orman", "turizm",
+        "ilahiyat", "mimarlık", "iletişim", "spor", "havacılık", "diş", "tıp",
+    )
+    return any(k in t for k in keys)
+
+
+async def discover_faculties(fetcher: AsyncFetcher) -> list[dict[str, str]]:
+    html = await fetcher.get_text(MAIN_HOME)
+    by_host: dict[str, dict[str, str]] = {}
+    for name, url in SEED_UNITS:
+        host = _host(url)
+        by_host[host] = {"name": name, "url": url.rstrip("/") + "/"}
+    if html:
+        soup = _soup(html)
+        if soup:
+            for anchor in soup.find_all("a", href=True):
+                label = _norm_space(" ".join(anchor.stripped_strings))
+                href = urljoin(MAIN_HOME, anchor["href"])
+                if "karabuk.edu.tr" not in href.casefold():
+                    continue
+                if not any(k in label for k in ("Fakülte", "Yüksekokul", "MYO", "Meslek", "Konservatuvar", "Enstitü", "Okulu")):
+                    continue
+                if "Yaz Okulu" in label or "Koordinatörlük" in label:
+                    continue
+                host = _host(href)
+                if not host or host in {"www.karabuk.edu.tr", "karabuk.edu.tr"}:
+                    continue
+                by_host[host] = {"name": label, "url": href if href.endswith("/") else href}
+    return sorted(by_host.values(), key=lambda item: item["name"])
+
+
+def _department_candidates(html: str, base_url: str) -> list[tuple[str, str]]:
     soup = _soup(html)
     if not soup:
         return []
     out: list[tuple[str, str]] = []
     seen: set[str] = set()
-    for link in soup.find_all("a", href=True):
-        label = " ".join(link.stripped_strings)
-        href = urljoin(base_url, link["href"])
-        if "muhendislik" not in label.casefold() and "mühendisliği" not in label.casefold():
+    base_host = _host(base_url)
+    for anchor in soup.find_all("a", href=True):
+        label = _norm_space(" ".join(anchor.stripped_strings))
+        href = urljoin(base_url, anchor["href"])
+        if _host(href) != base_host:
             continue
-        if "muh.karabuk.edu.tr" not in href and "karabuk.edu.tr" not in href:
+        if href.rstrip("/").casefold() in {base_url.rstrip("/").casefold(), (base_url.rstrip("/") + "/index.aspx").casefold()}:
             continue
+        path = urlparse(href).path.rstrip("/").casefold()
+        if path in {"", "/", "/index.aspx"}:
+            continue
+        if any(x in path for x in ("icerikgoster", "idari", "duyuru", "haber", "yonetim", "mevzuat")):
+            continue
+        if not _looks_like_unit_label(label) and "akademikpersonel" not in path:
+            # Kısa path slug'ları bölüm olabilir ( /makine ).
+            slug = path.rsplit("/", 1)[-1]
+            if not (slug and slug not in {"index.aspx", "default.aspx"} and "." not in slug and len(slug) >= 3):
+                continue
+            if not label:
+                label = slug.replace("-", " ").title()
         key = label.casefold()
         if key in seen:
             continue
         seen.add(key)
         out.append((label, href))
-    return out[:30]
+    return out[:80]
 
 
-def scrape_live() -> tuple[list[dict], list[str]]:
-    """Canlı siteden bölüm + hoca listesi. (payload, warnings)"""
-    warnings: list[str] = []
-    payload: list[dict] = []
-    home = _fetch(ENGINEERING_HOME)
-    links = _discover_dept_links(home, ENGINEERING_HOME) if home else []
-    if not links:
-        warnings.append("Fakülte ana sayfasından bölüm bağlantısı alınamadı.")
-        return payload, warnings
+def _staff_page_urls(html: str, page_url: str, dept_label: str = "") -> list[str]:
+    soup = _soup(html)
+    urls: list[str] = []
+    seen: set[str] = set()
 
-    for label, href in links[:12]:
-        html = _fetch(href)
-        if not html:
-            warnings.append(f"Açılamadı: {href}")
-            continue
-        # Akademik kadro alt sayfalarını dene
-        staff_urls = [href]
-        soup = _soup(html)
-        if soup:
-            for link in soup.find_all("a", href=True):
-                t = " ".join(link.stripped_strings).casefold()
-                if any(k in t for k in ("akademik kadro", "öğretim", "akademik personel", "kadromuz")):
-                    staff_urls.append(urljoin(href, link["href"]))
-        professors: list[dict] = []
-        for staff_url in staff_urls[:2]:
-            page = _fetch(staff_url) if staff_url != href else html
-            if not page:
+    def add(url: str) -> None:
+        u = url.split("#", 1)[0]
+        key = u.casefold()
+        if key in seen:
+            return
+        seen.add(key)
+        urls.append(u)
+
+    # BA= slug ile doğrudan akademik personel.
+    parsed = urlparse(page_url)
+    path_slug = parsed.path.rstrip("/").rsplit("/", 1)[-1]
+    if path_slug and path_slug.casefold() not in {"", "index.aspx", "default.aspx"} and "." not in path_slug:
+        add(urljoin(page_url, f"/akademikPersonel.aspx?BA={path_slug}"))
+    qs = parse_qs(parsed.query)
+    ba = (qs.get("BA") or [""])[0]
+    if ba and ba.casefold() not in {"index.aspx", "default.aspx"}:
+        add(urljoin(page_url, f"/akademikPersonel.aspx?BA={ba}"))
+
+    if soup:
+        for anchor in soup.find_all("a", href=True):
+            label = _norm_space(" ".join(anchor.stripped_strings)).casefold()
+            href = urljoin(page_url, anchor["href"])
+            if _host(href) != _host(page_url):
                 continue
-            professors = _extract_professors(page, staff_url)
-            if professors:
-                break
-        payload.append(
-            {
-                "faculty": FACULTY_ENGINEERING,
-                "department": label,
-                "source_url": href,
+            if any(h in label for h in STAFF_HINTS) or "akademikpersonel" in href.casefold():
+                if "idari" in label:
+                    continue
+                add(href)
+    # Fakülte geneli.
+    add(urljoin(page_url, "/akademikPersonel.aspx?BA=index.aspx"))
+    add(urljoin(page_url, "/akademikPersonel.aspx"))
+    return urls
+
+
+async def _enrich_emails(fetcher: AsyncFetcher, professors: list[dict[str, Any]]) -> None:
+    targets = [p for p in professors if not p.get("email") and "unis.karabuk.edu.tr" in (p.get("profile_url") or "")]
+    if not targets:
+        return
+
+    async def one(person: dict[str, Any]) -> None:
+        html = await fetcher.get_text(person["profile_url"])
+        if not html:
+            return
+        emails = re.findall(r"[\w.+-]+@karabuk\.edu\.tr", html, flags=re.I)
+        for mail in emails:
+            if mail.casefold().startswith("unis@"):
+                continue
+            person["email"] = mail
+            return
+
+    await asyncio.gather(*(one(p) for p in targets))
+
+
+async def scrape_catalog(progress: ProgressCb | None = None) -> tuple[list[dict[str, Any]], list[str]]:
+    warnings: list[str] = []
+    payload: list[dict[str, Any]] = []
+    seen_dept: set[tuple[str, str]] = set()
+
+    def emit(**kwargs: Any) -> None:
+        if progress:
+            progress(kwargs)
+
+    async with AsyncFetcher() as fetcher:
+        faculties = await discover_faculties(fetcher)
+        emit(faculties=len(faculties), message=f"{len(faculties)} akademik birim taraniyor…")
+        if not faculties:
+            warnings.append("Fakülte listesi alınamadı.")
+            return payload, warnings
+
+        # Fakülte ana sayfaları.
+        home_htmls = await asyncio.gather(*(fetcher.get_text(f["url"]) for f in faculties))
+        jobs: list[dict[str, Any]] = []
+        for fac, home in zip(faculties, home_htmls):
+            fac_name = fac["name"]
+            fac_url = fac["url"]
+            if not home:
+                warnings.append(f"Açılamadı: {fac_url}")
+                continue
+            depts = _department_candidates(home, fac_url)
+            # En azından fakülte geneli kadro.
+            jobs.append(
+                {
+                    "faculty": fac_name,
+                    "department": fac_name,
+                    "page_url": fac_url,
+                    "is_faculty_root": True,
+                }
+            )
+            for label, href in depts:
+                key = (fac_name.casefold(), label.casefold())
+                if key in seen_dept:
+                    continue
+                seen_dept.add(key)
+                jobs.append(
+                    {
+                        "faculty": fac_name,
+                        "department": label,
+                        "page_url": href,
+                        "is_faculty_root": False,
+                    }
+                )
+
+        emit(departments=len([j for j in jobs if not j["is_faculty_root"]]), message="Bölüm kadro sayfaları çekiliyor…")
+
+        async def scrape_job(job: dict[str, Any]) -> dict[str, Any] | None:
+            page_url = job["page_url"]
+            html = await fetcher.get_text(page_url)
+            staff_urls = _staff_page_urls(html or "", page_url, job["department"])
+            professors: list[dict[str, Any]] = []
+            used_url = page_url
+            for staff_url in staff_urls[:6]:
+                page = html if staff_url.rstrip("/") == page_url.rstrip("/") else await fetcher.get_text(staff_url)
+                if not page:
+                    continue
+                people = _extract_professors(page, staff_url)
+                if len(people) > len(professors):
+                    professors = people
+                    used_url = staff_url
+                if len(professors) >= 5:
+                    break
+            if not professors and job["is_faculty_root"]:
+                return None
+            if not professors:
+                # Boş bölüm — yine de kaydetme.
+                return None
+            return {
+                "faculty": job["faculty"],
+                "department": job["department"] if not job["is_faculty_root"] else f"{job['faculty']} (Genel)",
+                "source_url": used_url,
                 "professors": professors,
             }
-        )
+
+        # Paralel bölüm taraması (fetcher sem zaten 12).
+        results = await asyncio.gather(*(scrape_job(job) for job in jobs), return_exceptions=True)
+        raw: list[dict[str, Any]] = []
+        for item in results:
+            if isinstance(item, Exception):
+                warnings.append(str(item))
+                continue
+            if item:
+                raw.append(item)
+                emit(
+                    departments=len(raw),
+                    professors=sum(len(x.get("professors") or []) for x in raw),
+                    message=f"Taranan birim: {len(raw)}",
+                )
+
+        # Fakülte genel kadrosunu, o fakültede bölüm sonuçları varsa düş.
+        fac_with_depts = {
+            str(item.get("faculty") or "")
+            for item in raw
+            if not str(item.get("department") or "").endswith("(Genel)")
+        }
+        payload = [
+            item
+            for item in raw
+            if not (
+                str(item.get("department") or "").endswith("(Genel)")
+                and str(item.get("faculty") or "") in fac_with_depts
+            )
+        ]
+
+        # E-posta zenginleştirme (UNIS) — en fazla 400 profil.
+        all_people = [p for item in payload for p in (item.get("professors") or [])]
+        emit(message=f"E-posta zenginleştiriliyor ({min(len(all_people), 400)} profil)…")
+        await _enrich_emails(fetcher, all_people[:400])
+
     return payload, warnings
 
 
-def apply_payload(uni_id: str, payload: list[dict]) -> dict:
+def apply_payload(uni_id: str, payload: list[dict], *, progress: ProgressCb | None = None) -> dict:
     from tools import universities as store
 
     departments = 0
     professors = 0
+    kept_ids: set[str] = set()
     for item in payload:
         dep_id = store.upsert_department(
             uni_id,
-            item.get("faculty") or FACULTY_ENGINEERING,
+            item.get("faculty") or "Diğer",
             item.get("department") or "",
             item.get("source_url") or "",
         )
         departments += 1
         for person in item.get("professors") or []:
-            store.upsert_professor(
+            name = str(person.get("full_name") or "").strip()
+            if name in PLACEHOLDER_NAMES:
+                continue
+            pid = store.upsert_professor(
                 dep_id,
                 title=person.get("title") or "",
-                full_name=person.get("full_name") or "",
+                full_name=name,
                 photo_url=person.get("photo_url") or "",
                 email=person.get("email") or "",
                 profile_url=person.get("profile_url") or "",
             )
+            kept_ids.add(pid)
             professors += 1
-    return {"departments": departments, "professors": professors}
-
-
-def scrape_and_apply(*, fallback_only: bool = False) -> dict:
-    """Kadro yazar. fallback_only=True: ağ beklemeden anında FALLBACK_DEPTS uygular."""
-    from tools import universities as store
-
-    store.ensure_seed()
-    uni_id = store.university_id_for_slug(KBU_SLUG)
-    warnings: list[str] = []
-    live: list[dict] = []
-    used_fallback = False
-
-    if fallback_only:
-        payload = list(FALLBACK_DEPTS)
-        used_fallback = True
-        warnings.append("Boş kadro hızlı dolduruldu (fallback).")
-    else:
-        live, warnings = scrape_live()
-        payload = live
-        # Canlı çekimde bölüm az veya hoca yoksa fallback ile tamamla / değiştir.
-        live_prof_count = sum(len(item.get("professors") or []) for item in live)
-        if len(live) < 3 or live_prof_count < 5:
-            used_fallback = True
-            known = {str(item.get("department") or "").casefold() for item in live}
-            merged = list(live)
-            for item in FALLBACK_DEPTS:
-                key = str(item["department"]).casefold()
-                if key in known:
-                    for existing in merged:
-                        if str(existing.get("department") or "").casefold() == key:
-                            if not existing.get("professors"):
-                                existing["professors"] = item["professors"]
-                            break
-                else:
-                    merged.append(item)
-            payload = merged
-            warnings.append("Canlı veri yetersiz; Mühendislik Fakültesi fallback kadrosu uygulandı.")
-
-    stats = apply_payload(uni_id, payload)
+        if progress:
+            progress({"departments": departments, "professors": professors, "message": "Veritabanına yazılıyor…"})
+    removed = store.purge_placeholder_professors(uni_id, PLACEHOLDER_NAMES)
+    stale = store.purge_professors_not_in(uni_id, kept_ids) if kept_ids and professors >= 80 else 0
     return {
-        "ok": True,
-        "university": KBU_SLUG,
-        "source": "fallback" if used_fallback and not live else ("mixed" if used_fallback else "live"),
-        "warnings": warnings,
-        **stats,
+        "departments": departments,
+        "professors": professors,
+        "removed_placeholders": removed,
+        "removed_stale": stale,
     }
 
 
+def scrape_and_apply(*, fallback_only: bool = False, progress: ProgressCb | None = None) -> dict:
+    """Kadro yazar. fallback_only artık gerçek taramayı atlar; boş sonuç döner (eski 25'lik set yok)."""
+    from tools import universities as store
+
+    def on_progress(update: dict[str, Any]) -> None:
+        patch = {k: v for k, v in update.items() if k in _SYNC_STATE or k in {"faculties", "departments", "professors", "message"}}
+        if patch:
+            _set_sync(**patch)
+        if progress:
+            progress(update)
+
+    store.ensure_seed()
+    uni_id = store.university_id_for_slug(KBU_SLUG)
+    _set_sync(
+        status="running",
+        faculties=0,
+        departments=0,
+        professors=0,
+        message="KBÜ kadrosu taranıyor…",
+        warnings=[],
+        source="live",
+        started_at=time.time(),
+        finished_at=None,
+        error="",
+    )
+
+    if fallback_only:
+        # Boş katalog için anlık sahte veri yok; arka plan gerçek sync beklenir.
+        _set_sync(status="idle", message="Gerçek tarama gerekli.", source="")
+        return {"ok": True, "university": KBU_SLUG, "source": "none", "departments": 0, "professors": 0, "warnings": ["fallback devre dışı"]}
+
+    try:
+        payload, warnings = asyncio.run(scrape_catalog(on_progress))
+        if not payload:
+            raise RuntimeError("Canlı tarama sonuç vermedi.")
+        stats = apply_payload(uni_id, payload, progress=on_progress)
+        faculties = len({str(item.get("faculty") or "") for item in payload})
+        result = {
+            "ok": True,
+            "university": KBU_SLUG,
+            "source": "live",
+            "warnings": warnings,
+            "faculties": faculties,
+            **stats,
+        }
+        _set_sync(
+            status="done",
+            faculties=faculties,
+            departments=stats["departments"],
+            professors=stats["professors"],
+            message="Tamamlandı",
+            warnings=warnings,
+            source="live",
+            finished_at=time.time(),
+            error="",
+        )
+        return result
+    except Exception as exc:
+        _set_sync(status="error", message=str(exc), error=str(exc), finished_at=time.time())
+        raise
+
+
+def run_kbu_sync() -> dict:
+    """Arka plan / CLI için güvenli sarmalayıcı."""
+    with _SYNC_LOCK:
+        if _SYNC_STATE.get("status") == "running":
+            return dict(_SYNC_STATE)
+    try:
+        return scrape_and_apply(fallback_only=False)
+    except Exception as exc:
+        return {"ok": False, "status": "error", "error": str(exc), **get_sync_status()}
+
+
 def main() -> int:
-    result = scrape_and_apply()
-    print(result)
-    return 0
+    print("KBÜ akademik kadro taraması başlıyor…", flush=True)
+    result = run_kbu_sync()
+    print(result, flush=True)
+    from tools import universities as store
+
+    detail = store.get_university(KBU_SLUG)
+    counts = detail.get("counts") or {}
+    faculties = detail.get("faculties") or []
+    print(
+        f"DB özet: {len(faculties)} fakülte/birim grubu, "
+        f"{counts.get('departments', 0)} bölüm, {counts.get('professors', 0)} hoca",
+        flush=True,
+    )
+    return 0 if result.get("ok") else 1
 
 
 if __name__ == "__main__":
