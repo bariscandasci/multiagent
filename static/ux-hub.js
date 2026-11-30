@@ -1,11 +1,5 @@
 /* Çevrimdışı katman, bildirim/iğne menüleri, destek merkezi. */
 (function () {
-  const NOTIFY_MODES = [
-    { id: "all", label: "Tüm mesajlar" },
-    { id: "mentions", label: "Yalnızca bahsetmeler" },
-    { id: "nothing", label: "Hiçbiri" },
-    { id: "mute", label: "Kanalı sessize al" },
-  ];
 
   function toast(message, type) {
     if (window.bcdToast) window.bcdToast(message, type || "info");
@@ -113,12 +107,26 @@
   });
   window.bcdOffline = { show: () => setOffline(true), hide: () => setOffline(false), ping: pingHealth };
 
-  // ---- 5. Bildirim + Sabitlenen mesajlar ----
+  // ---- 5. Bildirim + Sabitlenen mesajlar (kanal üst başlığı) ----
+  const NOTIFY_MENU = [
+    { id: "all", label: "Tüm Mesajlar" },
+    { id: "mentions", label: "Yalnızca @Bahsetmeler" },
+    { id: "nothing", label: "Hiçbiri" },
+    { id: "mute_1h", label: "Kanalı Sessize Al · 1 Saat", mute: true },
+    { id: "mute_8h", label: "Kanalı Sessize Al · 8 Saat", mute: true },
+    { id: "mute_forever", label: "Kanalı Sessize Al · Süresiz", mute: true },
+  ];
+  const LOCAL_NOTIFY = "bcd-channel-notify";
+  const LOCAL_PINS = "bcd-pins";
+  let openPopId = "";
+
   function closePops(except) {
     document.querySelectorAll(".stage-pop").forEach((node) => {
       if (except && node === except) return;
       node.hidden = true;
+      node.classList.remove("is-open");
     });
+    if (!except) openPopId = "";
   }
 
   function placePop(pop, anchor) {
@@ -126,10 +134,81 @@
     const z = window.bcdUiZoom ? window.bcdUiZoom() : 1;
     const rect = anchor.getBoundingClientRect();
     pop.hidden = false;
-    const width = pop.offsetWidth || 260;
+    pop.classList.add("is-open");
+    // Önce görünür yap, sonra ölç.
+    const width = Math.max(pop.offsetWidth || 280, 260);
     const left = Math.min(Math.max(8, rect.right / z - width), window.innerWidth / z - width - 8);
+    const top = Math.min(rect.bottom / z + 8, window.innerHeight / z - 40);
+    pop.style.zIndex = "9999";
     pop.style.left = left + "px";
-    pop.style.top = Math.min(rect.bottom / z + 8, window.innerHeight / z - 220) + "px";
+    pop.style.top = top + "px";
+  }
+
+  function notifyButtons() {
+    return Array.from(document.querySelectorAll(".tool-bell, #channel-notify-btn"));
+  }
+  function pinButtons() {
+    return Array.from(document.querySelectorAll(".tool-pin, #channel-pin-btn"));
+  }
+
+  function readLocalNotify(channel) {
+    try {
+      const row = JSON.parse(localStorage.getItem(LOCAL_NOTIFY) || "{}")[channel];
+      if (!row) return { mode: "all", muted: false, mute_until: "" };
+      if (typeof row === "string") return { mode: row, muted: row === "mute" || row.startsWith("mute"), mute_until: "" };
+      return {
+        mode: row.mode || "all",
+        muted: Boolean(row.muted || row.mode === "mute"),
+        mute_until: row.mute_until || row.until || "",
+      };
+    } catch (_) {
+      return { mode: "all", muted: false, mute_until: "" };
+    }
+  }
+
+  function writeLocalNotify(channel, info) {
+    try {
+      const map = JSON.parse(localStorage.getItem(LOCAL_NOTIFY) || "{}");
+      map[channel] = {
+        mode: info.mode || "all",
+        muted: Boolean(info.muted),
+        mute_until: info.mute_until || "",
+      };
+      localStorage.setItem(LOCAL_NOTIFY, JSON.stringify(map));
+    } catch (_) { /* depolama kapalı */ }
+  }
+
+  function paintNotifyBadge(info) {
+    const muted = Boolean(info && (info.muted || info.mode === "mute"));
+    notifyButtons().forEach((btn) => {
+      btn.classList.toggle("is-muted-notify", muted);
+      btn.setAttribute("aria-pressed", muted ? "true" : "false");
+      btn.title = muted ? "Kanal sessizde · bildirim ayarları" : "Bildirimler";
+      if (!btn.querySelector(".tool-mute-badge")) {
+        const badge = document.createElement("span");
+        badge.className = "tool-mute-badge";
+        badge.setAttribute("aria-hidden", "true");
+        btn.appendChild(badge);
+      }
+    });
+  }
+
+  async function loadNotify(channel) {
+    try {
+      const body = await api("/api/channel-meta/" + encodeURIComponent(channel) + "/notify");
+      const info = {
+        mode: body.mode || "all",
+        muted: Boolean(body.muted || body.mode === "mute"),
+        mute_until: body.mute_until || "",
+      };
+      writeLocalNotify(channel, info);
+      paintNotifyBadge(info);
+      return info;
+    } catch (_) {
+      const info = readLocalNotify(channel);
+      paintNotifyBadge(info);
+      return info;
+    }
   }
 
   function ensureNotifyPop() {
@@ -137,8 +216,10 @@
     if (pop) return pop;
     pop = document.createElement("div");
     pop.id = "notify-pop";
-    pop.className = "stage-pop float-pop";
+    pop.className = "stage-pop float-pop channel-tool-pop";
     pop.hidden = true;
+    pop.setAttribute("role", "menu");
+    pop.setAttribute("aria-label", "Bildirim ayarları");
     pop.innerHTML = "<p>Bildirim ayarları</p><div class='stage-pop-list' id='notify-pop-list'></div>";
     document.body.appendChild(pop);
     return pop;
@@ -149,8 +230,10 @@
     if (pop) return pop;
     pop = document.createElement("div");
     pop.id = "pin-pop";
-    pop.className = "stage-pop float-pop pin-pop";
+    pop.className = "stage-pop float-pop pin-pop channel-tool-pop";
     pop.hidden = true;
+    pop.setAttribute("role", "dialog");
+    pop.setAttribute("aria-label", "Sabitlenen mesajlar");
     pop.innerHTML = "<p>Sabitlenen mesajlar</p><div class='stage-pop-list' id='pin-pop-list'></div>";
     document.body.appendChild(pop);
     return pop;
@@ -159,78 +242,129 @@
   async function openNotifyMenu(anchor) {
     const channel = currentChannel();
     const pop = ensureNotifyPop();
-    const list = pop.querySelector("#notify-pop-list");
-    let mode = "all";
-    try {
-      const body = await api("/api/channel-meta/" + encodeURIComponent(channel) + "/notify");
-      mode = body.mode || "all";
-    } catch (_) {
-      try { mode = JSON.parse(localStorage.getItem("bcd-channel-notify") || "{}")[channel] || "all"; } catch (e) { mode = "all"; }
+    if (openPopId === "notify" && !pop.hidden) {
+      closePops();
+      return;
     }
+    const list = pop.querySelector("#notify-pop-list");
+    const info = await loadNotify(channel);
+    const mode = info.mode || "all";
     list.replaceChildren();
-    NOTIFY_MODES.forEach((item) => {
+    NOTIFY_MENU.forEach((item) => {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = item.id === mode ? "is-on" : "";
-      btn.textContent = (item.id === mode ? "✓ " : "") + item.label;
-      btn.addEventListener("click", async () => {
+      btn.setAttribute("role", "menuitemradio");
+      let selected = false;
+      if (item.mute) {
+        selected = mode === "mute" && (
+          (item.id === "mute_forever" && !info.mute_until)
+          || item.id === mode
+        );
+      } else {
+        selected = item.id === mode;
+      }
+      btn.className = selected ? "is-on" : "";
+      btn.textContent = (selected ? "✓ " : "") + item.label;
+      btn.addEventListener("click", async (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        let next = { mode: item.id, muted: Boolean(item.mute), mute_until: "" };
         try {
-          await api("/api/channel-meta/" + encodeURIComponent(channel) + "/notify", { method: "PUT", body: { mode: item.id } });
+          next = await api("/api/channel-meta/" + encodeURIComponent(channel) + "/notify", {
+            method: "PUT",
+            body: { mode: item.id },
+          });
         } catch (_) {
-          const map = JSON.parse(localStorage.getItem("bcd-channel-notify") || "{}");
-          map[channel] = item.id;
-          localStorage.setItem("bcd-channel-notify", JSON.stringify(map));
+          writeLocalNotify(channel, next);
         }
+        writeLocalNotify(channel, next);
+        paintNotifyBadge(next);
         toast("Bildirim: " + item.label, "success");
         closePops();
       });
       list.appendChild(btn);
     });
     closePops(pop);
+    openPopId = "notify";
     placePop(pop, anchor);
   }
 
   async function openPinMenu(anchor) {
     const channel = currentChannel();
     const pop = ensurePinPop();
+    if (openPopId === "pin" && !pop.hidden) {
+      closePops();
+      return;
+    }
     const list = pop.querySelector("#pin-pop-list");
     list.innerHTML = "<p class='stage-pop-empty'>Yükleniyor…</p>";
     closePops(pop);
+    openPopId = "pin";
     placePop(pop, anchor);
     let pins = [];
     try {
       const body = await api("/api/channel-meta/" + encodeURIComponent(channel) + "/pins");
       pins = body.pins || [];
+      try {
+        const map = JSON.parse(localStorage.getItem(LOCAL_PINS) || "{}");
+        map[channel] = pins;
+        localStorage.setItem(LOCAL_PINS, JSON.stringify(map));
+      } catch (_) { /* yok */ }
     } catch (_) {
-      try { pins = (JSON.parse(localStorage.getItem("bcd-pins") || "{}")[channel]) || []; } catch (e) { pins = []; }
+      try { pins = (JSON.parse(localStorage.getItem(LOCAL_PINS) || "{}")[channel]) || []; } catch (e) { pins = []; }
     }
     list.replaceChildren();
     if (!pins.length) {
-      list.appendChild(Object.assign(document.createElement("p"), { className: "stage-pop-empty", textContent: "Bu kanalda sabitlenmiş mesaj yok." }));
+      list.appendChild(Object.assign(document.createElement("p"), {
+        className: "stage-pop-empty",
+        textContent: "Bu kanalda henüz sabitlenmiş mesaj yok",
+      }));
       return;
     }
     pins.forEach((pin) => {
       const row = document.createElement("article");
       row.className = "pin-row";
-      row.innerHTML = "<strong></strong><p></p><button type='button' data-unpin title='Sabitlemeyi kaldır'>×</button>";
-      row.querySelector("strong").textContent = pin.name || "Mesaj";
-      row.querySelector("p").textContent = pin.text || "";
-      row.querySelector("[data-unpin]").addEventListener("click", async () => {
+      const head = document.createElement("strong");
+      head.textContent = pin.name || "Mesaj";
+      const text = document.createElement("p");
+      text.textContent = pin.text || "";
+      const actions = document.createElement("div");
+      actions.className = "pin-row-actions";
+      const go = document.createElement("button");
+      go.type = "button";
+      go.className = "pin-go";
+      go.textContent = "Mesaja Git";
+      go.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const mid = String(pin.mid || "").replace(/"/g, "");
+        const target = document.querySelector('#channel-log [data-mid="' + mid + '"]');
+        if (target) {
+          target.scrollIntoView({ behavior: "smooth", block: "center" });
+          target.classList.add("is-pin-flash");
+          setTimeout(() => target.classList.remove("is-pin-flash"), 1400);
+        }
+        closePops();
+      });
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "pin-remove";
+      remove.textContent = "Kaldır";
+      remove.addEventListener("click", async (event) => {
+        event.preventDefault();
+        event.stopPropagation();
         try {
           await api("/api/channel-meta/" + encodeURIComponent(channel) + "/pins/" + encodeURIComponent(pin.mid), { method: "DELETE" });
         } catch (_) {
-          const map = JSON.parse(localStorage.getItem("bcd-pins") || "{}");
+          const map = JSON.parse(localStorage.getItem(LOCAL_PINS) || "{}");
           map[channel] = (map[channel] || []).filter((item) => item.mid !== pin.mid);
-          localStorage.setItem("bcd-pins", JSON.stringify(map));
+          localStorage.setItem(LOCAL_PINS, JSON.stringify(map));
         }
+        if (window.bcdRefreshPins) window.bcdRefreshPins();
         openPinMenu(anchor);
       });
-      row.addEventListener("click", (event) => {
-        if (event.target.closest("[data-unpin]")) return;
-        const target = document.querySelector('#channel-log [data-mid="' + String(pin.mid).replace(/"/g, "") + '"]');
-        if (target) target.scrollIntoView({ behavior: "smooth", block: "center" });
-        closePops();
-      });
+      actions.append(go, remove);
+      row.append(head, text, actions);
       list.appendChild(row);
     });
   }
@@ -252,46 +386,90 @@
         toast("Mesaj sabitlendi.", "success");
       }
     } catch (_) {
-      const map = JSON.parse(localStorage.getItem("bcd-pins") || "{}");
+      const map = JSON.parse(localStorage.getItem(LOCAL_PINS) || "{}");
       const rows = map[channel] || [];
       const exists = rows.some((row) => row.mid === msg.mid);
-      map[channel] = exists ? rows.filter((row) => row.mid !== msg.mid) : [{ mid: msg.mid, text: msg.text || "", name: msg.name || "", at: msg.at || "" }, ...rows];
-      localStorage.setItem("bcd-pins", JSON.stringify(map));
+      map[channel] = exists
+        ? rows.filter((row) => row.mid !== msg.mid)
+        : [{ mid: msg.mid, text: msg.text || "", name: msg.name || "", at: msg.at || "" }, ...rows];
+      localStorage.setItem(LOCAL_PINS, JSON.stringify(map));
       toast(exists ? "Sabitleme kaldırıldı." : "Mesaj sabitlendi.", exists ? "info" : "success");
     }
+    if (window.bcdRefreshPins) window.bcdRefreshPins();
   }
 
+  function bindToolButton(btn, openFn) {
+    if (!btn || btn.dataset.toolBound === "1") return;
+    btn.dataset.toolBound = "1";
+    btn.style.pointerEvents = "auto";
+    btn.style.position = "relative";
+    btn.style.zIndex = "6";
+    const run = (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.stopImmediatePropagation) event.stopImmediatePropagation();
+      openFn(btn);
+    };
+    btn.addEventListener("click", run);
+    btn.addEventListener("pointerup", (event) => {
+      if (event.button !== 0) return;
+      // Bazı katmanlar click'i yutarsa pointerup ile aç.
+      if (event.target.closest(".stage-pop")) return;
+    });
+  }
+
+  function bindChannelTools() {
+    notifyButtons().forEach((btn) => bindToolButton(btn, openNotifyMenu));
+    pinButtons().forEach((btn) => bindToolButton(btn, openPinMenu));
+    loadNotify(currentChannel());
+  }
+
+  // Capture fazında bağla — üst katman / drag region click'i yutsa bile yakalanır.
   document.addEventListener("click", (event) => {
-    const bell = event.target.closest && event.target.closest(".tool-bell");
-    const pin = event.target.closest && event.target.closest(".tool-pin");
+    const bell = event.target.closest && event.target.closest(".tool-bell, #channel-notify-btn");
+    const pin = event.target.closest && event.target.closest(".tool-pin, #channel-pin-btn");
     if (bell) {
       event.preventDefault();
+      event.stopPropagation();
       openNotifyMenu(bell);
       return;
     }
     if (pin) {
       event.preventDefault();
+      event.stopPropagation();
       openPinMenu(pin);
       return;
     }
-    if (!event.target.closest(".stage-pop")) closePops();
+    if (!event.target.closest(".stage-pop, .channel-tool-pop")) closePops();
+  }, true);
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") closePops();
   });
 
   window.bcdPinMessage = togglePinMessage;
+  window.bcdChannelTools = { bind: bindChannelTools, refreshNotify: () => loadNotify(currentChannel()), openNotify: openNotifyMenu, openPins: openPinMenu };
 
-  // Mesaj sağ tık / menü: Sabitle
   document.addEventListener("bcd:message-menu", (event) => {
     const detail = event.detail || {};
     if (!detail.menu || !detail.msg) return;
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.textContent = "Mesajı Sabitle / Kaldır";
+    btn.textContent = "Mesajı Sabitle / Sabitlemeyi Kaldır";
     btn.addEventListener("click", () => {
       togglePinMessage(detail.msg);
       if (detail.close) detail.close();
     });
     detail.menu.appendChild(btn);
   });
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", bindChannelTools);
+  } else {
+    bindChannelTools();
+  }
+  // Kanal değişince rozeti güncelle
+  new MutationObserver(() => loadNotify(currentChannel())).observe(document.body, { attributes: true, attributeFilter: ["data-view"] });
 
   // ---- 7. Destek merkezi ----
   function buildHelpPop() {

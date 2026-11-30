@@ -3240,7 +3240,12 @@
       tag.textContent = "BOT";
       head.append(tag);
     }
-    head.append(time);
+    const pinMark = document.createElement("span");
+    pinMark.className = "msg-pin-badge";
+    pinMark.hidden = true;
+    pinMark.innerHTML = '<i data-lucide="pin" class="h-3 w-3"></i> Sabitlendi';
+    pinMark.title = "Sabitlenmiş mesaj";
+    head.append(pinMark, time);
     body.append(head);
     if (item.text) {
       const sticker = /^sticker:([\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}])$/u.exec(item.text);
@@ -3306,8 +3311,9 @@
       row.append(window.bcdChat.actionBar({
         onReact: (emoji) => react(target, item.mid, emoji),
         onReply: () => startReply(item),
-        onPin: item.mid ? () => {
-          if (window.bcdPinMessage) window.bcdPinMessage({ ...item, channel: target });
+        onPin: item.mid ? async () => {
+          if (window.bcdPinMessage) await window.bcdPinMessage({ ...item, channel: target });
+          refreshPinnedMarks();
         } : null,
         onEdit: own && item.text && !/^(gif|sticker):/.test(item.text) ? () => window.bcdChat.editInline(row, textNode, item.text, (value) => {
           send({ type: "edit_message", channel: target, mid: item.mid, text: value });
@@ -3331,6 +3337,7 @@
     if (replace) replace.replaceWith(row);
     else box.appendChild(row);
     if (window.bcdChat) window.bcdChat.regroup(box);
+    if (typeof applyPinnedMarks === "function") applyPinnedMarks(channel);
   }
 
   // ---- Yanıt, tepki ve düzenleme ----
@@ -3762,7 +3769,105 @@
     shownFrom.delete(channel);
     renderChannel(channel);
     syncChannel(channel, !history.has(channel));
+    refreshPinnedMarks();
+    if (window.bcdChannelTools && window.bcdChannelTools.refreshNotify) window.bcdChannelTools.refreshNotify();
+    if (window.bcdChannelTools && window.bcdChannelTools.bind) window.bcdChannelTools.bind();
   }
+
+  // ---- Sabitlenen mesaj rozetleri + sağ tık menüsü ----
+  const pinnedCache = new Map(); // channel -> Set(mid)
+  let msgCtxMenu = null;
+
+  function closeMsgCtxMenu() {
+    if (msgCtxMenu) msgCtxMenu.remove();
+    msgCtxMenu = null;
+  }
+
+  async function loadPinnedMids(channelKey) {
+    const key = channelKey || channel;
+    try {
+      const res = await fetch("/api/channel-meta/" + encodeURIComponent(key) + "/pins", { credentials: "same-origin" });
+      const body = await res.json().catch(() => ({}));
+      const set = new Set((body.pins || []).map((row) => String(row.mid || "")));
+      pinnedCache.set(key, set);
+      return set;
+    } catch (_) {
+      try {
+        const map = JSON.parse(localStorage.getItem("bcd-pins") || "{}");
+        const set = new Set((map[key] || []).map((row) => String(row.mid || "")));
+        pinnedCache.set(key, set);
+        return set;
+      } catch (error) {
+        return pinnedCache.get(key) || new Set();
+      }
+    }
+  }
+
+  function applyPinnedMarks(channelKey, mids) {
+    const key = channelKey || channel;
+    const set = mids || pinnedCache.get(key) || new Set();
+    document.querySelectorAll("#channel-log .msg[data-mid]").forEach((row) => {
+      const mid = row.dataset.mid || "";
+      const on = set.has(mid);
+      row.classList.toggle("is-pinned", on);
+      const badge = row.querySelector(".msg-pin-badge");
+      if (badge) badge.hidden = !on;
+    });
+    if (window.lucide && window.lucide.createIcons) {
+      try { window.lucide.createIcons({ attrs: { "stroke-width": 2 }, nameAttr: "data-lucide" }); } catch (_) { /* yok */ }
+    }
+  }
+
+  async function refreshPinnedMarks() {
+    const set = await loadPinnedMids(channel);
+    applyPinnedMarks(channel, set);
+  }
+  window.bcdRefreshPins = refreshPinnedMarks;
+
+  document.addEventListener("contextmenu", (event) => {
+    const row = event.target.closest && event.target.closest("#channel-log .msg[data-mid]");
+    if (!row) return;
+    event.preventDefault();
+    closeMsgCtxMenu();
+    const mid = row.dataset.mid;
+    const name = row.dataset.name || "";
+    const text = (row.querySelector(".msg-text") || {}).textContent || "";
+    const menu = document.createElement("div");
+    menu.className = "msg-ctx-menu";
+    menu.setAttribute("role", "menu");
+    const pinBtn = document.createElement("button");
+    pinBtn.type = "button";
+    const pinned = (pinnedCache.get(channel) || new Set()).has(mid) || row.classList.contains("is-pinned");
+    pinBtn.textContent = pinned ? "Sabitlemeyi Kaldır" : "Mesajı Sabitle";
+    pinBtn.addEventListener("click", async () => {
+      closeMsgCtxMenu();
+      if (window.bcdPinMessage) {
+        await window.bcdPinMessage({ mid, text, name, channel, at: "" });
+      }
+      refreshPinnedMarks();
+    });
+    menu.appendChild(pinBtn);
+    document.body.appendChild(menu);
+    const z = window.bcdUiZoom ? window.bcdUiZoom() : 1;
+    const width = menu.offsetWidth || 200;
+    const height = menu.offsetHeight || 40;
+    menu.style.left = Math.max(8, Math.min(event.clientX / z, window.innerWidth / z - width - 8)) + "px";
+    menu.style.top = Math.max(8, Math.min(event.clientY / z, window.innerHeight / z - height - 8)) + "px";
+    msgCtxMenu = menu;
+    window.dispatchEvent(new CustomEvent("bcd:message-menu", {
+      detail: {
+        menu,
+        msg: { mid, text, name, channel },
+        close: closeMsgCtxMenu,
+      },
+    }));
+  });
+  document.addEventListener("pointerdown", (event) => {
+    if (msgCtxMenu && !msgCtxMenu.contains(event.target)) closeMsgCtxMenu();
+  }, true);
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") closeMsgCtxMenu();
+  });
 
   function paintChannelNav() {
     document.querySelectorAll("[data-channel-nav]").forEach((button) => {

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from tools.json_store import read_json, save_json_safe
@@ -10,9 +10,21 @@ from tools.json_store import read_json, save_json_safe
 ROOT = Path(__file__).resolve().parents[1]
 STORE = ROOT / "data" / "kanal_meta.json"
 
+BASE_MODES = {"all", "mentions", "nothing", "mute"}
+MUTE_ALIASES = {
+    "mute": None,
+    "mute_forever": None,
+    "mute_1h": timedelta(hours=1),
+    "mute_8h": timedelta(hours=8),
+}
 
-def _now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _now_iso() -> str:
+    return _now().isoformat(timespec="seconds")
 
 
 def _load() -> dict:
@@ -49,7 +61,7 @@ def pin_message(channel: str, message: dict, username: str) -> list[dict]:
         "name": str(message.get("name") or message.get("author") or "")[:80],
         "at": str(message.get("at") or message.get("created_at") or ""),
         "pinned_by": username,
-        "pinned_at": _now(),
+        "pinned_at": _now_iso(),
     })
     data["pins"][channel] = rows[:50]
     _save(data)
@@ -64,20 +76,72 @@ def unpin_message(channel: str, mid: str) -> list[dict]:
     return rows
 
 
-def get_notify(username: str, channel: str) -> str:
+def _parse_entry(raw) -> tuple[str, str]:
+    """Ham depodan (mode, until) çıkar. Eski string değerlerle uyumlu."""
+    if isinstance(raw, dict):
+        mode = str(raw.get("mode") or "all").strip().lower()
+        until = str(raw.get("until") or "").strip()
+        return mode, until
+    mode = str(raw or "all").strip().lower()
+    if "|" in mode:
+        base, until = mode.split("|", 1)
+        return base.strip() or "all", until.strip()
+    return mode or "all", ""
+
+
+def _effective(mode: str, until: str) -> dict:
+    muted = mode == "mute"
+    if muted and until:
+        try:
+            end = datetime.fromisoformat(until.replace("Z", "+00:00"))
+            if end.tzinfo is None:
+                end = end.replace(tzinfo=timezone.utc)
+            if end <= _now():
+                muted = False
+                mode = "all"
+                until = ""
+        except ValueError:
+            until = ""
+    return {
+        "mode": "mute" if muted else (mode if mode in BASE_MODES else "all"),
+        "muted": muted,
+        "mute_until": until if muted else "",
+    }
+
+
+def get_notify(username: str, channel: str) -> dict:
     data = _load()
-    return str((data["notify"].get(username) or {}).get(channel) or "all")
+    raw = (data["notify"].get(username) or {}).get(channel)
+    mode, until = _parse_entry(raw)
+    info = _effective(mode, until)
+    # Süresi dolmuş mute'u temizle
+    if mode == "mute" and not info["muted"] and raw is not None:
+        bucket = data["notify"].setdefault(username, {})
+        bucket[channel] = "all"
+        _save(data)
+    return info
 
 
-def set_notify(username: str, channel: str, mode: str) -> str:
-    mode = (mode or "all").strip().lower()
-    if mode not in {"all", "mentions", "nothing", "mute"}:
-        mode = "all"
+def set_notify(username: str, channel: str, mode: str) -> dict:
+    raw = (mode or "all").strip().lower()
+    until = ""
+    if raw in MUTE_ALIASES:
+        delta = MUTE_ALIASES[raw]
+        stored_mode = "mute"
+        until = "" if delta is None else (_now() + delta).isoformat(timespec="seconds")
+    elif raw in BASE_MODES:
+        stored_mode = raw
+    else:
+        stored_mode = "all"
+
     data = _load()
     bucket = data["notify"].setdefault(username, {})
-    bucket[channel] = mode
+    if stored_mode == "mute" and until:
+        bucket[channel] = {"mode": "mute", "until": until}
+    else:
+        bucket[channel] = stored_mode
     _save(data)
-    return mode
+    return _effective(stored_mode, until)
 
 
 def get_order(community_id: str) -> list[dict]:

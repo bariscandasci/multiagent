@@ -19,7 +19,8 @@ class PinBody(BaseModel):
 
 
 class NotifyBody(BaseModel):
-    mode: str = Field(default="all", max_length=20)
+    # all | mentions | nothing | mute | mute_1h | mute_8h | mute_forever
+    mode: str = Field(default="all", max_length=24)
 
 
 class OrderItem(BaseModel):
@@ -60,12 +61,18 @@ async def remove_pin(channel: str, mid: str) -> dict:
 
 @router.get("/{channel}/notify")
 async def get_notify(channel: str, request: Request) -> dict:
-    return {"mode": store.get_notify(_username(request), channel)}
+    info = store.get_notify(_username(request), channel)
+    if isinstance(info, str):
+        return {"mode": info, "muted": info == "mute", "mute_until": ""}
+    return info
 
 
 @router.put("/{channel}/notify")
 async def put_notify(channel: str, body: NotifyBody, request: Request) -> dict:
-    return {"mode": store.set_notify(_username(request), channel, body.mode)}
+    info = store.set_notify(_username(request), channel, body.mode)
+    if isinstance(info, str):
+        return {"mode": info, "muted": info == "mute", "mute_until": ""}
+    return info
 
 
 @router.get("/order/{community_id}")
