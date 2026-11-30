@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 import secrets
+import threading
 from datetime import datetime, timezone
 from typing import Any
 
@@ -296,30 +297,127 @@ def clear_kbu_catalog() -> dict:
     return {"removed_professors": removed_prof, "removed_departments": removed_dep}
 
 
+_EXTRA_SEED_LOCK = threading.Lock()
+_EXTRA_SEED_STARTED = False
+
+
 def _contact_fill_count(uni_id: str) -> int:
     """Kaç hocanın e-posta veya telefonu dolu."""
-    pool = _use_pg()
-    if pool is not None:
-        with pool.connection() as conn:
+    try:
+        pool = _use_pg()
+        if pool is not None:
+            with pool.connection() as conn:
+                row = conn.execute(
+                    "select count(*) as c from university_professors p "
+                    "join university_departments d on d.id = p.department_id "
+                    "where d.university_id = %s and ("
+                    "coalesce(p.email,'') <> '' or coalesce(p.phone,'') <> '')",
+                    (uni_id,),
+                ).fetchone()
+                return int(row["c"] if row else 0)
+        with _sqlite() as conn:
             row = conn.execute(
-                "select count(*) as c from university_professors p "
-                "join university_departments d on d.id = p.department_id "
-                "where d.university_id = %s and (coalesce(p.email,'') <> '' or coalesce(p.phone,'') <> '')",
+                "SELECT COUNT(*) AS c FROM university_professors p "
+                "JOIN university_departments d ON d.id = p.department_id "
+                "WHERE d.university_id = ? AND ("
+                "COALESCE(p.email,'') <> '' OR COALESCE(p.phone,'') <> '')",
                 (uni_id,),
             ).fetchone()
             return int(row["c"] if row else 0)
+    except Exception:
+        return 0
+
+
+def _course_fill_count(uni_id: str) -> int:
+    try:
+        pool = _use_pg()
+        if pool is not None:
+            with pool.connection() as conn:
+                row = conn.execute(
+                    "select count(*) as c from university_courses c "
+                    "join university_professors p on p.id = c.professor_id "
+                    "join university_departments d on d.id = p.department_id "
+                    "where d.university_id = %s",
+                    (uni_id,),
+                ).fetchone()
+                return int(row["c"] if row else 0)
+        with _sqlite() as conn:
+            row = conn.execute(
+                "SELECT COUNT(*) AS c FROM university_courses c "
+                "JOIN university_professors p ON p.id = c.professor_id "
+                "JOIN university_departments d ON d.id = p.department_id "
+                "WHERE d.university_id = ?",
+                (uni_id,),
+            ).fetchone()
+            return int(row["c"] if row else 0)
+    except Exception:
+        return 0
+
+
+def professor_name_map(uni_id: str | None = None) -> dict[str, str]:
+    """Hoca adı (casefold) -> id; materyal sayımı yok, hafif sorgu."""
+    ensure_seed()
+    uid = uni_id or university_id_for_slug(KBU_SLUG)
+    out: dict[str, str] = {}
+    pool = _use_pg()
+    if pool is not None:
+        with pool.connection() as conn:
+            rows = conn.execute(
+                "select p.id, p.full_name from university_professors p "
+                "join university_departments d on d.id = p.department_id "
+                "where d.university_id = %s",
+                (uid,),
+            ).fetchall()
+            for row in rows:
+                key = " ".join(str(row["full_name"] or "").split()).casefold()
+                if key and key not in out:
+                    out[key] = str(row["id"])
+            return out
     with _sqlite() as conn:
-        row = conn.execute(
-            "SELECT COUNT(*) AS c FROM university_professors p "
+        rows = conn.execute(
+            "SELECT p.id, p.full_name FROM university_professors p "
             "JOIN university_departments d ON d.id = p.department_id "
-            "WHERE d.university_id = ? AND (COALESCE(p.email,'') <> '' OR COALESCE(p.phone,'') <> '')",
-            (uni_id,),
-        ).fetchone()
-        return int(row["c"] if row else 0)
+            "WHERE d.university_id = ?",
+            (uid,),
+        ).fetchall()
+        for row in rows:
+            key = " ".join(str(row["full_name"] or "").split()).casefold()
+            if key and key not in out:
+                out[key] = str(row["id"])
+    return out
+
+
+def _start_extra_seeds_once(*, want_courses: bool, want_contacts: bool) -> None:
+    """Ders/iletişim seed'ini istek yolunu kilitlemeden arka planda uygular."""
+    global _EXTRA_SEED_STARTED
+    if not want_courses and not want_contacts:
+        return
+    with _EXTRA_SEED_LOCK:
+        if _EXTRA_SEED_STARTED:
+            return
+        _EXTRA_SEED_STARTED = True
+
+    def run() -> None:
+        global _EXTRA_SEED_STARTED
+        try:
+            from scripts.scrape_kbu import apply_contacts_seed, apply_courses_seed
+
+            if want_courses:
+                apply_courses_seed()
+            if want_contacts:
+                apply_contacts_seed()
+        except Exception:
+            with _EXTRA_SEED_LOCK:
+                _EXTRA_SEED_STARTED = False
+
+    threading.Thread(target=run, name="kbu-extra-seeds", daemon=True).start()
 
 
 def ensure_kbu_catalog() -> dict | None:
-    """Boş/örnek/şişmiş kadroyu yerel seed ile doldurur. Canlı tarama YOK."""
+    """Boş/örnek/şişmiş kadroyu yerel seed ile doldurur. Canlı tarama YOK.
+
+    Ağır ders/iletişim seed'leri istek içinde çalışmaz; arka plana alınır.
+    """
     ensure_seed()
     uni_id = university_id_for_slug(KBU_SLUG)
     pool = _use_pg()
@@ -332,6 +430,7 @@ def ensure_kbu_catalog() -> dict | None:
 
     placeholder = is_placeholder_catalog(uni_id)
     inflated = profs >= 1500
+    result = None
     if placeholder or profs < 50 or inflated:
         from scripts.scrape_kbu import scrape_and_apply
 
@@ -340,17 +439,21 @@ def ensure_kbu_catalog() -> dict | None:
                 clear_kbu_catalog()
             except Exception:
                 pass
-        return scrape_and_apply(fallback_only=True)
+        # Yalnız kadro — ders/iletişim sayfayı kilitlemesin.
+        result = scrape_and_apply(fallback_only=True, with_courses=False, with_contacts=False)
+        if pool is not None:
+            with pool.connection() as conn:
+                profs = int(_counts_for(conn, uni_id, True).get("professors") or 0)
+        else:
+            with _sqlite() as conn:
+                profs = int(_counts_for(conn, uni_id, False).get("professors") or 0)
 
-    # Mevcut kadro varsa ama iletişim boşsa seed'den doldur (Railway).
-    if profs >= 50 and _contact_fill_count(uni_id) < 50:
-        try:
-            from scripts.scrape_kbu import apply_contacts_seed
-
-            return {"contacts_seed": apply_contacts_seed()}
-        except Exception:
-            return None
-    return None
+    if profs >= 50:
+        want_contacts = _contact_fill_count(uni_id) < 50
+        want_courses = _course_fill_count(uni_id) < 100
+        if want_contacts or want_courses:
+            _start_extra_seeds_once(want_courses=want_courses, want_contacts=want_contacts)
+    return result
 
 
 def _uni_by_slug(conn, slug: str, pg: bool) -> dict | None:
@@ -485,7 +588,7 @@ def list_professors(
     except (TypeError, ValueError):
         off = 0
 
-    def _finalize(conn, rows: list[dict], pg: bool, uni_row: dict) -> dict:
+    def _attach_mats(conn, rows: list[dict], pg: bool) -> list[dict]:
         ids = [r["id"] for r in rows]
         mat_map: dict[str, dict[str, int]] = {pid: {"not": 0, "cikmis": 0, "slayt": 0, "total": 0} for pid in ids}
         if ids:
@@ -510,29 +613,12 @@ def list_professors(
                 if key in bucket:
                     bucket[key] = val
                 bucket["total"] += val
-
         out = []
         for row in rows:
             item = dict(row)
             item["material_counts"] = mat_map.get(item["id"], {"not": 0, "cikmis": 0, "slayt": 0, "total": 0})
-            if needle:
-                blob = " ".join([
-                    item.get("full_name") or "",
-                    item.get("title") or "",
-                    item.get("department_name") or "",
-                    item.get("faculty_name") or "",
-                ]).casefold()
-                if needle not in blob:
-                    continue
             out.append(item)
-        total = len(out)
-        return {
-            "professors": out[off : off + lim],
-            "total": total,
-            "limit": lim,
-            "offset": off,
-            "university": uni_row,
-        }
+        return out
 
     pool = _use_pg()
     if pool is not None:
@@ -540,42 +626,72 @@ def list_professors(
             uni = conn.execute("select * from universities where id = %s", (uni_id,)).fetchone()
             if not uni:
                 raise UniversityError(404, "Üniversite bulunamadı.")
+            where = ["d.university_id = %s"]
+            args: list[Any] = [uni_id]
             if dept:
-                rows = [dict(r) for r in conn.execute(
-                    "select p.*, d.faculty_name, d.department_name from university_professors p "
-                    "join university_departments d on d.id = p.department_id "
-                    "where d.university_id = %s and p.department_id = %s "
-                    "order by p.full_name",
-                    (uni_id, dept),
-                ).fetchall()]
-            else:
-                rows = [dict(r) for r in conn.execute(
-                    "select p.*, d.faculty_name, d.department_name from university_professors p "
-                    "join university_departments d on d.id = p.department_id "
-                    "where d.university_id = %s order by p.full_name",
-                    (uni_id,),
-                ).fetchall()]
-            return _finalize(conn, rows, True, dict(uni))
+                where.append("p.department_id = %s")
+                args.append(dept)
+            if needle:
+                where.append(
+                    "(lower(p.full_name) like %s or lower(p.title) like %s "
+                    "or lower(d.department_name) like %s or lower(d.faculty_name) like %s)"
+                )
+                like = f"%{needle}%"
+                args.extend([like, like, like, like])
+            where_sql = " and ".join(where)
+            total = int(conn.execute(
+                f"select count(*) as c from university_professors p "
+                f"join university_departments d on d.id = p.department_id where {where_sql}",
+                tuple(args),
+            ).fetchone()["c"] or 0)
+            rows = [dict(r) for r in conn.execute(
+                f"select p.*, d.faculty_name, d.department_name from university_professors p "
+                f"join university_departments d on d.id = p.department_id "
+                f"where {where_sql} order by p.full_name limit %s offset %s",
+                tuple(args + [lim, off]),
+            ).fetchall()]
+            return {
+                "professors": _attach_mats(conn, rows, True),
+                "total": total,
+                "limit": lim,
+                "offset": off,
+                "university": dict(uni),
+            }
     with _sqlite() as conn:
         uni = conn.execute("SELECT * FROM universities WHERE id = ?", (uni_id,)).fetchone()
         if not uni:
             raise UniversityError(404, "Üniversite bulunamadı.")
+        where = ["d.university_id = ?"]
+        args = [uni_id]
         if dept:
-            rows = [dict(r) for r in conn.execute(
-                "SELECT p.*, d.faculty_name, d.department_name FROM university_professors p "
-                "JOIN university_departments d ON d.id = p.department_id "
-                "WHERE d.university_id = ? AND p.department_id = ? "
-                "ORDER BY p.full_name",
-                (uni_id, dept),
-            ).fetchall()]
-        else:
-            rows = [dict(r) for r in conn.execute(
-                "SELECT p.*, d.faculty_name, d.department_name FROM university_professors p "
-                "JOIN university_departments d ON d.id = p.department_id "
-                "WHERE d.university_id = ? ORDER BY p.full_name",
-                (uni_id,),
-            ).fetchall()]
-        return _finalize(conn, rows, False, dict(uni))
+            where.append("p.department_id = ?")
+            args.append(dept)
+        if needle:
+            where.append(
+                "(lower(p.full_name) LIKE ? OR lower(p.title) LIKE ? "
+                "OR lower(d.department_name) LIKE ? OR lower(d.faculty_name) LIKE ?)"
+            )
+            like = f"%{needle}%"
+            args.extend([like, like, like, like])
+        where_sql = " AND ".join(where)
+        total = int(conn.execute(
+            f"SELECT COUNT(*) AS c FROM university_professors p "
+            f"JOIN university_departments d ON d.id = p.department_id WHERE {where_sql}",
+            args,
+        ).fetchone()["c"] or 0)
+        rows = [dict(r) for r in conn.execute(
+            f"SELECT p.*, d.faculty_name, d.department_name FROM university_professors p "
+            f"JOIN university_departments d ON d.id = p.department_id "
+            f"WHERE {where_sql} ORDER BY p.full_name LIMIT ? OFFSET ?",
+            args + [lim, off],
+        ).fetchall()]
+        return {
+            "professors": _attach_mats(conn, rows, False),
+            "total": total,
+            "limit": lim,
+            "offset": off,
+            "university": dict(uni),
+        }
 
 
 def upsert_course(professor_id: str, course_name: str, years: str = "", source_url: str = "") -> str:

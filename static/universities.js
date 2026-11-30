@@ -32,10 +32,20 @@
 
   async function api(path, options) {
     const init = Object.assign({ credentials: "same-origin" }, options || {});
-    const response = await fetch(path, init);
-    const body = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(body.detail || "İşlem yapılamadı.");
-    return body;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 20000);
+    init.signal = ctrl.signal;
+    try {
+      const response = await fetch(path, init);
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.detail || "İşlem yapılamadı.");
+      return body;
+    } catch (error) {
+      if (error && error.name === "AbortError") throw new Error("Sunucu yanıt vermedi. Sayfayı yenile veya Kadroyu Yerleştir’e bas.");
+      throw error;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   function initials(name) {

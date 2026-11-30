@@ -672,21 +672,7 @@ def apply_courses_seed() -> dict[str, Any]:
         return {"ok": False, "courses": 0, "matched": 0}
     data = json.loads(path.read_text(encoding="utf-8"))
     rows = data.get("courses") if isinstance(data, dict) else data
-    # hoca adı -> id
-    name_map: dict[str, str] = {}
-    offset = 0
-    while True:
-        page = store.list_professors(KBU_SLUG, limit=200, offset=offset)
-        batch = page.get("professors") or []
-        if not batch:
-            break
-        for prof in batch:
-            key = _norm_space(prof.get("full_name") or "").casefold()
-            if key and key not in name_map:
-                name_map[key] = prof["id"]
-        offset += len(batch)
-        if offset >= int(page.get("total") or 0):
-            break
+    name_map = store.professor_name_map()
     matched = 0
     written = 0
     for row in rows or []:
@@ -776,7 +762,13 @@ def apply_payload(uni_id: str, payload: list[dict], *, progress: ProgressCb | No
     }
 
 
-def scrape_and_apply(*, fallback_only: bool = False, progress: ProgressCb | None = None) -> dict:
+def scrape_and_apply(
+    *,
+    fallback_only: bool = False,
+    progress: ProgressCb | None = None,
+    with_courses: bool = True,
+    with_contacts: bool = True,
+) -> dict:
     """Kadro yazar. fallback_only artık gerçek taramayı atlar; boş sonuç döner (eski 25'lik set yok)."""
     from tools import universities as store
 
@@ -808,16 +800,26 @@ def scrape_and_apply(*, fallback_only: bool = False, progress: ProgressCb | None
             _set_sync(status="error", message="Seed yok.", error="Seed yok.", finished_at=time.time())
             return {"ok": False, "university": KBU_SLUG, "source": "none", "departments": 0, "professors": 0, "warnings": ["seed yok"]}
         stats = apply_payload(uni_id, payload, progress=on_progress)
-        on_progress({"message": "Ders seed yazılıyor…", "departments": stats.get("departments") or 0, "professors": stats.get("professors") or 0})
-        course_stats = apply_courses_seed()
-        contact_stats = apply_contacts_seed()
+        course_stats: dict[str, Any] = {}
+        contact_stats: dict[str, Any] = {}
+        if with_courses:
+            on_progress({"message": "Ders seed yazılıyor…", "departments": stats.get("departments") or 0, "professors": stats.get("professors") or 0})
+            course_stats = apply_courses_seed()
+        if with_contacts:
+            on_progress({"message": "İletişim seed yazılıyor…", "departments": stats.get("departments") or 0, "professors": stats.get("professors") or 0})
+            contact_stats = apply_contacts_seed()
         faculties = len({str(item.get("faculty") or "") for item in payload})
+        bits = ["Seed kadro"]
+        if with_courses:
+            bits.append("ders")
+        if with_contacts:
+            bits.append("iletişim")
         _set_sync(
             status="done",
             faculties=faculties,
             departments=stats["departments"],
             professors=stats["professors"],
-            message="Seed kadro + ders + iletişim yüklendi",
+            message=" + ".join(bits) + " yüklendi",
             warnings=[],
             source="seed",
             finished_at=time.time(),
@@ -1091,20 +1093,7 @@ def apply_contacts_seed() -> dict[str, Any]:
         return {"ok": False, "updated": 0}
     data = json.loads(path.read_text(encoding="utf-8"))
     rows = data.get("contacts") if isinstance(data, dict) else data
-    name_map: dict[str, str] = {}
-    offset = 0
-    while True:
-        page = store.list_professors(KBU_SLUG, limit=200, offset=offset)
-        batch = page.get("professors") or []
-        if not batch:
-            break
-        for prof in batch:
-            key = _norm_space(prof.get("full_name") or "").casefold()
-            if key and key not in name_map:
-                name_map[key] = prof["id"]
-        offset += len(batch)
-        if offset >= int(page.get("total") or 0):
-            break
+    name_map = store.professor_name_map()
     updated = 0
     for row in rows or []:
         key = _norm_space(row.get("professor_name") or "").casefold()
