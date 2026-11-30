@@ -506,6 +506,16 @@
       button.prepend(el("span", "ch", mark));
     }
     if (window.bcdApplyChannelLockMark) window.bcdApplyChannelLockMark(button, channel);
+    // Ana topluluk (bcd) eski HTML id'lerine bağlı: collab/nav kırılmasın.
+    const bare = String(channel.name || channel.key || "");
+    if (bare === "genel" || channel.key === "genel") button.id = "nav-genel";
+    if (bare === "projeler" || channel.key === "projeler") button.id = "nav-projeler";
+    if (bare === "room" || channel.key === "room") {
+      button.id = "nav-office";
+      const count = el("span", "ml-auto text-[11px] text-zinc-500", "0");
+      count.id = "room-count";
+      button.append(count);
+    }
     button.addEventListener("click", (event) => {
       if (block.dataset.dragMoved === "1") {
         event.preventDefault();
@@ -534,6 +544,7 @@
     if (kind === "voice" && !channel.is_temp_generator) {
       const roster = el("ul", "voice-roster");
       roster.dataset.voiceRoster = channel.key;
+      if (bare === "room" || channel.key === "room") roster.id = "voice-roster";
       block.append(roster);
     }
     box.append(block);
@@ -901,15 +912,18 @@
     const box = document.getElementById("community-channels");
     const detail = state.detail;
     const isDefault = state.active === DEFAULT_ID;
-    if (defaults) defaults.hidden = !isDefault;
+    // BCD TECHNOLOGIES (bcd) eskiden sabit HTML idi → sıralama yoktu. Artık diğerleri gibi dinamik.
+    const rawChannels = detail && Array.isArray(detail.channels) ? detail.channels : [];
+    const useDynamic = Boolean(detail) && (!isDefault || rawChannels.length > 0);
+    if (defaults) defaults.hidden = useDynamic || !isDefault;
     document.querySelectorAll("#default-channels .channel-add").forEach((button) => { button.hidden = !has("manage_channels"); });
     if (!box) return;
-    box.hidden = isDefault;
+    box.hidden = !useDynamic;
     box.replaceChildren();
-    if (isDefault || !detail) return;
+    if (!useDynamic) return;
 
     const categories = applySavedCategoryOrder(Array.isArray(detail.categories) ? detail.categories.slice() : [], state.active);
-    const channels = applySavedChannelOrder(Array.isArray(detail.channels) ? detail.channels.slice() : [], state.active);
+    const channels = applySavedChannelOrder(rawChannels.slice(), state.active);
     const byCat = new Map();
     categories.forEach((cat) => byCat.set(cat.id, []));
     const uncategorized = [];
@@ -2078,7 +2092,7 @@
       const rows = (detail && Array.isArray(detail.categories)) ? detail.categories : [];
       return rows.map((row) => ({ id: String(row.id || ""), name: String(row.name || row.id || "") })).filter((row) => row.id);
     },
-    repaint: () => { if (state.active !== DEFAULT_ID) paintChannels(); },
+    repaint: () => { paintChannels(); },
     renderChannels: paintChannelList,
     paintChannelList,
     refresh,
@@ -2149,7 +2163,7 @@
     state.online = new Set(((event.detail && event.detail.online) || []).map((name) => String(name).toLocaleLowerCase("tr")));
     state.activities = (event.detail && event.detail.activities) || {};
     paintMembers();
-    if (state.active !== DEFAULT_ID) paintChannels();
+    paintChannels();
   });
   // Kanal yönetimi (static/channels.js) için: yetki ve topluluk ayrıntısı.
   window.bcdCanManageChannels = () => has("manage_channels");
