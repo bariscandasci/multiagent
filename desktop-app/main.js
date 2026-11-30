@@ -51,6 +51,57 @@ function destroyWallPopout() {
   } catch (_) { /* yok */ }
 }
 
+function killWallPopoutScripts(wc) {
+  if (!wc || wc.isDestroyed()) return;
+  // Sistem tarayıcısına hiç düşmeden: window.open / hedef _blank tamamen ölü.
+  wc.executeJavaScript(`(() => {
+    const nop = function () { return null; };
+    try { window.open = nop; } catch (e) {}
+    try {
+      Object.defineProperty(window, "open", {
+        configurable: true,
+        enumerable: true,
+        get() { return nop; },
+        set() { return nop; },
+      });
+    } catch (e) {}
+    try {
+      document.querySelectorAll('a[target="_blank"]').forEach((a) => a.setAttribute("target", "_self"));
+    } catch (e) {}
+  })();`).catch(() => {});
+}
+
+function hardenWallPopout(win) {
+  const wc = win.webContents;
+  // ASLA shell.openExternal — reklam popup'ları Brave/Edge'te sonsuz sekme açıyordu.
+  wc.setWindowOpenHandler(() => ({ action: "deny" }));
+  wc.setPermissionRequestHandler((_contents, permission, callback) => {
+    if (permission === "fullscreen" || permission === "pointerLock") {
+      callback(true);
+      return;
+    }
+    if (MEDIA_PERMISSIONS.has(permission)) {
+      callback(true);
+      return;
+    }
+    callback(false);
+  });
+  const onNav = (event, navUrl) => {
+    try {
+      const next = new URL(String(navUrl || ""));
+      if (next.protocol !== "https:" && next.protocol !== "http:") event.preventDefault();
+    } catch (_) {
+      event.preventDefault();
+    }
+  };
+  wc.on("will-navigate", onNav);
+  wc.on("will-redirect", onNav);
+  wc.on("dom-ready", () => killWallPopoutScripts(wc));
+  wc.on("did-finish-load", () => killWallPopoutScripts(wc));
+  wc.on("did-navigate", () => killWallPopoutScripts(wc));
+  wc.on("did-frame-navigate", () => killWallPopoutScripts(wc));
+}
+
 function openWallPopout(url) {
   let href = "";
   try {
@@ -60,20 +111,23 @@ function openWallPopout(url) {
   } catch (_) {
     return { ok: false };
   }
-  // Üstte Bind edilmiş BrowserView varsa kapat; pop-out ayrı pencere olacak.
+  // Üstte Bind edilmiş BrowserView varsa kapat; pop-out uygulama içi pencere olacak.
   destroyWallBrowser();
+  preferWallPopoutCapture = true;
   if (wallPopoutWindow && !wallPopoutWindow.isDestroyed()) {
-    preferWallPopoutCapture = true;
     wallPopoutWindow.loadURL(href).catch(() => {});
     wallPopoutWindow.show();
     wallPopoutWindow.focus();
   } else {
+    const parent = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
     wallPopoutWindow = new BrowserWindow({
       width: 1120,
       height: 720,
       minWidth: 640,
       minHeight: 400,
-      show: true,
+      show: false,
+      parent,
+      modal: false,
       autoHideMenuBar: true,
       backgroundColor: "#0b0b10",
       title: "BCD TV",
@@ -83,10 +137,18 @@ function openWallPopout(url) {
         nodeIntegration: false,
         sandbox: true,
         backgroundThrottling: false,
+        // Uygulama oturumundan ayrı; ana pencereyi kirletmez / dış tarayıcıya kaçmaz.
+        partition: "persist:bcd-tv",
       },
     });
     wallPopoutWindow.setMenuBarVisibility(false);
-    preferWallPopoutCapture = true;
+    hardenWallPopout(wallPopoutWindow);
+    wallPopoutWindow.once("ready-to-show", () => {
+      if (wallPopoutWindow && !wallPopoutWindow.isDestroyed()) {
+        wallPopoutWindow.show();
+        wallPopoutWindow.focus();
+      }
+    });
     wallPopoutWindow.on("closed", () => {
       wallPopoutWindow = null;
       preferWallPopoutCapture = false;
@@ -95,16 +157,6 @@ function openWallPopout(url) {
           mainWindow.webContents.send("desktop:wall-popout-closed");
         }
       } catch (_) { /* yok */ }
-    });
-    // Reklam siteleri window.open spam'i yapar; openExternal → sonsuz Edge sekmesi.
-    wallPopoutWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-    wallPopoutWindow.webContents.on("will-navigate", (event, navUrl) => {
-      try {
-        const next = new URL(String(navUrl || ""));
-        if (next.protocol !== "https:" && next.protocol !== "http:") event.preventDefault();
-      } catch (_) {
-        event.preventDefault();
-      }
     });
     wallPopoutWindow.loadURL(href).catch(() => {});
   }
@@ -1421,10 +1473,10 @@ app.whenReady().then(() => {
     }
     callback(allowMedia(null, permission));
   });
+  // useSystemPicker:true iken handler hiç çalışmıyor — TV penceresini otomatik seçemiyorduk.
   session.defaultSession.setDisplayMediaRequestHandler(async (request, callback) => {
     const sources = await desktopCapturer.getSources({ types: ["screen", "window"] });
     const wantsAudio = Boolean(request && request.audioRequested) && process.platform === "win32";
-    // TV pop-out açıksa mümkünse o pencereyi otomatik seç (ayrı pencere → duvar yansıtma).
     if (preferWallPopoutCapture && wallPopoutWindow && !wallPopoutWindow.isDestroyed()) {
       let mediaId = "";
       try {
@@ -1449,9 +1501,24 @@ app.whenReady().then(() => {
       callback({});
       return;
     }
-    // Sayfa sesi de istediyse (ekran paylaşımında sistem sesi) Windows'ta sistem çıkışı yakalanır.
     callback(wantsAudio ? { video: screen, audio: "loopback" } : { video: screen });
-  }, { useSystemPicker: true });
+  }, { useSystemPicker: false });
+
+  // TV partition: popup / bildirim yok.
+  try {
+    const tvSession = session.fromPartition("persist:bcd-tv");
+    tvSession.setPermissionRequestHandler((_webContents, permission, callback) => {
+      if (permission === "fullscreen" || permission === "pointerLock") {
+        callback(true);
+        return;
+      }
+      if (MEDIA_PERMISSIONS.has(permission)) {
+        callback(true);
+        return;
+      }
+      callback(false);
+    });
+  } catch (_) { /* yok */ }
   bootApp().catch(() => {
     destroySplashNow();
     openMain({ offline: true, showImmediately: true, reveal: true });

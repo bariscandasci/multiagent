@@ -6598,7 +6598,10 @@ function showWallSurface(resolved, state, paintNote) {
     openWallBrowserLayer(resolved.url).then((ok) => {
       if (!ok) {
         if (hintEl()) hintEl().textContent = "Katman açılamadı. Sekme yansıtmayı dene.";
-        if (!applyingRemote) mirrorPageToWall(resolved.url, state);
+        if (!applyingRemote) {
+          if (isElectronDesktop()) openPopoutAndShare(resolved.url, state);
+          else wallNeedsDesktopApp();
+        }
         return;
       }
       openTheater();
@@ -6679,6 +6682,13 @@ let wallPopoutBusy = false;
 let lastWallPopoutUrl = "";
 let lastWallPopoutAt = 0;
 
+function wallNeedsDesktopApp() {
+  const msg = "Web TV yalnız BCD Ofis masaüstü uygulamasında açılır (uygulama içi pencere → duvar). Tarayıcıda link açılmaz.";
+  screenNote(msg);
+  if (window.bcdToast) window.bcdToast(msg, "error");
+  return false;
+}
+
 async function openPopoutAndShare(url, state) {
   if (!screenMesh) return false;
   const href = String(url || "");
@@ -6698,12 +6708,13 @@ async function openPopoutAndShare(url, state) {
     const title = document.getElementById("wall-web-card-title");
     const hint = document.getElementById("wall-web-card-hint");
     if (title) title.textContent = "BCD TV";
-    if (hint) hint.textContent = "Ayrı pencere açılıyor, duvara yansıtılıyor…";
+    if (hint) hint.textContent = "Uygulama içi TV açılıyor, duvara yansıtılıyor…";
   }
-  screenNote("TV penceresi açılıyor…");
+  screenNote("BCD TV penceresi açılıyor…");
   try {
+    // Sistem tarayıcısı (Brave/Edge) ASLA açılmaz — MicUp mantığı: yalnız uygulama penceresi.
     if (!api || typeof api.wallPopoutOpen !== "function") {
-      return mirrorPageInBrowser(url, state);
+      return wallNeedsDesktopApp();
     }
     let opened = null;
     try {
@@ -6718,7 +6729,7 @@ async function openPopoutAndShare(url, state) {
     wallPopoutOn = true;
     watchWallPopoutClosed();
     // Pencere boyansın diye kısa bekle, sourceId tazele.
-    await new Promise((resolve) => setTimeout(resolve, 450));
+    await new Promise((resolve) => setTimeout(resolve, 600));
     let sourceId = String((opened && opened.sourceId) || "");
     try {
       if (typeof api.wallPopoutSource === "function") {
@@ -6736,12 +6747,12 @@ async function openPopoutAndShare(url, state) {
       }
     }
     if (!stream) {
-      // Handler pop-out penceresini tercih eder; seçici çıkarsa «BCD TV» seç.
+      // Handler «BCD TV» penceresini otomatik seçer (sistem tarayıcısı yok).
       const ok = await startScreenShare({
         audio: true,
         preferWindow: true,
         keepPopout: true,
-        hint: "Açılan «BCD TV» penceresini seç — görüntü duvara gelir.",
+        hint: "BCD TV penceresi duvara bağlanıyor…",
         successNote: "TV penceresi duvarda yansıtılıyor.",
       });
       if (ok) openTheater();
@@ -6749,7 +6760,7 @@ async function openPopoutAndShare(url, state) {
     }
     await applyShareStream(stream, {
       keepPopout: true,
-      successNote: "TV penceresi duvarda yansıtılıyor. Videoyu pop-out’ta yönet.",
+      successNote: "TV penceresi duvarda yansıtılıyor. Videoyu uygulama penceresinde yönet.",
     });
     openTheater();
     return true;
@@ -6763,34 +6774,11 @@ async function openPopoutAndShare(url, state) {
   }
 }
 
-async function mirrorPageInBrowser(url, state) {
-  // Yalnızca tarayıcı (Electron değil): tek sekme aç + paylaşım seçici.
-  try {
-    window.open(url, "_blank", "noopener,noreferrer");
-  } catch (error) {
-    /* popup engeli */
-  }
-  showWallSurface(
-    { mode: "page", url, title: "Sekme yansıtma", host: "Tarayıcı sekmesi" },
-    state,
-    "Paylaşım penceresinden video sekmesini seç (ses açık)…",
-  );
-  if (applyingRemote) return true;
-  await startScreenShare({
-    audio: true,
-    preferTab: true,
-    hint: "Açılan video sekmesini seç — görüntü ve ses duvara gelir.",
-    successNote: "Sekme duvarda yansıtılıyor.",
-  });
-  return true;
-}
-
 async function mirrorPageToWall(url, state) {
-  // Masaüstü: ayrı TV penceresi + otomatik yansıtma.
   if (isElectronDesktop()) {
     return openPopoutAndShare(url, state);
   }
-  return mirrorPageInBrowser(url, state);
+  return wallNeedsDesktopApp();
 }
 
 function showWallWeb(input, state) {
@@ -6809,7 +6797,8 @@ function showWallWeb(input, state) {
   if (resolved.mode === "embed") {
     return showWallSurface(resolved, state, "Video gömmesi duvarda açıldı.");
   }
-  // Genel web sayfası: ayrı pencere aç → o pencereyi duvara paylaş.
+  // Genel web: yalnız uygulama içi BCD TV + o pencereyi duvara yansıt.
+  if (!isElectronDesktop()) return wallNeedsDesktopApp();
   openPopoutAndShare(resolved.url, state);
   return true;
 }

@@ -42,7 +42,7 @@
 
   function webTvBlock() {
     const wrap = el("div", "share-pop-web");
-    wrap.append(mediaRow("web", "YouTube / .mp4 / .m3u8 / web — ayrı pencerede açıp duvara yansıt", "TV'de paylaş", "playWeb"));
+    wrap.append(mediaRow("web", "YouTube / .mp4 / .m3u8 / web — uygulama içi TV → duvar", "TV'de paylaş", "playWeb"));
     const chips = el("div", "share-pop-chips");
     const yt = button("chipYt", "YouTube");
     yt.className = "share-pop-chip";
