@@ -1141,6 +1141,18 @@
   }
 
   window.bcdPaintStyledName = paintStyledName;
+  window.bcdStylePayload = stylePayload;
+  window.bcdPeerStyle = (username) => {
+    const key = String(username || "").toLocaleLowerCase("tr");
+    if (!key) return null;
+    if (accountUser && key === String(accountUser).toLocaleLowerCase("tr")) return stylePayload(profile());
+    for (const peer of peers.values()) {
+      if (!peer) continue;
+      const id = String(peer.userId || peer.username || "").toLocaleLowerCase("tr");
+      if (id === key) return peer.style || null;
+    }
+    return null;
+  };
 
   function activityElapsed(startedAt) {
     const start = Number(startedAt) || Date.now();
@@ -1416,7 +1428,7 @@
         self: true,
         video: cameraStream,
         avatar: current.avatar || "",
-        style: current.style,
+        style: current.style || stylePayload(current),
         userId: accountUser || current.username || "",
         sharing: selfShareLive(),
       });
@@ -1833,7 +1845,9 @@
     if (accountUser) current.userId = accountUser;
     if (selfActivity) current.activity = selfActivity;
     const people = [];
-    if (selfId || current.name) people.push(current);
+    if (selfId || current.name) {
+      people.push(Object.assign({}, current, { style: current.style || stylePayload(current) }));
+    }
     peers.forEach((peer) => {
       if (peer && peer.name && !sameAccount(peer)) people.push(peer);
     });
@@ -3281,8 +3295,17 @@
     const head = document.createElement("p");
     head.className = "msg-head";
     const who = document.createElement("strong");
-    const authorPeer = Array.from(peers.values()).find((peer) => peer.id === item.from || peer.userId === item.userId) || {};
-    paintStyledName(who, item.name || "Ekip", item.style || authorPeer.style);
+    const authorPeer = Array.from(peers.values()).find(
+      (peer) => peer.id === item.from || peer.id === item.id || peer.userId === item.userId || peer.userId === item.user
+    ) || {};
+    const ownMsg = Boolean(accountUser) && item.user
+      && String(item.user).toLocaleLowerCase("tr") === String(accountUser).toLocaleLowerCase("tr")
+      && !item.agent;
+    paintStyledName(
+      who,
+      item.name || "Ekip",
+      item.style || (ownMsg ? stylePayload(profile()) : authorPeer.style)
+    );
     const time = document.createElement("time");
     time.textContent = window.bcdChat ? window.bcdChat.stamp(item.at) : clock(item.at);
     time.dateTime = item.at || "";
@@ -3662,6 +3685,7 @@
     const item = {
       channel: target, id: selfId, name: who.name || "Ben", text: clean || (files.length ? "📎 " + files.length + " dosya" : ""),
       at: new Date().toISOString(), user: accountUser, pending: true, nonce, files,
+      style: who.style || stylePayload(who),
     };
     if (reply) item.reply_to = { mid: reply.mid, name: reply.name, user: reply.user, text: reply.text };
     remember(item);

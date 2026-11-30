@@ -1178,9 +1178,21 @@
     const dot = el("span", "member-dot" + (online ? " is-online" : ""));
     avatar.append(dot);
     const body = el("div", "member-body");
-    const name = el("span", "member-name", member.name);
-    name.style.color = role.color || "";
+    const name = el("span", "member-name");
     name.title = member.title ? member.name + " · " + member.title : member.name;
+    let style = null;
+    if (self && window.bcdStylePayload) {
+      style = window.bcdStylePayload(window.officeIdentity || {});
+    } else if (window.bcdPeerStyle) {
+      style = window.bcdPeerStyle(member.username);
+    }
+    if (style && window.bcdPaintStyledName) {
+      window.bcdPaintStyledName(name, member.name, style);
+      if (role.color && !style.nameColor) name.style.color = role.color;
+    } else {
+      name.textContent = member.name;
+      name.style.color = role.color || "";
+    }
     body.append(name);
     const activity = (state.activities && state.activities[key]) || (window.bcdActivities && window.bcdActivities[key]);
     if (activity && activity.game_name) {
