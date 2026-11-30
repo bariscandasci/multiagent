@@ -198,17 +198,12 @@ body.hide-friend-request-count #friend-incoming-box .side-kicker::after { conten
   position: relative; margin-left: 2px; flex: none; width: 18px; height: 18px; display: inline-grid; place-items: center;
   color: var(--text-soft); opacity: 0.95;
 }
-.roster-badge svg { width: 14px; height: 14px; fill: currentColor; display: block; }
+.roster-badge svg { width: 14px; height: 14px; fill: none; stroke: currentColor; display: block; }
 .roster-badge.is-muted { color: var(--danger-text); }
-.roster-badge.is-muted::after {
-  content: ""; position: absolute; left: 10%; right: 10%; top: 50%; height: 2px;
-  background: var(--danger-text); transform: rotate(-32deg); border-radius: 1px; pointer-events: none;
-}
 .voice-roster li > .member-body + .roster-badge { margin-left: auto; }
 .voice-roster li { padding-left: 1.4rem; }
-/* Canlı ses durumu: kapalıyken kırmızı üstü çizili, konuşurken tema renginde parlama. */
+/* Canlı ses durumu: kapalıyken kırmızı off ikon, konuşurken tema renginde parlama. */
 .roster-badge.is-muted { color: #ef4444; }
-.roster-badge.is-muted::after { background: #ef4444; }
 .voice-roster li.is-speaking .roster-mic:not(.is-muted) { color: var(--accent, #23a55a); filter: drop-shadow(0 0 4px var(--accent, #23a55a)); }
 .voice-roster li .voice-role-tag { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.75rem; }
 .voice-roster li > .member-body { display: flex; flex-direction: column; justify-content: center; }
@@ -1321,13 +1316,11 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   animation: bcd-pop 0.32s var(--bcd-ease), bcd-breathe 2.8s ease-in-out 0.32s infinite;
 }
 #room-mic.is-muted, #dock-deafen.is-muted { background: var(--danger); color: #fff; animation: bcd-pop 0.32s var(--bcd-ease); }
-#room-mic.is-muted::after, #dock-deafen.is-muted::after {
-  content: ""; position: absolute; left: 20%; right: 20%; top: 50%; height: 2px; border-radius: 2px; background: #fff;
-  transform: rotate(-38deg); transform-origin: left center; animation: bcd-slash 0.24s var(--bcd-ease);
-}
+#room-mic svg, #dock-deafen svg, #profile-open svg,
+#stage-mic svg, #stage-deafen svg, #meet-mic svg, #meet-deafen svg,
+.dm-call-btn svg { width: 16px; height: 16px; display: block; fill: none; stroke: currentColor; }
 @keyframes bcd-pop { 0% { transform: scale(0.84); } 60% { transform: scale(1.08); } 100% { transform: scale(1); } }
 @keyframes bcd-breathe { 0%, 100% { box-shadow: 0 0 0 0 rgba(61, 220, 132, 0); } 50% { box-shadow: 0 0 0 3px rgba(61, 220, 132, 0.16); } }
-@keyframes bcd-slash { from { transform: rotate(-38deg) scaleX(0); } to { transform: rotate(-38deg) scaleX(1); } }
 #profile-open svg { transition: transform 0.45s var(--bcd-ease); }
 #profile-open:hover svg { transform: rotate(90deg); }
 
@@ -4482,11 +4475,7 @@ body.stage-focus .stage-card.has-cams .stage-watch-corner { right: 12px; bottom:
 }
 .dm-call-btn:hover { background: rgba(255,255,255,0.14); color: #fff; }
 .dm-call-btn.is-on { background: rgba(35, 165, 90, 0.22); color: #57f287; }
-.dm-call-btn.is-muted { background: var(--danger); color: #fff; position: relative; }
-.dm-call-btn.is-muted::after {
-  content: ""; position: absolute; left: 22%; right: 22%; top: 50%; height: 2px; background: #fff;
-  transform: rotate(-32deg);
-}
+.dm-call-btn.is-muted { background: var(--danger); color: #fff; }
 .dm-call-btn.is-hangup { background: var(--danger); color: #fff; width: 48px; border-radius: 12px; }
 .dm-call-btn.is-hangup:hover { background: #a12828; }
 .dm-main.has-dm-call #dm-log { min-height: 0; }

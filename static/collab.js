@@ -1176,13 +1176,16 @@
   window.bcdActivityElapsed = activityElapsed;
   window.bcdActivityImageSrc = activityImageSrc;
 
-  const ICON_MIC = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12z"/></svg>';
-  const ICON_EAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 0 0-9 9v6a3 3 0 0 0 3 3h2v-8H5v-1a7 7 0 0 1 14 0v1h-3v8h2a3 3 0 0 0 3-3v-6a9 9 0 0 0-9-9z"/></svg>';
-
-  function stateIcon(svg, off, onLabel, offLabel) {
+  const ICON_MIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 11v1a7 7 0 0 1-14 0v-1"/><path d="M12 19v3"/></svg>';
+  const ICON_MIC_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 11v1a7 7 0 0 1-14 0v-1"/><path d="M12 19v3"/><path d="M4 4l16 16"/></svg>';
+  const ICON_EAR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 14v3a2 2 0 0 0 2 2h1v-7H5a2 2 0 0 0-2 2z"/><path d="M21 14v3a2 2 0 0 1-2 2h-1v-7h1a2 2 0 0 1 2 2z"/><path d="M5 12a7 7 0 0 1 14 0"/></svg>';
+  const ICON_EAR_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 14v3a2 2 0 0 0 2 2h1v-7H5a2 2 0 0 0-2 2z"/><path d="M21 14v3a2 2 0 0 1-2 2h-1v-7h1a2 2 0 0 1 2 2z"/><path d="M5 12a7 7 0 0 1 14 0"/><path d="M4 4l16 16"/></svg>';
+  function stateIcon(off, kind, onLabel, offLabel) {
     const icon = document.createElement("span");
     icon.className = "tile-icon" + (off ? " is-muted" : "");
-    icon.innerHTML = svg;
+    const on = kind === "ear" ? ICON_EAR : ICON_MIC;
+    const offSvg = kind === "ear" ? ICON_EAR_OFF : ICON_MIC_OFF;
+    icon.innerHTML = off ? offSvg : on;
     icon.title = off ? offLabel : onLabel;
     icon.setAttribute("aria-label", icon.title);
     return icon;
@@ -1212,9 +1215,9 @@
     if (devices) {
       // Kulaklık kapalıyken mikrofon da susturulmuş sayılır.
       const micOff = Boolean(devices.muted || devices.deaf);
-      const mic = stateIcon(ICON_MIC, micOff, "Mikrofon Açık", devices.deaf && !devices.muted ? "Kulaklık kapalı: mikrofon susturuldu" : "Mikrofon Kapalı");
+      const mic = stateIcon(micOff, "mic", "Mikrofon Açık", devices.deaf && !devices.muted ? "Kulaklık kapalı: mikrofon susturuldu" : "Mikrofon Kapalı");
       mic.className = "roster-badge roster-mic" + (micOff ? " is-muted" : "");
-      const ear = stateIcon(ICON_EAR, Boolean(devices.deaf), "Kulaklık Açık", "Kulaklık Sağırlaştırılmış");
+      const ear = stateIcon(Boolean(devices.deaf), "ear", "Kulaklık Açık", "Kulaklık Sağırlaştırılmış");
       ear.className = "roster-badge roster-ear" + (devices.deaf ? " is-muted" : "");
       item.append(mic, ear);
     }
@@ -1579,8 +1582,8 @@
     name.textContent = person.name + (person.self ? " (Sen)" : "");
     chip.append(
       name,
-      stateIcon(ICON_MIC, person.muted, "Mikrofon Açık", "Mikrofon Kapalı"),
-      stateIcon(ICON_EAR, person.deaf, "Kulaklık Açık", "Kulaklık Kapalı")
+      stateIcon(person.muted, "mic", "Mikrofon Açık", "Mikrofon Kapalı"),
+      stateIcon(person.deaf, "ear", "Kulaklık Açık", "Kulaklık Kapalı")
     );
     tile.append(avatar, chip);
     if (!person.self && person.id) {
@@ -2176,9 +2179,11 @@
     const cam = document.getElementById("dm-call-camera");
     const share = document.getElementById("dm-call-share");
     if (mic) {
-      mic.classList.toggle("is-muted", Boolean(localMuted()));
-      mic.classList.toggle("is-on", !localMuted());
-      mic.setAttribute("aria-label", localMuted() ? "Mikrofonu aç" : "Mikrofonu kapat");
+      const muted = Boolean(localMuted());
+      mic.classList.toggle("is-muted", muted);
+      mic.classList.toggle("is-on", !muted);
+      mic.setAttribute("aria-label", muted ? "Mikrofonu aç" : "Mikrofonu kapat");
+      mic.innerHTML = muted ? ICON_MIC_OFF : ICON_MIC;
     }
     const camOn = Boolean(cameraStream && cameraStream.getVideoTracks().some((track) => track.readyState === "live"));
     if (cam) {
@@ -4177,13 +4182,16 @@
     paintDevices();
   }
 
-  function paintAudio(button, muted, onLabel, offLabel) {
+  function paintAudio(button, muted, onLabel, offLabel, kind) {
     if (!button) return;
     button.classList.toggle("is-muted", muted);
     button.classList.toggle("is-live", !muted && voiceOn);
     button.setAttribute("aria-pressed", muted ? "false" : "true");
     button.setAttribute("aria-label", muted ? offLabel : onLabel);
     button.title = muted ? offLabel : onLabel;
+    const on = kind === "ear" ? ICON_EAR : ICON_MIC;
+    const off = kind === "ear" ? ICON_EAR_OFF : ICON_MIC_OFF;
+    button.innerHTML = muted ? off : on;
   }
 
   function sendVoiceState() {
@@ -4199,8 +4207,8 @@
   function paintDevices() {
     // Butonlar ses kanalı dışında da tercihi gösterir (katılınca bu durumla başlanır).
     const shownMute = micMuted;
-    ["room-mic", "meet-mic", "stage-mic"].forEach((id) => paintAudio(document.getElementById(id), shownMute, "Mikrofon Açık", "Mikrofon Kapalı"));
-    ["dock-deafen", "meet-deafen", "stage-deafen"].forEach((id) => paintAudio(document.getElementById(id), deaf, "Kulaklık Açık", "Kulaklık Kapalı"));
+    ["room-mic", "meet-mic", "stage-mic"].forEach((id) => paintAudio(document.getElementById(id), shownMute, "Mikrofon Açık", "Mikrofon Kapalı", "mic"));
+    ["dock-deafen", "meet-deafen", "stage-deafen"].forEach((id) => paintAudio(document.getElementById(id), deaf, "Kulaklık Açık", "Kulaklık Kapalı", "ear"));
     const chipMic = document.getElementById("chip-mic");
     const chipDeaf = document.getElementById("chip-deaf");
     if (chipMic) chipMic.classList.toggle("is-muted", shownMute);

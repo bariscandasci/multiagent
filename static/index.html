@@ -183,8 +183,7 @@
     body.room-live .meet-bar .meet-exit { width: auto; padding: 0 0.85rem; background: var(--danger); font-size: 0.75rem; font-weight: 650; }
     body.room-live .meet-bar .meet-sit { width: auto; padding: 0 0.85rem; border-radius: 999px; font-size: 0.75rem; font-weight: 700; white-space: nowrap; }
     #room-mic.is-live, #meet-mic.is-live, #dock-deafen.is-live, #meet-deafen.is-live, #voice-speaker.is-live { background: var(--success); color: #fff; }
-    #room-mic.is-muted, #meet-mic.is-muted, #dock-deafen.is-muted, #meet-deafen.is-muted, #voice-speaker.is-muted { background: var(--danger); color: #fff; position: relative; }
-    #room-mic.is-muted::after, #meet-mic.is-muted::after, #dock-deafen.is-muted::after, #meet-deafen.is-muted::after, #voice-speaker.is-muted::after { content: ""; position: absolute; left: 18%; right: 18%; top: 50%; height: 2px; background: #fff; transform: rotate(-32deg); }
+    #room-mic.is-muted, #meet-mic.is-muted, #dock-deafen.is-muted, #meet-deafen.is-muted, #voice-speaker.is-muted { background: var(--danger); color: #fff; }
     .shell > * { min-height: 0; overflow: auto; }
     .glass { background: #17181e; border: 0; }
     .hidden { display: none !important; }
@@ -256,7 +255,7 @@
       .iso-bob, .iso-arm, .iso-screen, .role-dot { animation: none !important; }
     }
   </style>
-  <link rel="stylesheet" href="/style.css?v=20261130-24">
+  <link rel="stylesheet" href="/style.css?v=20261130-25">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Comic+Neue:wght@700&family=Figtree:wght@500;600;700&family=Orbitron:wght@700&family=Pacifico&family=Permanent+Marker&family=Press+Start+2P&family=Roboto+Mono:wght@700&family=Syne:wght@700;800&family=UnifrakturCook:wght@700&display=swap">
 </head>
 <body data-mode="team" class="members-off">
@@ -525,9 +524,9 @@
               </span>
               <span id="employee-label"><strong class="user-name">Barış Can Daşcı</strong><span class="user-status">Çevrimiçi</span></span>
             </button>
-            <button id="room-mic" class="dock-icon" type="button" aria-label="Mikrofon Sustur"><i data-lucide="mic" class="h-4 w-4"></i></button>
-            <button id="dock-deafen" class="dock-icon" type="button" aria-label="Kulaklık Kapat"><i data-lucide="headphones" class="h-4 w-4"></i></button>
-            <button id="profile-open" class="dock-icon" type="button" aria-label="Ayarlar"><i data-lucide="settings" class="h-4 w-4"></i></button>
+            <button id="room-mic" class="dock-icon" type="button" aria-label="Mikrofon Sustur"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 11v1a7 7 0 0 1-14 0v-1"/><path d="M12 19v3"/></svg></button>
+            <button id="dock-deafen" class="dock-icon" type="button" aria-label="Kulaklık Kapat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 14v3a2 2 0 0 0 2 2h1v-7H5a2 2 0 0 0-2 2z"/><path d="M21 14v3a2 2 0 0 1-2 2h-1v-7h1a2 2 0 0 1 2 2z"/><path d="M5 12a7 7 0 0 1 14 0"/></svg></button>
+            <button id="profile-open" class="dock-icon" type="button" aria-label="Ayarlar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9c.3.6.9 1 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
           </div>
         </footer>
       </aside>
@@ -823,8 +822,8 @@
               <i data-lucide="message-circle" class="h-5 w-5"></i>
             </button>
             <div id="stage-pill" class="stage-pill">
-              <button id="stage-mic" class="dock-btn" type="button" aria-label="Mikrofon" data-tip="Mikrofon"><i data-lucide="mic" class="h-[18px] w-[18px]"></i></button>
-              <button id="stage-deafen" class="dock-btn" type="button" aria-label="Kulaklık" data-tip="Kulaklık"><i data-lucide="headphones" class="h-[18px] w-[18px]"></i></button>
+              <button id="stage-mic" class="dock-btn" type="button" aria-label="Mikrofon" data-tip="Mikrofon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 11v1a7 7 0 0 1-14 0v-1"/><path d="M12 19v3"/></svg></button>
+              <button id="stage-deafen" class="dock-btn" type="button" aria-label="Kulaklık" data-tip="Kulaklık"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 14v3a2 2 0 0 0 2 2h1v-7H5a2 2 0 0 0-2 2z"/><path d="M21 14v3a2 2 0 0 1-2 2h-1v-7h1a2 2 0 0 1 2 2z"/><path d="M5 12a7 7 0 0 1 14 0"/></svg></button>
               <button id="stage-camera" class="dock-btn" type="button" aria-label="Kamerayı Aç" data-tip="Kamerayı Aç"><i data-lucide="video" class="h-[18px] w-[18px]"></i></button>
               <button id="stage-share" class="dock-btn" type="button" aria-label="Ekran Paylaş" data-tip="Ekran Paylaş"><i data-lucide="monitor-up" class="h-[18px] w-[18px]"></i></button>
               <button id="stage-3d" class="dock-btn" type="button" aria-label="3D Odaya Geç" data-tip="3D Odaya Geç"><i data-lucide="box" class="h-[18px] w-[18px]"></i></button>
@@ -1139,7 +1138,7 @@
               <div id="dm-call-grid" class="dm-call-grid" data-count="0"></div>
               <div id="dm-call-media" class="dm-call-media" hidden></div>
               <div class="dm-call-dock" role="toolbar" aria-label="Arama kontrolleri">
-                <button id="dm-call-mic" class="dm-call-btn" type="button" title="Mikrofon" aria-label="Mikrofonu aç/kapat"><i data-lucide="mic" class="h-4 w-4"></i></button>
+                <button id="dm-call-mic" class="dm-call-btn" type="button" title="Mikrofon" aria-label="Mikrofonu aç/kapat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 11v1a7 7 0 0 1-14 0v-1"/><path d="M12 19v3"/></svg></button>
                 <button id="dm-call-camera" class="dm-call-btn" type="button" title="Kamera" aria-label="Kamerayı aç/kapat"><i data-lucide="video" class="h-4 w-4"></i></button>
                 <button id="dm-call-share" class="dm-call-btn" type="button" title="Ekran Paylaş" aria-label="Ekran paylaş"><i data-lucide="monitor-up" class="h-4 w-4"></i></button>
                 <button id="dm-call-hangup" class="dm-call-btn is-hangup" type="button" title="Aramayı Sonlandır" aria-label="Aramayı sonlandır"><i data-lucide="phone-off" class="h-4 w-4"></i></button>
@@ -3651,7 +3650,7 @@
   <script src="/sounds.js?v=20261128-1"></script>
   <script src="/chatflow.js?v=20261130-1"></script>
   <script src="/topic-badges.js?v=20261130-3"></script>
-  <script src="/collab.js?v=20261130-13"></script>
+  <script src="/collab.js?v=20261130-14"></script>
   <script src="/mobile.js?v=20261128-1"></script>
   <script src="/mentions.js?v=20261127-1"></script>
   <script src="/communities.js?v=20261130-13"></script>
