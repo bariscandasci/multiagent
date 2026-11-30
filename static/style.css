@@ -3417,33 +3417,64 @@ button.settings-chip.is-on { border-color: var(--bcd-accent, #5865f2); backgroun
 .acc-card[data-effect="ember"] .acc-card-effect { opacity: 1; background: radial-gradient(circle at 25% 80%, #fb923c 0 2px, transparent 3px), radial-gradient(circle at 55% 70%, #f97316 0 1.5px, transparent 2.5px), radial-gradient(circle at 75% 85%, #fdba74 0 2px, transparent 3px), radial-gradient(circle at 40% 60%, #ef4444 0 1px, transparent 2px); background-size: 100% 120%; animation: acc-embers 4s linear infinite; }
 .acc-card[data-effect="elci"] .acc-card-effect { opacity: 0.35; background: conic-gradient(from 0deg, var(--bcd-accent), #eb459e, #57f287, #fee75c, var(--bcd-accent)); mix-blend-mode: screen; animation: acc-spin 8s linear infinite; }
 .acc-card-body { position: relative; z-index: 2; padding: 0 1rem 1rem; }
-.acc-card-avatar { position: relative; display: grid; place-items: center; width: 84px; height: 84px; margin-top: -42px; border-radius: 50%; border: 6px solid #232428; background: var(--bcd-accent); color: #fff; font-size: 1.8rem; overflow: visible; }
-.acc-card-avatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.acc-card-avatar {
+  position: relative; display: grid; place-items: center; width: 84px; height: 84px; margin-top: -42px;
+  border-radius: 50%; border: 6px solid #232428; background: var(--bcd-accent); color: #fff; font-size: 1.8rem;
+  overflow: visible; isolation: isolate;
+}
+.acc-card-avatar img {
+  position: relative; z-index: 2; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block;
+}
+.acc-card-avatar b {
+  position: relative; z-index: 2; width: 100%; height: 100%; border-radius: 50%;
+  display: grid; place-items: center; background: inherit;
+}
+/* Çerçeve avatarın ARKASINDA: halka ve süs çevrede kalır, yüzü kapatmaz */
 .acc-card-frame {
-  position: absolute; inset: -18px; border-radius: 50%; pointer-events: none;
+  position: absolute; inset: -26px; z-index: 0; border-radius: 50%; pointer-events: none;
   display: grid; place-items: center; overflow: visible;
 }
-.acc-card-frame svg { width: 100%; height: 100%; display: block; overflow: visible; filter: drop-shadow(0 4px 10px rgba(0,0,0,0.35)); }
+.acc-card-frame svg {
+  width: 100%; height: 100%; display: block; overflow: visible;
+  filter: drop-shadow(0 4px 10px rgba(0,0,0,0.35));
+}
 .acc-card[data-frame="neon-altin"] .acc-card-frame svg { animation: acc-pulse 2.2s ease-in-out infinite; }
 .acc-card[data-frame="elci"] .acc-card-frame svg { animation: acc-spin 10s linear infinite; }
 .acc-card[data-frame="ember"] .acc-card-frame svg { animation: acc-pulse 1.8s ease-in-out infinite; }
-.acc-card-plate-wrap { position: relative; margin: 0.65rem 0 0.15rem; min-height: 1.6rem; }
-.acc-card-plate-art {
-  position: absolute; inset: -6px -8px; border-radius: 10px; overflow: hidden; z-index: 0; opacity: 0.95;
-}
-.acc-card-plate-art svg { width: 100%; height: 100%; display: block; object-fit: cover; }
+.acc-card-plate-wrap { margin: 0.7rem 0 0.15rem; }
 .acc-card-plate {
-  position: relative; z-index: 1; display: inline-block; margin: 0; padding: 0.2rem 0.55rem;
-  border-radius: 8px; color: #fff; font-size: 1.15rem; font-weight: 800;
+  display: inline-flex; align-items: center; gap: 0.45rem; max-width: 100%;
+  margin: 0; padding: 0.35rem 0.65rem 0.35rem 0.7rem; border-radius: 10px;
+  color: #fff; font-size: 1.05rem; font-weight: 800; line-height: 1.2;
+  box-sizing: border-box;
 }
-.acc-card[data-plate="gece-taci"] .acc-card-plate,
-.acc-card[data-plate="sakura"] .acc-card-plate,
-.acc-card[data-plate="neon-altin"] .acc-card-plate,
-.acc-card[data-plate="aurora"] .acc-card-plate,
-.acc-card[data-plate="obsidyen"] .acc-card-plate,
-.acc-card[data-plate="ember"] .acc-card-plate,
-.acc-card[data-plate="elci"] .acc-card-plate { background: transparent; text-shadow: 0 1px 8px rgba(0,0,0,0.65); }
-.acc-card[data-plate="neon-altin"] .acc-card-plate { color: #f2c94c; }
+.acc-card-plate > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acc-card-plate-deco {
+  flex: none; width: 34px; height: 26px; display: grid; place-items: center; opacity: 0.95;
+}
+.acc-card-plate-deco svg { width: 100%; height: 100%; display: block; }
+.acc-card[data-plate="gece-taci"] .acc-card-plate {
+  background: linear-gradient(90deg, #151328 0%, #2a2460 55%, #1a1440 100%);
+  box-shadow: 0 0 12px rgba(99,102,241,0.35);
+}
+.acc-card[data-plate="sakura"] .acc-card-plate {
+  background: linear-gradient(90deg, #4a1530, #9d174d); color: #fff;
+}
+.acc-card[data-plate="neon-altin"] .acc-card-plate {
+  background: #12141a; color: #f2c94c; border: 1px solid #d4af37; text-shadow: 0 0 6px rgba(212,175,55,0.45);
+}
+.acc-card[data-plate="aurora"] .acc-card-plate {
+  background: linear-gradient(90deg, #042f2e, #164e63); color: #ecfdf5;
+}
+.acc-card[data-plate="obsidyen"] .acc-card-plate {
+  background: #0c0c0e; border: 1px solid #3f3f46; color: #f4f4f5;
+}
+.acc-card[data-plate="ember"] .acc-card-plate {
+  background: linear-gradient(90deg, #431407, #7c2d12); color: #fff7ed;
+}
+.acc-card[data-plate="elci"] .acc-card-plate {
+  background: linear-gradient(90deg, var(--bcd-accent, #5865f2), #eb459e, #57f287);
+}
 .acc-equipped-title { margin: 0.9rem 0 0.35rem; font-size: 0.68rem; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-muted); }
 .acc-equipped { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.3rem; }
 .acc-equipped li { display: flex; justify-content: space-between; gap: 0.5rem; font-size: 0.8rem; color: var(--text-soft); }
