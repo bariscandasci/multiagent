@@ -1668,11 +1668,13 @@
   }
 
   function loadBrandPrefs() {
-    try {
-      return Object.assign({ accent: "", inviteBg: "", wallpaper: "", align: "left", preview: "page" }, JSON.parse(localStorage.getItem(brandPrefsKey()) || "{}"));
-    } catch (_) {
-      return { accent: "", inviteBg: "", wallpaper: "", align: "left", preview: "page" };
-    }
+    const defaults = {
+      accent: "#5865f2", inviteBg: "", wallpaper: "", embedBg: "", align: "left", preview: "page",
+      splitBanner: false, afkChannel: "", afkTimeout: "5", systemChannel: "", hideJoins: false,
+      notifMode: "mentions", notifSound: "",
+    };
+    try { return Object.assign({}, defaults, JSON.parse(localStorage.getItem(brandPrefsKey()) || "{}")); }
+    catch (_) { return Object.assign({}, defaults); }
   }
 
   function saveBrandPrefs(next) {
@@ -1728,10 +1730,17 @@
       overview: { label: "Genel bakış", icon: "◎" },
       roles: { label: "Roller", icon: "♟" },
       moderation: { label: "Moderasyon", icon: "🛡" },
+      audit: { label: "Etkinlik günlüğü", icon: "☰" },
+      emoji: { label: "Emoji", icon: "☺" },
+      stickers: { label: "Çıkartmalar", icon: "★" },
+      discovery: { label: "Keşfet", icon: "✦" },
       boosts: { label: "Takviyeler", icon: "◆" },
+      events: { label: "Etkinlik botu", icon: "◷" },
+      bots: { label: "Topluluk botu", icon: "⌘" },
+      webhooks: { label: "Webhook’lar", icon: "⌁" },
       members: { label: "Üyeler", icon: "☺" },
       invites: { label: "Davetler", icon: "🔗" },
-      bots: { label: "Botlar & AI", icon: "⌘" },
+      bans: { label: "Yasaklamalar", icon: "⊘" },
     };
     const tabs = [];
     const showTab = (id) => {
@@ -1745,6 +1754,7 @@
       else if (id === "members") body.append(renderMembersPane(detail));
       else if (id === "invites") body.append(renderInvitesPane(detail, fail));
       else if (id === "bots") body.append(renderBotsPane(detail, fail));
+      else body.append(renderSoonPane(TAB_META[id] && TAB_META[id].label));
     };
     const addTab = (id, group) => {
       const meta = TAB_META[id] || { label: id, icon: "•" };
@@ -1767,23 +1777,33 @@
     };
 
     if (has("manage_server") || has("manage_roles")) {
-      const g = addGroup("Genel");
+      const g = addGroup("Ayarlar");
       if (has("manage_server") || has("manage_roles")) addTab("overview", g);
       if (has("manage_roles")) addTab("roles", g);
       if (has("manage_server") || has("kick_members") || has("delete_messages")) addTab("moderation", g);
+      if (has("manage_server")) addTab("audit", g);
     }
     if (has("manage_server")) {
-      const g = addGroup("Topluluk");
-      addTab("boosts", g);
-    }
-    if (has("manage_server") || has("view_members") || has("manage_roles")) {
-      const g = addGroup("İnsanlar");
-      addTab("members", g);
-      if (has("manage_server")) addTab("invites", g);
+      const expr = addGroup("İfadeler");
+      addTab("emoji", expr);
+      addTab("stickers", expr);
+      const community = addGroup("Topluluk");
+      addTab("discovery", community);
+      addTab("boosts", community);
+      addTab("events", community);
     }
     if (has("manage_server") || window.officeRole === "founder") {
       const g = addGroup("Entegrasyonlar");
       addTab("bots", g);
+      if (has("manage_server")) addTab("webhooks", g);
+    }
+    if (has("manage_server") || has("view_members") || has("manage_roles")) {
+      const g = addGroup("Kişiler");
+      addTab("members", g);
+      if (has("manage_server")) {
+        addTab("invites", g);
+        addTab("bans", g);
+      }
     }
 
     const foot = el("div", "cs-nav-foot");
@@ -1842,12 +1862,10 @@
     else body.append(el("p", "", "Bu topluluk için yönetilecek ayar yok."));
   }
 
-  function mediaPreviewBox(label, emptyText) {
-    const box = el("div", "cs-media-preview");
+  function mediaPreviewBox(emptyText) {
     const frame = el("div", "cs-media-frame");
     frame.append(el("span", "cs-media-empty", emptyText));
-    box.append(el("p", "cs-media-label", label), frame);
-    return { box, frame, set(url) {
+    return { frame, set(url) {
       frame.replaceChildren();
       if (url) {
         frame.style.backgroundImage = "url(" + JSON.stringify(url) + ")";
@@ -1860,6 +1878,47 @@
     } };
   }
 
+  function uploadBtn(label, accept, onId, locked) {
+    const btn = el("button", "cs-btn is-accent" + (locked ? " is-disabled" : ""), label);
+    btn.type = "button";
+    const file = el("input");
+    file.type = "file";
+    file.accept = accept || ".png,.jpg,.jpeg,.webp,.gif";
+    file.hidden = true;
+    btn.addEventListener("click", () => { if (!locked) file.click(); });
+    file.addEventListener("change", async () => {
+      const picked = file.files && file.files[0];
+      if (!picked) return;
+      try { onId(await uploadIcon(picked)); }
+      catch (error) { toast(error.message || String(error)); }
+      file.value = "";
+    });
+    const wrap = el("div", "cs-upload-wrap", [btn, file]);
+    return wrap;
+  }
+
+  function selectField(labelText, options, value, onChange) {
+    const select = el("select", "cs-input");
+    options.forEach(([val, text]) => {
+      const opt = el("option", "", text);
+      opt.value = val;
+      select.append(opt);
+    });
+    select.value = value;
+    select.addEventListener("change", () => onChange(select.value));
+    select.addEventListener("mousedown", (event) => event.stopPropagation());
+    return field(labelText, select);
+  }
+
+  function renderSoonPane(label) {
+    const wrap = el("div", "cs-soon");
+    wrap.append(
+      el("h3", "cs-section-title", label || "Yakında"),
+      el("p", "cs-section-lead", "Bu panel hazırlanıyor. Şimdilik Genel bakış, roller, üyeler ve davetlerden yönetebilirsin."),
+    );
+    return wrap;
+  }
+
   function renderOverviewPane(detail, fail) {
     const wrap = el("div", "cs-overview");
     if (!has("manage_server")) {
@@ -1869,17 +1928,36 @@
     let iconId = detail.icon || "";
     let bannerId = detail.banner_url || "";
     let prefs = loadBrandPrefs();
+    const wallBoost = boostInfo(detail);
+    const members = detail.members || [];
+    const onlineCount = Math.max(1, Math.min(members.length || 1, (state.online && state.online.size) || 1));
+    const channels = detail.channels || [];
+    const voiceOpts = [["", "AFK kanalı yok"]].concat(channels.filter((c) => c.kind === "voice").map((c) => [c.name, c.name]));
+    const textOpts = channels.filter((c) => c.kind === "text").map((c) => [c.name, c.name]);
+    if (!textOpts.length) textOpts.push(["genel", "genel"]);
 
-    wrap.append(el("h3", "cs-section-title", "Marka"));
-    wrap.append(el("p", "cs-section-lead", "Topluluğunun ikonunu, afişini ve davet kartı görünümünü yönet."));
-
-    const iconRow = el("div", "cs-brand-icon-row");
-    const iconFace = el("span", "cs-brand-icon-face");
     const name = el("input");
     name.value = detail.name;
     name.maxLength = 40;
     name.className = "cs-input";
 
+    const category = el("select", "community-select cs-input");
+    SETTINGS_CATEGORIES.concat(DISCOVER_CATEGORIES.filter((c) => !SETTINGS_CATEGORIES.includes(c))).forEach((nameOpt) => {
+      const option = el("option", "", nameOpt);
+      option.value = nameOpt;
+      category.append(option);
+    });
+    category.value = detail.category || "Community";
+    category.addEventListener("mousedown", (event) => event.stopPropagation());
+
+    const description = el("textarea");
+    description.className = "cs-input";
+    description.rows = 2;
+    description.maxLength = 300;
+    description.value = detail.description || "";
+    description.placeholder = "Topluluk açıklaması";
+
+    const iconFace = el("span", "cs-brand-icon-face");
     const paintIcon = () => {
       iconFace.replaceChildren();
       const url = iconUrl(iconId);
@@ -1896,24 +1974,15 @@
       }
     };
     paintIcon();
+
     const iconActions = el("div", "cs-brand-icon-actions");
-    const iconUpload = el("button", "cs-btn is-accent", "Simge yükle");
-    iconUpload.type = "button";
-    const iconFile = el("input");
-    iconFile.type = "file";
-    iconFile.accept = ".png,.jpg,.jpeg,.webp,.gif";
-    iconFile.hidden = true;
-    iconUpload.addEventListener("click", () => iconFile.click());
-    iconFile.addEventListener("change", async () => {
-      const file = iconFile.files && iconFile.files[0];
-      if (!file) return;
-      try {
-        iconId = await uploadIcon(file);
+    iconActions.append(
+      uploadBtn("Simge yükle", ".png,.jpg,.jpeg,.webp,.gif", (id) => {
+        iconId = id;
         paintIcon();
         paintLivePreview();
-      } catch (error) { toast(error.message); }
-      iconFile.value = "";
-    });
+      }),
+    );
     const iconRemove = el("button", "cs-btn", "Kaldır");
     iconRemove.type = "button";
     iconRemove.addEventListener("click", () => {
@@ -1921,74 +1990,36 @@
       paintIcon();
       paintLivePreview();
     });
-    iconActions.append(iconUpload, iconRemove, iconFile);
-    iconRow.append(iconFace, iconActions);
+    iconActions.append(iconRemove);
 
-    name.addEventListener("input", () => {
-      if (!iconId) paintIcon();
-      paintLivePreview();
-    });
-
-    const category = el("select", "community-select cs-category-select cs-input");
-    SETTINGS_CATEGORIES.concat(DISCOVER_CATEGORIES.filter((c) => !SETTINGS_CATEGORIES.includes(c))).forEach((nameOpt) => {
-      const option = el("option", "", nameOpt);
-      option.value = nameOpt;
-      category.append(option);
-    });
-    category.value = detail.category || "Community";
-    category.addEventListener("change", paintLivePreview);
-    category.addEventListener("mousedown", (event) => event.stopPropagation());
-
-    const description = el("textarea");
-    description.className = "cs-input";
-    description.rows = 3;
-    description.maxLength = 300;
-    description.value = detail.description || "";
-    description.placeholder = "Topluluk açıklaması";
-
-    const bannerPrev = mediaPreviewBox("Banner", "Topluluk banner’ı yok");
-    const invitePrev = mediaPreviewBox("Davet arka planı", "Davet arka planı yok");
+    const bannerPrev = mediaPreviewBox("Topluluk afişi yok");
+    const invitePrev = mediaPreviewBox("Davet arka planı yok");
     bannerPrev.set(iconUrl(bannerId));
     invitePrev.set(iconUrl(prefs.inviteBg));
 
-    const bannerDrop = dropZone("Banner yükle", "Önerilen 960×540 · sürükle-bırak", (id) => {
-      bannerId = id;
-      bannerPrev.set(iconUrl(id));
-      paintLivePreview();
-    });
-    bannerDrop.classList.add("cs-drop-compact");
-    const inviteDrop = dropZone("Davet arka planı yükle", "Davet kartında kullanılır", (id) => {
-      prefs = saveBrandPrefs({ inviteBg: id });
-      invitePrev.set(iconUrl(id));
-      paintLivePreview();
-    });
-    inviteDrop.classList.add("cs-drop-compact");
-
-    const mediaGrid = el("div", "cs-media-grid");
-    mediaGrid.append(
-      el("div", "cs-media-col", [bannerDrop, bannerPrev.box]),
-      el("div", "cs-media-col", [inviteDrop, invitePrev.box]),
-    );
-
-    const previewCard = el("div", "cs-invite-preview");
-    const previewModes = el("div", "cs-preview-modes");
-    const modePage = el("button", "cs-chip" + (prefs.preview !== "window" ? " is-on" : ""), "Davet sayfası");
-    const modeWindow = el("button", "cs-chip" + (prefs.preview === "window" ? " is-on" : ""), "Davet penceresi");
-    modePage.type = modeWindow.type = "button";
-    const alignRow = el("div", "cs-align-row");
-    ["left", "center", "right"].forEach((align) => {
-      const btn = el("button", "cs-align" + (prefs.align === align ? " is-on" : ""), align === "left" ? "⫷" : align === "center" ? "☰" : "⫸");
-      btn.type = "button";
-      btn.title = align;
-      btn.addEventListener("click", () => {
-        prefs = saveBrandPrefs({ align });
-        alignRow.querySelectorAll(".cs-align").forEach((node) => node.classList.toggle("is-on", node === btn));
-        paintLivePreview();
-      });
-      alignRow.append(btn);
-    });
-    previewModes.append(modePage, modeWindow, alignRow);
     const previewStage = el("div", "cs-invite-stage");
+    const wallStage = el("div", "cs-chat-preview");
+    const colorInput = el("input");
+    colorInput.type = "color";
+    colorInput.value = /^#[0-9a-fA-F]{6}$/.test(prefs.accent) ? prefs.accent : "#5865f2";
+    const colorHex = el("input");
+    colorHex.className = "cs-input cs-hex";
+    colorHex.maxLength = 7;
+    colorHex.value = prefs.accent || "#5865f2";
+
+    function paintWallPreview() {
+      wallStage.replaceChildren();
+      wallStage.style.backgroundColor = prefs.accent || "#000000";
+      const wallUrl = iconUrl(prefs.wallpaper);
+      if (wallUrl) wallStage.style.backgroundImage = "url(" + JSON.stringify(wallUrl) + ")";
+      else wallStage.style.backgroundImage = "";
+      wallStage.append(
+        el("div", "cs-chat-line", [el("span", "cs-chat-avatar"), el("span", "cs-chat-bubble is-a")]),
+        el("div", "cs-chat-line", [el("span", "cs-chat-avatar"), el("span", "cs-chat-bubble is-b")]),
+        el("div", "cs-chat-line", [el("span", "cs-chat-avatar"), el("span", "cs-chat-bubble is-c")]),
+      );
+    }
+
     function paintLivePreview() {
       previewStage.replaceChildren();
       previewStage.dataset.align = prefs.align || "left";
@@ -2009,15 +2040,35 @@
         face.textContent = initials(name.value || detail.name);
         face.style.background = hue(name.value || detail.name);
       }
+      const join = el("button", "cs-invite-join", "Topluluğa katıl");
+      join.type = "button";
+      join.tabIndex = -1;
       card.append(
-        face,
-        el("div", "cs-invite-meta", [
-          el("strong", "", name.value || detail.name),
-          el("span", "", category.value || "Community"),
+        el("div", "cs-invite-top", [
+          face,
+          el("div", "cs-invite-meta", [
+            el("strong", "", name.value || detail.name),
+            el("div", "cs-invite-stats", [
+              el("span", "is-online", onlineCount + " çevrimiçi"),
+              el("span", "", (members.length || 1) + " üye"),
+            ]),
+          ]),
         ]),
+        join,
       );
       previewStage.append(card);
+      paintWallPreview();
     }
+
+    name.addEventListener("input", () => {
+      if (!iconId) paintIcon();
+      paintLivePreview();
+    });
+    category.addEventListener("change", paintLivePreview);
+
+    const modePage = el("button", "cs-chip" + (prefs.preview !== "window" ? " is-on" : ""), "Davet sayfası");
+    const modeWindow = el("button", "cs-chip" + (prefs.preview === "window" ? " is-on" : ""), "Davet penceresi");
+    modePage.type = modeWindow.type = "button";
     modePage.addEventListener("click", () => {
       prefs = saveBrandPrefs({ preview: "page" });
       modePage.classList.add("is-on");
@@ -2030,23 +2081,19 @@
       modePage.classList.remove("is-on");
       paintLivePreview();
     });
-    previewCard.append(
-      el("div", "cs-preview-head", [
-        el("h4", "", "Önizle"),
-        previewModes,
-      ]),
-      previewStage,
-    );
-    paintLivePreview();
+    const alignRow = el("div", "cs-align-row");
+    ["left", "center", "right"].forEach((align) => {
+      const btn = el("button", "cs-align" + (prefs.align === align ? " is-on" : ""), align === "left" ? "⫷" : align === "center" ? "☰" : "⫸");
+      btn.type = "button";
+      btn.title = align;
+      btn.addEventListener("click", () => {
+        prefs = saveBrandPrefs({ align });
+        alignRow.querySelectorAll(".cs-align").forEach((node) => node.classList.toggle("is-on", node === btn));
+        paintLivePreview();
+      });
+      alignRow.append(btn);
+    });
 
-    const colorRow = el("div", "cs-color-row");
-    const colorInput = el("input");
-    colorInput.type = "color";
-    colorInput.value = /^#[0-9a-fA-F]{6}$/.test(prefs.accent) ? prefs.accent : "#5865f2";
-    const colorHex = el("input");
-    colorHex.className = "cs-input cs-hex";
-    colorHex.maxLength = 7;
-    colorHex.value = prefs.accent || "#5865f2";
     const syncColor = (value) => {
       const hex = /^#[0-9a-fA-F]{6}$/.test(value) ? value : "#5865f2";
       colorInput.value = hex;
@@ -2056,32 +2103,25 @@
     };
     colorInput.addEventListener("input", () => syncColor(colorInput.value));
     colorHex.addEventListener("change", () => syncColor(colorHex.value.trim()));
-    colorRow.append(el("span", "", "Marka rengi"), colorInput, colorHex);
 
-    const wallpaper = el("div", "cs-wallpaper-card");
-    const wallBoost = boostInfo(detail);
-    wallpaper.append(
-      el("div", "cs-wallpaper-head", [
-        el("strong", "", "Sohbet duvar kağıdı"),
-        el("span", "cs-boost-pill", "◆ Seviye 3"),
-      ]),
-      el("p", "cs-wallpaper-note", wallBoost.level >= 3
-        ? "Takviye seviyesi uygun — duvar kağıdı yükleyebilirsin."
-        : "Bu özellik Seviye 3 takviye ile açılır. Şu an seviye " + wallBoost.level + "."),
-    );
-    const wallDrop = dropZone("Duvar kağıdı yükle", "Sohbet arka planı", (id) => {
-      if (wallBoost.level < 3) {
-        toast("Sohbet duvar kağıdı için Seviye 3 takviye gerekir.");
-        return;
-      }
-      prefs = saveBrandPrefs({ wallpaper: id });
-      toast("Duvar kağıdı bu cihazda kaydedildi.");
+    const splitToggle = switchRow("Ayrılmış başlık", Boolean(prefs.splitBanner), (input) => {
+      prefs = saveBrandPrefs({ splitBanner: input.checked });
     });
-    if (wallBoost.level < 3) wallDrop.classList.add("is-locked");
-    wallpaper.append(wallDrop);
 
-    const publish = switchRow("Keşfet'te yayınla", detail.is_public, () => {});
-    publish.classList.add("cs-switch-lg");
+    const publish = switchRow("Keşfet’te yayınla", detail.is_public, () => {});
+    const hideJoins = switchRow("Katılma mesajlarını gönder", !prefs.hideJoins, (input) => {
+      prefs = saveBrandPrefs({ hideJoins: !input.checked });
+    });
+
+    const advanced = el("details", "cs-advanced");
+    advanced.append(
+      el("summary", "", "Gelişmiş"),
+      el("div", "cs-advanced-body", [
+        field("Kategori", category),
+        field("Açıklama", description),
+        publish,
+      ]),
+    );
 
     const save = el("button", "community-primary cs-save", "Değişiklikleri kaydet");
     save.type = "button";
@@ -2104,21 +2144,123 @@
       finally { save.disabled = false; }
     });
 
+    paintLivePreview();
+
     wrap.append(
+      el("h3", "cs-section-title", "Marka"),
+      el("p", "cs-section-lead", "Topluluğunun simgesini, afişini ve davet kartı görünümünü düzenle."),
       el("div", "cs-brand-block", [
-        el("div", "community-field", [el("span", "", "Simge"), iconRow]),
+        el("div", "community-field", [
+          el("span", "", "Simge"),
+          el("div", "cs-brand-icon-row", [
+            iconFace,
+            el("div", "cs-brand-icon-side", [
+              iconActions,
+              el("p", "cs-hint", "Hareketli simge için Seviye 1 takviye gerekir."),
+            ]),
+          ]),
+        ]),
         field("Ad", name),
-        field("Kategori", category),
-        field("Açıklama", description),
+        splitToggle,
       ]),
-      mediaGrid,
-      previewCard,
-      el("div", "cs-brand-block", [
-        el("div", "community-field", [el("span", "", "Renk"), colorRow]),
-        wallpaper,
-        publish,
+      el("div", "cs-media-row", [
+        el("div", "cs-media-controls", [
+          el("span", "cs-media-label", "Banner"),
+          uploadBtn("Görsel yükle", null, (id) => {
+            bannerId = id;
+            bannerPrev.set(iconUrl(id));
+            paintLivePreview();
+          }),
+          el("p", "cs-hint", "Önerilen boyut 960×540. 16:9 en iyi sonucu verir."),
+        ]),
+        bannerPrev.frame,
       ]),
-      el("div", "cs-actions", [save]),
+      el("div", "cs-media-row", [
+        el("div", "cs-media-controls", [
+          el("span", "cs-media-label", "Davet arka planı"),
+          uploadBtn("Görsel yükle", null, (id) => {
+            prefs = saveBrandPrefs({ inviteBg: id });
+            invitePrev.set(iconUrl(id));
+            paintLivePreview();
+          }),
+          el("p", "cs-hint", "Davet sayfası ve penceresinde görünür."),
+        ]),
+        invitePrev.frame,
+      ]),
+      el("div", "cs-preview-split", [
+        el("div", "cs-preview-controls", [
+          el("h4", "", "Önizle"),
+          el("div", "cs-preview-modes", [modePage, modeWindow]),
+          el("h4", "", "Kart hizalaması"),
+          alignRow,
+        ]),
+        previewStage,
+      ]),
+      el("div", "cs-media-row is-compact", [
+        el("div", "cs-media-controls", [
+          el("span", "cs-media-label", "Sohbet gömülü içerik arka planı"),
+          uploadBtn("Görsel yükle", null, (id) => {
+            prefs = saveBrandPrefs({ embedBg: id });
+            toast("Gömülü içerik arka planı kaydedildi.");
+          }),
+        ]),
+      ]),
+      el("div", "cs-wallpaper-split", [
+        el("div", "cs-wallpaper-controls", [
+          el("div", "cs-wallpaper-head", [
+            el("strong", "", "Sohbet duvar kağıdı"),
+            el("span", "cs-boost-pill", "★ Seviye 3"),
+          ]),
+          el("p", "cs-wallpaper-note", wallBoost.level >= 3
+            ? "Üyelerin sohbet görünümünde özel arka plan kullan."
+            : "Bu özellik Seviye 3 takviye ile açılır. Şu an seviye " + wallBoost.level + "."),
+          uploadBtn("Görsel yükle", null, (id) => {
+            if (wallBoost.level < 3) return toast("Sohbet duvar kağıdı için Seviye 3 gerekir.");
+            prefs = saveBrandPrefs({ wallpaper: id });
+            paintWallPreview();
+            toast("Duvar kağıdı kaydedildi.");
+          }, wallBoost.level < 3),
+          el("div", "community-field", [
+            el("span", "", "Renk"),
+            el("div", "cs-color-row", [colorInput, colorHex]),
+          ]),
+        ]),
+        wallStage,
+      ]),
+      el("hr", "cs-divider"),
+      el("h3", "cs-section-title", "Boşta kalma ayarları"),
+      el("p", "cs-section-lead", "Üyeler uzun süre ses kanalında hareketsiz kalırsa AFK kanalına taşınır."),
+      selectField("AFK / boşta kanalı", voiceOpts, prefs.afkChannel || "", (value) => {
+        prefs = saveBrandPrefs({ afkChannel: value });
+      }),
+      selectField("AFK zaman aşımı", [
+        ["5", "5 dakika"], ["10", "10 dakika"], ["15", "15 dakika"], ["30", "30 dakika"], ["60", "1 saat"],
+      ], prefs.afkTimeout || "5", (value) => {
+        prefs = saveBrandPrefs({ afkTimeout: value });
+      }),
+      el("hr", "cs-divider"),
+      el("h3", "cs-section-title", "Sistem ve karşılama"),
+      el("p", "cs-section-lead", "Sistem mesajlarının gideceği kanalı ve karşılama davranışını seç."),
+      selectField("Hedef kanal", textOpts, prefs.systemChannel || textOpts[0][0], (value) => {
+        prefs = saveBrandPrefs({ systemChannel: value });
+      }),
+      hideJoins,
+      el("hr", "cs-divider"),
+      el("h3", "cs-section-title", "Varsayılan bildirimler"),
+      el("p", "cs-section-lead", "Yeni üyeler için varsayılan: yalnızca bahsetmeler. Üyeler kendi tercihlerinden değiştirebilir."),
+      el("hr", "cs-divider"),
+      el("h3", "cs-section-title", "Bildirim sesi"),
+      el("p", "cs-section-lead", "Üyeler yeni mesajlarda kısa bir ses duyar."),
+      el("div", "cs-sound-row", [
+        uploadBtn("Ses yükle", ".mp3,.wav,.ogg", (id) => {
+          if (wallBoost.level < 3) return toast("Özel bildirim sesi için Seviye 3 gerekir.");
+          prefs = saveBrandPrefs({ notifSound: id });
+          toast("Bildirim sesi kaydedildi.");
+        }, wallBoost.level < 3),
+        el("span", "cs-hint", wallBoost.level >= 3 ? "MP3 / WAV / OGG" : "Takviye seviyesi 3 gerekir"),
+      ]),
+      advanced,
+      el("div", "cs-actions is-sticky", [save]),
     );
     return wrap;
   }
