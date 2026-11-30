@@ -255,7 +255,7 @@
       .iso-bob, .iso-arm, .iso-screen, .role-dot { animation: none !important; }
     }
   </style>
-  <link rel="stylesheet" href="/style.css?v=20261130-25">
+  <link rel="stylesheet" href="/style.css?v=20261130-26">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Comic+Neue:wght@700&family=Figtree:wght@500;600;700&family=Orbitron:wght@700&family=Pacifico&family=Permanent+Marker&family=Press+Start+2P&family=Roboto+Mono:wght@700&family=Syne:wght@700;800&family=UnifrakturCook:wght@700&display=swap">
 </head>
 <body data-mode="team" class="members-off">
@@ -949,31 +949,35 @@
                   <textarea id="feed-composer-text" rows="2" maxlength="4000" placeholder="Neler oluyor?" aria-label="Gönderi metni"></textarea>
                 </div>
                 <div id="feed-media-preview" class="feed-media-preview" hidden></div>
+                <div id="feed-schedule-chip" class="feed-schedule-chip" hidden></div>
                 <input id="feed-link-url" class="feed-link-input" type="url" placeholder="YouTube, GIF veya medya URL" aria-label="Bağlantı" hidden>
                 <div id="feed-topic-picker" class="feed-topic-picker" aria-label="Konu seç" hidden></div>
                 <div class="feed-composer-tools">
-                  <button id="feed-media-btn" type="button" title="Görsel" aria-label="Görsel">
-                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="m21 15-4.5-4.5L7 20"/></svg>
+                  <button id="feed-media-btn" class="feed-tool" type="button" data-tip="Görsel ekle" title="Görsel ekle" aria-label="Görsel ekle">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 15-5-5-8 8"/></svg>
                   </button>
                   <input id="feed-media-input" type="file" accept="image/*,video/*" hidden>
-                  <button id="feed-code-btn" type="button" title="Video / bağlantı" aria-label="Bağlantı">
-                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M8 20h8M12 18v2"/></svg>
+                  <button id="feed-status-btn" class="feed-tool" type="button" data-tip="Durum" title="Durum" aria-label="Durum">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9h12a3 3 0 0 1 0 6H5V9z"/><path d="M17 11.5v2M5 19h8"/></svg>
                   </button>
-                  <button id="feed-poll-btn" type="button" title="Anket" aria-label="Anket">
-                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19V10M10 19V5M16 19v-7M22 19H2"/></svg>
+                  <button id="feed-poll-btn" class="feed-tool" type="button" data-tip="Anket" title="Anket" aria-label="Anket">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 20V10M12 20V4M18 20v-6"/></svg>
                   </button>
-                  <button id="feed-gif-btn" type="button" title="GIF" aria-label="GIF">
-                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 9.5h2.2a1.8 1.8 0 0 1 0 3.6H8V15M14 9.5V15M14 12h2.2"/></svg>
+                  <button id="feed-gif-btn" class="feed-tool" type="button" data-tip="GIF seçin" title="GIF seçin" aria-label="GIF seçin">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M9 9.5v5M9 12h1.6a1.6 1.6 0 0 0 0-3.2H9M14.2 9.5 16.8 14.5M16.8 9.5 14.2 14.5"/></svg>
                   </button>
-                  <button id="feed-emoji-btn" type="button" title="Emoji" aria-label="Emoji">
-                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 10h.01M15.5 10h.01M8.2 14.2a4.2 4.2 0 0 0 7.6 0"/></svg>
+                  <button id="feed-emoji-btn" class="feed-tool" type="button" data-tip="Emoji seçiciyi aç" title="Emoji seçiciyi aç" aria-label="Emoji seçiciyi aç">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 10h.01M15.5 10h.01M8.2 14.5a4.5 4.5 0 0 0 7.6 0"/></svg>
                   </button>
-                  <button id="feed-topic-toggle" type="button" title="Kategori" aria-label="Kategori">
-                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8h14M8 4v4M16 4v4M6 12h5v7l1.5-1 1.5 1v-7h5"/></svg>
-                    <span>Kategori</span>
+                  <button id="feed-topic-toggle" class="feed-tool feed-tool-label" type="button" data-tip="Kategori" title="Kategori" aria-label="Kategori">
+                    <span class="feed-hash">#</span><span>Kategori</span>
+                  </button>
+                  <button id="feed-schedule-btn" class="feed-tool" type="button" data-tip="Zamanla" title="Zamanla" aria-label="Zamanla">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
                   </button>
                   <button id="feed-publish" class="feed-publish" type="button">Paylaş</button>
                 </div>
+                <div id="feed-picker" class="feed-picker" hidden></div>
               </div>
               <div class="feed-sort-row">
                 <div class="feed-sort-pill" role="group" aria-label="Sıralama">
@@ -3663,7 +3667,7 @@
   <script src="/okey101.js?v=20261129-3"></script>
   <script src="/games.js?v=20261130-30"></script>
   <script src="/social.js?v=20261130-8"></script>
-  <script src="/feed.js?v=20261130-8"></script>
+  <script src="/feed.js?v=20261130-9"></script>
   <script src="/sharepop.js?v=20261128-2"></script>
   <script src="/peercard.js?v=20261128-3"></script>
   <script src="/settings.js?v=20261129-07"></script>

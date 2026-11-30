@@ -26,6 +26,58 @@
   };
   let pollTimer = 0;
   let mediaAttachment = "";
+  let mediaKind = "";
+  let scheduledAt = 0;
+  let scheduleTimer = 0;
+  let pickerMode = "";
+
+  const FEED_GIF_CATS = [
+    { id: "popular", label: "Popüler GIF'ler", cover: "", icon: true },
+    { id: "love", label: "love", cover: "https://media.giphy.com/media/l0MYt5jPR6QX5pnqM/giphy.gif" },
+    { id: "happy", label: "happy", cover: "https://media.giphy.com/media/JIX9t2j0ZTN9S/giphy.gif" },
+    { id: "cry", label: "cry", cover: "https://media.giphy.com/media/ROF8OQvDmxylW/giphy.gif" },
+    { id: "yes", label: "yes", cover: "https://media.giphy.com/media/3o7abKhOpu0NwenH3O/giphy.gif" },
+    { id: "no", label: "no", cover: "https://media.giphy.com/media/26u4cqiYI30juCOGY/giphy.gif" },
+    { id: "lol", label: "lol", cover: "https://media.giphy.com/media/ICOgUNjpvO0PC/giphy.gif" },
+    { id: "excited", label: "excited", cover: "https://media.giphy.com/media/g9582DMo3hpiuCRv18/giphy.gif" },
+  ];
+  const FEED_GIFS = [
+    { cat: "popular", label: "Alkış", url: "https://media.giphy.com/media/3oEjI6SIIHBdRxXI40/giphy.gif" },
+    { cat: "popular", label: "Evet", url: "https://media.giphy.com/media/l0MYt5jPR6QX5pnqM/giphy.gif" },
+    { cat: "popular", label: "Hayır", url: "https://media.giphy.com/media/26u4cqiYI30juCOGY/giphy.gif" },
+    { cat: "popular", label: "Kedi", url: "https://media.giphy.com/media/JIX9t2j0ZTN9S/giphy.gif" },
+    { cat: "love", label: "Kalp", url: "https://media.giphy.com/media/l0MYt5jPR6QX5pnqM/giphy.gif" },
+    { cat: "love", label: "Sevgi", url: "https://media.giphy.com/media/3o7abKhOpu0NwenH3O/giphy.gif" },
+    { cat: "happy", label: "Mutlu", url: "https://media.giphy.com/media/JIX9t2j0ZTN9S/giphy.gif" },
+    { cat: "happy", label: "Kahve", url: "https://media.giphy.com/media/ICOgUNjpvO0PC/giphy.gif" },
+    { cat: "cry", label: "Ağla", url: "https://media.giphy.com/media/ROF8OQvDmxylW/giphy.gif" },
+    { cat: "yes", label: "Onay", url: "https://media.giphy.com/media/3o7abKhOpu0NwenH3O/giphy.gif" },
+    { cat: "no", label: "Red", url: "https://media.giphy.com/media/26u4cqiYI30juCOGY/giphy.gif" },
+    { cat: "lol", label: "Gül", url: "https://media.giphy.com/media/ICOgUNjpvO0PC/giphy.gif" },
+    { cat: "excited", label: "Kutla", url: "https://media.giphy.com/media/g9582DMo3hpiuCRv18/giphy.gif" },
+    { cat: "excited", label: "Çalış", url: "https://media.giphy.com/media/xT9IgzoKnwFNmISR8I/giphy.gif" },
+  ];
+  const FEED_EMOJI = {
+    Kisiler: ["😀", "😁", "😂", "🤣", "😊", "😇", "🙂", "😉", "😍", "🥰", "😘", "😗", "😜", "🤪", "🤨", "🧐", "🤓", "😎", "🤩", "🥳", "😏", "😒", "😞", "😔", "😟", "😕", "🙁", "☹️", "😣", "😖", "😫", "😩", "🥺", "😢", "😭", "😤", "😠", "😡", "🤬", "🤯", "😳", "🥵", "🥶", "😱", "😨", "😰", "😥", "😓", "🤗", "🤔", "🤭", "🤫", "🤥", "😶", "😐", "😑", "😬", "🙄", "😯", "😦", "😧", "😮", "😲", "🥱", "😴", "🤤", "😪", "😵", "🤐", "🥴", "🤢", "🤮", "🤧", "😷", "🤒", "🤕"],
+    Jestler: ["👍", "👎", "👏", "🙌", "👐", "🤲", "🤝", "🙏", "✍️", "💅", "🤳", "💪", "🦾", "🦵", "🦶", "👂", "👃", "🧠", "👀", "👁️", "👅", "👄", "💋", "💘", "💝", "💖", "💗", "💓", "💞", "💕", "💟", "❣️", "💔", "❤️", "🧡", "💛", "💚", "💙", "💜", "🖤", "🤍", "🤎", "💯", "💢", "💥", "💫", "💦", "💨"],
+    Yiyecek: ["🍏", "🍎", "🍐", "🍊", "🍋", "🍌", "🍉", "🍇", "🍓", "🫐", "🍈", "🍒", "🍑", "🥭", "🍍", "🥥", "🥝", "🍅", "🍆", "🥑", "🥦", "🥬", "🥒", "🌶️", "🌽", "🥕", "🧄", "🧅", "🥔", "🍠", "🥐", "🥯", "🍞", "🥖", "🥨", "🧀", "🥚", "🍳", "🧈", "🥞", "🧇", "🥓", "🥩", "🍗", "🍖", "🦴", "🌭", "🍔", "🍟", "🍕", "🫓", "🥪", "🥙", "🧆", "🌮", "🌯", "🥗", "🥘", "🥫", "🍝", "🍜", "🍲", "🍛", "🍣", "🍱", "🥟", "🦪", "🍤", "🍙", "🍚", "🍘", "🍥", "🥠", "🥮", "🍢", "🍡", "🍧", "🍨", "🍦", "🥧", "🧁", "🍰", "🎂", "🍮", "🍭", "🍬", "🍫", "🍿", "🍩", "🍪", "🌰", "🥜", "🍯", "🥛", "🍼", "☕", "🫖", "🍵", "🧃", "🥤", "🧋", "🍶", "🍺", "🍻", "🥂", "🍷", "🥃", "🍸", "🍹", "🧉", "🍾", "🧊"],
+    Aktivite: ["⚽", "🏀", "🏈", "⚾", "🥎", "🎾", "🏐", "🏉", "🥏", "🎱", "🪀", "🏓", "🏸", "🏒", "🏑", "🥍", "🏏", "🪃", "🥅", "⛳", "🪁", "🏹", "🎣", "🤿", "🥊", "🥋", "🎽", "🛹", "🛼", "🛷", "⛸️", "🥌", "🎿", "⛷️", "🏂", "🪂", "🏋️", "🤼", "🤸", "⛹️", "🤺", "🤾", "🏌️", "🏇", "🧘", "🏄", "🏊", "🤽", "🚣", "🧗", "🚵", "🚴", "🏆", "🥇", "🥈", "🥉", "🏅", "🎖️", "🏵️", "🎗️", "🎫", "🎟️", "🎪", "🤹", "🎭", "🩰", "🎨", "🎬", "🎤", "🎧", "🎼", "🎹", "🥁", "🎷", "🎺", "🎸", "🪕", "🎻", "🎲", "♟️", "🎯", "🎳", "🎮", "🎰", "🧩"],
+    Seyahat: ["🚗", "🚕", "🚙", "🚌", "🚎", "🏎️", "🚓", "🚑", "🚒", "🚐", "🛻", "🚚", "🚛", "🚜", "🦯", "🦽", "🦼", "🛴", "🚲", "🛵", "🏍️", "🛺", "🚨", "🚔", "🚍", "🚘", "🚖", "🚡", "🚠", "🚟", "🚃", "🚋", "🚞", "🚝", "🚄", "🚅", "🚈", "🚂", "🚆", "🚇", "🚊", "🚉", "✈️", "🛫", "🛬", "🛩️", "💺", "🛰️", "🚀", "🛸", "🚁", "🛶", "⛵", "🚤", "🛥️", "🛳️", "⛴️", "🚢", "⚓", "🪝", "⛽", "🚧", "🚦", "🚥", "🚏", "🗺️", "🗿", "🗽", "🗼", "🏰", "🏯", "🏟️", "🎡", "🎢", "🎠", "⛲", "⛱️", "🏖️", "🏝️", "🏜️", "🌋", "⛰️", "🏔️", "🗻", "🏕️", "⛺", "🏠", "🏡", "🏢", "🏣", "🏤", "🏥", "🏦", "🏨", "🏩", "🏪", "🏫", "🏬", "🏭", "💒", "⛪", "🕌", "🛕", "🕍", "⛩️", "🕋"],
+    Nesneler: ["⌚", "📱", "📲", "💻", "⌨️", "🖥️", "🖨️", "🖱️", "🖲️", "🕹️", "🗜️", "💽", "💾", "💿", "📀", "📼", "📷", "📸", "📹", "🎥", "📽️", "🎞️", "📞", "☎️", "📟", "📠", "📺", "📻", "🎙️", "🎚️", "🎛️", "🧭", "⏱️", "⏲️", "⏰", "🕰️", "⌛", "⏳", "📡", "🔋", "🔌", "💡", "🔦", "🕯️", "🪔", "🧯", "🛢️", "💸", "💵", "💴", "💶", "💷", "🪙", "💰", "💳", "💎", "⚖️", "🪜", "🧰", "🪛", "🔧", "🔨", "⚒️", "🛠️", "⛏️", "🪚", "🔩", "⚙️", "🪤", "🧱", "⛓️", "🧲", "🔫", "💣", "🧨", "🪓", "🔪", "🗡️", "⚔️", "🛡️", "🚬", "⚰️", "🪦", "⚱️", "🏺", "🔮", "📿", "🧿", "💈", "⚗️", "🔭", "🔬", "🕳️", "🩹", "🩺", "💊", "💉", "🩸", "🧬", "🦠", "🧫", "🧪", "🌡️", "🧹", "🪠", "🧺", "🧻", "🚽", "🚰", "🚿", "🛁", "🛀", "🧼", "🪥", "🪒", "🧽", "🪣", "🧴", "🛎️", "🔑", "🗝️", "🚪", "🪑", "🛋️", "🛏️", "🛌", "🧸", "🪆", "🖼️", "🪞", "🪟", "🛍️", "🛒", "🎁", "🎈", "🎏", "🎀", "🪄", "🪅", "🎊", "🎉", "🎎", "🏮", "🎐", "🧧", "✉️", "📩", "📨", "📧", "💌", "📥", "📤", "📦", "🏷️", "🪧", "📪", "📫", "📬", "📭", "📮", "📯", "📜", "📃", "📄", "📑", "🧾", "📊", "📈", "📉", "🗒️", "🗓️", "📆", "📅", "🗑️", "📇", "🗃️", "🗳️", "🗄️", "📋", "📁", "📂", "🗂️", "🗞️", "📰", "📓", "📔", "📒", "📕", "📗", "📘", "📙", "📚", "📖", "🔖", "🧷", "🔗", "📎", "🖇️", "📐", "📏", "🧮", "📌", "📍", "✂️", "🖊️", "🖋️", "✒️", "🖌️", "🖍️", "📝", "✏️", "🔍", "🔎", "🔏", "🔐", "🔒", "🔓"],
+    Semboller: ["❤️", "🧡", "💛", "💚", "💙", "💜", "🖤", "🤍", "🤎", "💔", "❣️", "💕", "💞", "💓", "💗", "💖", "💘", "💝", "💟", "☮️", "✝️", "☪️", "🕉️", "☸️", "✡️", "🔯", "🕎", "☯️", "☦️", "🛐", "⛎", "♈", "♉", "♊", "♋", "♌", "♍", "♎", "♏", "♐", "♑", "♒", "♓", "🆔", "⚛️", "🉑", "☢️", "☣️", "📴", "📳", "🈶", "🈚", "🈸", "🈺", "🈷️", "✴️", "🆚", "💮", "🉐", "㊙️", "㊗️", "🈴", "🈵", "🈹", "🈲", "🅰️", "🅱️", "🆎", "🆑", "🅾️", "🆘", "❌", "⭕", "🛑", "⛔", "📛", "🚫", "💯", "💢", "♨️", "🚷", "🚯", "🚳", "🚱", "🔞", "📵", "🚭", "❗", "❕", "❓", "❔", "‼️", "⁉️", "🔅", "🔆", "〽️", "⚠️", "🚸", "🔱", "⚜️", "🔰", "♻️", "✅", "🈯", "💹", "❇️", "✳️", "❎", "🌐", "💠", "Ⓜ️", "🌀", "💤", "🏧", "🚾", "♿", "🅿️", "🛗", "🈳", "🈂️", "🛂", "🛃", "🛄", "🛅", "🚹", "🚺", "🚼", "⚧️", "🚻", "🚮", "🎦", "📶", "🈁", "🔣", "ℹ️", "🔤", "🔡", "🔠", "🆖", "🆗", "🆙", "🆒", "🆕", "🆓", "0️⃣", "1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣", "🔟", "🔢", "#️⃣", "*️⃣", "⏏️", "▶️", "⏸️", "⏯️", "⏹️", "⏺️", "⏭️", "⏮️", "⏩", "⏪", "⏫", "⏬", "◀️", "🔼", "🔽", "➡️", "⬅️", "⬆️", "⬇️", "↗️", "↘️", "↙️", "↖️", "↕️", "↔️", "↪️", "↩️", "⤴️", "⤵️", "🔀", "🔁", "🔂", "🔄", "🔃", "🎵", "🎶", "➕", "➖", "➗", "✖️", "♾️", "💲", "💱", "™️", "©️", "®️", "〰️", "➰", "➿", "🔚", "🔙", "🔛", "🔝", "🔜", "✔️", "☑️", "🔘", "🔴", "🟠", "🟡", "🟢", "🔵", "🟣", "⚫", "⚪", "🟤", "🔺", "🔻", "🔸", "🔹", "🔶", "🔷", "🔳", "🔲", "▪️", "▫️", "◾", "◽", "◼️", "◻️", "🟥", "🟧", "🟨", "🟩", "🟦", "🟪", "⬛", "⬜", "🟫", "🔈", "🔇", "🔉", "🔊", "🔔", "🔕", "📣", "📢", "👁️‍🗨️", "💬", "💭", "🗯️", "♠️", "♣️", "♥️", "♦️", "🃏", "🎴", "🀄"],
+    Bayraklar: ["🏳️", "🏴", "🏁", "🚩", "🏳️‍🌈", "🏳️‍⚧️", "🇺🇳", "🇹🇷", "🇺🇸", "🇬🇧", "🇩🇪", "🇫🇷", "🇮🇹", "🇪🇸", "🇳🇱", "🇧🇪", "🇨🇭", "🇦🇹", "🇸🇪", "🇳🇴", "🇩🇰", "🇫🇮", "🇵🇱", "🇺🇦", "🇷🇺", "🇬🇷", "🇵🇹", "🇮🇪", "🇯🇵", "🇰🇷", "🇨🇳", "🇮🇳", "🇧🇷", "🇦🇷", "🇲🇽", "🇨🇦", "🇦🇺", "🇳🇿", "🇸🇦", "🇦🇪", "🇪🇬", "🇿🇦", "🇳🇬", "🇰🇪", "🇮🇱", "🇮🇷", "🇮🇶", "🇵🇰", "🇧🇩", "🇮🇩", "🇲🇾", "🇹🇭", "🇻🇳", "🇵🇭", "🇸🇬"],
+  };
+  const FEED_EMOJI_ICONS = {
+    Kisiler: "😀",
+    Jestler: "👍",
+    Yiyecek: "🍩",
+    Aktivite: "🎮",
+    Seyahat: "🚌",
+    Nesneler: "💡",
+    Semboller: "❤️",
+    Bayraklar: "🏳️",
+  };
+  const FEED_STATUS = ["☕ Mola", "🎧 Odak", "💼 İşte", "🎮 Oyunda", "📚 Çalışıyorum", "🌙 Çevrimdışı yakında"];
 
   function el(tag, className, text) {
     const node = document.createElement(tag);
@@ -651,7 +703,337 @@
     paintNotes(next, (document.getElementById("feed-notes-query") || {}).value || "");
   }
 
-  async function publish() {
+  function closeFeedPicker() {
+    const panel = document.getElementById("feed-picker");
+    if (panel) {
+      panel.hidden = true;
+      panel.replaceChildren();
+      panel.classList.remove("is-emoji");
+    }
+    pickerMode = "";
+    document.querySelectorAll(".feed-tool.is-on").forEach((btn) => btn.classList.remove("is-on"));
+  }
+
+  function insertAtCursor(input, text) {
+    if (!input) return;
+    const start = input.selectionStart || input.value.length;
+    const end = input.selectionEnd || start;
+    input.value = input.value.slice(0, start) + text + input.value.slice(end);
+    const pos = start + text.length;
+    input.focus();
+    try { input.setSelectionRange(pos, pos); } catch (_) {}
+    input.dispatchEvent(new Event("input"));
+  }
+
+  function setLinkPreview(url) {
+    const link = document.getElementById("feed-link-url");
+    if (link) {
+      link.hidden = false;
+      link.value = url || "";
+    }
+    const preview = document.getElementById("feed-media-preview");
+    if (!preview) return;
+    if (!url) {
+      if (!mediaAttachment) { preview.hidden = true; preview.replaceChildren(); }
+      return;
+    }
+    preview.hidden = false;
+    preview.replaceChildren();
+    const img = el("img");
+    img.src = url;
+    img.alt = "GIF";
+    preview.append(img);
+  }
+
+  function paintScheduleChip() {
+    const chip = document.getElementById("feed-schedule-chip");
+    const pub = document.getElementById("feed-publish");
+    if (!chip) return;
+    if (!scheduledAt) {
+      chip.hidden = true;
+      chip.replaceChildren();
+      if (pub) pub.textContent = "Paylaş";
+      return;
+    }
+    chip.hidden = false;
+    chip.replaceChildren();
+    const when = new Date(scheduledAt);
+    const label = el("span", "", "⏱ " + when.toLocaleString("tr-TR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }));
+    const clear = el("button", "feed-schedule-clear", "×");
+    clear.type = "button";
+    clear.title = "Zamanlamayı kaldır";
+    clear.addEventListener("click", () => {
+      scheduledAt = 0;
+      if (scheduleTimer) { window.clearTimeout(scheduleTimer); scheduleTimer = 0; }
+      paintScheduleChip();
+    });
+    chip.append(label, clear);
+    if (pub) pub.textContent = "Zamanla";
+  }
+
+  function openFeedPicker(mode) {
+    const panel = document.getElementById("feed-picker");
+    if (!panel) return;
+    if (pickerMode === mode && !panel.hidden) {
+      closeFeedPicker();
+      return;
+    }
+    pickerMode = mode;
+    panel.hidden = false;
+    panel.replaceChildren();
+    panel.classList.toggle("is-emoji", mode === "emoji");
+    document.querySelectorAll(".feed-tool").forEach((btn) => {
+      const on = (mode === "gif" && btn.id === "feed-gif-btn")
+        || (mode === "emoji" && btn.id === "feed-emoji-btn")
+        || (mode === "status" && btn.id === "feed-status-btn")
+        || (mode === "schedule" && btn.id === "feed-schedule-btn");
+      btn.classList.toggle("is-on", on);
+    });
+    if (mode === "gif") paintGifPicker(panel);
+    else if (mode === "emoji") paintEmojiPicker(panel);
+    else if (mode === "status") paintStatusPicker(panel);
+    else if (mode === "schedule") paintSchedulePicker(panel);
+  }
+
+  function paintGifPicker(panel) {
+    let activeCat = "";
+    const head = el("div", "feed-picker-head");
+    const title = el("strong", "", "GIF seçin");
+    const close = el("button", "feed-picker-close", "");
+    close.type = "button";
+    close.setAttribute("aria-label", "Kapat");
+    close.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+    close.addEventListener("click", closeFeedPicker);
+    head.append(title, close);
+
+    const searchWrap = el("div", "feed-picker-search");
+    searchWrap.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>';
+    const search = el("input");
+    search.type = "search";
+    search.placeholder = "Klipy içinde ara";
+    search.setAttribute("aria-label", "GIF ara");
+    searchWrap.append(search);
+
+    const body = el("div", "feed-picker-body");
+    const cats = el("div", "feed-gif-cats");
+    const grid = el("div", "feed-gif-grid");
+
+    function pickGif(item) {
+      mediaAttachment = "";
+      mediaKind = "gif";
+      setLinkPreview(item.url);
+      closeFeedPicker();
+      toast("GIF eklendi.");
+    }
+
+    function renderCats() {
+      cats.replaceChildren();
+      FEED_GIF_CATS.forEach((cat) => {
+        const btn = el("button", "feed-gif-cat" + (cat.icon ? " is-trend" : ""));
+        btn.type = "button";
+        if (cat.cover) {
+          const img = el("img");
+          img.src = cat.cover;
+          img.alt = "";
+          btn.append(img);
+        }
+        const label = el("span", "feed-gif-cat-label", cat.label);
+        if (cat.icon) {
+          const mark = el("i", "feed-gif-trend", "↗ ");
+          label.prepend(mark);
+        }
+        btn.append(label);
+        btn.addEventListener("click", () => {
+          activeCat = cat.id;
+          renderGifs();
+        });
+        cats.append(btn);
+      });
+    }
+
+    function renderGifs() {
+      const needle = search.value.trim().toLocaleLowerCase("tr");
+      if (!activeCat && !needle) {
+        grid.hidden = true;
+        cats.hidden = false;
+        return;
+      }
+      cats.hidden = true;
+      grid.hidden = false;
+      grid.replaceChildren();
+      if (activeCat) {
+        const back = el("button", "feed-gif-back", "← Kategoriler");
+        back.type = "button";
+        back.addEventListener("click", () => {
+          activeCat = "";
+          renderGifs();
+        });
+        grid.append(back);
+      }
+      FEED_GIFS.filter((item) => {
+        if (activeCat && item.cat !== activeCat && !(activeCat === "popular" && item.cat === "popular")) return false;
+        if (needle && !item.label.toLocaleLowerCase("tr").includes(needle) && !item.cat.includes(needle)) return false;
+        return true;
+      }).forEach((item) => {
+        const btn = el("button", "feed-gif-item");
+        btn.type = "button";
+        btn.title = item.label;
+        const img = el("img");
+        img.src = item.url;
+        img.alt = item.label;
+        btn.append(img);
+        btn.addEventListener("click", () => pickGif(item));
+        grid.append(btn);
+      });
+      if (!grid.querySelector(".feed-gif-item")) {
+        grid.append(el("p", "feed-picker-empty", "Sonuç bulunamadı."));
+      }
+    }
+
+    search.addEventListener("input", () => {
+      if (search.value.trim()) activeCat = activeCat || "popular";
+      else if (!activeCat) { renderGifs(); return; }
+      renderGifs();
+    });
+    body.append(cats, grid);
+    panel.append(head, searchWrap, body);
+    renderCats();
+    renderGifs();
+    search.focus();
+  }
+
+  function paintEmojiPicker(panel) {
+    let active = "Kisiler";
+    const head = el("div", "feed-picker-head");
+    const title = el("strong", "", "Emoji");
+    const close = el("button", "feed-picker-close", "");
+    close.type = "button";
+    close.setAttribute("aria-label", "Kapat");
+    close.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+    close.addEventListener("click", closeFeedPicker);
+    head.append(title, close);
+
+    const searchWrap = el("div", "feed-picker-search");
+    searchWrap.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>';
+    const search = el("input");
+    search.type = "search";
+    search.placeholder = "Hayallerindeki emojiyi bul";
+    search.setAttribute("aria-label", "Emoji ara");
+    const clap = el("button", "feed-emoji-clap", "👏");
+    clap.type = "button";
+    clap.title = "Alkış ekle";
+    clap.addEventListener("click", () => {
+      insertAtCursor(document.getElementById("feed-composer-text"), "👏");
+    });
+    searchWrap.append(search, clap);
+
+    const layout = el("div", "feed-emoji-layout");
+    const side = el("div", "feed-emoji-side");
+    const main = el("div", "feed-emoji-main");
+    const sectionTitle = el("div", "feed-emoji-section", "Kişiler ▾");
+    const grid = el("div", "feed-emoji-grid");
+    const foot = el("div", "feed-emoji-foot");
+
+    Object.keys(FEED_EMOJI).forEach((name) => {
+      const btn = el("button", "feed-emoji-cat" + (name === active ? " is-on" : ""));
+      btn.type = "button";
+      btn.title = name;
+      btn.textContent = FEED_EMOJI_ICONS[name] || "•";
+      btn.addEventListener("click", () => {
+        active = name;
+        Array.from(side.children).forEach((node) => node.classList.toggle("is-on", node.title === active));
+        search.value = "";
+        render();
+      });
+      side.append(btn);
+    });
+
+    function render() {
+      const needle = search.value.trim();
+      const labels = { Kisiler: "Kişiler", Jestler: "Jestler", Yiyecek: "Yiyecek", Aktivite: "Aktivite", Seyahat: "Seyahat", Nesneler: "Nesneler", Semboller: "Semboller", Bayraklar: "Bayraklar" };
+      sectionTitle.textContent = (labels[active] || active) + " ▾";
+      grid.replaceChildren();
+      const pool = needle
+        ? Object.values(FEED_EMOJI).flat().filter((mark) => mark.includes(needle))
+        : (FEED_EMOJI[active] || []);
+      pool.forEach((mark) => {
+        const btn = el("button", "feed-emoji-item", mark);
+        btn.type = "button";
+        btn.title = mark;
+        btn.addEventListener("click", () => {
+          insertAtCursor(document.getElementById("feed-composer-text"), mark);
+          foot.textContent = mark;
+        });
+        btn.addEventListener("mouseenter", () => { foot.textContent = mark; });
+        grid.append(btn);
+      });
+    }
+
+    search.addEventListener("input", render);
+    main.append(sectionTitle, grid);
+    layout.append(side, main);
+    panel.append(head, searchWrap, layout, foot);
+    render();
+    search.focus();
+  }
+
+  function paintStatusPicker(panel) {
+    const head = el("div", "feed-picker-head");
+    head.append(el("strong", "", "Durum"), (() => {
+      const close = el("button", "feed-picker-close", "");
+      close.type = "button";
+      close.setAttribute("aria-label", "Kapat");
+      close.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+      close.addEventListener("click", closeFeedPicker);
+      return close;
+    })());
+    const list = el("div", "feed-status-list");
+    FEED_STATUS.forEach((item) => {
+      const btn = el("button", "feed-status-item", item);
+      btn.type = "button";
+      btn.addEventListener("click", () => {
+        insertAtCursor(document.getElementById("feed-composer-text"), item + " ");
+        closeFeedPicker();
+      });
+      list.append(btn);
+    });
+    panel.append(head, list);
+  }
+
+  function paintSchedulePicker(panel) {
+    const head = el("div", "feed-picker-head");
+    head.append(el("strong", "", "Gönderiyi zamanla"), (() => {
+      const close = el("button", "feed-picker-close", "");
+      close.type = "button";
+      close.setAttribute("aria-label", "Kapat");
+      close.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+      close.addEventListener("click", closeFeedPicker);
+      return close;
+    })());
+    const row = el("div", "feed-schedule-row");
+    const input = el("input");
+    input.type = "datetime-local";
+    const min = new Date(Date.now() + 60000);
+    input.min = min.toISOString().slice(0, 16);
+    if (scheduledAt) input.value = new Date(scheduledAt).toISOString().slice(0, 16);
+    const apply = el("button", "feed-schedule-apply", "Ayarla");
+    apply.type = "button";
+    apply.addEventListener("click", () => {
+      const t = Date.parse(input.value);
+      if (!t || t <= Date.now()) {
+        toast("İleri bir tarih seç.");
+        return;
+      }
+      scheduledAt = t;
+      paintScheduleChip();
+      closeFeedPicker();
+      toast("Zamanlama ayarlandı.");
+    });
+    row.append(input, apply);
+    panel.append(head, row);
+  }
+
+  async function doPublish() {
     const input = document.getElementById("feed-composer-text");
     const link = document.getElementById("feed-link-url");
     if (!input) return;
@@ -662,15 +1044,19 @@
           text: input.value,
           topic: selectedComposerTopic(),
           media_url: mediaAttachment,
-          media_kind: mediaAttachment ? "image" : "",
+          media_kind: mediaAttachment ? (mediaKind || "image") : (link && link.value ? "gif" : ""),
           link_url: (link && link.value) || "",
         },
       });
       input.value = "";
-      if (link) link.value = "";
+      if (link) { link.value = ""; link.hidden = true; }
       mediaAttachment = "";
+      mediaKind = "";
+      scheduledAt = 0;
+      paintScheduleChip();
       state.composerTopic = "";
       paintComposerTopics();
+      closeFeedPicker();
       const preview = document.getElementById("feed-media-preview");
       if (preview) { preview.hidden = true; preview.replaceChildren(); }
       state.posts.unshift(post);
@@ -679,11 +1065,31 @@
     } catch (error) { toast(error.message); }
   }
 
+  async function publish() {
+    if (scheduledAt && scheduledAt > Date.now()) {
+      const wait = scheduledAt - Date.now();
+      if (scheduleTimer) window.clearTimeout(scheduleTimer);
+      const when = new Date(scheduledAt);
+      toast("Gönderi " + when.toLocaleString("tr-TR") + " için zamanlandı.");
+      scheduleTimer = window.setTimeout(() => {
+        scheduledAt = 0;
+        paintScheduleChip();
+        doPublish();
+      }, wait);
+      closeFeedPicker();
+      return;
+    }
+    await doPublish();
+  }
+
   async function uploadMedia(file) {
     const form = new FormData();
     form.append("file", file, file.name);
     const body = await api("/api/attachments", { method: "POST", body: form });
     mediaAttachment = body.id;
+    mediaKind = file.type && file.type.startsWith("video/") ? "video" : "image";
+    const link = document.getElementById("feed-link-url");
+    if (link) { link.value = ""; link.hidden = true; }
     const preview = document.getElementById("feed-media-preview");
     if (preview) {
       preview.hidden = false;
@@ -755,20 +1161,11 @@
         refresh();
       });
     });
-    function showLinkField(placeholder) {
-      const link = document.getElementById("feed-link-url");
-      if (!link) return;
-      link.hidden = false;
-      if (placeholder) link.placeholder = placeholder;
-      link.focus();
-    }
-    document.getElementById("feed-gif-btn")?.addEventListener("click", () => {
-      showLinkField("GIF / medya URL yapıştır");
-    });
-    document.getElementById("feed-code-btn")?.addEventListener("click", () => {
-      showLinkField("YouTube veya medya bağlantısı");
-    });
+    document.getElementById("feed-gif-btn")?.addEventListener("click", () => openFeedPicker("gif"));
+    document.getElementById("feed-status-btn")?.addEventListener("click", () => openFeedPicker("status"));
+    document.getElementById("feed-schedule-btn")?.addEventListener("click", () => openFeedPicker("schedule"));
     document.getElementById("feed-poll-btn")?.addEventListener("click", () => {
+      closeFeedPicker();
       const input = document.getElementById("feed-composer-text");
       if (!input) return;
       if (!/\[anket\]/i.test(input.value)) {
@@ -805,16 +1202,22 @@
       try { await uploadMedia(file); } catch (error) { toast(error.message); }
       event.target.value = "";
     });
-    document.getElementById("feed-emoji-btn")?.addEventListener("click", () => {
-      const input = document.getElementById("feed-composer-text");
-      if (!input) return;
-      input.value += " 😊";
-      input.focus();
-    });
+    document.getElementById("feed-emoji-btn")?.addEventListener("click", () => openFeedPicker("emoji"));
     document.getElementById("feed-topic-toggle")?.addEventListener("click", () => {
+      closeFeedPicker();
       const picker = document.getElementById("feed-topic-picker");
       if (!picker) return;
       picker.hidden = !picker.hidden;
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") closeFeedPicker();
+    });
+    document.addEventListener("pointerdown", (event) => {
+      const panel = document.getElementById("feed-picker");
+      if (!panel || panel.hidden) return;
+      if (panel.contains(event.target)) return;
+      if (event.target.closest(".feed-tool")) return;
+      closeFeedPicker();
     });
     document.getElementById("feed-notes-form")?.addEventListener("submit", async (event) => {
       event.preventDefault();
