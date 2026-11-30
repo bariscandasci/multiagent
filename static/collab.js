@@ -4062,6 +4062,7 @@
     if (voiceOn) voiceCue("leave");
     stopOwnMedia();
     voiceOn = false;
+    if (stopSpeakingWatch) stopSpeakingWatch();
     speaking = false;
     window.officeSpeaking = false;
     if (localStream) {
@@ -4181,11 +4182,102 @@
   const remoteCams = new Map();
   const tileVideos = new Map();
 
+  // ---- Kaynak optimizasyonu: Opus DTX/FEC, H.264/VP9 önceliği, bitrate sınırları ----
+  const AUDIO_MAX_BPS = 48000;      // konuşma için 32-48 kbps
+  const CAMERA_MAX_BPS = 500000;    // 640x480@24 kamera
+  const SHARE_MAX_BPS = 2000000;    // ekran paylaşımı 1.5-2 Mbps
+
+  function cameraTrack0Hint(track) {
+    if (track && "contentHint" in track) track.contentHint = "motion";
+  }
+
+  // Opus fmtp: DTX (sessizlikte paket yok), in-band FEC, mono, 40 kbps ortalama, 20 ms paket.
+  function tuneOpusSdp(sdp) {
+    if (!sdp) return sdp;
+    const match = sdp.match(/a=rtpmap:(\d+) opus\/48000/i);
+    if (!match) return sdp;
+    const pt = match[1];
+    const wanted = "usedtx=1;useinbandfec=1;stereo=0;sprop-stereo=0;maxaveragebitrate=40000;ptime=20;minptime=10";
+    const re = new RegExp("a=fmtp:" + pt + " ([^\\r\\n]*)");
+    if (re.test(sdp)) {
+      return sdp.replace(re, (all, params) => {
+        const kept = params.split(";").filter((item) => item && !/^(usedtx|useinbandfec|stereo|sprop-stereo|maxaveragebitrate|ptime|minptime)=/.test(item.trim()));
+        return "a=fmtp:" + pt + " " + kept.concat(wanted.split(";")).join(";");
+      });
+    }
+    return sdp.replace(new RegExp("(a=rtpmap:" + pt + " opus/48000[^\\r\\n]*)"), "$1\r\na=fmtp:" + pt + " " + wanted);
+  }
+
+  // Video kodek sırası: donanım hızlandırma dostu H.264 ve VP9 öne, VP8 sonra, RTX/RED/FEC en sonda.
+  function preferVideoCodecs(pc) {
+    try {
+      if (!window.RTCRtpReceiver || !RTCRtpReceiver.getCapabilities) return;
+      const caps = RTCRtpReceiver.getCapabilities("video");
+      if (!caps || !caps.codecs) return;
+      const rank = (codec) => {
+        const mime = codec.mimeType.toLowerCase();
+        if (mime === "video/h264") return 0;
+        if (mime === "video/vp9") return 1;
+        if (mime === "video/vp8") return 2;
+        if (mime === "video/av1") return 3;
+        return 4;
+      };
+      const sorted = caps.codecs.slice().sort((a, b) => rank(a) - rank(b));
+      pc.getTransceivers().forEach((tr) => {
+        const kind = (tr.sender && tr.sender.track && tr.sender.track.kind) || (tr.receiver && tr.receiver.track && tr.receiver.track.kind);
+        if (kind === "video" && tr.setCodecPreferences) {
+          try { tr.setCodecPreferences(sorted); } catch (error) { /* tarayıcı desteklemiyor */ }
+        }
+      });
+    } catch (error) { /* tercih isteğe bağlı */ }
+  }
+
+  // RTCRtpSender.setParameters: ses / kamera / ekran için bitrate tavanı.
+  function applySenderParams(pc) {
+    if (!pc) return;
+    pc.getSenders().forEach((sender) => {
+      const track = sender.track;
+      if (!track) return;
+      const params = sender.getParameters();
+      if (!params.encodings || !params.encodings.length) params.encodings = [{}];
+      const enc = params.encodings[0];
+      if (track.kind === "audio") {
+        enc.maxBitrate = AUDIO_MAX_BPS;
+        enc.priority = "high";
+      } else {
+        const isCamera = track === cameraTrack;
+        enc.maxBitrate = isCamera ? CAMERA_MAX_BPS : SHARE_MAX_BPS;
+        if (isCamera) {
+          enc.maxFramerate = 24;
+          params.degradationPreference = "balanced";
+        } else {
+          enc.maxFramerate = 30;
+          params.degradationPreference = "maintain-framerate";
+          if ("contentHint" in track) track.contentHint = "motion";
+        }
+      }
+      sender.setParameters(params).catch(() => { /* müzakere bitmeden uygulanamadı; sonraki turda denenir */ });
+    });
+  }
+
+  async function createTunedOffer(pc) {
+    preferVideoCodecs(pc);
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription({ type: offer.type, sdp: tuneOpusSdp(offer.sdp) });
+    applySenderParams(pc);
+  }
+
+  async function createTunedAnswer(pc) {
+    preferVideoCodecs(pc);
+    const answer = await pc.createAnswer();
+    await pc.setLocalDescription({ type: answer.type, sdp: tuneOpusSdp(answer.sdp) });
+    applySenderParams(pc);
+  }
+
   async function renegotiate(id, pc) {
     if (!pc || pc.signalingState !== "stable") return;
     try {
-      const description = await pc.createOffer();
-      await pc.setLocalDescription(description);
+      await createTunedOffer(pc);
       send({ type: "signal", to: id, data: { sdp: pc.localDescription } });
     } catch (error) {
       /* eşzamanlı teklif: bir sonraki teklif tamamlar */
@@ -4294,7 +4386,8 @@
     }
     let video;
     try {
-      video = await navigator.mediaDevices.getUserMedia({ video: window.bcdMediaPrefs ? window.bcdMediaPrefs.video() : true, audio: false });
+      video = await navigator.mediaDevices.getUserMedia({ video: window.bcdMediaPrefs ? window.bcdMediaPrefs.video() : { width: { ideal: 640, max: 640 }, height: { ideal: 480, max: 480 }, frameRate: { ideal: 24, max: 24 } }, audio: false });
+    try { cameraTrack0Hint(video.getVideoTracks()[0]); } catch (error) { /* ipucu isteğe bağlı */ }
     } catch (error) {
       note("Kamera izni verilmedi.");
       toast(error && error.name === "NotFoundError" ? "Kamera bulunamadı." : "Kamera izni verilmedi; tarayıcı / sistem ayarlarından izin verin.", "error");
@@ -4359,6 +4452,7 @@
       const video = shareStream.getVideoTracks()[0];
       if (video) pc.addTrack(video, shareStream);
     }
+    preferVideoCodecs(pc);
     pc.addEventListener("icecandidate", (event) => {
       if (event.candidate) send({ type: "signal", to: id, data: { candidate: event.candidate } });
     });
@@ -4370,6 +4464,9 @@
       }
       const stream = event.streams[0] || new MediaStream([event.track]);
       if (event.track.kind === "video") {
+        remoteVideoTracks.add(event.track);
+        event.track.addEventListener("ended", () => remoteVideoTracks.delete(event.track));
+        event.track.enabled = remoteMediaVisible();
         // Sesle aynı akıştan gelen görüntü kameradır (katılımcı kartı); ayrı akış ekran paylaşımıdır.
         if (stream.getAudioTracks().length) {
           remoteCams.set(id, stream);
@@ -4424,8 +4521,7 @@
   async function negotiate(id, offer) {
     const pc = await ensurePc(id);
     if (!offer || pc.signalingState !== "stable") return;
-    const description = await pc.createOffer();
-    await pc.setLocalDescription(description);
+    await createTunedOffer(pc);
     send({ type: "signal", to: id, data: { sdp: pc.localDescription } });
   }
 
@@ -4464,8 +4560,7 @@
       }
       if (data.sdp.type === "offer" && pc.signalingState === "have-remote-offer") {
         try {
-          const answer = await pc.createAnswer();
-          await pc.setLocalDescription(answer);
+          await createTunedAnswer(pc);
           send({ type: "signal", to: from, data: { sdp: pc.localDescription } });
         } catch (error) {
           /* eşzamanlı teklif: bir sonraki teklif bağlantıyı tamamlar */
@@ -4484,10 +4579,44 @@
     }
   }
 
+  // ---- Görünmeyen uzak videoları duraklat (CPU / render tasarrufu) ----
+  const remoteVideoTracks = new Set();
+  const MEDIA_VIEWS = ["voice", "office", "channels", "dm"];
+
+  function remoteMediaVisible() {
+    if (document.hidden) return false;
+    const view = document.body && document.body.dataset ? document.body.dataset.view : "";
+    return !view || MEDIA_VIEWS.indexOf(view) !== -1;
+  }
+
+  function syncRemoteVideoVisibility() {
+    const visible = remoteMediaVisible();
+    remoteVideoTracks.forEach((track) => {
+      if (track.readyState === "ended") remoteVideoTracks.delete(track);
+      else track.enabled = visible;
+    });
+    tileVideos.forEach((entry) => {
+      if (visible) entry.video.play().catch(() => {});
+      else entry.video.pause();
+    });
+  }
+  document.addEventListener("visibilitychange", syncRemoteVideoVisibility);
+  if (window.MutationObserver && document.body) {
+    new MutationObserver(syncRemoteVideoVisibility).observe(document.body, { attributes: true, attributeFilter: ["data-view"] });
+  }
+
   // Bütün ses / görüntü bağlantılarını ve uzak <audio> öğelerini eksiksiz kapatır (oda çıkışı,
   // oda değişimi, yeniden bağlanma). Yeni girişte her şey temiz başlar.
   function resetVoiceLinks() {
     Array.from(pcs.keys()).forEach((id) => closePeer(id));
+    remoteVideoTracks.clear();
+    tileVideos.forEach((entry) => { entry.video.srcObject = null; });
+    tileVideos.clear();
+    if (mixContext && mixContext.state !== "closed") {
+      voiceMix.clear();
+      mixContext.close().catch(() => {});
+      mixContext = null;
+    }
     iceQueues.clear();
     remoteCams.clear();
     remoteShares.clear();
@@ -4512,7 +4641,11 @@
   function closePeer(id) {
     if (window.bcdChatShare && pcs.has(id)) window.bcdChatShare.voiceShareEnded(id);
     const pc = pcs.get(id);
-    if (pc) pc.close();
+    if (pc) {
+      pc.getReceivers().forEach((receiver) => { if (receiver.track && receiver.track.kind === "video") remoteVideoTracks.delete(receiver.track); });
+      pc.getSenders().forEach((sender) => { try { sender.replaceTrack(null).catch(() => {}); } catch (error) { /* kapalı */ } });
+      pc.close();
+    }
     pcs.delete(id);
     iceQueues.delete(id);
     remoteCams.delete(id);
@@ -4631,14 +4764,17 @@
       if (sender) await sender.replaceTrack(video);
       else pc.addTrack(video, stream);
       if (pc.signalingState === "stable") {
-        const description = await pc.createOffer();
-        await pc.setLocalDescription(description);
+        await createTunedOffer(pc);
         send({ type: "signal", to: id, data: { sdp: pc.localDescription } });
+      } else {
+        applySenderParams(pc);
       }
     }
   }
 
+  let stopSpeakingWatch = null;
   function watchSpeaking() {
+    if (stopSpeakingWatch) stopSpeakingWatch();
     if (!localStream || typeof AudioContext === "undefined") return;
     const context = new AudioContext();
     const source = context.createMediaStreamSource(localStream);
@@ -4646,9 +4782,20 @@
     analyser.fftSize = 512;
     source.connect(analyser);
     const bins = new Uint8Array(analyser.frequencyBinCount);
+    let stopped = false;
+    stopSpeakingWatch = () => {
+      if (stopped) return;
+      stopped = true;
+      window.cancelAnimationFrame(analyserTick);
+      analyserTick = 0;
+      try { source.disconnect(); } catch (error) { /* zaten bağlı değil */ }
+      if (context.state !== "closed") context.close().catch(() => {});
+      stopSpeakingWatch = null;
+    };
     const tick = () => {
+      if (stopped) return;
       if (!voiceOn) {
-        context.close();
+        stopSpeakingWatch();
         return;
       }
       analyser.getByteFrequencyData(bins);
