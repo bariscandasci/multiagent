@@ -96,9 +96,15 @@ function openWallPopout(url) {
         }
       } catch (_) { /* yok */ }
     });
-    wallPopoutWindow.webContents.setWindowOpenHandler(({ url: openUrl }) => {
-      if (/^https?:\/\//i.test(openUrl)) shell.openExternal(openUrl);
-      return { action: "deny" };
+    // Reklam siteleri window.open spam'i yapar; openExternal → sonsuz Edge sekmesi.
+    wallPopoutWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    wallPopoutWindow.webContents.on("will-navigate", (event, navUrl) => {
+      try {
+        const next = new URL(String(navUrl || ""));
+        if (next.protocol !== "https:" && next.protocol !== "http:") event.preventDefault();
+      } catch (_) {
+        event.preventDefault();
+      }
     });
     wallPopoutWindow.loadURL(href).catch(() => {});
   }
@@ -173,10 +179,8 @@ function openWallBrowser(url, bounds) {
     } catch (_) {
       mainWindow.setBrowserView(wallBrowserView);
     }
-    wallBrowserView.webContents.setWindowOpenHandler(({ url: openUrl }) => {
-      if (/^https?:\/\//i.test(openUrl)) shell.openExternal(openUrl);
-      return { action: "deny" };
-    });
+    // Popup → openExternal yapma; reklam siteleri sekme patlatıyor.
+    wallBrowserView.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   }
   const box = clampWallBounds(bounds);
   try { wallBrowserView.setBounds(box); } catch (_) { /* yok */ }

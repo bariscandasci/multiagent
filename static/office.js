@@ -6675,8 +6675,20 @@ function showWallSurface(resolved, state, paintNote) {
   return true;
 }
 
+let wallPopoutBusy = false;
+let lastWallPopoutUrl = "";
+let lastWallPopoutAt = 0;
+
 async function openPopoutAndShare(url, state) {
   if (!screenMesh) return false;
+  const href = String(url || "");
+  const now = Date.now();
+  // Aynı link / eşzamanlı çağrı → tekrar pencere açma.
+  if (wallPopoutBusy) return false;
+  if (href && href === lastWallPopoutUrl && now - lastWallPopoutAt < 2500) return true;
+  wallPopoutBusy = true;
+  lastWallPopoutUrl = href;
+  lastWallPopoutAt = now;
   const api = window.bcdDesktop || window.electronAPI;
   closeWallBrowserLayer();
   // Duvar üzerinde kart: pop-out açılırken geri bildirim.
@@ -6689,32 +6701,32 @@ async function openPopoutAndShare(url, state) {
     if (hint) hint.textContent = "Ayrı pencere açılıyor, duvara yansıtılıyor…";
   }
   screenNote("TV penceresi açılıyor…");
-  if (!api || typeof api.wallPopoutOpen !== "function") {
-    return mirrorPageToWall(url, state);
-  }
-  let opened = null;
   try {
-    opened = await api.wallPopoutOpen(url);
-  } catch (_) {
-    opened = null;
-  }
-  if (!(opened && opened.ok !== false)) {
-    screenNote("TV penceresi açılamadı. Sekme paylaşımına düşülüyor.");
-    return mirrorPageToWall(url, state);
-  }
-  wallPopoutOn = true;
-  watchWallPopoutClosed();
-  // Pencere boyansın diye kısa bekle, sourceId tazele.
-  await new Promise((resolve) => setTimeout(resolve, 450));
-  let sourceId = String((opened && opened.sourceId) || "");
-  try {
-    if (typeof api.wallPopoutSource === "function") {
-      const fresh = await api.wallPopoutSource();
-      if (fresh && fresh.sourceId) sourceId = String(fresh.sourceId);
+    if (!api || typeof api.wallPopoutOpen !== "function") {
+      return mirrorPageInBrowser(url, state);
     }
-  } catch (_) { /* yok */ }
-  if (applyingRemote) return true;
-  try {
+    let opened = null;
+    try {
+      opened = await api.wallPopoutOpen(url);
+    } catch (_) {
+      opened = null;
+    }
+    if (!(opened && opened.ok !== false)) {
+      screenNote("TV penceresi açılamadı.");
+      return false;
+    }
+    wallPopoutOn = true;
+    watchWallPopoutClosed();
+    // Pencere boyansın diye kısa bekle, sourceId tazele.
+    await new Promise((resolve) => setTimeout(resolve, 450));
+    let sourceId = String((opened && opened.sourceId) || "");
+    try {
+      if (typeof api.wallPopoutSource === "function") {
+        const fresh = await api.wallPopoutSource();
+        if (fresh && fresh.sourceId) sourceId = String(fresh.sourceId);
+      }
+    } catch (_) { /* yok */ }
+    if (applyingRemote) return true;
     let stream = null;
     if (sourceId) {
       try {
@@ -6746,15 +6758,13 @@ async function openPopoutAndShare(url, state) {
     screenNote(reason);
     if (window.bcdToast) window.bcdToast(reason, "error");
     return false;
+  } finally {
+    wallPopoutBusy = false;
   }
 }
 
-async function mirrorPageToWall(url, state) {
-  // Masaüstü: ayrı TV penceresi + otomatik yansıtma.
-  if (isElectronDesktop()) {
-    return openPopoutAndShare(url, state);
-  }
-  // Tarayıcı: sayfayı aç + tek tıkla sekme/ses yansıtma.
+async function mirrorPageInBrowser(url, state) {
+  // Yalnızca tarayıcı (Electron değil): tek sekme aç + paylaşım seçici.
   try {
     window.open(url, "_blank", "noopener,noreferrer");
   } catch (error) {
@@ -6773,6 +6783,14 @@ async function mirrorPageToWall(url, state) {
     successNote: "Sekme duvarda yansıtılıyor.",
   });
   return true;
+}
+
+async function mirrorPageToWall(url, state) {
+  // Masaüstü: ayrı TV penceresi + otomatik yansıtma.
+  if (isElectronDesktop()) {
+    return openPopoutAndShare(url, state);
+  }
+  return mirrorPageInBrowser(url, state);
 }
 
 function showWallWeb(input, state) {
