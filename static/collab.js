@@ -1170,10 +1170,12 @@
     if (act) body.append(act);
     item.append(avatar, body);
     if (devices) {
-      const mic = stateIcon(ICON_MIC, Boolean(devices.muted), "Mikrofon Açık", "Mikrofon Kapalı");
-      mic.className = "roster-badge" + (devices.muted ? " is-muted" : "");
+      // Kulaklık kapalıyken mikrofon da susturulmuş sayılır.
+      const micOff = Boolean(devices.muted || devices.deaf);
+      const mic = stateIcon(ICON_MIC, micOff, "Mikrofon Açık", devices.deaf && !devices.muted ? "Kulaklık kapalı: mikrofon susturuldu" : "Mikrofon Kapalı");
+      mic.className = "roster-badge roster-mic" + (micOff ? " is-muted" : "");
       const ear = stateIcon(ICON_EAR, Boolean(devices.deaf), "Kulaklık Açık", "Kulaklık Sağırlaştırılmış");
-      ear.className = "roster-badge" + (devices.deaf ? " is-muted" : "");
+      ear.className = "roster-badge roster-ear" + (devices.deaf ? " is-muted" : "");
       item.append(mic, ear);
     }
     if (extras && extras.sharing) {
