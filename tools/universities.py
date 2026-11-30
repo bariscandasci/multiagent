@@ -166,8 +166,124 @@ def ensure_seed() -> None:
         )
 
 
+def _professor_names_sample(uni_id: str, limit: int = 40) -> list[str]:
+    pool = _use_pg()
+    if pool is not None:
+        with pool.connection() as conn:
+            rows = conn.execute(
+                "select p.full_name from university_professors p "
+                "join university_departments d on d.id = p.department_id "
+                "where d.university_id = %s order by p.full_name limit %s",
+                (uni_id, limit),
+            ).fetchall()
+            return [str(r["full_name"] or "") for r in rows]
+    with _sqlite() as conn:
+        rows = conn.execute(
+            "SELECT p.full_name FROM university_professors p "
+            "JOIN university_departments d ON d.id = p.department_id "
+            "WHERE d.university_id = ? ORDER BY p.full_name LIMIT ?",
+            (uni_id, limit),
+        ).fetchall()
+        return [str(r["full_name"] or "") for r in rows]
+
+
+def is_placeholder_catalog(uni_id: str | None = None) -> bool:
+    """Eski 10 bölüm / 25 örnek hoca seti hâlâ duruyor mu?"""
+    ensure_seed()
+    uid = uni_id or university_id_for_slug(KBU_SLUG)
+    pool = _use_pg()
+    if pool is not None:
+        with pool.connection() as conn:
+            counts = _counts_for(conn, uid, True)
+    else:
+        with _sqlite() as conn:
+            counts = _counts_for(conn, uid, False)
+    profs = int(counts.get("professors") or 0)
+    deps = int(counts.get("departments") or 0)
+    if profs == 0:
+        return False
+    # Klasik fallback izi veya çok küçük sahte kadro.
+    if deps <= 12 and profs <= 30:
+        try:
+            from scripts.scrape_kbu import PLACEHOLDER_NAMES
+        except Exception:
+            PLACEHOLDER_NAMES = set()
+        names = _professor_names_sample(uid, 40)
+        hits = sum(1 for n in names if n in PLACEHOLDER_NAMES)
+        if hits >= 5 or (profs <= 25 and deps <= 10 and hits >= 1):
+            return True
+    return False
+
+
+def clear_kbu_catalog() -> dict:
+    """KBÜ bölüm/hoca kayıtlarını siler (materyalli hocalar korunur)."""
+    ensure_seed()
+    uni_id = university_id_for_slug(KBU_SLUG)
+    removed_prof = 0
+    removed_dep = 0
+    pool = _use_pg()
+    if pool is not None:
+        with pool.connection() as conn:
+            deps = conn.execute(
+                "select id from university_departments where university_id = %s",
+                (uni_id,),
+            ).fetchall()
+            dep_ids = [d["id"] for d in deps]
+            for did in dep_ids:
+                rows = conn.execute(
+                    "select id from university_professors where department_id = %s",
+                    (did,),
+                ).fetchall()
+                for row in rows:
+                    mats = conn.execute(
+                        "select 1 from academic_materials where professor_id = %s limit 1",
+                        (row["id"],),
+                    ).fetchone()
+                    if mats:
+                        continue
+                    conn.execute("delete from university_professors where id = %s", (row["id"],))
+                    removed_prof += 1
+                left = conn.execute(
+                    "select 1 from university_professors where department_id = %s limit 1",
+                    (did,),
+                ).fetchone()
+                if not left:
+                    conn.execute("delete from university_departments where id = %s", (did,))
+                    removed_dep += 1
+        return {"removed_professors": removed_prof, "removed_departments": removed_dep}
+    with _sqlite() as conn:
+        deps = conn.execute(
+            "SELECT id FROM university_departments WHERE university_id = ?",
+            (uni_id,),
+        ).fetchall()
+        for dep in deps:
+            did = dep["id"]
+            rows = conn.execute(
+                "SELECT id FROM university_professors WHERE department_id = ?",
+                (did,),
+            ).fetchall()
+            for row in rows:
+                mats = conn.execute(
+                    "SELECT 1 FROM academic_materials WHERE professor_id = ? LIMIT 1",
+                    (row["id"],),
+                ).fetchone()
+                if mats:
+                    continue
+                conn.execute("DELETE FROM university_professors WHERE id = ?", (row["id"],))
+                removed_prof += 1
+            left = conn.execute(
+                "SELECT 1 FROM university_professors WHERE department_id = ? LIMIT 1",
+                (did,),
+            ).fetchone()
+            if not left:
+                conn.execute("DELETE FROM university_departments WHERE id = ?", (did,))
+                removed_dep += 1
+        conn.commit()
+    return {"removed_professors": removed_prof, "removed_departments": removed_dep}
+
+
 def ensure_kbu_catalog() -> dict | None:
-    """Bölüm/hoca yoksa arka planda gerçek KBÜ taramasını başlatır (isteği bloklamaz)."""
+    """Boş veya eski örnek kadroysa arka planda gerçek KBÜ taramasını başlatır."""
     ensure_seed()
     uni_id = university_id_for_slug(KBU_SLUG)
     pool = _use_pg()
@@ -177,13 +293,20 @@ def ensure_kbu_catalog() -> dict | None:
                 "select count(*) as c from university_departments where university_id = %s",
                 (uni_id,),
             ).fetchone()["c"]
+            profs = _counts_for(conn, uni_id, True).get("professors") or 0
     else:
         with _sqlite() as conn:
             count = conn.execute(
                 "SELECT COUNT(*) FROM university_departments WHERE university_id = ?",
                 (uni_id,),
             ).fetchone()[0]
-    if int(count or 0) > 0:
+            profs = _counts_for(conn, uni_id, False).get("professors") or 0
+
+    placeholder = is_placeholder_catalog(uni_id)
+    if placeholder:
+        clear_kbu_catalog()
+        return start_kbu_sync()
+    if int(count or 0) > 0 and int(profs or 0) > 0:
         return None
     return start_kbu_sync()
 

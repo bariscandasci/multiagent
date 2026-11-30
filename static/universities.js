@@ -67,7 +67,11 @@
     try {
       let detail = await api("/api/universities/" + encodeURIComponent(SLUG));
       const counts = detail.counts || {};
-      if (!(counts.departments || counts.professors) && !state.syncing) {
+      // Boş VEYA eski 10/25 örnek kadro → gerçek taramayı zorla.
+      const looksStale =
+        !(counts.departments || counts.professors)
+        || (Number(counts.departments || 0) <= 12 && Number(counts.professors || 0) <= 30);
+      if (looksStale && !state.syncing) {
         setStatus("KBÜ kadrosu çekiliyor…");
         try {
           await api("/api/universities/" + encodeURIComponent(SLUG) + "/sync", { method: "POST" });
