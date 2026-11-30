@@ -471,9 +471,17 @@
     row.dataset.channelKey = channel.key;
     row.dataset.channelName = channel.name || String(channel.key || "").split(":").pop();
     row.dataset.categoryId = channel.category_id || "";
-    if (has("manage_channels")) row.draggable = true;
+    if (has("manage_channels")) {
+      row.draggable = true;
+      row.setAttribute("draggable", "true");
+    }
     const button = el("button", "nav-btn");
     button.type = "button";
+    // Buton tıklaması sürüklemeyi engellemesin: satırdan drag başlasın.
+    if (has("manage_channels")) {
+      button.draggable = true;
+      button.setAttribute("draggable", "true");
+    }
     button.dataset.channelNav = channel.key;
     button.dataset.channelKind = channel.kind;
     if (channel.kind === "voice") button.dataset.voiceNav = channel.key;
@@ -505,9 +513,32 @@
   }
 
   const channelOrderCache = new Map(); // communityId -> [{name, category_id}]
+  const ORDER_LS_KEY = "bcd-channel-order";
+
+  function readLocalOrder(communityId) {
+    try {
+      const map = JSON.parse(localStorage.getItem(ORDER_LS_KEY) || "{}");
+      return Array.isArray(map[communityId]) ? map[communityId] : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function writeLocalOrder(communityId, order) {
+    try {
+      const map = JSON.parse(localStorage.getItem(ORDER_LS_KEY) || "{}");
+      map[communityId] = order;
+      localStorage.setItem(ORDER_LS_KEY, JSON.stringify(map));
+    } catch (_) { /* depolama kapalı */ }
+  }
+
+  function orderFor(communityId) {
+    if (channelOrderCache.has(communityId)) return channelOrderCache.get(communityId) || [];
+    return readLocalOrder(communityId);
+  }
 
   function applySavedChannelOrder(channels, communityId) {
-    const order = (channelOrderCache.get(communityId) || []).filter((item) => item && item.name && !String(item.name).startsWith("__cat__:"));
+    const order = (orderFor(communityId) || []).filter((item) => item && item.name && !String(item.name).startsWith("__cat__:"));
     if (!order.length || !Array.isArray(channels)) return channels;
     const rank = new Map(order.map((item, index) => [item.name, index]));
     const next = channels.slice().sort((a, b) => {
@@ -523,7 +554,7 @@
   }
 
   function applySavedCategoryOrder(categories, communityId) {
-    const order = channelOrderCache.get(communityId);
+    const order = orderFor(communityId);
     if (!order || !order.length || !Array.isArray(categories)) return categories;
     const rank = new Map();
     let score = 0;
@@ -540,13 +571,19 @@
     });
   }
 
-  async function loadChannelOrder(communityId) {
-    if (!communityId || channelOrderCache.has(communityId)) return;
+  async function loadChannelOrder(communityId, force) {
+    if (!communityId) return;
+    const local = readLocalOrder(communityId);
+    const had = channelOrderCache.has(communityId);
+    if (!had && local.length) channelOrderCache.set(communityId, local);
+    if (had && !force) return;
     try {
       const body = await api("/api/channel-meta/order/" + encodeURIComponent(communityId));
-      channelOrderCache.set(communityId, Array.isArray(body.order) ? body.order : []);
+      const rows = Array.isArray(body.order) ? body.order : [];
+      channelOrderCache.set(communityId, rows);
+      if (rows.length) writeLocalOrder(communityId, rows);
     } catch (_) {
-      channelOrderCache.set(communityId, []);
+      if (!channelOrderCache.has(communityId)) channelOrderCache.set(communityId, local);
     }
   }
 
@@ -581,7 +618,7 @@
   async function persistChannelOrder() {
     const box = document.getElementById("community-channels");
     if (!box || !has("manage_channels")) return;
-    clearDropLine(box);
+    clearDropMarks(box);
     const order = [];
     const seen = new Set();
     // Kategori sırasını koru: her kategoriyi DOM sırasıyla gez, kanalları ekle.
@@ -609,10 +646,15 @@
       });
     });
     channelOrderCache.set(state.active, order);
+    writeLocalOrder(state.active, order);
     syncDetailChannelsFromDom(order);
     try {
-      await api("/api/channel-meta/order/" + encodeURIComponent(state.active), { method: "PUT", body: { order } });
+      await api("/api/channel-meta/order", {
+        method: "POST",
+        body: { community_id: state.active, order },
+      });
       for (const item of order) {
+        if (String(item.name || "").startsWith("__cat__:")) continue;
         const channel = ((state.detail && state.detail.channels) || []).find((row) => row.name === item.name);
         if (!channel) continue;
         const key = channel.key || (state.active + ":" + item.name);
@@ -628,18 +670,27 @@
     }
   }
 
-  function clearDropLine(box) {
+  function clearDropMarks(box) {
     if (!box) return;
     box.querySelectorAll(".channel-drop-line").forEach((node) => node.remove());
-    box.querySelectorAll(".is-drop-target").forEach((node) => node.classList.remove("is-drop-target"));
+    box.querySelectorAll(".is-drop-target, .drop-before, .drop-after").forEach((node) => {
+      node.classList.remove("is-drop-target", "drop-before", "drop-after");
+    });
   }
 
-  function placeDropLine(parent, beforeNode) {
-    clearDropLine(document.getElementById("community-channels"));
-    const line = el("div", "channel-drop-line");
-    if (beforeNode) parent.insertBefore(line, beforeNode);
-    else parent.append(line);
-    return line;
+  function markDropEdge(target, before) {
+    const box = document.getElementById("community-channels");
+    clearDropMarks(box);
+    if (!target) return;
+    target.classList.add(before ? "drop-before" : "drop-after");
+  }
+
+  function applyDropMove(dragNode, target, before) {
+    if (!dragNode || !target || dragNode === target) return;
+    const parent = target.parentNode;
+    if (!parent) return;
+    if (before) parent.insertBefore(dragNode, target);
+    else parent.insertBefore(dragNode, target.nextSibling);
   }
 
   function bindChannelDrag(box) {
@@ -647,6 +698,8 @@
     box.dataset.dndBound = "1";
     let dragRow = null;
     let dragCat = null;
+    let dropTarget = null;
+    let dropBefore = true;
     box.addEventListener("dragstart", (event) => {
       if (!has("manage_channels")) return;
       const catHead = event.target.closest(".channel-category-head");
@@ -662,6 +715,7 @@
       }
       const row = event.target.closest(".community-channel");
       if (!row) return;
+      // Buton/ikon üzerinden başlayan sürüklemeyi satıra bağla.
       dragRow = row;
       dragCat = null;
       row.classList.add("is-dragging");
@@ -671,31 +725,37 @@
     box.addEventListener("dragend", () => {
       if (dragRow) dragRow.classList.remove("is-dragging");
       if (dragCat) dragCat.classList.remove("is-dragging");
-      const line = box.querySelector(".channel-drop-line");
-      if (line && line.parentNode) {
-        if (dragCat) {
-          line.parentNode.insertBefore(dragCat, line);
+      if (dropTarget) {
+        if (dragCat && dropTarget.classList && dropTarget.classList.contains("channel-category")) {
+          applyDropMove(dragCat, dropTarget, dropBefore);
         } else if (dragRow) {
-          line.parentNode.insertBefore(dragRow, line);
+          if (dropTarget.classList && dropTarget.classList.contains("channel-category-body")) {
+            dropTarget.appendChild(dragRow);
+          } else {
+            applyDropMove(dragRow, dropTarget, dropBefore);
+          }
           const wrap = dragRow.closest(".channel-category");
           dragRow.dataset.categoryId = (wrap && wrap.dataset.categoryId) || "";
         }
       }
-      clearDropLine(box);
+      clearDropMarks(box);
       dragRow = null;
       dragCat = null;
+      dropTarget = null;
       persistChannelOrder();
     });
     box.addEventListener("dragover", (event) => {
       if (!dragRow && !dragCat) return;
       event.preventDefault();
+      event.stopPropagation();
       event.dataTransfer.dropEffect = "move";
       if (dragCat) {
         const overCat = event.target.closest(".channel-category");
         if (overCat && overCat !== dragCat) {
           const rect = overCat.getBoundingClientRect();
-          const before = event.clientY < rect.top + rect.height / 2;
-          placeDropLine(overCat.parentNode, before ? overCat : overCat.nextSibling);
+          dropBefore = event.clientY < rect.top + rect.height / 2;
+          dropTarget = overCat;
+          markDropEdge(overCat, dropBefore);
         }
         return;
       }
@@ -704,34 +764,44 @@
       const overCat = event.target.closest(".channel-category");
       if (overRow && overRow !== dragRow) {
         const rect = overRow.getBoundingClientRect();
-        const before = event.clientY < rect.top + rect.height / 2;
-        placeDropLine(overRow.parentNode, before ? overRow : overRow.nextSibling);
+        dropBefore = event.clientY < rect.top + rect.height / 2;
+        dropTarget = overRow;
+        markDropEdge(overRow, dropBefore);
       } else if (overBody) {
-        clearDropLine(box);
-        overCat && overCat.classList.add("is-drop-target");
-        placeDropLine(overBody, null);
+        clearDropMarks(box);
+        if (overCat) overCat.classList.add("is-drop-target");
+        // Boş / kategori gövdesi: dropTarget olarak body tutulur.
+        dropTarget = overBody;
+        dropBefore = false;
       } else if (overCat) {
         const body = overCat.querySelector(".channel-category-body");
         if (body) {
-          clearDropLine(box);
+          clearDropMarks(box);
           overCat.classList.add("is-drop-target");
-          placeDropLine(body, null);
+          dropTarget = body;
+          dropBefore = false;
         }
       }
     });
     box.addEventListener("drop", (event) => {
       if (!dragRow && !dragCat) return;
       event.preventDefault();
-      const line = box.querySelector(".channel-drop-line");
-      if (line && line.parentNode) {
-        if (dragCat) line.parentNode.insertBefore(dragCat, line);
-        else if (dragRow) {
-          line.parentNode.insertBefore(dragRow, line);
+      event.stopPropagation();
+      if (dropTarget) {
+        if (dragCat && dropTarget.classList && dropTarget.classList.contains("channel-category")) {
+          applyDropMove(dragCat, dropTarget, dropBefore);
+        } else if (dragRow) {
+          if (dropTarget.classList && dropTarget.classList.contains("channel-category-body")) {
+            dropTarget.appendChild(dragRow);
+          } else {
+            applyDropMove(dragRow, dropTarget, dropBefore);
+          }
           const wrap = dragRow.closest(".channel-category");
           dragRow.dataset.categoryId = (wrap && wrap.dataset.categoryId) || "";
         }
       }
-      clearDropLine(box);
+      clearDropMarks(box);
+      dropTarget = null;
     });
   }
 
@@ -784,7 +854,10 @@
         wrap.dataset.categoryId = cat.id;
         const head = el("button", "channel-category-head", "");
         head.type = "button";
-        if (has("manage_channels")) head.draggable = true;
+        if (has("manage_channels")) {
+          head.draggable = true;
+          head.setAttribute("draggable", "true");
+        }
         const collapsed = isCatCollapsed(cat.id);
         head.append(
           el("span", "channel-category-caret", collapsed ? "▸" : "▾"),
@@ -830,12 +903,11 @@
     }
     bindChannelDrag(box);
     if (window.bcdFillVoiceRosters) window.bcdFillVoiceRosters();
-    // Sıra henüz yüklenmediyse arka planda çekip bir kez yeniden boya.
-    if (!channelOrderCache.has(state.active)) {
-      loadChannelOrder(state.active).then(() => {
-        if (channelOrderCache.get(state.active) && channelOrderCache.get(state.active).length) paintChannelList();
-      });
-    }
+    // Sunucu / localStorage sırası: ilk boyamada eksikse yükle ve yeniden çiz.
+    const hadCache = channelOrderCache.has(state.active);
+    loadChannelOrder(state.active).then(() => {
+      if (!hadCache && orderFor(state.active).length) paintChannelList();
+    });
   }
 
   function openCategoryModal() {
@@ -1905,6 +1977,8 @@
     detail: () => state.detail,
     list: () => state.list.slice(),
     repaint: () => { if (state.active !== DEFAULT_ID) paintChannels(); },
+    renderChannels: paintChannelList,
+    paintChannelList,
     refresh,
     select,
   };

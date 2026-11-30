@@ -30,6 +30,7 @@ class OrderItem(BaseModel):
 
 class OrderBody(BaseModel):
     order: list[OrderItem] = Field(default_factory=list)
+    community_id: str = Field(default="", max_length=40)
 
 
 def _username(request: Request) -> str:
@@ -90,3 +91,16 @@ async def get_order(community_id: str) -> dict:
 async def put_order(community_id: str, body: OrderBody) -> dict:
     rows = [item.model_dump() for item in body.order]
     return {"order": store.set_order(community_id, rows)}
+
+
+@router.post("/order")
+async def post_order(body: OrderBody) -> dict:
+    """Kalıcı kanal/kategori sırası (community_id gövdede)."""
+    community_id = str(body.community_id or "").strip()
+    if not community_id:
+        raise HTTPException(status_code=400, detail="community_id gerekli.")
+    rows = [
+        {"name": item.name, "category_id": item.category_id}
+        for item in body.order
+    ]
+    return {"order": store.set_order(community_id, rows), "community_id": community_id}

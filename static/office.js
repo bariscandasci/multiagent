@@ -137,10 +137,9 @@ const SPAWN_POINTS = [
   [-1.6, 0.8], [2.0, 0.8], [5.2, 0.6], [-3.4, -2.4],
   [0.2, -2.8], [3.8, -2.4], [-5.2, 5.6], [5.6, 5.6],
 ];
-const HEAD_LIFT = new THREE.Vector3(0, 2.35, 0);
-const LABEL_ABOVE_HEAD = 0.35; // baş yüksekliği + sabit ofset (kilitli dünya etiketi)
 let placedOnce = false;
 let nameLabelHost = null;
+let nameLabelWrap = null;
 
 function canvasTexture(width, height, draw) {
   const canvas = document.createElement("canvas");
@@ -6333,13 +6332,31 @@ function frame(now) {
 }
 
 function ensureNameLabelHost() {
+  const canvas = renderer && renderer.domElement;
   const floor = document.getElementById("office-floor");
-  if (!floor) return null;
-  if (nameLabelHost && nameLabelHost.isConnected) return nameLabelHost;
+  if (!canvas || !floor) return null;
+  // Canvas ile aynı relative kapsayıcı: CSS2D katmanı nameplate'leri taşımaz (çift transform yok).
+  if (!nameLabelWrap || !nameLabelWrap.isConnected) {
+    nameLabelWrap = canvas.parentElement;
+    if (!nameLabelWrap || nameLabelWrap !== floor) nameLabelWrap = floor;
+    nameLabelWrap.style.position = "relative";
+    nameLabelWrap.style.overflow = "hidden";
+  }
+  if (nameLabelHost && nameLabelHost.isConnected && nameLabelHost.parentNode === nameLabelWrap) {
+    return nameLabelHost;
+  }
   nameLabelHost = document.createElement("div");
   nameLabelHost.className = "office-name-layer";
   nameLabelHost.setAttribute("aria-hidden", "true");
-  floor.appendChild(nameLabelHost);
+  nameLabelHost.style.position = "absolute";
+  nameLabelHost.style.left = "0";
+  nameLabelHost.style.top = "0";
+  nameLabelHost.style.width = "100%";
+  nameLabelHost.style.height = "100%";
+  nameLabelHost.style.overflow = "hidden";
+  nameLabelHost.style.pointerEvents = "none";
+  nameLabelHost.style.zIndex = "12";
+  nameLabelWrap.appendChild(nameLabelHost);
   return nameLabelHost;
 }
 
@@ -6348,51 +6365,61 @@ function attachNameLabel(el, object3d) {
   const host = ensureNameLabelHost();
   if (host && el.parentNode !== host) host.appendChild(el);
   el.classList.add("is-nameplate");
+  el.style.position = "absolute";
+  el.style.left = "0";
+  el.style.top = "0";
+  el.style.margin = "0";
   el.style.willChange = "transform";
+  el.style.transition = "none";
   el.style.pointerEvents = el.classList.contains("is-peer") ? "auto" : "none";
-  trackedLabels.push({ element: el, object3d });
+  // CSS2DObject ile çift bağlanmayı önle: DOM katmanında tek kaynak.
+  if (el._css2dParent) {
+    try { el._css2dParent.remove(el._css2d); } catch (_) { /* yok */ }
+  }
+  const exists = trackedLabels.some((item) => item.element === el);
+  if (!exists) trackedLabels.push({ element: el, object3d });
+  else {
+    const hit = trackedLabels.find((item) => item.element === el);
+    if (hit) hit.object3d = object3d;
+  }
 }
 
 function pinLabels() {
-  const host = document.getElementById("office-floor");
   const canvas = renderer && renderer.domElement;
-  if (!camera || !host || !canvas || !trackedLabels.length) return;
-  // Canvas'ın gerçek ekran dikdörtgeni (window.innerWidth değil) — kayma kök sebebi.
-  const canvasRect = canvas.getBoundingClientRect();
-  const hostRect = host.getBoundingClientRect();
-  const width = canvasRect.width;
-  const height = canvasRect.height;
+  if (!camera || !canvas || !trackedLabels.length) return;
+  const host = ensureNameLabelHost();
+  if (!host) return;
+  // Piksel hesabı yalnızca canvas dikdörtgeninden — window.innerWidth / host offset yok.
+  const rect = canvas.getBoundingClientRect();
+  const width = rect.width;
+  const height = rect.height;
   if (!width || !height) return;
-  const offsetX = canvasRect.left - hostRect.left;
-  const offsetY = canvasRect.top - hostRect.top;
-  const camDist = camera.position.distanceTo(controls && controls.target ? controls.target : camera.position);
+  // Name layer canvas ile birebir örtüşsün (parent offset farkı = kayma).
+  const wrapRect = host.parentElement ? host.parentElement.getBoundingClientRect() : rect;
+  host.style.left = (rect.left - wrapRect.left) + "px";
+  host.style.top = (rect.top - wrapRect.top) + "px";
+  host.style.width = width + "px";
+  host.style.height = height + "px";
   trackedLabels.forEach((item) => {
     const group = item.object3d;
     const el = item.element;
     if (!group || !el) return;
-    const avatar = group.userData && group.userData.avatar;
-    if (avatar && avatar.head && avatar.head.parent) {
-      avatar.head.getWorldPosition(labelPoint);
-      labelPoint.y += LABEL_ABOVE_HEAD;
-    } else {
-      labelPoint.copy(group.position).add(HEAD_LIFT);
-      if (group.parent) group.parent.localToWorld(labelPoint);
-    }
+    // Tek yöntem: karakter grubu dünya pozisyonu + sabit kafa ofseti (2.15).
+    group.getWorldPosition(labelPoint);
+    labelPoint.y += 2.15;
     labelPoint.project(camera);
     const bubble = el.querySelector(".avatar-bubble");
     const detached = item.object3d !== founder && !isInScene(item.object3d);
-    // Kamera arkasında (NDC z > 1) veya sahneden kopuk etiketleri gizle.
-    if (detached || labelPoint.z > 1 || labelPoint.z < -1 || (group === founder && (camMode === "first" || camMode === "monitor"))) {
-      el.style.visibility = "hidden";
-      if (bubble) bubble.style.visibility = "hidden";
+    if (detached || labelPoint.z > 1 || (group === founder && (camMode === "first" || camMode === "monitor"))) {
+      el.style.display = "none";
+      if (bubble) bubble.style.display = "none";
       return;
     }
-    el.style.visibility = "visible";
-    if (bubble) bubble.style.visibility = "visible";
-    const x = Math.round(offsetX + (labelPoint.x * 0.5 + 0.5) * width);
-    const y = Math.round(offsetY + (-labelPoint.y * 0.5 + 0.5) * height);
-    const scale = Math.max(0.88, Math.min(1.05, 9 / Math.max(5, camDist || 8)));
-    el.style.transform = "translate3d(" + x + "px, " + y + "px, 0) translate(-50%, -100%) scale(" + scale.toFixed(3) + ")";
+    el.style.display = "";
+    if (bubble) bubble.style.display = "";
+    const x = (labelPoint.x * 0.5 + 0.5) * width;
+    const y = (-labelPoint.y * 0.5 + 0.5) * height;
+    el.style.transform = "translate3d(" + x + "px, " + y + "px, 0) translate(-50%, -100%)";
   });
 }
 

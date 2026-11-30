@@ -71,6 +71,20 @@
     return channelOf(button) ? button : null;
   }
 
+  // Sürükle-bırak sırasında tıklama/sağ tık menüsü sürüklemeyi bozmasın.
+  let dragGuardUntil = 0;
+  pane.addEventListener("dragstart", (event) => {
+    const row = event.target && event.target.closest && event.target.closest(".community-channel, .channel-category-head");
+    if (!row) return;
+    dragGuardUntil = Date.now() + 500;
+  }, true);
+  pane.addEventListener("click", (event) => {
+    if (Date.now() < dragGuardUntil) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  }, true);
+
   async function api(path, options) {
     const response = await fetch(path, {
       method: options.method,

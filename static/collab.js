@@ -2438,6 +2438,13 @@
     paintUnread();
   }
 
+  // Kayıtlı kanal sırasını uygula (topluluk listesi yeniden boyandığında communities.renderChannels kullanır).
+  window.bcdApplyChannelOrder = function bcdApplyChannelOrder() {
+    if (window.bcdCommunities && typeof window.bcdCommunities.renderChannels === "function") {
+      try { window.bcdCommunities.renderChannels(); } catch (_) { /* yok */ }
+    }
+  };
+
   // Sabit (HTML'deki) varsayılan kanallar: adları katalogdan gelir, silinmişse gizlenir.
   const DEFAULT_NAV = { genel: "nav-genel", projeler: "nav-projeler", room: "nav-office" };
 
