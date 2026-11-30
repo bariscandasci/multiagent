@@ -855,12 +855,21 @@ function createWindow(options) {
     shell.openExternal(url);
     return { action: "deny" };
   });
-  // Ana pencerede Steam OpenID / harici OAuth sayfasına gitmeyi engelle (siyah boş ekran).
+  // Ana pencerede Steam OpenID / harici OAuth / rastgele siteye gitmeyi engelle.
+  // (Form Enter veya iframe frame-bust uygulamanın kendisini "kapatıyormuş" gibi gösterir.)
   mainWindow.webContents.on("will-navigate", (event, url) => {
     try {
       const next = new URL(String(url || ""));
       const host = next.hostname.replace(/^www\./, "");
       if (host === "steamcommunity.com" || host.endsWith(".steampowered.com")) {
+        event.preventDefault();
+        shell.openExternal(next.href);
+        return;
+      }
+      const current = String(mainWindow.webContents.getURL() || "");
+      if (!current || current === "about:blank") return;
+      const cur = new URL(current);
+      if (next.origin !== cur.origin) {
         event.preventDefault();
         shell.openExternal(next.href);
       }
