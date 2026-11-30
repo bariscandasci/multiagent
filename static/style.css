@@ -194,11 +194,23 @@ body.hide-friend-request-count #friend-incoming-box .side-kicker::after { conten
 .user-status { font-size: 0.7rem; color: var(--text-soft); }
 #room-mic, #dock-deafen, #profile-open { width: 32px; height: 32px; border-radius: 8px; background: transparent; }
 .roster-badge {
-  position: relative; margin-left: 2px; flex: none; width: 18px; height: 18px; display: inline-grid; place-items: center;
-  color: var(--text-soft); opacity: 0.95;
+  position: relative; margin-left: 2px; flex: none; width: 20px; height: 20px; display: inline-grid; place-items: center;
+  color: var(--text-soft); opacity: 0.95; border-radius: 5px;
 }
 .roster-badge svg { width: 14px; height: 14px; fill: none; stroke: currentColor; display: block; }
 .roster-badge.is-muted { color: var(--danger-text); }
+.roster-badge.is-control {
+  cursor: pointer; outline: none;
+  transition: background 120ms ease, color 120ms ease, transform 100ms ease;
+}
+.roster-badge.is-control:hover {
+  background: rgba(255,255,255,0.1); color: #fff;
+}
+.roster-badge.is-control:focus-visible {
+  box-shadow: 0 0 0 2px rgba(88,101,242,0.55);
+}
+.roster-badge.is-control:active { transform: scale(0.92); }
+.roster-badge.is-control.is-muted:hover { color: #ff6b6e; background: rgba(242,63,67,0.14); }
 .voice-roster li > .member-body + .roster-badge { margin-left: auto; }
 .voice-roster li { padding-left: 1.4rem; }
 /* Canlı ses durumu: kapalıyken kırmızı off ikon, konuşurken tema renginde parlama. */

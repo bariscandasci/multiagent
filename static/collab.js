@@ -1239,6 +1239,24 @@
       mic.className = "roster-badge roster-mic" + (micOff ? " is-muted" : "");
       const ear = stateIcon(Boolean(devices.deaf), "ear", "Kulaklık Açık", "Kulaklık Sağırlaştırılmış");
       ear.className = "roster-badge roster-ear" + (devices.deaf ? " is-muted" : "");
+      if (extras && extras.self) {
+        mic.classList.add("is-control");
+        ear.classList.add("is-control");
+        mic.setAttribute("role", "button");
+        ear.setAttribute("role", "button");
+        mic.tabIndex = 0;
+        ear.tabIndex = 0;
+        mic.title = micOff ? "Mikrofonu aç" : "Mikrofonu kapat";
+        ear.title = devices.deaf ? "Kulaklığı aç" : "Kulaklığı kapat";
+        mic.addEventListener("click", (event) => { event.preventDefault(); event.stopPropagation(); toggleMic(event); });
+        ear.addEventListener("click", (event) => { event.preventDefault(); event.stopPropagation(); toggleDeafen(event); });
+        mic.addEventListener("keydown", (event) => {
+          if (event.key === "Enter" || event.key === " ") { event.preventDefault(); toggleMic(event); }
+        });
+        ear.addEventListener("keydown", (event) => {
+          if (event.key === "Enter" || event.key === " ") { event.preventDefault(); toggleDeafen(event); }
+        });
+      }
       item.append(mic, ear);
     }
     if (extras && extras.sharing) {
@@ -1268,11 +1286,13 @@
   let micMuted = false;
 
   function localMuted() {
-    return Boolean(voiceOn && micMuted);
+    // Kulaklık kapalıysa mikrofon da susturulmuş sayılır (Discord mantığı).
+    return Boolean(voiceOn && (micMuted || deaf));
   }
 
   function applyMicState() {
-    if (localStream) localStream.getAudioTracks().forEach((track) => { track.enabled = !micMuted; });
+    const live = !(micMuted || deaf);
+    if (localStream) localStream.getAudioTracks().forEach((track) => { track.enabled = live; });
   }
 
   // ---- Katılımcı başına ses seviyesi (%0-200) ve yerel susturma ----
@@ -1801,7 +1821,7 @@
       const row = personRow(
         person.name, roleMark, false, { muted: person.muted, deaf: person.deaf },
         person.avatar, person.style, person.userId || person.username, person.activity,
-        { sharing: Boolean(person.sharing) }
+        { sharing: Boolean(person.sharing), self: Boolean(person.self) }
       );
       row.classList.toggle("is-speaking", person.speaking);
       if (list.dataset.seen && !before.has(person.key)) row.classList.add("is-enter");
@@ -4215,10 +4235,19 @@
     }
   }
 
-  // Mikrofon butonu yalnız mikrofonu açar / kapatır. Sesli kanalda değilken tercih saklanır ve
-  // katılınca uygulanır; kanal değiştirmez (eskiden burada "Genel" sesli kanalına katılınıyordu).
+  // Mikrofon butonu yalnız mikrofonu açar / kapatır. Kulaklık kapalıyken mic'e basmak
+  // kulaklığı da açar (aksi halde duyulmayan bir "açık mic" durumu kalır).
   async function toggleMic(event) {
     if (event && event.stopPropagation) event.stopPropagation();
+    if (deaf) {
+      deaf = false;
+      micMuted = false;
+      playToggleTone(false);
+      applyDeafState();
+      applyMicState();
+      paintDevices();
+      return;
+    }
     if (!localStream) {
       micMuted = !micMuted;
       playToggleTone(micMuted);
@@ -4255,8 +4284,8 @@
   }
 
   function paintDevices() {
-    // Butonlar ses kanalı dışında da tercihi gösterir (katılınca bu durumla başlanır).
-    const shownMute = micMuted;
+    // Kulaklık kapalıysa mic butonu da kapalı görünür.
+    const shownMute = micMuted || deaf;
     ["room-mic", "meet-mic", "stage-mic"].forEach((id) => paintAudio(document.getElementById(id), shownMute, "Mikrofon Açık", "Mikrofon Kapalı", "mic"));
     ["dock-deafen", "meet-deafen", "stage-deafen"].forEach((id) => paintAudio(document.getElementById(id), deaf, "Kulaklık Açık", "Kulaklık Kapalı", "ear"));
     const chipMic = document.getElementById("chip-mic");
@@ -4272,8 +4301,11 @@
   function toggleDeafen(event) {
     if (event && event.stopPropagation) event.stopPropagation();
     deaf = !deaf;
+    // Kulaklık kapanınca mikrofon da kapanır; açılınca mic tercihi korunur (kapalı kalabilir).
+    if (deaf) micMuted = true;
     playToggleTone(deaf);
     applyDeafState();
+    applyMicState();
     paintDevices();
   }
 
