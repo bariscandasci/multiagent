@@ -429,8 +429,7 @@ def list_professors(
     offset: int = 0,
 ) -> dict:
     ensure_seed()
-    detail = get_university(slug)
-    uni = detail["university"]
+    uni_id = university_id_for_slug(slug if slug not in ("karabuk", "kbü", "kbu") else KBU_SLUG)
     needle = str(q or "").strip().casefold()
     dept = str(department_id or "").strip()
     try:
@@ -442,45 +441,36 @@ def list_professors(
     except (TypeError, ValueError):
         off = 0
 
-    def _enrich(conn, rows: list[dict], pg: bool) -> list[dict]:
+    def _finalize(conn, rows: list[dict], pg: bool, uni_row: dict) -> dict:
+        ids = [r["id"] for r in rows]
+        mat_map: dict[str, dict[str, int]] = {pid: {"not": 0, "cikmis": 0, "slayt": 0, "total": 0} for pid in ids}
+        if ids:
+            if pg:
+                mats = conn.execute(
+                    "select professor_id, material_type, count(*) as c from academic_materials "
+                    "where professor_id = any(%s) group by professor_id, material_type",
+                    (ids,),
+                ).fetchall()
+            else:
+                placeholders = ",".join("?" * len(ids))
+                mats = conn.execute(
+                    f"SELECT professor_id, material_type, COUNT(*) AS c FROM academic_materials "
+                    f"WHERE professor_id IN ({placeholders}) GROUP BY professor_id, material_type",
+                    ids,
+                ).fetchall()
+            for m in mats:
+                pid = str(m["professor_id"] if pg or isinstance(m, dict) else m[0])
+                key = str(m["material_type"] if pg or isinstance(m, dict) else m[1])
+                val = int(m["c"] if pg or isinstance(m, dict) else m[2])
+                bucket = mat_map.setdefault(pid, {"not": 0, "cikmis": 0, "slayt": 0, "total": 0})
+                if key in bucket:
+                    bucket[key] = val
+                bucket["total"] += val
+
         out = []
         for row in rows:
             item = dict(row)
-            pid = item["id"]
-            if pg:
-                mats = conn.execute(
-                    "select material_type, count(*) as c from academic_materials "
-                    "where professor_id = %s group by material_type",
-                    (pid,),
-                ).fetchall()
-                dep = conn.execute(
-                    "select faculty_name, department_name from university_departments where id = %s",
-                    (item["department_id"],),
-                ).fetchone()
-            else:
-                mats = conn.execute(
-                    "SELECT material_type, COUNT(*) AS c FROM academic_materials "
-                    "WHERE professor_id = ? GROUP BY material_type",
-                    (pid,),
-                ).fetchall()
-                dep = conn.execute(
-                    "SELECT faculty_name, department_name FROM university_departments WHERE id = ?",
-                    (item["department_id"],),
-                ).fetchone()
-            counts = {"not": 0, "cikmis": 0, "slayt": 0, "total": 0}
-            for m in mats:
-                key = str(m["material_type"] if pg or isinstance(m, dict) else m[0])
-                val = int(m["c"] if pg or isinstance(m, dict) else m[1])
-                if key in counts:
-                    counts[key] = val
-                counts["total"] += val
-            item["material_counts"] = counts
-            if dep:
-                item["faculty_name"] = dep["faculty_name"] if pg or isinstance(dep, dict) else dep[0]
-                item["department_name"] = dep["department_name"] if pg or isinstance(dep, dict) else dep[1]
-            else:
-                item["faculty_name"] = ""
-                item["department_name"] = ""
+            item["material_counts"] = mat_map.get(item["id"], {"not": 0, "cikmis": 0, "slayt": 0, "total": 0})
             if needle:
                 blob = " ".join([
                     item.get("full_name") or "",
@@ -491,62 +481,57 @@ def list_professors(
                 if needle not in blob:
                     continue
             out.append(item)
-        return out
+        total = len(out)
+        return {
+            "professors": out[off : off + lim],
+            "total": total,
+            "limit": lim,
+            "offset": off,
+            "university": uni_row,
+        }
 
     pool = _use_pg()
     if pool is not None:
         with pool.connection() as conn:
+            uni = conn.execute("select * from universities where id = %s", (uni_id,)).fetchone()
+            if not uni:
+                raise UniversityError(404, "Üniversite bulunamadı.")
             if dept:
                 rows = [dict(r) for r in conn.execute(
-                    "select p.* from university_professors p "
+                    "select p.*, d.faculty_name, d.department_name from university_professors p "
                     "join university_departments d on d.id = p.department_id "
                     "where d.university_id = %s and p.department_id = %s "
                     "order by p.full_name",
-                    (uni["id"], dept),
+                    (uni_id, dept),
                 ).fetchall()]
             else:
                 rows = [dict(r) for r in conn.execute(
-                    "select p.* from university_professors p "
+                    "select p.*, d.faculty_name, d.department_name from university_professors p "
                     "join university_departments d on d.id = p.department_id "
                     "where d.university_id = %s order by p.full_name",
-                    (uni["id"],),
+                    (uni_id,),
                 ).fetchall()]
-            enriched = _enrich(conn, rows, True)
-            total = len(enriched)
-            page = enriched[off : off + lim]
-            return {
-                "professors": page,
-                "total": total,
-                "limit": lim,
-                "offset": off,
-                "university": uni,
-            }
+            return _finalize(conn, rows, True, dict(uni))
     with _sqlite() as conn:
+        uni = conn.execute("SELECT * FROM universities WHERE id = ?", (uni_id,)).fetchone()
+        if not uni:
+            raise UniversityError(404, "Üniversite bulunamadı.")
         if dept:
             rows = [dict(r) for r in conn.execute(
-                "SELECT p.* FROM university_professors p "
+                "SELECT p.*, d.faculty_name, d.department_name FROM university_professors p "
                 "JOIN university_departments d ON d.id = p.department_id "
                 "WHERE d.university_id = ? AND p.department_id = ? "
                 "ORDER BY p.full_name",
-                (uni["id"], dept),
+                (uni_id, dept),
             ).fetchall()]
         else:
             rows = [dict(r) for r in conn.execute(
-                "SELECT p.* FROM university_professors p "
+                "SELECT p.*, d.faculty_name, d.department_name FROM university_professors p "
                 "JOIN university_departments d ON d.id = p.department_id "
                 "WHERE d.university_id = ? ORDER BY p.full_name",
-                (uni["id"],),
+                (uni_id,),
             ).fetchall()]
-        enriched = _enrich(conn, rows, False)
-        total = len(enriched)
-        page = enriched[off : off + lim]
-        return {
-            "professors": page,
-            "total": total,
-            "limit": lim,
-            "offset": off,
-            "university": uni,
-        }
+        return _finalize(conn, rows, False, dict(uni))
 
 
 def list_materials(professor_id: str, material_type: str = "") -> dict:
@@ -841,6 +826,162 @@ def upsert_professor(
             (pid, department_id, title_s, name, photo, mail, profile),
         )
         return pid
+
+
+def dedupe_professors_by_name(university_id: str) -> int:
+    """Aynı ad-soyadı birden fazla bölümde tutma; 'Akademik Personel' kopyalarını sil."""
+    from scripts.scrape_kbu import is_junk_department
+
+    removed = 0
+    pool = _use_pg()
+
+    def _score(dept_name: str, photo: str, email: str) -> int:
+        return (0 if is_junk_department(dept_name) else 4) + (1 if photo else 0) + (1 if email else 0)
+
+    if pool is not None:
+        with pool.connection() as conn:
+            rows = [dict(r) for r in conn.execute(
+                "select p.id, p.full_name, p.photo_url, p.email, p.department_id, d.department_name "
+                "from university_professors p "
+                "join university_departments d on d.id = p.department_id "
+                "where d.university_id = %s",
+                (university_id,),
+            ).fetchall()]
+            groups: dict[str, list[dict]] = {}
+            for row in rows:
+                key = " ".join(str(row.get("full_name") or "").split()).casefold()
+                if not key:
+                    continue
+                groups.setdefault(key, []).append(row)
+            for items in groups.values():
+                if len(items) < 2:
+                    # Tek kayıt junk bölümdeyse yine de junk dept temizliği sonra halleder.
+                    continue
+                ranked = sorted(
+                    items,
+                    key=lambda r: _score(r.get("department_name") or "", r.get("photo_url") or "", r.get("email") or ""),
+                    reverse=True,
+                )
+                keep = ranked[0]
+                for loser in ranked[1:]:
+                    mats = conn.execute(
+                        "select 1 from academic_materials where professor_id = %s limit 1",
+                        (loser["id"],),
+                    ).fetchone()
+                    if mats:
+                        # Materyali keep'e taşı.
+                        conn.execute(
+                            "update academic_materials set professor_id = %s where professor_id = %s",
+                            (keep["id"], loser["id"]),
+                        )
+                    conn.execute("delete from university_professors where id = %s", (loser["id"],))
+                    removed += 1
+        return removed
+
+    with _sqlite() as conn:
+        rows = [dict(r) for r in conn.execute(
+            "SELECT p.id, p.full_name, p.photo_url, p.email, p.department_id, d.department_name "
+            "FROM university_professors p "
+            "JOIN university_departments d ON d.id = p.department_id "
+            "WHERE d.university_id = ?",
+            (university_id,),
+        ).fetchall()]
+        groups = {}
+        for row in rows:
+            key = " ".join(str(row.get("full_name") or "").split()).casefold()
+            if not key:
+                continue
+            groups.setdefault(key, []).append(row)
+        for items in groups.values():
+            if len(items) < 2:
+                continue
+            ranked = sorted(
+                items,
+                key=lambda r: _score(r.get("department_name") or "", r.get("photo_url") or "", r.get("email") or ""),
+                reverse=True,
+            )
+            keep = ranked[0]
+            for loser in ranked[1:]:
+                mats = conn.execute(
+                    "SELECT 1 FROM academic_materials WHERE professor_id = ? LIMIT 1",
+                    (loser["id"],),
+                ).fetchone()
+                if mats:
+                    conn.execute(
+                        "UPDATE academic_materials SET professor_id = ? WHERE professor_id = ?",
+                        (keep["id"], loser["id"]),
+                    )
+                conn.execute("DELETE FROM university_professors WHERE id = ?", (loser["id"],))
+                removed += 1
+        conn.commit()
+    return removed
+
+
+def purge_junk_departments(university_id: str) -> int:
+    """Akademik Personel vb. sahte bölümleri (boşsa) siler."""
+    from scripts.scrape_kbu import is_junk_department
+
+    removed = 0
+    pool = _use_pg()
+    if pool is not None:
+        with pool.connection() as conn:
+            deps = conn.execute(
+                "select id, department_name from university_departments where university_id = %s",
+                (university_id,),
+            ).fetchall()
+            for dep in deps:
+                if not is_junk_department(dep["department_name"] or ""):
+                    continue
+                # Junk bölümdeki hocaları sil (materyalli değilse).
+                rows = conn.execute(
+                    "select id from university_professors where department_id = %s",
+                    (dep["id"],),
+                ).fetchall()
+                for row in rows:
+                    mats = conn.execute(
+                        "select 1 from academic_materials where professor_id = %s limit 1",
+                        (row["id"],),
+                    ).fetchone()
+                    if mats:
+                        continue
+                    conn.execute("delete from university_professors where id = %s", (row["id"],))
+                left = conn.execute(
+                    "select 1 from university_professors where department_id = %s limit 1",
+                    (dep["id"],),
+                ).fetchone()
+                if not left:
+                    conn.execute("delete from university_departments where id = %s", (dep["id"],))
+                    removed += 1
+        return removed
+    with _sqlite() as conn:
+        deps = conn.execute(
+            "SELECT id, department_name FROM university_departments WHERE university_id = ?",
+            (university_id,),
+        ).fetchall()
+        for dep in deps:
+            if not is_junk_department(dep["department_name"] or ""):
+                continue
+            rows = conn.execute(
+                "SELECT id FROM university_professors WHERE department_id = ?",
+                (dep["id"],),
+            ).fetchall()
+            for row in rows:
+                mats = conn.execute(
+                    "SELECT 1 FROM academic_materials WHERE professor_id = ? LIMIT 1",
+                    (row["id"],),
+                ).fetchone()
+                if mats:
+                    continue
+                conn.execute("DELETE FROM university_professors WHERE id = ?", (row["id"],))
+            left = conn.execute(
+                "SELECT 1 FROM university_professors WHERE department_id = ? LIMIT 1",
+                (dep["id"],),
+            ).fetchone()
+            if not left:
+                conn.execute("DELETE FROM university_departments WHERE id = ?", (dep["id"],))
+                removed += 1
+        conn.commit()
+    return removed
 
 
 def purge_placeholder_professors(university_id: str, names: set[str] | list[str]) -> int:

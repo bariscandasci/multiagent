@@ -80,10 +80,17 @@ STAFF_HINTS = (
     "kadromuz", "personel",
 )
 SKIP_DEPT_LABELS = (
-    "bölümler", "bölüm", "fakültemiz", "anasayfa", "ana sayfa", "duyuru",
+    "bölümler", "fakültemiz", "anasayfa", "ana sayfa", "duyuru",
     "haber", "iletişim", "öz değerlendirme", "akademik takvim", "personel daire",
-    "idari personel", "emekli",
+    "idari personel", "emekli", "akademik personel", "akademik kadro", "kadromuz",
+    "devamı", "danışma kurulu", "daha fazla bilgi", "mevzuat", "formlar",
 )
+
+JUNK_DEPARTMENT_EXACT = {
+    "akademik personel", "akademik", "personel", "idari personel", "devamı",
+    "anasayfa", "ana sayfa", "laboratuvarlar", "fakülte danışma kurulu",
+    "daha fazla bilgi", "araştırma merkezleri", "bölümler", "fakültemiz",
+}
 
 ProgressCb = Callable[[dict[str, Any]], None]
 
@@ -283,11 +290,31 @@ def _extract_professors(html: str, base_url: str) -> list[dict[str, Any]]:
     return found
 
 
+def is_junk_department(name: str) -> bool:
+    raw = _norm_space(name)
+    t = raw.casefold()
+    if not t:
+        return True
+    if t in JUNK_DEPARTMENT_EXACT:
+        return True
+    if t.endswith("(genel)"):
+        return True
+    if any(skip in t for skip in SKIP_DEPT_LABELS):
+        # Gerçek bölüm adlarında geçen kelimeleri koru (ör. "Bilgisayar Mühendisliği").
+        if any(k in t for k in ("mühendisliği", "mühendisligi", "öğretmenliği", "hemşirelik", "işletme", "iktisat")):
+            if "akademik personel" not in t and t not in JUNK_DEPARTMENT_EXACT:
+                return False
+        return True
+    if len(raw) > 80:
+        return True
+    return False
+
+
 def _looks_like_unit_label(label: str) -> bool:
     t = label.casefold()
     if not t or len(t) < 4 or len(t) > 90:
         return False
-    if any(skip in t for skip in SKIP_DEPT_LABELS):
+    if is_junk_department(label):
         return False
     keys = (
         "fakülte", "yüksekokul", "meslek", "myo", "enstitü", "konservatuvar",
@@ -298,6 +325,68 @@ def _looks_like_unit_label(label: str) -> bool:
         "ilahiyat", "mimarlık", "iletişim", "spor", "havacılık", "diş", "tıp",
     )
     return any(k in t for k in keys)
+
+
+def _name_key(value: str) -> str:
+    return _norm_space(value).casefold()
+
+
+def dedupe_payload(payload: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Aynı hocayı tek bölüme indirger; 'Akademik Personel' kopyalarını eker."""
+    best: dict[str, dict[str, Any]] = {}
+    for item in payload:
+        faculty = _norm_space(item.get("faculty") or "Diğer")
+        department = _norm_space(item.get("department") or "")
+        if is_junk_department(department):
+            continue
+        for person in item.get("professors") or []:
+            name = _norm_space(person.get("full_name") or "")
+            if not name or name in PLACEHOLDER_NAMES:
+                continue
+            key = _name_key(name)
+            candidate = {
+                "faculty": faculty,
+                "department": department,
+                "source_url": item.get("source_url") or "",
+                "person": {
+                    "title": person.get("title") or "",
+                    "full_name": name,
+                    "photo_url": person.get("photo_url") or "",
+                    "email": person.get("email") or "",
+                    "profile_url": person.get("profile_url") or "",
+                },
+            }
+            prev = best.get(key)
+            if not prev:
+                best[key] = candidate
+                continue
+            # Gerçek bölüm > junk; foto/email dolu olanı tercih et.
+            prev_junk = is_junk_department(prev["department"])
+            cur_junk = is_junk_department(department)
+            prev_score = (0 if prev_junk else 2) + (1 if prev["person"].get("photo_url") else 0) + (1 if prev["person"].get("email") else 0)
+            cur_score = (0 if cur_junk else 2) + (1 if candidate["person"].get("photo_url") else 0) + (1 if candidate["person"].get("email") else 0)
+            if cur_score > prev_score:
+                best[key] = candidate
+            elif cur_score == prev_score:
+                # Alanları birleştir.
+                for field in ("photo_url", "email", "profile_url", "title"):
+                    if not prev["person"].get(field) and candidate["person"].get(field):
+                        prev["person"][field] = candidate["person"][field]
+
+    grouped: dict[tuple[str, str], dict[str, Any]] = {}
+    for item in best.values():
+        gkey = (item["faculty"], item["department"])
+        bucket = grouped.get(gkey)
+        if not bucket:
+            bucket = {
+                "faculty": item["faculty"],
+                "department": item["department"],
+                "source_url": item["source_url"],
+                "professors": [],
+            }
+            grouped[gkey] = bucket
+        bucket["professors"].append(item["person"])
+    return list(grouped.values())
 
 
 async def discover_faculties(fetcher: AsyncFetcher) -> list[dict[str, str]]:
@@ -580,10 +669,13 @@ def _run_asyncio(coro):
 def apply_payload(uni_id: str, payload: list[dict], *, progress: ProgressCb | None = None) -> dict:
     from tools import universities as store
 
+    clean = dedupe_payload(list(payload or []))
     departments = 0
     professors = 0
     kept_ids: set[str] = set()
-    for item in payload:
+    for item in clean:
+        if is_junk_department(item.get("department") or ""):
+            continue
         dep_id = store.upsert_department(
             uni_id,
             item.get("faculty") or "Diğer",
@@ -608,12 +700,16 @@ def apply_payload(uni_id: str, payload: list[dict], *, progress: ProgressCb | No
         if progress:
             progress({"departments": departments, "professors": professors, "message": "Veritabanına yazılıyor…"})
     removed = store.purge_placeholder_professors(uni_id, PLACEHOLDER_NAMES)
+    dupes = store.dedupe_professors_by_name(uni_id)
     stale = store.purge_professors_not_in(uni_id, kept_ids) if kept_ids and professors >= 80 else 0
+    junk_deps = store.purge_junk_departments(uni_id)
     return {
         "departments": departments,
         "professors": professors,
         "removed_placeholders": removed,
+        "removed_duplicates": dupes,
         "removed_stale": stale,
+        "removed_junk_departments": junk_deps,
     }
 
 
@@ -663,77 +759,96 @@ def scrape_and_apply(*, fallback_only: bool = False, progress: ProgressCb | None
         )
         return {"ok": True, "university": KBU_SLUG, "source": "seed", "warnings": [], "faculties": faculties, **stats}
 
-    warnings: list[str] = []
-    source = "live"
-    seed = load_seed_payload()
+    import os
 
-    # 1) Seed önce — Railway gibi canlı taramanın engellendiği ortamda katalog boş kalmasın.
+    warnings: list[str] = []
+    source = "cleanup"
+    seed = load_seed_payload()
+    force_live = str(os.environ.get("KBU_FORCE_LIVE", "")).strip().casefold() in {"1", "true", "yes"}
+    payload: list[dict[str, Any]] = []
+    stats: dict[str, Any] = {
+        "departments": 0,
+        "professors": 0,
+        "removed_placeholders": 0,
+        "removed_duplicates": 0,
+        "removed_stale": 0,
+        "removed_junk_departments": 0,
+    }
+
     from tools import universities as store_mod
 
-    needs_seed = False
+    current_profs = 0
     try:
-        needs_seed = bool(store_mod.is_placeholder_catalog(uni_id))
-        if not needs_seed:
-            # get_university çağırma (ensure/sync döngüsü olmasın); doğrudan say.
+        pool = store_mod._use_pg()
+        if pool is not None:
+            with pool.connection() as conn:
+                current_profs = int(store_mod._counts_for(conn, uni_id, True).get("professors") or 0)
+        else:
+            with store_mod._sqlite() as conn:
+                current_profs = int(store_mod._counts_for(conn, uni_id, False).get("professors") or 0)
+    except Exception:
+        current_profs = 0
+
+    needs_seed = bool(store_mod.is_placeholder_catalog(uni_id)) or current_profs < 50
+
+    try:
+        if needs_seed:
+            if seed:
+                on_progress({"message": "KBÜ kadrosu yükleniyor (seed)…", "departments": 0, "professors": 0})
+                payload = seed
+                source = "seed"
+                stats = apply_payload(uni_id, payload, progress=on_progress)
+                warnings.append("Kayıtlı KBÜ seed kadrosu uygulandı (tekrarlar ayıklandı).")
+            else:
+                force_live = True
+
+        if force_live:
+            on_progress({"message": "Canlı KBÜ taraması…", "departments": 0, "professors": 0})
+            try:
+                live_payload, live_warnings = _run_asyncio(scrape_catalog(on_progress))
+                warnings.extend(live_warnings or [])
+            except Exception as exc:
+                warnings.append(f"Canlı tarama hatası: {exc}")
+                live_payload = []
+            if live_payload:
+                payload = live_payload
+                source = "live"
+                stats = apply_payload(uni_id, payload, progress=on_progress)
+            elif needs_seed and not seed:
+                err = "Canlı tarama sonuç vermedi ve seed bulunamadı."
+                _set_sync(status="error", message=err, error=err, finished_at=time.time(), warnings=warnings)
+                raise RuntimeError(err)
+        elif not needs_seed:
+            # Dolu katalog: sadece tekrar / junk temizliği (saniyeler).
+            on_progress({"message": "Tekrarlar ayıklanıyor…", "departments": 0, "professors": current_profs})
+            removed_dupes = store_mod.dedupe_professors_by_name(uni_id)
+            removed_junk = store_mod.purge_junk_departments(uni_id)
+            removed_ph = store_mod.purge_placeholder_professors(uni_id, PLACEHOLDER_NAMES)
+            stats = {
+                "departments": 0,
+                "professors": current_profs,
+                "removed_placeholders": removed_ph,
+                "removed_duplicates": removed_dupes,
+                "removed_stale": 0,
+                "removed_junk_departments": removed_junk,
+            }
+            source = "cleanup"
+            warnings.append("Mevcut kadroda tekrarlar ayıklandı.")
+
+        try:
             pool = store_mod._use_pg()
             if pool is not None:
                 with pool.connection() as conn:
-                    profs = store_mod._counts_for(conn, uni_id, True).get("professors") or 0
+                    counts = store_mod._counts_for(conn, uni_id, True)
             else:
                 with store_mod._sqlite() as conn:
-                    profs = store_mod._counts_for(conn, uni_id, False).get("professors") or 0
-            needs_seed = int(profs) < 50
-    except Exception:
-        needs_seed = True
+                    counts = store_mod._counts_for(conn, uni_id, False)
+            stats["departments"] = int(counts.get("departments") or stats.get("departments") or 0)
+            stats["professors"] = int(counts.get("professors") or stats.get("professors") or 0)
+        except Exception:
+            pass
 
-    if seed and needs_seed:
-        on_progress({"message": "Kayıtlı KBÜ kadrosu yükleniyor…", "departments": 0, "professors": 0})
-        seed_stats = apply_payload(uni_id, seed, progress=on_progress)
-        on_progress(
-            {
-                "message": "Seed yüklendi, canlı tarama deneniyor…",
-                "departments": seed_stats.get("departments") or 0,
-                "professors": seed_stats.get("professors") or 0,
-                "faculties": len({str(i.get("faculty") or "") for i in seed}),
-            }
-        )
-        source = "seed"
-        warnings.append("Kayıtlı KBÜ seed kadrosu uygulandı.")
-
-    # 2) Canlı tarama (başarısız olsa seed kalır).
-    live_payload: list[dict[str, Any]] = []
-    try:
-        live_payload, live_warnings = _run_asyncio(scrape_catalog(on_progress))
-        warnings.extend(live_warnings or [])
-    except Exception as exc:
-        warnings.append(f"Canlı tarama hatası: {exc}")
-        live_payload = []
-
-    payload = live_payload
-    if payload:
-        source = "live"
-    elif seed:
-        payload = seed
-        source = "seed"
-        if "Kayıtlı KBÜ seed kadrosu uygulandı." not in warnings:
-            warnings.append("Canlı tarama sonuç vermedi; kayıtlı KBÜ seed kadrosu yüklendi.")
-    else:
-        err = "Canlı tarama sonuç vermedi ve seed bulunamadı."
-        _set_sync(status="error", message=err, error=err, finished_at=time.time(), warnings=warnings)
-        raise RuntimeError(err)
-
-    try:
-        # Seed zaten yazıldıysa ve live boşsa tekrar yazmaya gerek yok.
-        if source == "seed" and needs_seed and not live_payload:
-            stats = {
-                "departments": len(payload),
-                "professors": sum(len(x.get("professors") or []) for x in payload),
-                "removed_placeholders": 0,
-                "removed_stale": 0,
-            }
-        else:
-            stats = apply_payload(uni_id, payload, progress=on_progress)
-        faculties = len({str(item.get("faculty") or "") for item in payload})
+        faculties = len({str(item.get("faculty") or "") for item in (payload or [])}) or 0
         result = {
             "ok": True,
             "university": KBU_SLUG,
@@ -745,9 +860,9 @@ def scrape_and_apply(*, fallback_only: bool = False, progress: ProgressCb | None
         _set_sync(
             status="done",
             faculties=faculties,
-            departments=stats["departments"],
-            professors=stats["professors"],
-            message="Tamamlandı" + (" (seed)" if source == "seed" else ""),
+            departments=stats.get("departments") or 0,
+            professors=stats.get("professors") or 0,
+            message="Tamamlandı" + (f" ({source})" if source else ""),
             warnings=warnings,
             source=source,
             finished_at=time.time(),
