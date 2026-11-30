@@ -182,8 +182,10 @@
     body.room-live .office-exit { display: inline-flex; }
     body.room-live .meet-bar .meet-exit { width: auto; padding: 0 0.85rem; background: var(--danger); font-size: 0.75rem; font-weight: 650; }
     body.room-live .meet-bar .meet-sit { width: auto; padding: 0 0.85rem; border-radius: 999px; font-size: 0.75rem; font-weight: 700; white-space: nowrap; }
-    #room-mic.is-live, #meet-mic.is-live, #dock-deafen.is-live, #meet-deafen.is-live, #voice-speaker.is-live { background: var(--success); color: #fff; }
-    #room-mic.is-muted, #meet-mic.is-muted, #dock-deafen.is-muted, #meet-deafen.is-muted, #voice-speaker.is-muted { background: var(--danger); color: #fff; }
+    #room-mic.is-live, #dock-deafen.is-live { background: transparent; color: #3ddc84; }
+    #room-mic.is-muted, #dock-deafen.is-muted { background: transparent; color: #f23f43; }
+    #meet-mic.is-live, #meet-deafen.is-live, #voice-speaker.is-live { background: var(--success); color: #fff; }
+    #meet-mic.is-muted, #meet-deafen.is-muted, #voice-speaker.is-muted { background: var(--danger); color: #fff; }
     .shell > * { min-height: 0; overflow: auto; }
     .glass { background: #17181e; border: 0; }
     .hidden { display: none !important; }
