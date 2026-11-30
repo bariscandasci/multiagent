@@ -1117,20 +1117,14 @@ class TableGames:
         if top and (top["r"] == card["r"] or card["r"] == 11):
             taken = list(floor) + [card]
             table["secret"]["taken"].setdefault(peer_id, []).extend(taken)
-            if len(visible_before) == 1:
-                if card["r"] == 11 and top["r"] != 11:
-                    # Vale ile tek kart alma: Vale pişti +20 (vale ile aynı vale alma da pişti)
-                    jack_pisti = True
-                    bonus = 20
-                elif card["r"] == top["r"]:
-                    pisti = True
-                    bonus = 20 if card["r"] == 11 else 10
-                else:
-                    bonus = 0
-                if bonus:
-                    table["secret"]["pisti"][peer_id] = table["secret"]["pisti"].get(peer_id, 0) + bonus
-                    table["log"].append("Pişti!" if bonus == 10 else "Vale Pişti!")
-                    table["public"]["last_capture"] = "jack_pisti" if bonus == 20 else "pisti"
+            if len(visible_before) == 1 and card["r"] == top["r"]:
+                # Pişti: yerde tek kart varken aynı değerde kart. Vale üstüne Vale = Vale Pişti (+20), diğerleri +10.
+                pisti = True
+                jack_pisti = card["r"] == 11
+                bonus = 20 if jack_pisti else 10
+                table["secret"]["pisti"][peer_id] = table["secret"]["pisti"].get(peer_id, 0) + bonus
+                table["log"].append("Vale Pişti!" if jack_pisti else "Pişti!")
+                table["public"]["last_capture"] = "jack_pisti" if jack_pisti else "pisti"
             table["public"]["floor"] = []
             captured = True
         else:
@@ -1164,8 +1158,8 @@ class TableGames:
 
         if captured:
             table["public"]["last_taker"] = peer_id
-        if not captured:
-            self._advance(table)
+        # Kart alınsa da alınmasa da sıra bir sonraki oyuncuya geçer.
+        self._advance(table)
         table["public"]["hand_counts"] = {seat["id"]: len(table["hands"].get(seat["id"], [])) for seat in self._filled(table)}
         table["public"]["stock_left"] = len(table["secret"]["stock"])
         table["updated_at"] = _now()

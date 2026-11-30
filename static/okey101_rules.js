@@ -26,9 +26,46 @@
 
   // Seri ise {score, start, end}. Okey 101'de "1" yalnız serinin başında kullanılır (1-2-3): 12-13-1 ve 13-1-2 geçersizdir.
   // wrap=true (klasik okey kuralı): konum 14 = 12-13-1'deki "1".
-  function runFit(group, okey, wrap) {
+  // Konuma duyarlı seri: taşların ıstakadaki sırası sayıları belirler ([Okey,2,3] -> 1; [Okey,1,2] ve [12,13,Okey] geçersiz).
+  function orderedRunFit(group, okey, wrap) {
+    const n = group.length;
+    const faces = group.map((tile) => face(tile, okey));
+    const first = faces.findIndex((f) => f);
+    if (first < 0) return null;
+    const color = faces[first].c;
+    if (faces.some((f) => f && f.c !== color)) return null;
+    const top = wrap ? 14 : 13;
+    const value = faces[first].v;
+    let best = null;
+    const anchors = [value];
+    if (wrap && value === 1) anchors.push(14);
+    anchors.forEach((anchor) => {
+      const start = anchor - first;
+      const end = start + n - 1;
+      if (start < 1 || end > top || (start === 1 && end === 14)) return;
+      for (let i = 0; i < n; i += 1) {
+        const f = faces[i];
+        if (!f) continue;
+        const pos = start + i;
+        if ((pos <= 13 ? pos : 1) !== f.v || (pos === 14 && !wrap)) return;
+      }
+      let score = 0;
+      for (let q = start; q <= end; q += 1) score += q <= 13 ? q : 1;
+      if (!best || score > best.score) best = { score, start, end };
+    });
+    return best;
+  }
+
+  function runFit(group, okey, wrap, ordered) {
     const n = group.length;
     if (n < 3 || n > 13) return null;
+    if (ordered) {
+      // Yükselen ya da alçalan dizilim (13-12-11) ikisi de geçerlidir.
+      const fwd = orderedRunFit(group, okey, wrap);
+      const back = orderedRunFit(group.slice().reverse(), okey, wrap);
+      if (fwd && back) return back.score > fwd.score ? back : fwd;
+      return fwd || back;
+    }
     const fixed = [];
     let wilds = 0;
     group.forEach((tile) => {
@@ -77,11 +114,13 @@
   }
 
   // {kind: "set"|"run"|"pair", score} ya da geçersizse null.
-  function classify(group, okey) {
+  function classify(group, okey, wrap, ordered) {
     if (group.length >= 3) {
+      // Hem set hem seri olabilen gruplarda (ör. 1 + 2 okey) yüksek puanlı yorum seçilir.
       const set = setFit(group, okey);
+      const run = runFit(group, okey, wrap, ordered);
+      if (set !== null && run && run.score > set) return { kind: "run", score: run.score };
       if (set !== null) return { kind: "set", score: set };
-      const run = runFit(group, okey);
       return run ? { kind: "run", score: run.score } : null;
     }
     return isPair(group, okey) ? { kind: "pair", score: 0 } : null;
@@ -113,7 +152,7 @@
     const melds = [];
     const pairs = [];
     rackBlocks(slots).forEach((block) => {
-      const info = classify(block.tiles, okey);
+      const info = classify(block.tiles, okey, false, true);
       if (!info) return;
       const entry = { start: block.start, end: block.end, ids: block.tiles.map((t) => t.id) };
       if (info.kind === "pair") pairs.push(entry);

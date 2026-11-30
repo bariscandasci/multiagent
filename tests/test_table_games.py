@@ -356,7 +356,46 @@ def test_pisti_capture_and_pisti_bonus():
     assert table["public"]["floor"] == []
 
 
-def test_pisti_jack_pisti_bonus():
+def test_pisti_jack_over_single_jack_is_jack_pisti_and_turn_advances():
+    games = reset_table_games(0.0)
+    kind = "pisti"
+    table = games.tables[kind]
+    table["phase"] = "play"
+    table["players"] = [
+        {"id": "h1", "name": "A", "bot": False, "avatar": ""},
+        {"id": "h2", "name": "B", "bot": False, "avatar": ""},
+        None,
+        None,
+    ]
+    table["turn"] = 0
+    table["hands"] = {"h1": [{"id": "SJ-0", "s": "S", "r": 11}, {"id": "H3-0", "s": "H", "r": 3}], "h2": [{"id": "H2-0", "s": "H", "r": 2}, {"id": "D8-0", "s": "D", "r": 8}]}
+    table["secret"] = {"stock": [], "taken": {"h1": [], "h2": []}, "pisti": {"h1": 0, "h2": 0}}
+    table["public"] = {"floor": [{"id": "HJ-0", "s": "H", "r": 11, "hidden": False}], "stock_left": 0,
+                       "hand_counts": {"h1": 2, "h2": 2}, "last_capture": ""}
+    table["scores"] = {"h1": 0, "h2": 0}
+    games.handle("h1", _peer("A"), {"action": "move", "table_id": kind, "card_id": "SJ-0"})
+    assert table["secret"]["pisti"]["h1"] == 20 and table["public"]["floor"] == []
+    assert games._current_player(table)["id"] == "h2"  # kart alındıktan sonra da sıra geçer
+
+
+def test_pisti_jack_over_other_single_card_captures_without_pisti_bonus():
+    games = reset_table_games(0.0)
+    kind = "pisti"
+    table = games.tables[kind]
+    table["phase"] = "play"
+    table["players"] = [{"id": "h1", "name": "A", "bot": False, "avatar": ""}, {"id": "h2", "name": "B", "bot": False, "avatar": ""}, None, None]
+    table["turn"] = 0
+    table["hands"] = {"h1": [{"id": "SJ-0", "s": "S", "r": 11}, {"id": "H3-0", "s": "H", "r": 3}], "h2": [{"id": "H2-0", "s": "H", "r": 2}, {"id": "D8-0", "s": "D", "r": 8}]}
+    table["secret"] = {"stock": [], "taken": {"h1": [], "h2": []}, "pisti": {"h1": 0, "h2": 0}}
+    table["public"] = {"floor": [{"id": "C4-0", "s": "C", "r": 4, "hidden": False}], "stock_left": 0,
+                       "hand_counts": {"h1": 2, "h2": 2}, "last_capture": ""}
+    table["scores"] = {"h1": 0, "h2": 0}
+    games.handle("h1", _peer("A"), {"action": "move", "table_id": kind, "card_id": "SJ-0"})
+    assert table["secret"]["pisti"]["h1"] == 0 and table["public"]["floor"] == []
+    assert len(table["secret"]["taken"]["h1"]) == 2
+
+
+def test_pisti_jack_over_non_jack_gives_no_bonus():
     games = reset_table_games(0.0)
     kind = "pisti"
     table = games.tables[kind]
@@ -378,7 +417,7 @@ def test_pisti_jack_pisti_bonus():
     }
     table["scores"] = {"h1": 0, "h2": 0}
     games.handle("h1", _peer("A"), {"action": "move", "table_id": kind, "card_id": "SJ-0"})
-    assert table["secret"]["pisti"]["h1"] == 20
+    assert table["secret"]["pisti"]["h1"] == 0  # Vale tek (Vale olmayan) kartı alır ama pişti sayılmaz
 
 
 def test_tavla_starting_layout():

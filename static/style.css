@@ -6184,3 +6184,53 @@ body.is-okey-hud .game-table-label, body.is-okey-rack3d .game-table-label, body.
 .okey-reveal-group .okey-tile { position: relative; transform: none; margin: 0; width: 34px; height: 46px; font-size: 18px; cursor: default; }
 .okey-reveal-close { position: absolute; top: 6px; right: 6px; width: 26px; height: 26px; border: 0; border-radius: 8px; background: transparent; color: var(--text-muted); font-size: 1.1rem; cursor: pointer; }
 .okey-reveal-close:hover { background: rgba(255, 255, 255, 0.10); color: var(--text-primary); }
+
+/* ---- Masaüstü istemcide 3D sahne, 36px'lik başlık çubuğunu hesaba katar: alttaki HUD kesilmesin ---- */
+body.is-desktop.room-live .iso-canvas { height: calc((100vh - 36px) / var(--app-zoom, 1) - 8px); min-height: 0; }
+body.is-desktop.room-live .iso-shell { max-height: calc((100vh - 36px) / var(--app-zoom, 1)); }
+
+/* ---- Pişti / Tavla alt kenar: yazı ve düğmeler görünür alanda, hizalı ---- */
+.t3d-actions { right: 1.25rem; bottom: 1.5rem; gap: 0.4rem; padding: 0.3rem; border-radius: 12px; background: rgba(17, 19, 24, 0.85); border: 1px solid rgba(255, 255, 255, 0.10); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.t3d-actions button { height: 34px; padding: 0 0.85rem; border-radius: 8px; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.10); color: var(--text-primary); font-weight: 650; }
+.t3d-actions button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.12); }
+.t3d-seat[data-rel="you"] { bottom: 1.5rem; left: 1.25rem; }
+.t3d-turn { display: none; } /* yerine üst-ortadaki "SIRA SENDE" rozeti */
+.t3d-seat { background: rgba(17, 19, 24, 0.85); border: 1px solid rgba(255, 255, 255, 0.10); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.t3d-info { background: rgba(17, 19, 24, 0.85); border: 1px solid rgba(255, 255, 255, 0.10); }
+
+/* ---- "SIRA SENDE" göstergesi: rozet + geri sayım çubuğu + çerçeve parlaması ---- */
+.turn-badge {
+  position: absolute; left: 50%; top: 0.9rem; transform: translateX(-50%); z-index: 88; pointer-events: none;
+  display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; justify-content: center; padding: 0.45rem 0.9rem 0.6rem; border-radius: 12px; overflow: hidden;
+  background: rgba(17, 19, 24, 0.92); border: 1px solid color-mix(in srgb, var(--bcd-accent) 60%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--bcd-accent) 35%, transparent), 0 10px 28px rgba(0, 0, 0, 0.4);
+  color: var(--text-primary); animation: turn-pop 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.turn-badge[hidden] { display: none; }
+.turn-badge strong { font-size: 0.82rem; font-weight: 800; letter-spacing: 0.1em; color: var(--bcd-accent); }
+.turn-badge span { font-size: 0.8rem; color: var(--text-secondary); }
+.turn-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255, 255, 255, 0.08); }
+.turn-bar[hidden] { display: none; }
+.turn-bar b { display: block; height: 100%; width: 100%; background: var(--bcd-accent); transition: width 0.25s linear; }
+.turn-bar.is-low b { background: var(--danger); }
+.turn-glow {
+  position: absolute; inset: 0; z-index: 60; pointer-events: none; border-radius: inherit;
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--bcd-accent) 55%, transparent), inset 0 -40px 60px -30px color-mix(in srgb, var(--bcd-accent) 45%, transparent);
+  animation: turn-glow 1.8s ease-in-out infinite;
+}
+.turn-glow[hidden] { display: none; }
+@keyframes turn-pop { from { opacity: 0; transform: translate(-50%, -8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+@keyframes turn-glow { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .turn-glow, .turn-badge { animation: none; } }
+/* Sıra bende: alt oyuncu kartı da tema renginde parlar */
+body.is-my-turn .t3d-seat.is-you, body.is-my-turn .o101-seat.is-you, body.is-my-turn .okey-self-meta {
+  box-shadow: 0 0 0 2px var(--bcd-accent), 0 0 18px color-mix(in srgb, var(--bcd-accent) 55%, transparent);
+}
+/* 101 3D modunda üstteki durum yazısı rozetle çakışmasın (ipucu rozetin içinde) */
+body.is-my-turn .o101.is-3d .o101-status { visibility: hidden; }
+/* Sıra başkasındayken: aktif oyuncunun kartında "Oynuyor..." */
+.t3d-seat.is-turn:not(.is-you) .okey-seat-meta::after,
+.o101-seat.is-turn:not(.is-you) .o101-seat-meta::after,
+.okey-seat.is-turn:not(.is-you) .okey-seat-meta::after { content: "Oynuyor…"; display: block; font-size: 0.68rem; font-weight: 700; color: var(--bcd-accent); }
+/* Pişti / Tavla: sıra bendeyken üst oyuncu kartı rozetin altına iner */
+body.is-my-turn .t3d-seat[data-rel="top"] { top: 4.3rem; }
