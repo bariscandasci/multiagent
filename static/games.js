@@ -837,7 +837,7 @@
     const seatKey = slotKey + ":" + String(state.you != null ? state.you : 0) + ":d" + deal + ":v25";
     if (typeof window.bcdSitAtGameTable === "function" && seatedForTable !== seatKey) {
       disableRackMode();
-      window.bcdSitAtGameTable(slotKey, state.you != null ? state.you : 0);
+      window.bcdSitAtGameTable(slotKey, typeof window.bcdChairFor === "function" ? window.bcdChairFor(state.kind, state.you != null ? state.you : 0) : (state.you != null ? state.you : 0));
       seatedForTable = seatKey;
     }
     if (!rackMode) enableRackMode();
@@ -1511,7 +1511,7 @@
     rackSlots = Array(RACK_SIZE).fill(null);
     hideJoinBar();
     const secs = Number(window.__bcdGameTimer) || setupTimer || 30;
-    send({ type: "game", action: "join", table_id: tableId, turn_seconds: secs });
+    send({ type: "game", action: "join", table_id: tableId, turn_seconds: secs, slot: activeSlot || offered || "" });
     send({ type: "game", action: "state", table_id: tableId });
     armTimer();
   }
@@ -1530,7 +1530,7 @@
     closeSetup();
     window.__bcdGameTimer = setupTimer;
     if (typeof window.bcdSitAtGameTable === "function") {
-      window.bcdSitAtGameTable(activeSlot || offered || "masa1", 0);
+      window.bcdSitAtGameTable(activeSlot || offered || "masa1", 0); // koltuk 0 = sandalye 0
     }
     if (typeof window.bcdSetGameTableLabel === "function") {
       window.bcdSetGameTableLabel(activeSlot || offered || "masa1", (offeredLabel || "Masa") + " · " + opt.label);
@@ -1544,6 +1544,7 @@
       table_id: tableId,
       turn_seconds: setupTimer,
       fill_bots: Boolean(setupFillBots.checked),
+      slot: activeSlot || offered || "",
     });
   }
 
@@ -1735,6 +1736,7 @@
     // Okey 101: kişiye özel durum static/okey101.js tam ekran masasına gider; eski 3D/HUD yolu işlemez.
     if (payload.state && is101Kind(payload.state.kind)) {
       states[payload.table_id] = payload.state;
+      if (typeof window.bcdOkeyPublicSync === "function") window.bcdOkeyPublicSync(payload.state);
       if (window.bcdOkey101) window.bcdOkey101.onState(payload.state);
       return;
     }

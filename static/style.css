@@ -6575,7 +6575,8 @@ body.is-my-turn .t3d-seat.is-you, body.is-my-turn .o101-seat.is-you, body.is-my-
   box-shadow: 0 0 0 2px var(--bcd-accent), 0 0 18px color-mix(in srgb, var(--bcd-accent) 55%, transparent);
 }
 /* 101 3D modunda üstteki durum yazısı rozetle çakışmasın (ipucu rozetin içinde) */
-body.is-my-turn .o101.is-3d .o101-status { visibility: hidden; }
+body.is-my-turn .o101.is-3d .o101-status { color: var(--bcd-accent); font-weight: 700; }
+body.is-okey101-open .turn-badge { display: none !important; }
 /* Sıra başkasındayken: aktif oyuncunun kartında "Oynuyor..." */
 .t3d-seat.is-turn:not(.is-you) .okey-seat-meta::after,
 .o101-seat.is-turn:not(.is-you) .o101-seat-meta::after,
