@@ -5514,6 +5514,11 @@ function wallWebFrame() {
     frame.title = "Duvar web yayını";
     frame.allow = "autoplay; fullscreen; picture-in-picture; encrypted-media";
     frame.setAttribute("allowfullscreen", "true");
+    // allow-top-navigation YOK: site üst pencereyi kaçırıp uygulamayı "kapatmasın".
+    frame.setAttribute(
+      "sandbox",
+      "allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-presentation",
+    );
     frame.referrerPolicy = "strict-origin-when-cross-origin";
     frame.style.cssText = "position:absolute;inset:0;width:100%;height:100%;border:0;background:#0c1428;z-index:1;";
     wallMount.appendChild(frame);
@@ -5546,6 +5551,10 @@ function pipWebFrame() {
     frame.title = "Web yayını";
     frame.allow = "autoplay; fullscreen; picture-in-picture; encrypted-media";
     frame.setAttribute("allowfullscreen", "true");
+    frame.setAttribute(
+      "sandbox",
+      "allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-presentation",
+    );
     frame.referrerPolicy = "strict-origin-when-cross-origin";
     frame.hidden = true;
     frame.style.cssText = "width:100%;height:100%;border:0;background:#0c1428;";

@@ -32,11 +32,15 @@
   function youtubeForm(placeholder, submitLabel) {
     const form = el("form", "share-pop-yt");
     form.dataset.shareAction = "youtube";
+    form.setAttribute("action", "#");
+    form.setAttribute("method", "dialog");
+    form.noValidate = true;
     const input = el("input");
-    input.type = "url";
+    input.type = "text";
     input.inputMode = "url";
     input.placeholder = placeholder;
     input.autocomplete = "off";
+    input.spellcheck = false;
     input.setAttribute("aria-label", "YouTube bağlantısı");
     const go = el("button", "share-pop-btn is-primary", submitLabel);
     go.type = "submit";
@@ -48,11 +52,15 @@
     const wrap = el("div", "share-pop-web");
     const form = el("form", "share-pop-yt");
     form.dataset.shareAction = "web";
+    form.setAttribute("action", "#");
+    form.setAttribute("method", "dialog");
+    form.noValidate = true;
     const input = el("input");
-    input.type = "url";
+    input.type = "text";
     input.inputMode = "url";
     input.placeholder = "https://...";
     input.autocomplete = "off";
+    input.spellcheck = false;
     input.setAttribute("aria-label", "Web adresi");
     const go = el("button", "share-pop-btn is-primary", "TV'de paylaş");
     go.type = "submit";
@@ -301,25 +309,36 @@
     paint();
   }
 
-  function onYoutube(event) {
-    event.preventDefault();
-    const form = event.target;
+  function playFromInput(form) {
+    if (!form) return false;
     const input = form.querySelector("input");
     const value = input ? input.value.trim() : "";
     if (!value) {
       if (input) input.focus();
-      return;
+      return false;
     }
     ensureScene();
-    const kind = form.dataset.shareAction || "youtube";
-    if (kind === "web" && window.showWallWeb) window.showWallWeb(value);
-    else if (window.showWallWeb) window.showWallWeb(value);
-    else if (window.showWallYoutube) window.showWallYoutube(value);
-    else if (window.officePlayYoutube) window.officePlayYoutube(value);
+    let ok = false;
+    if (window.showWallWeb) ok = window.showWallWeb(value) !== false;
+    else if (window.showWallYoutube) {
+      window.showWallYoutube(value);
+      ok = true;
+    } else if (window.officePlayYoutube) {
+      window.officePlayYoutube(value);
+      ok = true;
+    }
     const wall = window.officeWallState ? window.officeWallState() : null;
     const yt = window.officeYoutubeState ? window.officeYoutubeState() : null;
-    if ((wall && wall.url) || (yt && yt.videoId)) input.value = "";
+    if (ok && ((wall && (wall.url || wall.videoId)) || (yt && yt.videoId))) input.value = "";
     paint();
+    return ok;
+  }
+
+  function onYoutube(event) {
+    event.preventDefault();
+    event.stopPropagation();
+    playFromInput(event.target);
+    return false;
   }
 
   // ---- Kapanma: dışarı tıklama, ESC, görünüm değişimi ----
@@ -330,9 +349,24 @@
     closePop();
   }, true);
   window.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape" || !openKind) return;
-    event.stopPropagation();
-    closePop();
+    if (!openKind) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      closePop();
+      return;
+    }
+    // Enter: form submit bazen Electron'da ana pencereyi yeniler; burada elle uygula.
+    if (event.key === "Enter") {
+      const target = event.target;
+      if (!target || target.tagName !== "INPUT") return;
+      const form = target.closest("form");
+      const pop = pops[openKind];
+      if (!form || !pop || !pop.contains(form)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      playFromInput(form);
+    }
   }, true);
   window.addEventListener("resize", place);
   new MutationObserver(() => {
