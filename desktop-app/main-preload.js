@@ -44,6 +44,16 @@ const desktopApi = {
   show() {
     ipcRenderer.send("desktop:show");
   },
+  /** Sağ üst, odak çalmayan, her zaman üstte bildirim pop-up'ı (popup.html). */
+  showPopup(payload) {
+    ipcRenderer.send("desktop:popup-show", payload && typeof payload === "object" ? payload : {});
+  },
+  onPopupClick(callback) {
+    if (typeof callback !== "function") return () => {};
+    const handler = (_event, id) => callback(String(id || ""));
+    ipcRenderer.on("desktop:popup-click", handler);
+    return () => ipcRenderer.removeListener("desktop:popup-click", handler);
+  },
   setCloseToTray(enabled) {
     ipcRenderer.send("desktop:close-to-tray", Boolean(enabled));
   },

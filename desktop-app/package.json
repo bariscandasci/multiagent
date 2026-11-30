@@ -23,6 +23,8 @@
       "game_catalog.json",
       "splash.html",
       "offline.html",
+      "popup.html",
+      "popup-preload.js",
       "splash-preload.js",
       "splash-logo.png",
       "icon.ico",
