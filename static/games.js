@@ -97,6 +97,8 @@
     '    <button type="button" id="t3d-leave">Masadan Kalk</button>',
     "  </div>",
     "</div>",
+    '<div id="turn-glow" class="turn-glow" hidden aria-hidden="true"></div>',
+    '<div id="turn-badge" class="turn-badge" hidden role="status" aria-live="polite"><strong>SIRA SENDE</strong><span id="turn-hint"></span><i class="turn-bar"><b id="turn-bar-fill"></b></i></div>',
     '<div id="okey-reveal" class="okey-reveal" hidden aria-live="polite"></div>',
     '<div id="game-flash" class="game-flash" hidden></div>',
     '<div id="okey-drag-ghost" class="okey-drag-ghost hidden" hidden></div>',
@@ -388,6 +390,83 @@
     close.addEventListener("click", () => { box.hidden = true; });
     box.append(close, title, rows);
     box.hidden = false;
+  }
+
+  // ---- "Sıra sende" göstergesi (Düz Okey, 101 Okey, Pişti, Tavla) ----
+  let turnAudio = null;
+  let wasMine = false;
+  let turnTimer = 0;
+
+  function playTurnChime() {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      if (!turnAudio) turnAudio = new Ctx();
+      if (turnAudio.state === "suspended") turnAudio.resume().catch(() => {});
+      const now = turnAudio.currentTime;
+      [[660, 0], [880, 0.11]].forEach(([freq, delay]) => {
+        const osc = turnAudio.createOscillator();
+        const gain = turnAudio.createGain();
+        osc.type = "sine";
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.0001, now + delay);
+        gain.gain.exponentialRampToValueAtTime(0.05, now + delay + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + delay + 0.16);
+        osc.connect(gain);
+        gain.connect(turnAudio.destination);
+        osc.start(now + delay);
+        osc.stop(now + delay + 0.18);
+      });
+    } catch (error) {
+      /* ses çalınamadı */
+    }
+  }
+
+  function turnHintText(state) {
+    const pub = state.public || {};
+    if (state.kind === "pisti") return "Kart at";
+    if (state.kind === "tavla") return pub.turn_phase === "roll" ? "Zar at" : "Pulunu sürükle";
+    return pub.turn_phase === "discard" ? "Taş at" : "Taş çek";
+  }
+
+  function tickTurnBar(state) {
+    clearInterval(turnTimer);
+    const fill = document.getElementById("turn-bar-fill");
+    const bar = fill && fill.parentElement;
+    if (!fill) return;
+    const pub = (state && state.public) || {};
+    const deadline = Number(pub.turn_deadline || 0) * 1000;
+    const total = Math.max(1, Number(pub.turn_seconds || 30)) * 1000;
+    if (!deadline) { bar.hidden = true; return; }
+    bar.hidden = false;
+    const paint = () => {
+      const left = Math.max(0, deadline - Date.now());
+      fill.style.width = Math.min(100, (left / total) * 100) + "%";
+      bar.classList.toggle("is-low", left < 6000);
+    };
+    paint();
+    turnTimer = setInterval(paint, 250);
+  }
+
+  function updateTurnIndicator(state) {
+    const badge = document.getElementById("turn-badge");
+    const glow = document.getElementById("turn-glow");
+    if (!badge || !glow) return;
+    const live = Boolean(state && state.phase === "play" && ["okey", "okey101", "pisti", "tavla"].includes(state.kind));
+    const mine = live && state.turn === state.you && state.you !== undefined && state.you !== null;
+    document.body.classList.toggle("is-my-turn", mine);
+    badge.hidden = !mine;
+    glow.hidden = !mine;
+    if (!mine) {
+      clearInterval(turnTimer);
+      wasMine = false;
+      return;
+    }
+    document.getElementById("turn-hint").textContent = turnHintText(state);
+    // Sıra kullanıcıya geçtiği an bir kez kısa bildirim sesi; aynı sıra içindeki çek -> at geçişinde tekrar çalmaz.
+    if (!wasMine) playTurnChime();
+    wasMine = true;
+    tickTurnBar(state);
   }
 
   function firstEmptySlot() {
@@ -1464,6 +1543,7 @@
   }
 
   function leavePlay() {
+    updateTurnIndicator(null);
     paintReveal(null);
     disableRackMode();
     disableT3d();
@@ -1577,6 +1657,7 @@
   };
   window.bcdOnGameEvent = (payload) => {
     if (!payload) return;
+    if (payload.state && payload.state.kind && (payload.table_id === activeTable || payload.state.kind === "okey101")) updateTurnIndicator(payload.state);
     // Okey 101: kişiye özel durum static/okey101.js tam ekran masasına gider; eski 3D/HUD yolu işlemez.
     if (payload.state && payload.state.kind === "okey101") {
       states[payload.table_id] = payload.state;

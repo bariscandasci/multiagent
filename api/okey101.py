@@ -89,7 +89,7 @@ def _tile_key(tile: dict[str, Any]) -> tuple[int, int]:
 # ---------------------------------------------------------------- per tanıma
 
 
-def run_fit(group: list[dict[str, Any]], okey: dict[str, Any], wrap: bool = False) -> tuple[int, int, int] | None:
+def run_fit(group: list[dict[str, Any]], okey: dict[str, Any], wrap: bool = False, ordered: bool = False) -> tuple[int, int, int] | None:
     """Seri ise (puan, başlangıç konumu, bitiş konumu); değilse None.
 
     Okey 101'de "1" yalnız serinin başında kullanılır (1-2-3); 12-13-1 ve 13-1-2 geçersizdir.
@@ -99,6 +99,12 @@ def run_fit(group: list[dict[str, Any]], okey: dict[str, Any], wrap: bool = Fals
     n = len(group)
     if n < 3 or n > 13:
         return None
+    if ordered:
+        # Yükselen ya da alçalan dizilim (13-12-11) ikisi de geçerlidir.
+        forward = _ordered_run_fit(group, okey, wrap)
+        backward = _ordered_run_fit(list(reversed(group)), okey, wrap)
+        options = [fit for fit in (forward, backward) if fit is not None]
+        return max(options, key=lambda fit: fit[0]) if options else None
     fixed: list[tuple[str, int]] = []
     wilds = 0
     for tile in group:
@@ -132,6 +138,43 @@ def run_fit(group: list[dict[str, Any]], okey: dict[str, Any], wrap: bool = Fals
     return best
 
 
+def _ordered_run_fit(group: list[dict[str, Any]], okey: dict[str, Any], wrap: bool) -> tuple[int, int, int] | None:
+    """Konuma duyarlı seri: taşların ıstakadaki SIRASI sayıları belirler.
+
+    Okey bir perin başına, ortasına ya da sonuna konabilir; temsil ettiği sayı 1-13 dışına taşmıyorsa geçerlidir
+    ([Okey,2,3] -> 1, [4,Okey,6] -> 5, [11,12,Okey] -> 13; [Okey,1,2] ve [12,13,Okey] geçersiz)."""
+    n = len(group)
+    faces = [face(tile, okey) for tile in group]
+    first = next((i for i, f in enumerate(faces) if f is not None), -1)
+    if first < 0:
+        return None
+    color = faces[first][0]
+    if any(f is not None and f[0] != color for f in faces):
+        return None
+    top = 14 if wrap else 13
+    value = faces[first][1]
+    best: tuple[int, int, int] | None = None
+    for anchor in ([value] + ([14] if wrap and value == 1 else [])):
+        start = anchor - first
+        end = start + n - 1
+        if start < 1 or end > top or (start == 1 and end == 14):
+            continue
+        ok = True
+        for i, f in enumerate(faces):
+            if f is None:
+                continue
+            pos = start + i
+            if (pos if pos <= 13 else 1) != f[1] or (pos == 14 and not wrap):
+                ok = False
+                break
+        if not ok:
+            continue
+        score = sum(q if q <= 13 else 1 for q in range(start, end + 1))
+        if best is None or score > best[0]:
+            best = (score, start, end)
+    return best
+
+
 def set_fit(group: list[dict[str, Any]], okey: dict[str, Any]) -> int | None:
     """Aynı sayı, farklı renk (3-4 taş) ise puanı."""
     if len(group) not in (3, 4):
@@ -153,16 +196,18 @@ def is_pair(group: list[dict[str, Any]], okey: dict[str, Any]) -> bool:
     return a is None or b is None or a == b
 
 
-def classify(group: list[dict[str, Any]], okey: dict[str, Any]) -> dict[str, Any] | None:
+def classify(group: list[dict[str, Any]], okey: dict[str, Any], wrap: bool = False, ordered: bool = False) -> dict[str, Any] | None:
     """{"kind": "set"|"run"|"pair", "score": int} ya da geçersizse None."""
     if len(group) >= 3:
+        # Hem set hem seri olabilen gruplarda (ör. 1 + 2 okey) yüksek puanlı yorum seçilir.
+        options: list[dict[str, Any]] = []
         score = set_fit(group, okey)
         if score is not None:
-            return {"kind": "set", "score": score}
-        fit = run_fit(group, okey)
+            options.append({"kind": "set", "score": score})
+        fit = run_fit(group, okey, wrap, ordered)
         if fit is not None:
-            return {"kind": "run", "score": fit[0]}
-        return None
+            options.append({"kind": "run", "score": fit[0]})
+        return max(options, key=lambda item: item["score"]) if options else None
     if is_pair(group, okey):
         return {"kind": "pair", "score": 0}
     return None
@@ -235,7 +280,7 @@ def evaluate_rack(slots: list[Any], okey: dict[str, Any]) -> dict[str, Any]:
     melds: list[dict[str, Any]] = []
     pairs: list[dict[str, Any]] = []
     for first, last, tiles in rack_blocks(slots):
-        info = classify(tiles, okey)
+        info = classify(tiles, okey, ordered=True)
         entry = {"start": first, "end": last, "ids": [t["id"] for t in tiles]}
         if info and info["kind"] in {"set", "run"}:
             melds.append({**entry, "kind": info["kind"], "score": info["score"]})
@@ -380,8 +425,19 @@ def best_pairs(hand: list[dict[str, Any]], okey: dict[str, Any]) -> dict[str, An
     return {"count": len(groups), "groups": groups, "rest": [t for t in hand if t["id"] not in used]}
 
 
+def _positional(group: list[dict[str, Any]], okey: dict[str, Any]) -> list[dict[str, Any]]:
+    """Seri gruplarını ıstakada geçerli (konuma duyarlı) sıraya koyar: okey temsil ettiği sayının yerine oturur."""
+    info = classify(group, okey)
+    if info and info["kind"] == "run":
+        rows = ordered_meld(group, okey, "run")
+        if rows:
+            return [row["tile"] for row in rows]
+    return group
+
+
 def layout_slots(groups: list[list[dict[str, Any]]], rest: list[dict[str, Any]], okey: dict[str, Any]) -> list[str | None]:
     """Grupları aralarında 1 boş yuva bırakıp 30 yuvaya dizer; satır sonunda grup bölünmez, artanlar sona gelir."""
+    groups = [_positional(group, okey) for group in groups]
 
     def order(tile: dict[str, Any]) -> tuple[int, int, int]:
         f = face(tile, okey)

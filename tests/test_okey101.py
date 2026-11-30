@@ -594,3 +594,38 @@ def test_js_rules_match_python_engine(tmp_path):
     report = json.loads(out.stdout)
     assert report["badCount"] == 0, report
     assert sum(1 for c in cases if c["kind"] == "group" and c["expected"]) > 100  # örneklem gerçekten geçerli per içeriyor
+
+
+def _block_kind(tiles):
+    ev = o.evaluate_rack(_slots(tiles), OKEY)
+    return (ev["melds"][0]["kind"], ev["melds"][0]["score"]) if ev["melds"] else None
+
+
+def test_okey_position_in_rack_run_decides_value():
+    # Okey perin başında / ortasında / sonunda temsil ettiği sayıya göre puanlanır.
+    assert _block_kind([WILD(0), T("M", 2), T("M", 3)]) == ("run", 6)        # Okey = 1
+    assert _block_kind([T("M", 11), T("M", 12), WILD(0)]) == ("run", 36)     # Okey = 13
+    assert _block_kind([T("M", 4), WILD(0), T("M", 6)]) == ("run", 15)       # Okey = 5
+    assert _block_kind([T("M", 6), WILD(0), T("M", 4)]) == ("run", 15)       # alçalan dizilim
+    # 1'in altı ve 13'ün üstü yoktur
+    assert _block_kind([WILD(0), T("M", 1), T("M", 2)]) is None
+    assert _block_kind([T("M", 12), T("M", 13), WILD(0)]) is None
+    assert _block_kind([T("M", 13), T("M", 12), WILD(0)]) == ("run", 36)      # 13-12-11 alçalan
+    # Çift okey: iki ucunda ve yanyana
+    assert _block_kind([WILD(0), T("M", 6), T("M", 7), WILD(1)]) == ("run", 5 + 6 + 7 + 8)
+    assert _block_kind([T("M", 5), WILD(0), WILD(1)]) is not None
+    # Çift: [Taş + Okey] ve [Okey + Okey]
+    ev = o.evaluate_rack(_slots([T("M", 5), WILD(0), None, WILD(1), WILD(2) if False else T("S", 9), None, T("S", 9, 1), T("L", 2)]), OKEY)
+    assert ev["pair_count"] == 2
+    ev = o.evaluate_rack(_slots([WILD(0), WILD(1)]), OKEY)
+    assert ev["pair_count"] == 1
+
+
+def test_auto_layout_places_okey_where_it_counts():
+    hand = [T("M", 2), T("M", 3), T("M", 4), WILD(0), T("S", 7), T("L", 7), T("K", 7), T("L", 9), T("L", 10), T("L", 11), WILD(1), T("S", 1)]
+    slots = o.auto_slots(hand, OKEY, "series")
+    by_id = {t["id"]: t for t in hand}
+    ev = o.evaluate_rack([by_id.get(i) if i else None for i in slots], OKEY)
+    laid = {i for m in ev["melds"] for i in m["ids"]}
+    plan = o.best_melds(hand, OKEY, "cover")  # Seri Diz en çok taşı kapsayan bölümü dizer
+    assert ev["score"] == plan["score"] and len(laid) == plan["covered"]
