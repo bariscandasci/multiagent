@@ -256,7 +256,7 @@
       .iso-bob, .iso-arm, .iso-screen, .role-dot { animation: none !important; }
     }
   </style>
-  <link rel="stylesheet" href="/style.css?v=20261130-4">
+  <link rel="stylesheet" href="/style.css?v=20261130-5">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Comic+Neue:wght@700&family=Orbitron:wght@700&family=Pacifico&family=Permanent+Marker&family=Press+Start+2P&family=Roboto+Mono:wght@700&family=UnifrakturCook:wght@700&display=swap">
 </head>
 <body data-mode="team" class="members-off">
@@ -1047,27 +1047,27 @@
               </div>
             </section>
             <div id="dm-empty" class="dm-empty dm-home">
-              <header class="dm-home-head">
-                <h2>Arkadaş Merkezi</h2>
-                <p>Çevrimiçi arkadaşların, isteklerin ve canlı etkinlikler tek bakışta.</p>
-              </header>
-              <div class="dm-home-tabs" role="tablist">
-                <button type="button" class="is-on" data-dm-tab="online">Çevrimiçi</button>
-                <button type="button" data-dm-tab="all">Tümü</button>
-                <button type="button" data-dm-tab="pending">Bekleyen İstekler</button>
-                <button type="button" data-dm-tab="add">Arkadaş Ekle</button>
-              </div>
-              <label class="dm-home-search">
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-                <input id="dm-home-query" type="search" placeholder="Arkadaşlarda ara" aria-label="Arkadaşlarda ara" autocomplete="off">
-              </label>
-              <div class="dm-home-grid">
+              <div class="dm-home-main">
+                <header class="dm-home-head">
+                  <h2>Arkadaş Merkezi</h2>
+                  <p>Çevrimiçi arkadaşların, isteklerin ve canlı etkinlikler tek bakışta.</p>
+                </header>
+                <div class="dm-home-tabs" role="tablist" aria-label="Arkadaş merkezi sekmeleri">
+                  <button type="button" class="is-on" data-dm-tab="online" role="tab" aria-selected="true">Çevrimiçi</button>
+                  <button type="button" data-dm-tab="all" role="tab" aria-selected="false">Tümü</button>
+                  <button type="button" data-dm-tab="pending" role="tab" aria-selected="false">Bekleyen İstekler <span id="dm-pending-badge" class="dm-tab-badge" hidden>0</span></button>
+                  <button type="button" data-dm-tab="add" role="tab" aria-selected="false">Arkadaş Ekle</button>
+                </div>
+                <label class="dm-home-search" id="dm-home-search-wrap">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                  <input id="dm-home-query" type="search" placeholder="Arkadaşlarda ara" aria-label="Arkadaşlarda ara" autocomplete="off">
+                </label>
                 <div id="dm-home-friends" class="dm-home-friends"></div>
-                <aside id="dm-home-activity" class="dm-home-activity">
-                  <h3>Şu An Aktif</h3>
-                  <div id="dm-home-activity-list" class="dm-home-activity-list"></div>
-                </aside>
               </div>
+              <aside id="dm-home-activity" class="dm-home-activity" aria-label="Şu An Aktif">
+                <h3>Şu An Aktif</h3>
+                <div id="dm-home-activity-list" class="dm-home-activity-list"></div>
+              </aside>
             </div>
             <div id="dm-log" class="dm-log" hidden></div>
             <div id="dm-typing" class="dm-typing" hidden><span class="dm-typing-dots"><i></i><i></i><i></i></span><span id="dm-typing-text"></span></div>
@@ -3550,7 +3550,7 @@
   <script src="/sounds.js?v=20261128-1"></script>
   <script src="/chatflow.js?v=20261130-1"></script>
   <script src="/topic-badges.js?v=20261130-3"></script>
-  <script src="/collab.js?v=20261130-5"></script>
+  <script src="/collab.js?v=20261130-6"></script>
   <script src="/mobile.js?v=20261128-1"></script>
   <script src="/mentions.js?v=20261127-1"></script>
   <script src="/communities.js?v=20261130-7"></script>
@@ -3562,7 +3562,7 @@
   <script src="/okey101_drag.js?v=20261129-1"></script>
   <script src="/okey101.js?v=20261129-3"></script>
   <script src="/games.js?v=20261129-29"></script>
-  <script src="/social.js?v=20261130-2"></script>
+  <script src="/social.js?v=20261130-3"></script>
   <script src="/feed.js?v=20261130-3"></script>
   <script src="/sharepop.js?v=20261128-2"></script>
   <script src="/peercard.js?v=20261128-3"></script>

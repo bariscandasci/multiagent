@@ -2092,7 +2092,11 @@
     if (!panel) return;
     const show = dmCallVisible();
     panel.hidden = !show;
-    if (main) main.classList.toggle("has-dm-call", show);
+    if (main) {
+      main.classList.toggle("has-dm-call", show);
+      const home = document.getElementById("dm-empty");
+      main.classList.toggle("is-dm-home", Boolean(home && !home.hidden && home.classList.contains("dm-home")));
+    }
     if (!show) {
       const grid = document.getElementById("dm-call-grid");
       if (grid) grid.replaceChildren();
