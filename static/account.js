@@ -152,8 +152,16 @@
     if (handle) handle.textContent = "@" + ((view && view.username) || profile.username || "kullanici");
     const img = $("acc-card-avatar-img");
     const letter = $("acc-card-avatar-initial");
-    if (img) { img.hidden = !profile.avatar; if (profile.avatar) img.src = profile.avatar; }
-    if (letter) { letter.hidden = Boolean(profile.avatar); letter.textContent = (profile.name || "?").trim().charAt(0).toLocaleUpperCase("tr") || "?"; }
+    const hasAvatar = Boolean(profile.avatar);
+    if (img) {
+      img.hidden = !hasAvatar;
+      if (hasAvatar) img.src = profile.avatar;
+    }
+    if (letter) {
+      letter.hidden = hasAvatar;
+      letter.setAttribute("aria-hidden", hasAvatar ? "true" : "false");
+      if (!hasAvatar) letter.textContent = (profile.name || "?").trim().charAt(0).toLocaleUpperCase("tr") || "?";
+    }
     const list = $("acc-equipped-list");
     if (list) {
       const worn = equipped();

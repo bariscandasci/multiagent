@@ -3425,10 +3425,12 @@ button.settings-chip.is-on { border-color: var(--bcd-accent, #5865f2); backgroun
 .acc-card-avatar img {
   position: relative; z-index: 2; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block;
 }
+.acc-card-avatar img[hidden] { display: none !important; }
 .acc-card-avatar b {
   position: relative; z-index: 2; width: 100%; height: 100%; border-radius: 50%;
   display: grid; place-items: center; background: inherit;
 }
+.acc-card-avatar b[hidden] { display: none !important; }
 /* Çerçeve avatarın ARKASINDA: halka ve süs çevrede kalır, yüzü kapatmaz */
 .acc-card-frame {
   position: absolute; inset: -26px; z-index: 0; border-radius: 50%; pointer-events: none;
