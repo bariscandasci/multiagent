@@ -42,7 +42,7 @@
 
   function webTvBlock() {
     const wrap = el("div", "share-pop-web");
-    wrap.append(mediaRow("web", "YouTube / Vimeo / Streamable / .mp4", "TV'de paylaş", "playWeb"));
+    wrap.append(mediaRow("web", "YouTube / .mp4 / .m3u8 / web sayfası", "TV'de paylaş", "playWeb"));
     const chips = el("div", "share-pop-chips");
     const yt = button("chipYt", "YouTube");
     yt.className = "share-pop-chip";
@@ -113,7 +113,7 @@
     const youtube = window.officeYoutubeState ? window.officeYoutubeState() : null;
     const wall = window.officeWallState ? window.officeWallState() : null;
     const wallShare = Boolean(window.officeShareStream && window.officeShareStream());
-    const webLive = Boolean(wall && (wall.mode === "web" || wall.mode === "video" || wall.mode === "embed") && wall.url);
+    const webLive = Boolean(wall && (wall.mode === "web" || wall.mode === "video" || wall.mode === "embed" || wall.mode === "webview") && wall.url);
     return {
       ownShare: Boolean(state.isScreenSharing),
       anyShare: Boolean(state.isScreenSharing) || wallShare,

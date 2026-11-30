@@ -99,6 +99,19 @@ const desktopApi = {
   getZoomFactor() {
     return webFrame.getZoomFactor();
   },
+  /** 3D duvar: harici sayfayı ana pencereye hizalı BrowserView ile göster. */
+  wallBrowserOpen(url, bounds) {
+    return ipcRenderer.invoke("desktop:wall-browser-open", {
+      url: String(url || ""),
+      bounds: bounds && typeof bounds === "object" ? bounds : {},
+    });
+  },
+  wallBrowserSetBounds(bounds) {
+    return ipcRenderer.invoke("desktop:wall-browser-bounds", bounds && typeof bounds === "object" ? bounds : {});
+  },
+  wallBrowserClose() {
+    return ipcRenderer.invoke("desktop:wall-browser-close");
+  },
 };
 
 // Ana pencere: masaüstü kabuğu + Rich Presence oyun etkinliği.
@@ -107,4 +120,8 @@ contextBridge.exposeInMainWorld("electronAPI", {
   onGameActivity,
   getGameActivity: () => ipcRenderer.invoke("desktop:get-activity"),
   requestGameActivity: () => ipcRenderer.send("desktop:request-activity"),
+  wallBrowserOpen: (url, bounds) => desktopApi.wallBrowserOpen(url, bounds),
+  wallBrowserSetBounds: (bounds) => desktopApi.wallBrowserSetBounds(bounds),
+  wallBrowserClose: () => desktopApi.wallBrowserClose(),
+  isElectron: true,
 });

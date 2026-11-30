@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, session, desktopCapturer, shell, net, screen: electronScreen } = require("electron");
+const { app, BrowserWindow, BrowserView, Menu, Tray, ipcMain, nativeImage, session, desktopCapturer, shell, net, screen: electronScreen } = require("electron");
 const { execFile } = require("child_process");
 const dns = require("dns");
 const https = require("https");
@@ -30,10 +30,85 @@ if (process.platform === "win32") app.setAppUserModelId("com.bcdtechnologies.ofi
 
 let splash = null;
 let mainWindow = null;
+let wallBrowserView = null;
 let launched = false;
 let tray = null;
 let quitting = false;
 const startHidden = process.argv.includes("--hidden") || process.argv.includes("/hidden");
+
+function destroyWallBrowser() {
+  if (!wallBrowserView) return;
+  try {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (typeof mainWindow.removeBrowserView === "function") mainWindow.removeBrowserView(wallBrowserView);
+      else if (typeof mainWindow.setBrowserView === "function") mainWindow.setBrowserView(null);
+    }
+  } catch (_) { /* yok */ }
+  try {
+    const wc = wallBrowserView.webContents;
+    if (wc && !wc.isDestroyed()) wc.destroy();
+  } catch (_) { /* yok */ }
+  wallBrowserView = null;
+}
+
+function clampWallBounds(bounds) {
+  const box = bounds && typeof bounds === "object" ? bounds : {};
+  const x = Math.max(0, Math.round(Number(box.x) || 0));
+  const y = Math.max(0, Math.round(Number(box.y) || 0));
+  const width = Math.max(0, Math.round(Number(box.width) || 0));
+  const height = Math.max(0, Math.round(Number(box.height) || 0));
+  return { x, y, width, height };
+}
+
+function openWallBrowser(url, bounds) {
+  if (!mainWindow || mainWindow.isDestroyed()) return { ok: false };
+  let href = "";
+  try {
+    const next = new URL(String(url || ""));
+    if (next.protocol !== "https:" && next.protocol !== "http:") return { ok: false };
+    href = next.toString();
+  } catch (_) {
+    return { ok: false };
+  }
+  if (!wallBrowserView) {
+    wallBrowserView = new BrowserView({
+      webPreferences: {
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        backgroundThrottling: false,
+      },
+    });
+    try {
+      if (typeof mainWindow.addBrowserView === "function") mainWindow.addBrowserView(wallBrowserView);
+      else mainWindow.setBrowserView(wallBrowserView);
+    } catch (_) {
+      mainWindow.setBrowserView(wallBrowserView);
+    }
+    wallBrowserView.webContents.setWindowOpenHandler(({ url: openUrl }) => {
+      if (/^https?:\/\//i.test(openUrl)) shell.openExternal(openUrl);
+      return { action: "deny" };
+    });
+  }
+  const box = clampWallBounds(bounds);
+  try { wallBrowserView.setBounds(box); } catch (_) { /* yok */ }
+  try { wallBrowserView.setAutoResize({ width: false, height: false }); } catch (_) { /* yok */ }
+  const current = wallBrowserView.webContents.getURL();
+  if (current !== href) {
+    wallBrowserView.webContents.loadURL(href).catch(() => {});
+  }
+  return { ok: true };
+}
+
+function setWallBrowserBounds(bounds) {
+  if (!wallBrowserView || !mainWindow || mainWindow.isDestroyed()) return { ok: false };
+  try {
+    wallBrowserView.setBounds(clampWallBounds(bounds));
+    return { ok: true };
+  } catch (_) {
+    return { ok: false };
+  }
+}
 
 // ---- Sistem tepsisi: X ile pencere gizlenir, uygulama tepside çalışmaya devam eder ----
 const SETTINGS_FILE = () => path.join(app.getPath("userData"), "desktop-settings.json");
@@ -276,6 +351,15 @@ ipcMain.on("desktop:maximize", (event) => {
 ipcMain.on("desktop:close", (event) => {
   const win = BrowserWindow.fromWebContents(event.sender);
   if (win && !win.isDestroyed()) win.close();
+});
+ipcMain.handle("desktop:wall-browser-open", (_event, payload) => {
+  const data = payload && typeof payload === "object" ? payload : {};
+  return openWallBrowser(data.url, data.bounds);
+});
+ipcMain.handle("desktop:wall-browser-bounds", (_event, bounds) => setWallBrowserBounds(bounds));
+ipcMain.handle("desktop:wall-browser-close", () => {
+  destroyWallBrowser();
+  return { ok: true };
 });
 ipcMain.on("desktop:open-external", (_event, url) => {
   const target = String(url || "").trim();
@@ -848,6 +932,7 @@ function createWindow(options) {
     if (quitting) return;
     // Discord gibi: X = gizle, tepside oyun taraması devam eder.
     event.preventDefault();
+    destroyWallBrowser();
     hideToTray();
     destroySplashNow();
   });
@@ -898,7 +983,10 @@ function createWindow(options) {
   mainWindow.once("ready-to-show", reveal);
   // Online yolda splash uzun süre kilitlenmesin.
   if (!forceOffline) setTimeout(reveal, shouldReveal ? 2500 : 0);
-  mainWindow.on("closed", () => { mainWindow = null; });
+  mainWindow.on("closed", () => {
+    destroyWallBrowser();
+    mainWindow = null;
+  });
   mainWindow.webContents.on("did-finish-load", () => {
     // Sayfa (yeniden) yüklendiğinde mevcut oyunu arayüze tekrar ilet.
     if (activeGame) broadcastActivity(activeGame);

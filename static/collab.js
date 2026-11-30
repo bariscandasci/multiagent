@@ -127,7 +127,7 @@
     const id = String(screen.video_id || screen.youtubeId || "");
     const url = String(screen.url || "");
     const liveYt = screen.mode === "youtube" && id;
-    const liveWeb = (screen.mode === "web" || screen.mode === "video" || screen.mode === "embed") && url;
+    const liveWeb = (screen.mode === "web" || screen.mode === "video" || screen.mode === "embed" || screen.mode === "webview") && url;
     if (liveYt && window.officeWallVideoId === id) return;
     const wall = window.officeWallState ? window.officeWallState() : null;
     if (liveWeb && wall && wall.url === url && wall.mode === screen.mode) return;
@@ -139,7 +139,7 @@
     const message = Object.assign({ action: "screen_media", type: "screen_media" }, payload || {});
     if (message.mode === "default" || message.mode === "board") {
       message.mode = "default";
-    } else if (message.mode === "web" || message.mode === "video" || message.mode === "embed" || message.mode === "share") {
+    } else if (message.mode === "web" || message.mode === "video" || message.mode === "embed" || message.mode === "webview" || message.mode === "share") {
       /* olduğu gibi */
     } else if (message.mode !== "share") {
       message.mode = message.mode || "youtube";
@@ -902,7 +902,7 @@
       selfPose = payload.self || null;
       if (selfPose && window.placeOfficeSelf) window.placeOfficeSelf(selfPose);
       const screen = payload.office_screen_state || payload.media;
-      if (screen && (screen.mode === "youtube" || screen.mode === "share" || screen.mode === "web" || screen.mode === "video" || screen.mode === "embed")) applyRoomMedia(screen);
+      if (screen && (screen.mode === "youtube" || screen.mode === "share" || screen.mode === "web" || screen.mode === "video" || screen.mode === "embed" || screen.mode === "webview")) applyRoomMedia(screen);
       lastVoiceState = "";
       sendVoiceState();
       office = "bcd";

@@ -112,6 +112,11 @@ let currentVideoId = "";
 let currentVideoStart = 0;
 let currentWebUrl = "";
 let lastWallAt = 0;
+let hlsPlayer = null;
+let hlsApiPromise = null;
+let wallBrowserOn = false;
+let wallBrowserUrl = "";
+let lastWallBrowserBounds = "";
 let poseStamp = 0;
 const REMOTE_COLORS = [0x2563eb, 0x0f766e, 0xb45309, 0x7c3aed, 0xbe123c];
 const SHARE_GUIDE = "Ekran paylaşımı için localhost veya Tailscale HTTPS/Serve adresi gerekir; YouTube ve birçok web linki duvarda doğrudan açılır.";
@@ -5134,7 +5139,7 @@ function handleHits(hits) {
     }
     if (owner.userData.kind === "screen") {
       // Yayın varken duvara tıklamak oynatıcıyı büyük, tamamen tıklanabilir sinema penceresinde açar.
-      if ((screenMode === "youtube" && currentVideoId) || screenMode === "share" || ((screenMode === "web" || screenMode === "video" || screenMode === "embed") && currentWebUrl)) openTheater();
+      if ((screenMode === "youtube" && currentVideoId) || screenMode === "share" || ((screenMode === "web" || screenMode === "video" || screenMode === "embed" || screenMode === "webview") && currentWebUrl)) openTheater();
       else if (window.openScreenPanel) window.openScreenPanel();
       return;
     }
@@ -5455,12 +5460,174 @@ function normalizeHttpsUrl(input) {
   }
 }
 
+function isElectronDesktop() {
+  return Boolean(
+    (window.bcdDesktop && window.bcdDesktop.isDesktop) ||
+    (window.electronAPI && (window.electronAPI.isElectron || window.electronAPI.wallBrowserOpen)) ||
+    /Electron/i.test(navigator.userAgent || ""),
+  );
+}
+
 function isDirectVideoUrl(url) {
   try {
     const path = new URL(url).pathname.toLowerCase();
-    return /\.(mp4|webm|ogg|ogv|m4v)(?:$|\?)/i.test(path);
+    const href = String(url || "").toLowerCase();
+    return /\.(mp4|webm|ogg|ogv|m4v|m3u8)(?:$|\?)/i.test(path) || href.includes(".m3u8");
   } catch (error) {
     return false;
+  }
+}
+
+function isHlsUrl(url) {
+  const href = String(url || "").toLowerCase();
+  return href.includes(".m3u8");
+}
+
+function loadHlsApi() {
+  if (window.Hls) return Promise.resolve(window.Hls);
+  if (hlsApiPromise) return hlsApiPromise;
+  hlsApiPromise = new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js";
+    script.async = true;
+    script.onload = () => (window.Hls ? resolve(window.Hls) : reject(new Error("hls.js yok")));
+    script.onerror = () => reject(new Error("hls.js yüklenemedi"));
+    document.head.appendChild(script);
+  }).catch((error) => {
+    hlsApiPromise = null;
+    throw error;
+  });
+  return hlsApiPromise;
+}
+
+function destroyHls() {
+  if (!hlsPlayer) return;
+  try { hlsPlayer.destroy(); } catch (error) { /* yok */ }
+  hlsPlayer = null;
+}
+
+async function playWallVideoUrl(url) {
+  const video = wallVideoEl();
+  if (!video) return false;
+  destroyHls();
+  video.hidden = false;
+  if (!isHlsUrl(url)) {
+    video.src = url;
+    video.play().catch(() => {});
+    return true;
+  }
+  try {
+    const Hls = await loadHlsApi();
+    if (Hls && Hls.isSupported()) {
+      hlsPlayer = new Hls({ enableWorker: true, lowLatencyMode: true });
+      hlsPlayer.loadSource(url);
+      hlsPlayer.attachMedia(video);
+      hlsPlayer.on(Hls.Events.MANIFEST_PARSED, () => {
+        video.play().catch(() => {});
+      });
+      return true;
+    }
+    if (video.canPlayType("application/vnd.apple.mpegurl")) {
+      video.src = url;
+      video.play().catch(() => {});
+      return true;
+    }
+  } catch (error) {
+    screenNote("HLS oynatıcı yüklenemedi.");
+    return false;
+  }
+  screenNote("Bu tarayıcı HLS (.m3u8) desteklemiyor.");
+  return false;
+}
+
+function wallScreenCssBounds() {
+  if (!screenMesh || !camera || !renderer) return null;
+  const canvas = renderer.domElement;
+  if (!canvas) return null;
+  const rect = canvas.getBoundingClientRect();
+  if (rect.width < 8 || rect.height < 8) return null;
+  const halfW = SCREEN_WIDTH / 2;
+  const halfH = SCREEN_HEIGHT / 2;
+  const local = [
+    new THREE.Vector3(-halfW, halfH, 0.02),
+    new THREE.Vector3(halfW, halfH, 0.02),
+    new THREE.Vector3(halfW, -halfH, 0.02),
+    new THREE.Vector3(-halfW, -halfH, 0.02),
+  ];
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  let visible = 0;
+  local.forEach((point) => {
+    const world = point.clone();
+    screenMesh.localToWorld(world);
+    world.project(camera);
+    if (world.z < -1 || world.z > 1) return;
+    visible += 1;
+    const sx = rect.left + (world.x * 0.5 + 0.5) * rect.width;
+    const sy = rect.top + (-world.y * 0.5 + 0.5) * rect.height;
+    minX = Math.min(minX, sx);
+    maxX = Math.max(maxX, sx);
+    minY = Math.min(minY, sy);
+    maxY = Math.max(maxY, sy);
+  });
+  if (visible < 3 || !Number.isFinite(minX) || !Number.isFinite(minY)) return null;
+  const pad = 2;
+  const left = Math.max(0, Math.floor(minX - pad));
+  const top = Math.max(0, Math.floor(minY - pad));
+  const right = Math.min(window.innerWidth, Math.ceil(maxX + pad));
+  const bottom = Math.min(window.innerHeight, Math.ceil(maxY + pad));
+  const width = Math.max(0, right - left);
+  const height = Math.max(0, bottom - top);
+  if (width < 40 || height < 40) return null;
+  // Electron BrowserView content bounds: pencere içeriğine göre (getBoundingClientRect ≈ content).
+  return { x: left, y: top, width, height };
+}
+
+async function openWallBrowserLayer(url) {
+  const api = window.bcdDesktop || window.electronAPI;
+  if (!api || typeof api.wallBrowserOpen !== "function") return false;
+  const bounds = wallScreenCssBounds() || { x: 0, y: 0, width: 0, height: 0 };
+  try {
+    const result = await api.wallBrowserOpen(url, bounds);
+    wallBrowserOn = Boolean(result && result.ok !== false);
+    wallBrowserUrl = wallBrowserOn ? url : "";
+    lastWallBrowserBounds = JSON.stringify(bounds);
+    return wallBrowserOn;
+  } catch (error) {
+    wallBrowserOn = false;
+    wallBrowserUrl = "";
+    return false;
+  }
+}
+
+function syncWallBrowserBounds() {
+  if (!wallBrowserOn) return;
+  const api = window.bcdDesktop || window.electronAPI;
+  if (!api || typeof api.wallBrowserSetBounds !== "function") return;
+  if (!officeVisible() || screenMode !== "webview") {
+    closeWallBrowserLayer();
+    return;
+  }
+  const bounds = wallScreenCssBounds();
+  if (!bounds) {
+    api.wallBrowserSetBounds({ x: 0, y: 0, width: 0, height: 0 }).catch(() => {});
+    return;
+  }
+  const key = JSON.stringify(bounds);
+  if (key === lastWallBrowserBounds) return;
+  lastWallBrowserBounds = key;
+  api.wallBrowserSetBounds(bounds).catch(() => {});
+}
+
+function closeWallBrowserLayer() {
+  wallBrowserOn = false;
+  wallBrowserUrl = "";
+  lastWallBrowserBounds = "";
+  const api = window.bcdDesktop || window.electronAPI;
+  if (api && typeof api.wallBrowserClose === "function") {
+    api.wallBrowserClose().catch(() => {});
   }
 }
 
@@ -5616,6 +5783,8 @@ function wallVideoEl() {
 
 function clearWebSurface() {
   currentWebUrl = "";
+  destroyHls();
+  closeWallBrowserLayer();
   ["wall-web", "wall-embed"].forEach((id) => {
     const frame = document.getElementById(id);
     if (!frame) return;
@@ -5804,18 +5973,30 @@ function shareFailure(error) {
   return "Ekran paylaşımı başlatılamadı.";
 }
 
-async function startScreenShare() {
-  if (!screenMesh) return;
+async function startScreenShare(options) {
+  const opts = options && typeof options === "object" ? options : {};
+  if (!screenMesh) return false;
   if (!window.isSecureContext) {
     screenNote(SHARE_GUIDE);
-    return;
+    return false;
   }
   if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
     screenNote("Bu tarayıcı ekran paylaşımını desteklemiyor.");
-    return;
+    return false;
   }
   try {
-    const stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: false });
+    if (opts.hint) screenNote(opts.hint);
+    const constraints = {
+      video: { frameRate: 30 },
+      audio: opts.audio !== false,
+      selfBrowserSurface: "include",
+      surfaceSwitching: "include",
+      systemAudio: "include",
+    };
+    // Chromium: mümkünse sekme seçimini öne çıkar.
+    if (opts.preferCurrentTab) constraints.preferCurrentTab = true;
+    if (opts.preferTab) constraints.video = Object.assign({}, constraints.video, { displaySurface: "browser" });
+    const stream = await navigator.mediaDevices.getDisplayMedia(constraints);
     stopShare();
     clearYoutube();
     shareStream = stream;
@@ -5842,17 +6023,19 @@ async function startScreenShare() {
       });
     }
     focusMeetingView();
-    screenNote("Ekran paylaşımı duvarda. Paylaşımı durdurunca pano geri gelir.");
+    screenNote(opts.successNote || "Ekran paylaşımı duvarda. Paylaşımı durdurunca pano geri gelir.");
     if (typeof window.paintStageMedia === "function") window.paintStageMedia({ mode: "share" });
     mediaOwner = true;
     if (typeof window.onOfficeShare === "function") window.onOfficeShare(stream);
     announceMedia({ mode: "share", youtubeId: "", isPlaying: true });
     paintPipRestore();
+    return true;
   } catch (error) {
     const reason = shareFailure(error);
     screenNote(reason);
     // Seçim iptali dışındaki hatalar (izin, güvenli bağlantı) sağ altta da bildirilir.
     if (!(error && error.name === "AbortError") && window.bcdToast) window.bcdToast(reason, "error");
+    return false;
   }
 }
 
@@ -6027,7 +6210,7 @@ function updateWallHover(event) {
   if (!renderer || !camera || !screenMesh) return;
   const active = (
     (screenMode === "youtube" && currentVideoId) ||
-    ((screenMode === "web" || screenMode === "video" || screenMode === "embed") && currentWebUrl)
+    ((screenMode === "web" || screenMode === "video" || screenMode === "embed" || screenMode === "webview") && currentWebUrl)
   ) && youtubeObject && youtubeObject.visible && officeVisible() && !pointerLocked();
   if (!active) {
     setWallHover(false);
@@ -6252,11 +6435,16 @@ function showWallSurface(resolved, state, paintNote) {
   }
   stopShare();
   clearYoutube();
+  const surfaceMode = resolved.mode === "webview"
+    ? "webview"
+    : (resolved.mode === "page" || resolved.mode === "blocked"
+      ? (isElectronDesktop() ? "webview" : "web")
+      : resolved.mode);
   if (state) roomScreen = state;
   else if (!applyingRemote) {
     roomScreen = {
-      type: resolved.mode,
-      mode: resolved.mode === "page" || resolved.mode === "blocked" ? "web" : resolved.mode,
+      type: surfaceMode,
+      mode: surfaceMode,
       url: resolved.url,
       title: resolved.title || "Video",
       host_id: (founder && founder.userData && (founder.userData.userId || founder.userData.peerId)) || "",
@@ -6265,34 +6453,46 @@ function showWallSurface(resolved, state, paintNote) {
       updated_at: Date.now() / 1000,
     };
   }
-  screenMode = resolved.mode === "page" || resolved.mode === "blocked" ? "web" : resolved.mode;
+  screenMode = surfaceMode;
   currentWebUrl = resolved.url;
   currentVideoId = "";
   window.officeWallVideoId = "";
-  applyScreenMap(screenTexture, false);
-  youtubeObject.visible = true;
-  youtubeObject.element.style.display = "block";
-  youtubeObject.element.style.visibility = "visible";
-  youtubeObject.element.style.zIndex = "2";
-  if (css3d) css3d.domElement.style.display = "block";
+  applyScreenMap(screenTexture, surfaceMode === "webview");
+  youtubeObject.visible = surfaceMode !== "webview";
+  if (youtubeObject.visible) {
+    youtubeObject.element.style.display = "block";
+    youtubeObject.element.style.visibility = "visible";
+    youtubeObject.element.style.zIndex = "2";
+  }
+  if (css3d) css3d.domElement.style.display = youtubeObject.visible ? "block" : "none";
   const ytSlot = document.getElementById("wall-youtube");
   if (ytSlot) ytSlot.hidden = true;
   const card = document.getElementById("wall-web-card");
   const embed = document.getElementById("wall-embed");
   const video = document.getElementById("wall-video");
-  if (resolved.mode === "video") {
+  if (surfaceMode === "video") {
     if (card) card.hidden = true;
     if (embed) {
       embed.hidden = true;
       embed.src = "about:blank";
     }
-    const elVideo = wallVideoEl();
-    if (elVideo) {
-      elVideo.hidden = false;
-      elVideo.src = resolved.url;
-      elVideo.play().catch(() => {});
+    closeWallBrowserLayer();
+    playWallVideoUrl(resolved.url);
+  } else if (surfaceMode === "webview") {
+    if (card) card.hidden = true;
+    if (embed) {
+      embed.hidden = true;
+      embed.src = "about:blank";
     }
-  } else if (resolved.mode === "embed") {
+    if (video) {
+      video.hidden = true;
+      video.removeAttribute("src");
+      video.load();
+    }
+    destroyHls();
+    openWallBrowserLayer(resolved.url);
+  } else if (surfaceMode === "embed") {
+    closeWallBrowserLayer();
     if (card) card.hidden = true;
     if (video) {
       video.hidden = true;
@@ -6309,6 +6509,7 @@ function showWallSurface(resolved, state, paintNote) {
       frame.src = resolved.url;
     }
   } else {
+    closeWallBrowserLayer();
     if (embed) {
       embed.hidden = true;
       embed.src = "about:blank";
@@ -6325,7 +6526,7 @@ function showWallSurface(resolved, state, paintNote) {
       const hint = document.getElementById("wall-web-card-hint");
       if (title) title.textContent = resolved.host || resolved.title || "Web videosu";
       if (hint) {
-        hint.textContent = "Bu sayfa duvara doğrudan gömülemiyor. Videoyu tarayıcıda aç, sonra «Duvara Ekran Yansıt» ile paylaş.";
+        hint.textContent = "Bu sayfa gömülemiyor. Açılan pencereden video sekmesini seçerek duvara yansıt.";
       }
     }
   }
@@ -6335,10 +6536,13 @@ function showWallSurface(resolved, state, paintNote) {
   if (!applyingRemote) {
     lastWallAt = Date.now();
     mediaOwner = true;
+    const announceMode = surfaceMode === "embed" || surfaceMode === "video" || surfaceMode === "webview"
+      ? surfaceMode
+      : "web";
     announceMedia({
       action: "screen_media",
       type: "screen_media",
-      mode: screenMode === "embed" || screenMode === "video" ? screenMode : "web",
+      mode: announceMode,
       url: resolved.url,
       title: resolved.title || "Video",
       playing: true,
@@ -6354,10 +6558,36 @@ function showWallSurface(resolved, state, paintNote) {
   return true;
 }
 
+async function mirrorPageToWall(url, state) {
+  // Tarayıcı: sayfayı aç + tek tıkla sekme/ses yansıtma.
+  try {
+    if (window.bcdDesktop && typeof window.bcdDesktop.openExternal === "function") {
+      window.bcdDesktop.openExternal(url);
+    } else {
+      window.open(url, "_blank", "noopener,noreferrer");
+    }
+  } catch (error) {
+    /* popup engeli */
+  }
+  showWallSurface(
+    { mode: "page", url, title: "Sekme yansıtma", host: "Tarayıcı sekmesi" },
+    state,
+    "Paylaşım penceresinden video sekmesini seç (ses açık)…",
+  );
+  if (applyingRemote) return true;
+  await startScreenShare({
+    audio: true,
+    preferTab: true,
+    hint: "Açılan video sekmesini seç — görüntü ve ses duvara gelir.",
+    successNote: "Sekme duvarda yansıtılıyor.",
+  });
+  return true;
+}
+
 function showWallWeb(input, state) {
   const resolved = resolveWallMedia(input);
   if (!resolved) {
-    screenNote("Bağlantı okunamadı. YouTube, Vimeo, Streamable veya .mp4 linki yapıştırın.");
+    screenNote("Bağlantı okunamadı. YouTube, Vimeo, Streamable, .mp4 veya .m3u8 linki yapıştırın.");
     return false;
   }
   if (resolved.mode === "youtube") {
@@ -6365,16 +6595,21 @@ function showWallWeb(input, state) {
     return true;
   }
   if (resolved.mode === "video") {
-    return showWallSurface(resolved, state, "Video duvarda açıldı.");
+    return showWallSurface(resolved, state, isHlsUrl(resolved.url) ? "HLS akışı duvarda açıldı." : "Video duvarda açıldı.");
   }
   if (resolved.mode === "embed") {
     return showWallSurface(resolved, state, "Video gömmesi duvarda açıldı.");
   }
-  return showWallSurface(
-    resolved,
-    state,
-    "Sayfa gömülemedi. Tarayıcıda açıp «Duvara Ekran Yansıt» kullan.",
-  );
+  // Genel web sayfası: Electron'da BrowserView, tarayıcıda otomatik sekme yansıtma.
+  if (isElectronDesktop()) {
+    return showWallSurface(
+      Object.assign({}, resolved, { mode: "webview" }),
+      state,
+      "Sayfa duvarda açıldı (masaüstü katmanı).",
+    );
+  }
+  mirrorPageToWall(resolved.url, state);
+  return true;
 }
 
 function showWallYoutube(input, startAt, state) {
@@ -6470,9 +6705,13 @@ function setWallMedia(payload) {
   const video = payload.video_id || payload.youtubeId || youtubeId(payload.url);
   const webUrl = String(payload.url || "").trim();
   const closing = payload.mode === "board" || payload.mode === "default" || (payload.playing === false && !video && !webUrl);
-  if (!closing && (payload.mode === "web" || payload.mode === "video" || payload.mode === "embed") && webUrl) {
+  if (!closing && (payload.mode === "web" || payload.mode === "video" || payload.mode === "embed" || payload.mode === "webview") && webUrl) {
     roomScreen = payload;
-    if (currentWebUrl === webUrl && (screenMode === "web" || screenMode === "video" || screenMode === "embed")) return;
+    if (currentWebUrl === webUrl && (screenMode === "web" || screenMode === "video" || screenMode === "embed" || screenMode === "webview")) return;
+    if (payload.mode === "webview" || (payload.mode === "web" && isElectronDesktop())) {
+      showWallSurface({ mode: "webview", url: webUrl, title: payload.title || "Web" }, payload, "");
+      return;
+    }
     showWallWeb(webUrl, payload);
     return;
   }
@@ -6661,7 +6900,7 @@ function ensurePipRestore(host) {
 function paintPipRestore() {
   const button = document.getElementById("screen-pip-restore");
   if (!button) return;
-  const active = (screenMode === "youtube" && currentVideoId) || screenMode === "share" || ((screenMode === "web" || screenMode === "video" || screenMode === "embed") && currentWebUrl);
+  const active = (screenMode === "youtube" && currentVideoId) || screenMode === "share" || ((screenMode === "web" || screenMode === "video" || screenMode === "embed" || screenMode === "webview") && currentWebUrl);
   button.hidden = !(active && miniScreenDismissed && !theater);
 }
 
@@ -6721,7 +6960,7 @@ function roomPlaying() {
 function paintMediaBar() {
   const bar = document.getElementById("meet-media");
   if (!bar) return;
-  const active = (screenMode === "youtube" && currentVideoId) || screenMode === "share" || ((screenMode === "web" || screenMode === "video" || screenMode === "embed") && currentWebUrl);
+  const active = (screenMode === "youtube" && currentVideoId) || screenMode === "share" || ((screenMode === "web" || screenMode === "video" || screenMode === "embed" || screenMode === "webview") && currentWebUrl);
   const host = isWallHost(roomScreen);
   const silent = audio.muted || audio.blocked || audio.volume === 0;
   const key = [active, screenMode, host, roomPlaying(), silent, audio.volume, currentWebUrl].join("|");
@@ -6809,7 +7048,7 @@ function showPip(visible) {
 function updateScreenPip() {
   const pip = document.getElementById("screen-pip");
   if (!pip) return;
-  const active = screenMode === "youtube" || screenMode === "share" || screenMode === "web" || screenMode === "video" || screenMode === "embed";
+  const active = screenMode === "youtube" || screenMode === "share" || screenMode === "web" || screenMode === "video" || screenMode === "embed" || screenMode === "webview";
   if (!active) {
     miniScreenDismissed = false;
     if (theater) closeTheater();
@@ -6979,6 +7218,7 @@ function frame(now) {
   updateScreenPip();
   paintMediaBar();
   if (css3d) css3d.render(scene, camera);
+  syncWallBrowserBounds();
   renderer.render(scene, camera);
   labels.render(scene, camera);
   pinLabels();

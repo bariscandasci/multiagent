@@ -51,7 +51,7 @@ def flush_writes() -> None:
 
 CHANNELS = ("genel", "projeler", "room")
 STATUSES = ("online", "idle", "meeting", "busy", "invisible")
-MEDIA_MODES = ("board", "youtube", "share", "web", "video", "embed")
+MEDIA_MODES = ("board", "youtube", "share", "web", "video", "embed", "webview")
 MENTIONS = (
     ("@yönetici", "supervisor"),
     ("@yonetici", "supervisor"),
@@ -1019,16 +1019,16 @@ class PresenceHub:
         action = str(payload.get("action") or "")
         mode = payload.get("mode")
         video_id = str(payload.get("video_id") or payload.get("youtubeId") or "")
-        if mode in {"web", "video", "embed"}:
+        if mode in {"web", "video", "embed", "webview"}:
             pass
         elif (
             kind in {"youtube", "screen_media", "media_update"}
-            and mode not in {"board", "default", "share", "web", "video", "embed"}
+            and mode not in {"board", "default", "share", "web", "video", "embed", "webview"}
             and payload.get("playing") is not False
             and video_id
         ):
             mode = "youtube"
-        if kind == "media_sync" and payload.get("playing") is not False and video_id and mode not in {"web", "video", "embed"}:
+        if kind == "media_sync" and payload.get("playing") is not False and video_id and mode not in {"web", "video", "embed", "webview"}:
             mode = "youtube"
         if action == "screen_media" and mode == "youtube":
             mode = "youtube"
@@ -1087,7 +1087,7 @@ class PresenceHub:
                 "host_name": host_name,
                 "from": peer_id,
             }
-        if mode in {"web", "video", "embed"}:
+        if mode in {"web", "video", "embed", "webview"}:
             url = _label(payload.get("url"), 500)
             if not url.startswith("https://"):
                 return None
