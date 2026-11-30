@@ -51,6 +51,40 @@ function destroyWallPopout() {
   } catch (_) { /* yok */ }
 }
 
+/** Yalnız giriş/OAuth için sistem tarayıcısı; diğer her http(s) uygulama içi BCD TV. */
+function isTrustedAuthUrl(url) {
+  try {
+    const next = new URL(String(url || ""));
+    if (next.protocol !== "https:" && next.protocol !== "http:") return false;
+    const host = next.hostname.replace(/^www\./, "").toLowerCase();
+    if (host === "steamcommunity.com" || host.endsWith(".steampowered.com")) return true;
+    if (host === "accounts.google.com" || host === "appleid.apple.com") return true;
+    if (host === "login.microsoftonline.com" || host === "github.com" || host === "gitlab.com") return true;
+    if (host === "discord.com" || host === "discordapp.com") return true;
+    if (host.endsWith(".google.com") && /\/(?:o\/oauth2|signin|accounts)\b/i.test(next.pathname + next.search)) return true;
+    try {
+      if (next.origin === new URL(START_URL).origin) return true;
+    } catch (_) { /* yok */ }
+    return false;
+  } catch (_) {
+    return false;
+  }
+}
+
+/**
+ * Brave/Edge'e kaçışı kes: rastgele siteler shell.openExternal ile açılınca
+ * reklam script'i sonsuz sekme patlatıyordu. MicUp gibi uygulama içi pencere kullan.
+ */
+function openUrlSafely(url) {
+  const target = String(url || "").trim();
+  if (!/^https?:\/\//i.test(target)) return { ok: false, mode: "invalid" };
+  if (isTrustedAuthUrl(target)) {
+    shell.openExternal(target);
+    return { ok: true, mode: "external" };
+  }
+  return Object.assign({ mode: "tv" }, openWallPopout(target));
+}
+
 function killWallPopoutScripts(wc) {
   if (!wc || wc.isDestroyed()) return;
   // Sistem tarayıcısına hiç düşmeden: window.open / hedef _blank tamamen ölü.
@@ -525,8 +559,7 @@ ipcMain.handle("desktop:wall-popout-source", () => {
   };
 });
 ipcMain.on("desktop:open-external", (_event, url) => {
-  const target = String(url || "").trim();
-  if (/^https?:\/\//i.test(target)) shell.openExternal(target);
+  openUrlSafely(url);
 });
 
 // Steam OpenID / OAuth: X-Frame-Options nedeniyle ana pencerede / iframe'de açılmaz.
@@ -1102,8 +1135,9 @@ function createWindow(options) {
     hideToTray();
     destroySplashNow();
   });
+  // window.open → Brave YASAK. OAuth dışında her şey BCD TV penceresinde.
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    shell.openExternal(url);
+    openUrlSafely(url);
     return { action: "deny" };
   });
   // Ana pencereyi uygulama origin'inde tut. Harici URL / form submit kaçışını kes.
@@ -1113,15 +1147,9 @@ function createWindow(options) {
       const current = String(mainWindow.webContents.getURL() || "");
       if (!current || current === "about:blank") return;
       const cur = new URL(current);
-      const host = next.hostname.replace(/^www\./, "");
-      if (host === "steamcommunity.com" || host.endsWith(".steampowered.com")) {
-        event.preventDefault();
-        shell.openExternal(next.href);
-        return;
-      }
       if (next.origin !== cur.origin) {
         event.preventDefault();
-        shell.openExternal(next.href);
+        openUrlSafely(next.href);
         return;
       }
       // Aynı origin ama farklı belge (ör. / → youtube path'e düşmüş gibi): SPA dışına çıkma.
