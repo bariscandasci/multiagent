@@ -25,7 +25,7 @@ class TableDriver:
         from api.table_games import get_table_games
 
         table = get_table_games().tables.get(table_id)
-        if not table or table["kind"] != "okey101":
+        if not table or table["kind"] not in ("okey101", "duzokey"):
             return
         loop = asyncio.get_running_loop()
         task = self._tasks.get(table_id)

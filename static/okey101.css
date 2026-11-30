@@ -223,3 +223,7 @@ body.is-okey101-3d #room-chat, body.is-okey101-3d #meet-bar { display: none !imp
 .o101.is-3d .o101-seat { background: rgba(17, 19, 24, 0.85); border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.10); }
 .o101.is-3d .o101-seat.is-turn { border-color: var(--bcd-accent); box-shadow: 0 0 14px color-mix(in srgb, var(--bcd-accent) 45%, transparent); }
 .o101.is-3d .o101-opens { background: rgba(0, 0, 0, 0.18); border: 1px solid rgba(255, 255, 255, 0.06); }
+
+/* Düz Okey (klasik varyant): el açma ve açılış puanı yok; Bitir düğmesi var */
+.o101.is-classic .o101-counter, .o101.is-classic #o101-open, .o101.is-classic .o101-opened { display: none !important; }
+.o101.is-classic #o101-finish:not([hidden]) { display: inline-flex; }

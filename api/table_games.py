@@ -7,14 +7,18 @@ import random
 import time
 from typing import Any
 
-from api.okey101 import Okey101, RuleError, best_melds as _best_melds
+from api.okey101 import Okey101, RuleError, best_melds as _best_melds, is_classic as _is_classic_table
 
 TABLE_DEFS = {
     "okey": {"kind": "okey", "seats": 4, "label": "Okey"},
     "okey101": {"kind": "okey101", "seats": 4, "label": "Okey 101"},
+    # Düz Okey: 101 masasıyla aynı arayüz ve motor (api/okey101.py, klasik varyant). "okey" eski masadır (yalnız geriye dönük).
+    "duzokey": {"kind": "duzokey", "seats": 4, "label": "Düz Okey"},
     "pisti": {"kind": "pisti", "seats": 4, "label": "Pişti"},
     "tavla": {"kind": "tavla", "seats": 2, "label": "Tavla"},
 }
+
+ENGINE_KINDS = {"okey101", "duzokey"}  # api/okey101.py motorunu kullanan masalar
 
 COLORS = ["K", "M", "S", "L"]  # kırmızı, mavi, siyah, sarı
 
@@ -317,12 +321,12 @@ class TableGames:
                     rack_ids = _pack_rack(view["hand"], RACK_SIZE)
                 by_id = {tile["id"]: tile for tile in view["hand"]}
                 view["rack"] = [by_id.get(tid) if tid else None for tid in rack_ids]
-            if table["kind"] == "okey101":
+            if table["kind"] in ENGINE_KINDS:
                 view["rack"] = self.okey101.rack_tiles(table, peer_id)
         seat = self._seat_of(table, peer_id)
         if seat >= 0:
             view["you"] = seat
-        if table["kind"] == "okey101":
+        if table["kind"] in ENGINE_KINDS:
             view["server_now"] = time.time()
         return view
 
@@ -332,7 +336,7 @@ class TableGames:
             return {"type": "game", "error": "Masa bulunamadı.", "_direct": True}
         action = str(payload.get("action") or "")
         table = self.tables[table_id]
-        if table["kind"] == "okey101":
+        if table["kind"] in ENGINE_KINDS:
             return self._handle101(table, peer_id, peer, action, payload)
         # Her istekte süresi dolmuş turu otomatik oynat — 0 sn'de kilitlenmesin
         if action in {"state", "move", "timeout", "start"} and table["phase"] == "play":
@@ -395,7 +399,7 @@ class TableGames:
 
     def _fan(self, table: dict[str, Any], event: dict[str, Any] | None) -> dict[str, Any] | None:
         """Okey 101 olayları hamle yapanın eliyle değil, her oyuncuya kendi görünümüyle yayılır."""
-        if table["kind"] != "okey101" or not isinstance(event, dict) or event.get("error"):
+        if table["kind"] not in ENGINE_KINDS or not isinstance(event, dict) or event.get("error"):
             return event
         return {"type": "game", "action": event.get("action", "state"), "table_id": table["id"], "_fanout": table["id"]}
 
@@ -450,6 +454,8 @@ class TableGames:
                     engine.draw_discard(table, peer_id)
                 elif step == "discard":
                     engine.discard(table, peer_id, str(payload.get("tile_id") or ""))
+                elif step == "finish":
+                    engine.finish(table, peer_id, str(payload.get("tile_id") or ""))
                 elif step == "open":
                     engine.open_hand(table, peer_id, slots)
                 elif step == "attach":
@@ -468,11 +474,11 @@ class TableGames:
 
     def next_due(self, table_id: str) -> float | None:
         table = self.tables.get(table_id)
-        return self.okey101.next_due(table) if table and table["kind"] == "okey101" else None
+        return self.okey101.next_due(table) if table and table["kind"] in ENGINE_KINDS else None
 
     def run_due(self, table_id: str) -> bool:
         table = self.tables.get(table_id)
-        if not table or table["kind"] != "okey101":
+        if not table or table["kind"] not in ENGINE_KINDS:
             return False
         changed = self.okey101.run_due(table)
         if changed:
@@ -482,7 +488,7 @@ class TableGames:
     def pump(self, table_id: str) -> int:
         """Testler: tüm bot adımlarını gecikmesiz uygular."""
         table = self.tables[table_id]
-        return self.okey101.pump(table) if table["kind"] == "okey101" else 0
+        return self.okey101.pump(table) if table["kind"] in ENGINE_KINDS else 0
 
     def _seat_of(self, table: dict[str, Any], peer_id: str) -> int:
         for index, seat in enumerate(table["players"]):
@@ -590,7 +596,7 @@ class TableGames:
         table["public"] = {}
         table["turn"] = 0
         table["log"] = []
-        if table["kind"] == "okey101":
+        if table["kind"] in ENGINE_KINDS:
             table["scores"] = {}
             table["round"] = 0
             table["bot_at"] = None
@@ -602,7 +608,7 @@ class TableGames:
         filled = self._filled(table)
         if len(filled) < 2:
             return {"type": "game", "error": "En az iki oyuncu gerekli (bot ekleyebilirsiniz).", "_direct": True}
-        if table["kind"] == "okey101":
+        if table["kind"] in ENGINE_KINDS:
             if table["phase"] == "ended":
                 table["scores"] = {}
             self.okey101.deal(table)
@@ -1111,6 +1117,7 @@ class TableGames:
         floor = table["public"].setdefault("floor", [])
         top = next((item for item in reversed(floor) if not item.get("hidden")), None)
         visible_before = [item for item in floor if not item.get("hidden")]
+        floor_before = [dict(item) for item in floor]
         captured = False
         pisti = False
         jack_pisti = False
@@ -1133,6 +1140,25 @@ class TableGames:
             floor.append(card)
             table["public"]["floor"] = floor
             table["public"]["last_capture"] = ""
+
+        # Hamle kaydı: istemci kartı yığının üstünde kısa süre gösterip sonra toplar (bot hamleleri de görünür).
+        pub = table["public"]
+        pub["play_seq"] = int(pub.get("play_seq") or 0) + 1
+        shown = dict(card)
+        shown["hidden"] = False
+        play = {
+            "seq": pub["play_seq"],
+            "by": peer_id,
+            "seat": self._seat_of(table, peer_id),
+            "card": {"id": card["id"], "s": card["s"], "r": card["r"]},
+            "floor": floor_before + [shown],
+            "captured": captured,
+            "pisti": bool(pisti),
+            "jack": bool(jack_pisti),
+            "next": table["turn"],
+        }
+        pub.setdefault("plays", []).append(play)
+        del pub["plays"][:-16]
 
         # Kartlar bittiğinde yeniden dağıt veya bitir
         if not any(table["hands"].get(seat["id"]) for seat in self._filled(table)):
@@ -1160,6 +1186,7 @@ class TableGames:
             table["public"]["last_taker"] = peer_id
         # Kart alınsa da alınmasa da sıra bir sonraki oyuncuya geçer.
         self._advance(table)
+        play["next"] = table["turn"]
         table["public"]["hand_counts"] = {seat["id"]: len(table["hands"].get(seat["id"], [])) for seat in self._filled(table)}
         table["public"]["stock_left"] = len(table["secret"]["stock"])
         table["updated_at"] = _now()

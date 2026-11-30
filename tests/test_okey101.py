@@ -629,3 +629,90 @@ def test_auto_layout_places_okey_where_it_counts():
     laid = {i for m in ev["melds"] for i in m["ids"]}
     plan = o.best_melds(hand, OKEY, "cover")  # Seri Diz en çok taşı kapsayan bölümü dizer
     assert ev["score"] == plan["score"] and len(laid) == plan["covered"]
+
+
+# ---------------------------------------------------------------- Düz Okey (klasik varyant)
+
+
+def _classic_table(bots: int = 3):
+    from api.table_games import reset_table_games
+    games = reset_table_games(bot_delay=0.0)
+    table = games.tables["duzokey"]
+    games.handle("h1", {"name": "Ali", "avatar": "", "user_id": "ali"}, {"action": "join", "table_id": "duzokey"})
+    games.handle("h1", {"name": "Ali", "avatar": "", "user_id": "ali"}, {"action": "start", "table_id": "duzokey", "fill_bots": True})
+    return games, table
+
+
+def test_classic_deals_14_tiles_and_starts_with_20_points():
+    games, table = _classic_table()
+    assert table["kind"] == "duzokey" and table["phase"] == "play"
+    sizes = sorted(len(h) for h in table["hands"].values())
+    assert sizes == [14, 14, 14, 15]
+    assert all(v == 20 for v in table["scores"].values())
+
+
+def test_classic_has_no_opening_and_finish_checks_14_tiles():
+    games, table = _classic_table()
+    engine = games.okey101
+    pid = o.current_id(table)
+    okey = table["secret"]["okey"]
+    for call in (lambda: engine.open_hand(table, pid), lambda: engine.attach(table, pid, "x", pid, 0)):
+        try:
+            call()
+        except o.RuleError:
+            pass
+        else:
+            raise AssertionError("Düz Okey'de el açılmamalı")
+    ok = {"c": "K", "v": 5}
+    mk = lambda c, v, i=0: {"id": f"{c}{v}-{i}", "c": c, "v": v, "joker": False}
+    wild = lambda i: mk("K", 5, i)
+    # 12-13-1 serisi + iki gerçek okey ayrı perlerde (seri ve 4'lü set) + düz seri
+    hand = [mk("M", 12), mk("M", 13), mk("M", 1), mk("S", 3), mk("S", 4), wild(0),
+            mk("L", 9), mk("K", 9), wild(1), mk("S", 9), mk("L", 2), mk("L", 3), mk("L", 4), mk("L", 5)]
+    assert engine.classic_can_finish(hand, ok)
+    # 13-1-2 hâlâ geçersiz
+    bad = [mk("M", 13), mk("M", 1), mk("M", 2)] + [mk("S", v) for v in (3, 4, 5)] + [mk("L", v) for v in (6, 7, 8)] + [mk("K", v) for v in (9, 10, 11)] + [mk("L", 1), mk("L", 12)]
+    assert len(bad) == 14 and not engine.classic_can_finish(bad, ok)
+    # 7 çift (okey tekleri tamamlar)
+    pairs = [mk("M", 2), mk("M", 2, 1), mk("S", 4), mk("S", 4, 1), mk("L", 6), mk("L", 6, 1), mk("K", 7), mk("K", 7, 1),
+             mk("M", 9), mk("M", 9, 1), mk("S", 11), wild(0), wild(1), mk("L", 13)]
+    assert engine.classic_can_finish(pairs, ok)
+
+
+def test_classic_finish_reveals_hand_and_applies_20_point_penalties():
+    games, table = _classic_table()
+    engine = games.okey101
+    pid = o.current_id(table)
+    table["secret"]["okey"] = {"c": "S", "v": 1}
+    table["public"]["okey"] = {"c": "S", "v": 1}
+    mk = lambda c, v, i=0: {"id": f"{c}{v}-{i}", "c": c, "v": v, "joker": False}
+    hand = [mk("M", 3), mk("M", 4), mk("M", 5), mk("S", 7), mk("S", 8), mk("S", 9),
+            mk("L", 10), mk("L", 11), mk("L", 12), mk("L", 13), mk("K", 2), mk("K", 3), mk("K", 4), mk("K", 5), mk("M", 9)]
+    table["hands"][pid] = hand
+    table["secret"]["racks"][pid] = [t["id"] for t in hand] + [None] * (o.RACK_SIZE - len(hand))
+    table["public"]["turn_phase"] = "discard"
+    before = dict(table["scores"])
+    engine.finish(table, pid, "")  # M9 atılınca kalan 14 taş geçerli
+    assert table["phase"] == "ended" and table["public"]["result"]["winner"] == pid
+    mine = next(x for x in table["public"]["opens"] if x["player"] == pid)
+    assert sum(len(m["tiles"]) for m in mine["melds"]) == 14  # el masa ortasında açıldı
+    losers = [k for k in table["scores"] if k != pid]
+    assert all(table["scores"][k] == before[k] - 2 for k in losers) and table["scores"][pid] == before[pid]
+
+
+def test_classic_full_game_with_bots_terminates_cleanly():
+    games, table = _classic_table()
+    engine = games.okey101
+    for _ in range(600):
+        if table["phase"] != "play":
+            break
+        pid = o.current_id(table)
+        seat = o._player(table, o.current_seat(table))
+        if seat.get("bot"):
+            engine.bot_step(table, pid)
+        else:
+            engine.auto_turn(table, pid)
+        sizes = [len(h) for h in table["hands"].values()]
+        assert all(n in (13, 14, 15) for n in sizes), sizes
+    assert table["phase"] == "ended"
+    assert table["public"]["result"] is not None
