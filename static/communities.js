@@ -1976,6 +1976,11 @@
     active: () => state.active,
     detail: () => state.detail,
     list: () => state.list.slice(),
+    categories: () => {
+      const detail = state.detail;
+      const rows = (detail && Array.isArray(detail.categories)) ? detail.categories : [];
+      return rows.map((row) => ({ id: String(row.id || ""), name: String(row.name || row.id || "") })).filter((row) => row.id);
+    },
     repaint: () => { if (state.active !== DEFAULT_ID) paintChannels(); },
     renderChannels: paintChannelList,
     paintChannelList,

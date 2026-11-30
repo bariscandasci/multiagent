@@ -1136,6 +1136,18 @@
   window.bcdActivityElapsed = activityElapsed;
   window.bcdActivityImageSrc = activityImageSrc;
 
+  const ICON_MIC = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12z"/></svg>';
+  const ICON_EAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 0 0-9 9v6a3 3 0 0 0 3 3h2v-8H5v-1a7 7 0 0 1 14 0v1h-3v8h2a3 3 0 0 0 3-3v-6a9 9 0 0 0-9-9z"/></svg>';
+
+  function stateIcon(svg, off, onLabel, offLabel) {
+    const icon = document.createElement("span");
+    icon.className = "tile-icon" + (off ? " is-muted" : "");
+    icon.innerHTML = svg;
+    icon.title = off ? offLabel : onLabel;
+    icon.setAttribute("aria-label", icon.title);
+    return icon;
+  }
+
   function personRow(name, mark, offline, devices, avatarUrl, style, username, activity, extras) {
     const item = document.createElement("li");
     if (offline) item.className = "offline";
@@ -1158,14 +1170,10 @@
     if (act) body.append(act);
     item.append(avatar, body);
     if (devices) {
-      const mic = document.createElement("span");
+      const mic = stateIcon(ICON_MIC, Boolean(devices.muted), "Mikrofon Açık", "Mikrofon Kapalı");
       mic.className = "roster-badge" + (devices.muted ? " is-muted" : "");
-      mic.textContent = "🎤";
-      mic.title = devices.muted ? "Mikrofon Kapalı" : "Mikrofon Açık";
-      const ear = document.createElement("span");
+      const ear = stateIcon(ICON_EAR, Boolean(devices.deaf), "Kulaklık Açık", "Kulaklık Sağırlaştırılmış");
       ear.className = "roster-badge" + (devices.deaf ? " is-muted" : "");
-      ear.textContent = "🎧";
-      ear.title = devices.deaf ? "Kulaklık Kapalı" : "Kulaklık Açık";
       item.append(mic, ear);
     }
     if (extras && extras.sharing) {
@@ -1393,18 +1401,6 @@
       });
     });
     return rows;
-  }
-
-  const ICON_MIC = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12z"/></svg>';
-  const ICON_EAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 0 0-9 9v6a3 3 0 0 0 3 3h2v-8H5v-1a7 7 0 0 1 14 0v1h-3v8h2a3 3 0 0 0 3-3v-6a9 9 0 0 0-9-9z"/></svg>';
-
-  function stateIcon(svg, off, onLabel, offLabel) {
-    const icon = document.createElement("span");
-    icon.className = "tile-icon" + (off ? " is-muted" : "");
-    icon.innerHTML = svg;
-    icon.title = off ? offLabel : onLabel;
-    icon.setAttribute("aria-label", icon.title);
-    return icon;
   }
 
   const ICON_LOCAL_MUTE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="m22 9-6 6M16 9l6 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg>';

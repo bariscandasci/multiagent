@@ -194,8 +194,17 @@ body.hide-friend-request-count #friend-incoming-box .side-kicker::after { conten
 .user-status { font-size: 0.7rem; color: #b5bac1; }
 #room-mic, #dock-deafen, #profile-open { width: 32px; height: 32px; border-radius: 8px; background: #2b2d31; }
 #room-mic, #dock-deafen, #room-mic.is-live, #dock-deafen.is-live, #room-mic.is-muted, #dock-deafen.is-muted { background: #da373c; color: #fff; }
-.roster-badge { margin-left: auto; width: 16px; height: 16px; font-size: 11px; opacity: 0.85; }
-.roster-badge.is-muted { color: #da373c; }
+.roster-badge {
+  position: relative; margin-left: 2px; flex: none; width: 18px; height: 18px; display: inline-grid; place-items: center;
+  color: #b5bac1; opacity: 0.95;
+}
+.roster-badge svg { width: 14px; height: 14px; fill: currentColor; display: block; }
+.roster-badge.is-muted { color: #f23f43; }
+.roster-badge.is-muted::after {
+  content: ""; position: absolute; left: 10%; right: 10%; top: 50%; height: 2px;
+  background: #f23f43; transform: rotate(-32deg); border-radius: 1px; pointer-events: none;
+}
+.voice-roster li > .member-body + .roster-badge { margin-left: auto; }
 .voice-roster li { padding-left: 1.4rem; }
 main.stage { position: relative; }
 .voice-stage { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; background: #121316; }
@@ -1833,50 +1842,54 @@ body.density-compact .channel-log .msg .avatar { width: 30px; height: 30px; font
 
 /* ---- Müzik Botu: şu an çalıyor paneli, kuyruk, bot kartları, komut menüsü ---- */
 .music-dock { display: grid; grid-template-columns: 44px 1fr auto; grid-template-areas: "cover info buttons" "progress progress progress" "volume volume volume";
-  gap: 6px 8px; margin: 0 0.45rem 0.4rem; padding: 8px; border-radius: 12px; background: linear-gradient(135deg, rgba(88, 101, 242, 0.16), rgba(35, 165, 90, 0.1));
-  border: 1px solid rgba(255,255,255,0.07); }
+  gap: 6px 8px; margin: 0 0.45rem 0.4rem; padding: 8px; border-radius: 12px;
+  background: var(--bg-elevated, var(--bcd-raise, #1e1f22));
+  border: 1px solid var(--border-subtle, var(--bcd-line, rgba(255,255,255,0.08)));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent, #5865f2) 18%, transparent);
+}
 .music-dock[hidden] { display: none !important; }
-.music-cover { grid-area: cover; width: 44px; height: 44px; border-radius: 8px; object-fit: cover; background: #23262d; }
+.music-cover { grid-area: cover; width: 44px; height: 44px; border-radius: 8px; object-fit: cover; background: var(--bg-surface, #121316); }
 .music-info { grid-area: info; min-width: 0; }
-.music-kicker { margin: 0; color: #23a55a; font-size: 0.62rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+.music-kicker { margin: 0; color: var(--accent, #5865f2); font-size: 0.62rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
 .music-title-wrap { overflow: hidden; white-space: nowrap; }
-.music-title { display: inline-block; color: #f2f3f5; font-size: 0.82rem; font-weight: 700; }
+.music-title { display: inline-block; color: var(--text-primary, #f2f3f5); font-size: 0.82rem; font-weight: 700; }
 .music-title-wrap.is-scrolling .music-title { padding-right: 2rem; animation: music-marquee 12s linear infinite; }
-.music-artist { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #949ba4; font-size: 0.72rem; }
+.music-artist { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted, #949ba4); font-size: 0.72rem; }
 .music-buttons { grid-area: buttons; display: flex; align-items: center; gap: 2px; }
-.music-btn { width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 8px; background: transparent; color: #dbdee1; cursor: pointer; }
+.music-btn { width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--text-secondary, #dbdee1); cursor: pointer; }
 .music-btn svg { width: 16px; height: 16px; fill: currentColor; }
-.music-btn:hover { background: rgba(255,255,255,0.08); color: #fff; }
-.music-btn.is-attention { background: #23a55a; color: #fff; animation: music-pulse 1.4s infinite; }
-.music-progress { grid-area: progress; display: flex; align-items: center; gap: 6px; color: #949ba4; font-size: 0.64rem; font-variant-numeric: tabular-nums; }
-.music-bar { flex: 1; height: 4px; border-radius: 2px; background: rgba(255,255,255,0.1); overflow: hidden; }
-.music-bar span { display: block; height: 100%; width: 0; background: #23a55a; transition: width 0.45s linear; }
-.music-volume { grid-area: volume; display: flex; align-items: center; gap: 6px; color: #949ba4; }
+.music-btn:hover { background: color-mix(in srgb, var(--accent, #5865f2) 18%, transparent); color: var(--text-primary, #fff); }
+.music-btn.is-attention { background: var(--accent, #5865f2); color: #fff; animation: music-pulse 1.4s infinite; }
+.music-progress { grid-area: progress; display: flex; align-items: center; gap: 6px; color: var(--text-muted, #949ba4); font-size: 0.64rem; font-variant-numeric: tabular-nums; }
+.music-bar { flex: 1; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--border-subtle, #fff) 12%, transparent); overflow: hidden; }
+.music-bar span { display: block; height: 100%; width: 0; background: var(--accent, #5865f2); transition: width 0.45s linear; }
+.music-volume { grid-area: volume; display: flex; align-items: center; gap: 6px; color: var(--text-muted, #949ba4); }
 .music-volume svg { width: 14px; height: 14px; fill: currentColor; flex: none; }
-.music-volume input { flex: 1; min-width: 0; accent-color: #23a55a; }
+.music-volume input { flex: 1; min-width: 0; accent-color: var(--accent, #5865f2); }
 .music-toast { position: fixed; left: 50%; bottom: 96px; z-index: 92; transform: translateX(-50%); max-width: calc(100% - 32px); padding: 0.55rem 0.9rem;
-  border-radius: 10px; background: #1b1e24; color: #f2f3f5; font-size: 0.85rem; border: 1px solid rgba(35, 165, 90, 0.45);
+  border-radius: 10px; background: var(--bg-elevated, #1b1e24); color: var(--text-primary, #f2f3f5); font-size: 0.85rem;
+  border: 1px solid color-mix(in srgb, var(--accent, #5865f2) 45%, transparent);
   box-shadow: 0 12px 30px rgba(0,0,0,0.45); opacity: 0; pointer-events: none; transition: opacity 0.25s ease; }
 .music-toast.is-on { opacity: 1; }
-.music-bot-avatar { background: linear-gradient(135deg, #23a55a, #5865f2) !important; color: #fff; display: grid; place-items: center; font-weight: 800; }
-.command-menu-head { margin: 0; padding: 6px 10px 4px; color: #949ba4; font-size: 0.66rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
-.voice-roster li.is-music-bot { color: #8fe3b0; }
+.music-bot-avatar { background: linear-gradient(135deg, var(--accent, #5865f2), color-mix(in srgb, var(--accent, #5865f2) 55%, #23a55a)) !important; color: #fff; display: grid; place-items: center; font-weight: 800; }
+.command-menu-head { margin: 0; padding: 6px 10px 4px; color: var(--text-muted, #949ba4); font-size: 0.66rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
+.voice-roster li.is-music-bot { color: color-mix(in srgb, var(--accent, #5865f2) 55%, #8fe3b0); }
 .music-queue-modal { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 16px; background: rgba(5, 6, 8, 0.66); }
 .music-queue-modal.hidden { display: none; }
 .music-queue-card { width: min(480px, 100%); max-height: calc(80vh / var(--app-zoom, 1)); display: flex; flex-direction: column; padding: 1rem 1.1rem; border-radius: 14px;
-  background: #15181d; border: 1px solid rgba(255,255,255,0.07); box-shadow: 0 30px 70px rgba(0,0,0,0.55); }
+  background: var(--bg-elevated, #15181d); border: 1px solid var(--border-subtle, rgba(255,255,255,0.07)); box-shadow: 0 30px 70px rgba(0,0,0,0.55); }
 .music-queue-card header { display: flex; align-items: center; justify-content: space-between; }
-.music-queue-card h2 { margin: 0; font-size: 1rem; color: #fff; }
-.music-queue-card header button { width: 30px; height: 30px; border: 0; border-radius: 8px; background: transparent; color: #b5bac1; font-size: 1.2rem; cursor: pointer; }
-.music-queue-now { margin: 0.6rem 0 0.2rem; color: #f2f3f5; font-size: 0.86rem; font-weight: 600; }
-.music-queue-meta { margin: 0 0 0.6rem; color: #949ba4; font-size: 0.76rem; }
+.music-queue-card h2 { margin: 0; font-size: 1rem; color: var(--text-primary, #fff); }
+.music-queue-card header button { width: 30px; height: 30px; border: 0; border-radius: 8px; background: transparent; color: var(--text-secondary, #b5bac1); font-size: 1.2rem; cursor: pointer; }
+.music-queue-now { margin: 0.6rem 0 0.2rem; color: var(--text-primary, #f2f3f5); font-size: 0.86rem; font-weight: 600; }
+.music-queue-meta { margin: 0 0 0.6rem; color: var(--text-muted, #949ba4); font-size: 0.76rem; }
 .music-queue-list { margin: 0; padding: 0; list-style: none; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
-.music-queue-list li { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 8px; background: rgba(255,255,255,0.03); }
-.music-queue-index { width: 20px; color: #949ba4; font-size: 0.75rem; text-align: right; flex: none; }
+.music-queue-list li { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 8px; background: var(--bg-surface, rgba(255,255,255,0.03)); }
+.music-queue-index { width: 20px; color: var(--text-muted, #949ba4); font-size: 0.75rem; text-align: right; flex: none; }
 .music-queue-text { display: flex; flex-direction: column; min-width: 0; }
 .music-queue-text strong, .music-queue-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.music-queue-text strong { color: #f2f3f5; font-size: 0.84rem; }
-.music-queue-text small, .music-queue-empty { color: #949ba4; font-size: 0.74rem; }
+.music-queue-text strong { color: var(--text-primary, #f2f3f5); font-size: 0.84rem; }
+.music-queue-text small, .music-queue-empty { color: var(--text-muted, #949ba4); font-size: 0.74rem; }
 .msg-embed { display: flex; gap: 12px; max-width: 520px; margin-top: 4px; padding: 10px 12px; border-radius: 8px; background: #1e2026;
   border-left: 4px solid #5865f2; }
 .msg-embed.embed-now_playing { border-left-color: #23a55a; }
@@ -3624,7 +3637,28 @@ body.hide-reactions .msg-reactions { display: none !important; }
 .msg[data-user] > div > p:first-child > strong:hover, [data-profile-user] .friend-name:hover, [data-profile-user] .member-name:hover { text-decoration: underline; }
 .profile-pop { position: fixed; z-index: 90; max-height: calc(calc(100vh / var(--app-zoom, 1)) - 24px); overflow-y: auto; outline: none; animation: profile-pop-in 0.16s var(--bcd-ease, ease); }
 .profile-pop.hidden { display: none; }
-.profile-pop.is-centered { left: 50% !important; top: 50% !important; transform: translate(-50%, -50%); animation: none; }
+.profile-pop-backdrop {
+  position: fixed; inset: 0; z-index: 99998;
+  background: rgba(10, 10, 14, 0.65);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  pointer-events: auto;
+}
+.profile-pop-backdrop.hidden, .profile-pop-backdrop[hidden] { display: none !important; }
+.profile-pop.is-centered,
+.profile-pop.is-full.is-centered {
+  position: fixed !important;
+  left: 50% !important;
+  top: 50% !important;
+  right: auto !important;
+  bottom: auto !important;
+  transform: translate(-50%, -50%) !important;
+  z-index: 99999 !important;
+  max-width: min(600px, calc(100vw - 32px));
+  max-height: min(88vh, 760px);
+  animation: none !important;
+  transition: none !important;
+}
 .profile-pop .acc-card-banner { height: 96px; background-size: cover; background-position: center; }
 .profile-pop-close { position: absolute; top: 8px; right: 8px; z-index: 2; width: 28px; height: 28px; border: 0; border-radius: 50%; background: rgba(0,0,0,0.45); color: #fff; cursor: pointer; }
 .profile-pop .acc-card-avatar { width: 92px; height: 92px; margin-top: -46px; }
@@ -3893,8 +3927,9 @@ body.density-compact .channel-log .msg-gutter-time { width: 32px; }
 .dm-log.channel-log .msg { margin-left: 0; }
 
 /* ---- Profil kartı: Discord tarzı hover popover ---- */
-.profile-pop { transition: opacity 0.12s ease, transform 0.12s ease; }
-.profile-pop.is-leaving { opacity: 0; transform: translateY(3px); }
+.profile-pop:not(.is-centered) { transition: opacity 0.12s ease, transform 0.12s ease; }
+.profile-pop.is-leaving:not(.is-centered) { opacity: 0; transform: translateY(3px); }
+.profile-pop.is-centered.is-leaving { opacity: 0; transition: opacity 0.12s ease; }
 .profile-pop:not(.is-pinned):not(.is-full) .profile-pop-close { display: none; }
 .profile-pop .acc-card-banner { height: 64px; }
 .profile-pop.is-full .acc-card-banner { height: 120px; }
@@ -4403,7 +4438,18 @@ body.stage-focus .stage-card.has-cams .stage-watch-corner { right: 12px; bottom:
   /* 3. Ayarlar, profil kartı, kanal ve onay modalları: arka plan fade, kutu büyüyüp yukarı kayar. */
   #profile-modal:not(.hidden), #channel-modal:not(.hidden), .bcd-confirm-backdrop { animation: bcd-fade-in 200ms ease-out both; }
   #profile-modal:not(.hidden) .settings-shell, #channel-modal:not(.hidden) > form, .bcd-confirm-card { animation: bcd-modal-in 200ms var(--bcd-spring) both; }
-  #profile-modal, #channel-modal, .bcd-confirm-backdrop { backdrop-filter: blur(4px); }
+  #profile-modal, .bcd-confirm-backdrop { backdrop-filter: blur(4px); }
+  /* channel-modal'da backdrop-filter select açılır listesini bozar; blur ayrı katmanda. */
+  #channel-modal { backdrop-filter: none; -webkit-backdrop-filter: none; }
+  #channel-modal::before {
+    content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+    background: rgba(10, 10, 14, 0.55); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  }
+  #channel-modal > form { position: relative; z-index: 2; pointer-events: auto; overflow: visible; }
+  #channel-category-wrap, #channel-category {
+    position: relative; z-index: 30; pointer-events: auto !important;
+  }
+  #channel-category { color-scheme: dark; background: var(--bg-surface, #121316); color: var(--text-primary, #fff); }
   #profile-pop.is-full:not(.hidden) { animation: bcd-modal-in 200ms var(--bcd-spring) both; }
   .settings-pane:not([hidden]) { animation: bcd-fade-in 150ms ease-out both; }
 

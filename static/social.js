@@ -199,6 +199,14 @@
       });
       rowMenu.append(button);
     };
+    item("Profili Görüntüle", () => {
+      // Menü kapandıktan sonra koordinat 0,0 olmasın: her zaman ortalanmış tam kart.
+      if (window.bcdProfileCard && window.bcdProfileCard.showCentered) {
+        window.bcdProfileCard.showCentered(person.username);
+      } else if (window.bcdProfileCard) {
+        window.bcdProfileCard.showAt(person.username, window.innerWidth / 2, window.innerHeight / 2, { reopen: true, full: true });
+      }
+    });
     item("Okundu İşaretle", () => { markRead(key); paintLists(); });
     item("Sohbeti Gizle / Listeden Kaldır", () => {
       prefs.hidden[key] = (person.last && person.last.id) || 1;
@@ -270,8 +278,8 @@
     row.addEventListener("click", () => openChat(person.username));
     row.addEventListener("contextmenu", (event) => {
       event.preventDefault();
-      if (window.bcdProfileCard) window.bcdProfileCard.showAt(person.username, event.clientX, event.clientY, { reopen: true });
-      else openRowMenu(person, event.clientX, event.clientY);
+      // Sağ tık menüsü: Profili Görüntüle dahil; kart menüden ortada açılır.
+      openRowMenu(person, event.clientX, event.clientY);
     });
     row.addEventListener("mouseenter", () => prefetch(person.username), { once: true });
     row.addEventListener("keydown", (event) => { if (event.key === "Enter") openChat(person.username); });

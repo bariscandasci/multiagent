@@ -12,6 +12,7 @@
   const CHAT_TRIGGER = ".msg[data-user] > .avatar, .msg[data-user] .msg-head > strong";
   let open = null; // { username, anchor, tab, pinned, full }
   let card = null;
+  let veil = null;
   let openedAt = 0;
   let hoverTimer = 0;
   let closeTimer = 0;
@@ -63,6 +64,24 @@
     return data;
   }
 
+  function ensureVeil() {
+    if (veil && veil.isConnected) return veil;
+    veil = el("div", "profile-pop-backdrop hidden");
+    veil.id = "profile-pop-backdrop";
+    veil.setAttribute("aria-hidden", "true");
+    veil.addEventListener("click", () => close());
+    document.body.appendChild(veil);
+    return veil;
+  }
+
+  function setVeil(on) {
+    const node = ensureVeil();
+    node.classList.toggle("hidden", !on);
+    node.hidden = !on;
+    if (on) node.removeAttribute("hidden");
+    else node.setAttribute("hidden", "");
+  }
+
   function ensureCard() {
     if (card) return card;
     card = el("div", "acc-card profile-pop hidden");
@@ -85,18 +104,25 @@
   // Viewport sınırları içinde: tetikleyicinin sağında, sığmazsa solunda; dikeyde ekranın içinde kalır.
   function position(anchor) {
     const box = ensureCard();
-    if (open && open.full) {
-      box.classList.add("is-centered");
-      box.style.left = box.style.top = "";
-      box.style.width = Math.min(600, window.innerWidth / (window.bcdUiZoom ? window.bcdUiZoom() : 1) - 24) + "px";
-      return;
-    }
-    // CSS zoom yedeği (ui.js): görüntü px -> CSS px.
     const z = window.bcdUiZoom ? window.bcdUiZoom() : 1;
     const vw = window.innerWidth / z;
     const vh = window.innerHeight / z;
+    if (open && open.full) {
+      box.classList.add("is-centered", "is-full");
+      box.style.left = "";
+      box.style.top = "";
+      box.style.right = "";
+      box.style.bottom = "";
+      box.style.transform = "";
+      box.style.width = Math.min(600, vw - 32) + "px";
+      box.style.maxHeight = Math.min(vh - 32, 760) + "px";
+      setVeil(true);
+      return;
+    }
+    setVeil(false);
     const width = Math.min(340, vw - 24);
     box.style.width = width + "px";
+    box.style.maxHeight = (vh - 24) + "px";
     if (window.innerWidth < 640 || !anchor || !anchor.getBoundingClientRect) {
       box.classList.add("is-centered");
       box.style.left = box.style.top = "";
@@ -104,6 +130,12 @@
     }
     box.classList.remove("is-centered");
     const raw = anchor.getBoundingClientRect();
+    // Geçersiz / sıfır koordinat (menü kapandıktan sonra) → ortala.
+    if (!raw || (raw.left === 0 && raw.top === 0 && raw.width === 0 && raw.height === 0 && raw.right === 0 && raw.bottom === 0)) {
+      box.classList.add("is-centered");
+      box.style.left = box.style.top = "";
+      return;
+    }
     const rect = { left: raw.left / z, right: raw.right / z, top: raw.top / z };
     const height = Math.min(box.offsetHeight || 420, vh - 24);
     let left = rect.right + 12;
@@ -117,6 +149,7 @@
   function close() {
     clearTimeout(closeTimer);
     clearTimeout(hoverTimer);
+    setVeil(false);
     if (!card || card.classList.contains("hidden")) {
       open = null;
       return;
@@ -126,7 +159,8 @@
     window.setTimeout(() => {
       if (!open) {
         box.classList.add("hidden");
-        box.classList.remove("is-leaving", "is-full", "is-pinned");
+        box.classList.remove("is-leaving", "is-full", "is-pinned", "is-centered");
+        box.style.transform = "";
       }
     }, 120);
     const anchor = open && open.pinned && open.anchor;
@@ -485,16 +519,26 @@
     open.pinned = true;
     const hit = cache.get(key(open.username));
     if (hit) render(hit.data);
-    position(open.anchor);
+    // "Profili Görüntüle" her zaman ekran ortasında + karartma; menü koordinatına güvenme.
+    position(null);
+  }
+
+  function showCentered(username, options) {
+    return show(username, null, Object.assign({ pinned: true, full: true, reopen: true }, options || {}));
   }
 
   // options.pinned: tıklama ile açıldı (fare ayrılınca kapanmaz).
   async function show(username, anchor, options) {
     if (!username) return;
     const pinned = !options || options.pinned !== false;
+    const full = Boolean(options && options.full);
     const box = ensureCard();
     clearTimeout(closeTimer);
     if (open && key(open.username) === key(username) && !box.classList.contains("hidden")) {
+      if (full && !open.full) {
+        expand();
+        return;
+      }
       if (pinned && !open.pinned) {
         pin();
         return;
@@ -502,21 +546,22 @@
       if (pinned && !(options && options.reopen)) close();
       if (!(options && options.reopen)) return;
     }
-    open = { username, anchor, tab: "communities", pinned, full: false, peer: (options && options.peer) || "" };
+    open = { username, anchor, tab: "communities", pinned, full, peer: (options && options.peer) || "" };
     openedAt = performance.now();
-    box.classList.remove("is-leaving", "is-full");
+    box.classList.remove("is-leaving");
+    box.classList.toggle("is-full", full);
     box.classList.toggle("is-pinned", pinned);
     const cached = cache.get(key(username));
     if (cached) render(cached.data);
     else box.replaceChildren(el("div", "profile-pop-loading", "Profil yükleniyor..."));
     box.classList.remove("hidden");
-    position(anchor);
+    position(full ? null : anchor);
     if (pinned) box.focus({ preventScroll: true });
     try {
       const data = await load(username, Boolean(cached));
       if (!open || key(open.username) !== key(username)) return;
       render(data);
-      position(anchor);
+      position(open.full ? null : anchor);
     } catch (error) {
       if (!cached && open && key(open.username) === key(username)) box.replaceChildren(el("div", "profile-pop-loading", error.message));
     }
@@ -650,5 +695,5 @@
     showAt(username, event.clientX, event.clientY, { peer: peerNode ? peerNode.dataset.peer : "", reopen: true });
   }, true);
 
-  window.bcdProfileCard = { show, showAt, close, expand, invalidate: (username) => cache.delete(key(username)) };
+  window.bcdProfileCard = { show, showAt, showCentered, close, expand, invalidate: (username) => cache.delete(key(username)) };
 })();

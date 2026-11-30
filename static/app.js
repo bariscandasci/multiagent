@@ -191,35 +191,55 @@
     syncCreateLimitLabel();
   }
 
+  function fillChannelCategorySelect() {
+    const catWrap = document.getElementById("channel-category-wrap");
+    const catSelect = document.getElementById("channel-category");
+    if (!catWrap || !catSelect) return;
+    const cats = (window.bcdCommunities && typeof window.bcdCommunities.categories === "function")
+      ? window.bcdCommunities.categories()
+      : (((window.bcdCommunities && window.bcdCommunities.detail && window.bcdCommunities.detail()) || {}).categories || []);
+    const prev = catSelect.value;
+    catSelect.replaceChildren();
+    const empty = document.createElement("option");
+    empty.value = "";
+    empty.textContent = "Kategorisiz";
+    catSelect.append(empty);
+    (cats || []).forEach((cat) => {
+      if (!cat || !cat.id) return;
+      const opt = document.createElement("option");
+      opt.value = String(cat.id);
+      opt.textContent = String(cat.name || cat.id);
+      catSelect.append(opt);
+    });
+    if (prev && Array.from(catSelect.options).some((opt) => opt.value === prev)) catSelect.value = prev;
+    else catSelect.value = "";
+    // Her zaman görünür ve tıklanabilir (boş sunucuda yalnız Kategorisiz).
+    catWrap.hidden = false;
+    catWrap.removeAttribute("hidden");
+    catWrap.style.pointerEvents = "auto";
+    catWrap.style.position = "relative";
+    catWrap.style.zIndex = "40";
+    catSelect.disabled = false;
+    catSelect.style.pointerEvents = "auto";
+    catSelect.style.position = "relative";
+    catSelect.style.zIndex = "41";
+  }
+
   function openChannelModal(kind) {
     const modal = document.getElementById("channel-modal");
     const select = document.getElementById("channel-kind");
     const error = document.getElementById("channel-error");
-    const catWrap = document.getElementById("channel-category-wrap");
-    const catSelect = document.getElementById("channel-category");
     if (select) {
       const map = { text: "text", voice: "voice", "locked-voice": "locked-voice", generator: "generator", stage: "stage" };
       select.value = map[kind] || (kind === "voice" ? "voice" : "text");
     }
     if (error) error.textContent = "";
-    if (catWrap && catSelect) {
-      const detail = window.bcdCommunities && window.bcdCommunities.detail ? window.bcdCommunities.detail() : null;
-      const cats = (detail && detail.categories) || [];
-      catSelect.replaceChildren();
-      const empty = document.createElement("option");
-      empty.value = "";
-      empty.textContent = "Kategorisiz";
-      catSelect.append(empty);
-      cats.forEach((cat) => {
-        const opt = document.createElement("option");
-        opt.value = cat.id;
-        opt.textContent = cat.name;
-        catSelect.append(opt);
-      });
-      catWrap.hidden = !cats.length;
-    }
+    fillChannelCategorySelect();
     syncCreateVoiceFields();
-    if (modal) modal.classList.remove("hidden");
+    if (modal) {
+      modal.classList.remove("hidden");
+      modal.removeAttribute("hidden");
+    }
     const input = document.getElementById("channel-name");
     if (input) input.focus();
   }
@@ -253,18 +273,17 @@
       const name = document.getElementById("channel-name").value;
       const kind = document.getElementById("channel-kind").value;
       const category = document.getElementById("channel-category");
-      const category_id = category && !category.closest("[hidden]") ? category.value : "";
+      const category_id = category ? String(category.value || "").trim() : "";
       const limitInput = document.getElementById("channel-user-limit");
       const limitWrap = document.getElementById("channel-limit-wrap");
       const user_limit = limitWrap && !limitWrap.hidden ? (Number(limitInput && limitInput.value) || 0) : 0;
       try {
         const community = window.bcdCommunities ? window.bcdCommunities.active() : "bcd";
         const target = community && community !== "bcd" ? "/api/communities/" + encodeURIComponent(community) + "/channels" : "/api/channels";
-        const payload = { name, kind, user_limit, max_users: user_limit };
+        const payload = { name, kind, user_limit, max_users: user_limit, category_id: category_id || "" };
         if (kind === "locked-voice") payload.is_locked = true;
         if (kind === "generator") payload.is_temp_generator = true;
         if (kind === "stage") payload.is_stage = true;
-        if (category_id) payload.category_id = category_id;
         const response = await fetch(target, {
           method: "POST",
           credentials: "same-origin",
