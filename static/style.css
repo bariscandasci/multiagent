@@ -5968,12 +5968,6 @@ body[data-view="feed"] .discover-pane,
   }
 }
 
-#view-channels .stage-bar,
-#view-channels .stage-tools,
-#view-channels .stage-tools .tool-bell,
-#view-channels .stage-tools .tool-pin,
-#channel-notify-btn,
-#channel-pin-btn,
 .tool-pin-badge {
   position: absolute; top: 2px; right: 2px; min-width: 14px; height: 14px; padding: 0 3px;
   border-radius: 999px; background: var(--bcd-accent, #5865f2); color: #fff;
