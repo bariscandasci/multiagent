@@ -7,7 +7,7 @@ import random
 import time
 from typing import Any
 
-from api.okey101 import Okey101, RuleError
+from api.okey101 import Okey101, RuleError, best_melds as _best_melds
 
 TABLE_DEFS = {
     "okey": {"kind": "okey", "seats": 4, "label": "Okey"},
@@ -81,12 +81,14 @@ def _is_real_okey(tile: dict[str, Any], okey: dict[str, Any]) -> bool:
 
 
 def _normalize_tile(tile: dict[str, Any], okey: dict[str, Any]) -> dict[str, Any]:
-    """Sahte okey gerçek okey değerini taşır; gerçek okey joker gibi davranır."""
+    """Sahte okey, gerçek okeyin yerine geçen sıradan taştır (okeyin yüzünü taşır, joker değildir).
+
+    Gerçek okey (elde en fazla 2 tane olabilir) her biri bağımsız joker gibi davranır."""
     out = _clone_tile(tile)
     if out.get("joker"):
         out["c"] = okey["c"]
         out["v"] = okey["v"]
-        out["wild"] = True
+        out["wild"] = False
         return out
     if _is_real_okey(out, okey):
         out["wild"] = True
@@ -184,31 +186,33 @@ def _is_seven_pairs(tiles: list[dict[str, Any]]) -> bool:
 
 
 def _is_run(group: list[dict[str, Any]]) -> bool:
-    if len(group) < 3:
+    """Klasik okey serisi: aynı renk, ardışık; 12-13-1 geçerli, 13-1-2 geçersiz. Her joker bağımsızdır."""
+    n = len(group)
+    if n < 3 or n > 13:
         return False
     colors = {t["c"] for t in group if not t.get("wild")}
     if len(colors) > 1:
         return False
-    color = next(iter(colors)) if colors else None
-    wilds = [t for t in group if t.get("wild")]
-    fixed = sorted([int(t["v"]) for t in group if not t.get("wild")])
-    if not fixed:
-        return len(wilds) >= 3
-    # 12-13-1 geçerli; 13-1-2 geçersiz. Wrap yalnızca 12,13,1 kombinasyonu.
-    if set(fixed) <= {12, 13, 1} and 1 in fixed and 13 in fixed:
-        if any(v not in {12, 13, 1} for v in fixed):
-            return False
-        return len(group) <= 3 + len(wilds) and len(group) >= 3
-    # Normal ardışık (joker boşluk doldurur)
-    if fixed[-1] - fixed[0] + 1 > len(group):
+    wilds = sum(1 for t in group if t.get("wild"))
+    values = [int(t["v"]) for t in group if not t.get("wild")]
+    if not values:
+        return wilds >= 3
+    if len(set(values)) != len(values):
         return False
-    # Yinelenen sayı olamaz (wild hariç)
-    if len(fixed) != len(set(fixed)):
-        return False
-    gaps = 0
-    for a, b in zip(fixed, fixed[1:]):
-        gaps += b - a - 1
-    return gaps <= len(wilds) and len(group) >= 3
+    options = [values]
+    if 1 in values:
+        options.append([14 if v == 1 else v for v in values])
+    for positions in options:
+        lo, hi = min(positions), max(positions)
+        gaps = (hi - lo + 1) - len(positions)
+        if gaps > wilds:
+            continue
+        spare = wilds - gaps
+        for left in range(spare + 1):
+            start, end = lo - left, hi + (spare - left)
+            if start >= 1 and end <= 14 and not (start == 1 and end == 14) and end - start + 1 == n:
+                return True
+    return False
 
 
 def _is_set(group: list[dict[str, Any]]) -> bool:
@@ -969,26 +973,30 @@ class TableGames:
                 arranged.append(tile)
         return arranged, rack
 
+    @staticmethod
+    def _face(tile: dict[str, Any], okey: dict[str, Any]) -> tuple[str, int] | None:
+        """Taşın yüzü: gerçek okey None (joker); sahte okey okeyin yüzünü taşıyan sıradan taştır."""
+        if _is_real_okey(tile, okey):
+            return None
+        if tile.get("joker"):
+            return (str(okey["c"]), int(okey["v"]))
+        return (str(tile["c"]), int(tile["v"]))
+
     def _group_pairs(self, hand: list[dict[str, Any]], okey: dict[str, Any]) -> list[list[dict[str, Any]]]:
-        remaining = list(hand)
+        """Çift Diz: aynı yüzlü taşlar çift olur; gerçek okeylerin her biri bağımsız bir teki tamamlar."""
+        buckets: dict[tuple[str, int], list[dict[str, Any]]] = {}
+        wilds = [t for t in hand if _is_real_okey(t, okey)]
+        for tile in hand:
+            face = self._face(tile, okey)
+            if face is not None:
+                buckets.setdefault(face, []).append(tile)
         groups: list[list[dict[str, Any]]] = []
-        used: set[str] = set()
-        # Önce normal eşler
-        for i, a in enumerate(remaining):
-            if a["id"] in used or a.get("joker") or _is_real_okey(a, okey):
-                continue
-            for b in remaining[i + 1 :]:
-                if b["id"] in used:
-                    continue
-                if b.get("joker") or _is_real_okey(b, okey):
-                    continue
-                if a.get("c") == b.get("c") and a.get("v") == b.get("v"):
-                    groups.append([a, b])
-                    used.add(a["id"])
-                    used.add(b["id"])
-                    break
-        wilds = [t for t in remaining if t["id"] not in used and (t.get("joker") or _is_real_okey(t, okey))]
-        singles = [t for t in remaining if t["id"] not in used and t not in wilds]
+        singles: list[dict[str, Any]] = []
+        for key in sorted(buckets):
+            tiles = list(buckets[key])
+            while len(tiles) >= 2:
+                groups.append([tiles.pop(0), tiles.pop(0)])
+            singles.extend(tiles)
         while singles and wilds:
             groups.append([singles.pop(0), wilds.pop(0)])
         while len(wilds) >= 2:
@@ -998,72 +1006,14 @@ class TableGames:
         return groups
 
     def _group_series(self, hand: list[dict[str, Any]], okey: dict[str, Any]) -> list[list[dict[str, Any]]]:
-        remaining = list(hand)
-        groups: list[list[dict[str, Any]]] = []
-        wilds = [t for t in remaining if t.get("joker") or _is_real_okey(t, okey)]
-        normals = [t for t in remaining if t not in wilds]
-
-        def take(ids: set[str]) -> None:
-            nonlocal normals, wilds
-            normals = [t for t in normals if t["id"] not in ids]
-            wilds = [t for t in wilds if t["id"] not in ids]
-
-        # Setler: aynı sayı, farklı renk
-        by_val: dict[int, list[dict[str, Any]]] = {}
-        for tile in normals:
-            by_val.setdefault(int(tile["v"]), []).append(tile)
-        for value, tiles in list(by_val.items()):
-            colors: dict[str, dict[str, Any]] = {}
-            for tile in tiles:
-                colors.setdefault(str(tile["c"]), tile)
-            uniq = list(colors.values())
-            while len(uniq) + len(wilds) >= 3 and len(uniq) >= 2:
-                need = max(0, 3 - len(uniq[:3]))
-                if need > len(wilds):
-                    break
-                pick = uniq[: min(4, len(uniq))]
-                used_w = [wilds.pop(0) for _ in range(max(0, 3 - len(pick)))]
-                group = pick[:3] + used_w if len(pick) < 3 else pick[:4]
-                if len(group) < 3:
-                    break
-                groups.append(group)
-                take({t["id"] for t in group})
-                uniq = [t for t in uniq if t["id"] not in {g["id"] for g in group}]
-
-        # Seriler: renk bazlı ardışık (+ 12-13-1 wrap)
-        by_color: dict[str, list[dict[str, Any]]] = {}
-        for tile in normals:
-            by_color.setdefault(str(tile["c"]), []).append(tile)
-        for color, tiles in by_color.items():
-            tiles = sorted(tiles, key=lambda t: int(t["v"]))
-            run: list[dict[str, Any]] = []
-            for tile in tiles:
-                if not run or int(tile["v"]) == int(run[-1]["v"]) + 1:
-                    run.append(tile)
-                elif int(tile["v"]) == int(run[-1]["v"]):
-                    continue
-                else:
-                    if len(run) >= 3:
-                        groups.append(list(run))
-                        take({t["id"] for t in run})
-                    run = [tile]
-            if len(run) >= 3:
-                groups.append(list(run))
-                take({t["id"] for t in run})
-            # 12-13-1: aynı renkte kalanlardan wrap dene
-            left = [t for t in normals if str(t["c"]) == color]
-            have = {int(t["v"]): t for t in left}
-            if 12 in have and 13 in have and 1 in have:
-                wrap = [have[12], have[13], have[1]]
-                groups.append(wrap)
-                take({t["id"] for t in wrap})
-
-        leftovers = sorted(
-            normals + wilds,
-            key=lambda t: (0 if t.get("joker") or t.get("is_okey") else 1, str(t.get("c") or ""), int(t.get("v") or 0)),
+        """Seri Diz: en çok taşı kapsayan per bölümü (12-13-1 serisi geçerli). Her gerçek okey ayrı joker sayılır."""
+        plan = _best_melds(hand, okey, "cover", wrap=True)
+        groups = [list(g) for g in plan["groups"]]
+        rest = sorted(
+            plan["rest"],
+            key=lambda t: (0 if _is_real_okey(t, okey) else 1, str(t.get("c") or ""), int(t.get("v") or 0)),
         )
-        for tile in leftovers:
-            groups.append([tile])
+        groups.extend([t] for t in rest)
         return groups
 
     def _finish_okey(self, table: dict[str, Any], winner_id: str) -> None:
@@ -1081,6 +1031,19 @@ class TableGames:
             note = name + " okey atarak bitti!"
             bonus += 1
         table["log"].append(note)
+        # Kazananın eli masa ortasında herkese açılır (perler ya da çiftler dizili).
+        hand = table["hands"].get(winner_id, [])
+        groups = self._group_pairs(hand, okey) if pairs else self._group_series(hand, okey)
+        table["public"]["revealed"] = {
+            "id": winner_id,
+            "name": name,
+            "pairs": pairs,
+            "groups": [
+                [{"id": t["id"], "c": t["c"], "v": t["v"], "joker": bool(t.get("joker")), "is_okey": bool(t.get("is_okey"))} for t in group]
+                for group in groups
+                if group
+            ],
+        }
         # 20 puan sistemi: normal 2, okey veya çift 4, ikisi birden 8
         if pairs and okey_discard:
             penalty = 8

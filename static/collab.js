@@ -4106,6 +4106,8 @@
     const wasDm = isDmVoice(voiceChannel);
     if (voiceOn) voiceCue("leave");
     stopOwnMedia();
+    // Sesli kanaldan ayrılınca masa oturumu ve oyun katmanı da sıfırlanır.
+    if (typeof window.bcdGameLeave === "function") window.bcdGameLeave();
     voiceOn = false;
     if (stopSpeakingWatch) stopSpeakingWatch();
     speaking = false;

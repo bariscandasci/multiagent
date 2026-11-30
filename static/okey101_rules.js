@@ -24,8 +24,9 @@
     return { c: tile.c, v: Number(tile.v) };
   }
 
-  // Seri ise {score, start, end}; konum 14 = 12-13-1'deki "1". 13-1-2 geçersizdir.
-  function runFit(group, okey) {
+  // Seri ise {score, start, end}. Okey 101'de "1" yalnız serinin başında kullanılır (1-2-3): 12-13-1 ve 13-1-2 geçersizdir.
+  // wrap=true (klasik okey kuralı): konum 14 = 12-13-1'deki "1".
+  function runFit(group, okey, wrap) {
     const n = group.length;
     if (n < 3 || n > 13) return null;
     const fixed = [];
@@ -38,7 +39,7 @@
     const values = fixed.map((f) => f.v);
     if (new Set(values).size !== values.length) return null;
     const options = [values];
-    if (values.includes(1)) options.push(values.map((v) => (v === 1 ? 14 : v)));
+    if (wrap && values.includes(1)) options.push(values.map((v) => (v === 1 ? 14 : v)));
     let best = null;
     options.forEach((positions) => {
       const lo = Math.min.apply(null, positions);
@@ -49,7 +50,7 @@
       for (let left = 0; left <= spare; left += 1) {
         const start = lo - left;
         const end = hi + (spare - left);
-        if (start < 1 || end > 14 || (start === 1 && end === 14) || end - start + 1 !== n) continue;
+        if (start < 1 || end > (wrap ? 14 : 13) || (start === 1 && end === 14) || end - start + 1 !== n) continue;
         let score = 0;
         for (let q = start; q <= end; q += 1) score += q <= 13 ? q : 1;
         if (!best || score > best.score) best = { score, start, end };
