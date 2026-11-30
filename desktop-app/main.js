@@ -31,10 +31,89 @@ if (process.platform === "win32") app.setAppUserModelId("com.bcdtechnologies.ofi
 let splash = null;
 let mainWindow = null;
 let wallBrowserView = null;
+let wallPopoutWindow = null;
+let preferWallPopoutCapture = false;
 let launched = false;
 let tray = null;
 let quitting = false;
 const startHidden = process.argv.includes("--hidden") || process.argv.includes("/hidden");
+
+function destroyWallPopout() {
+  preferWallPopoutCapture = false;
+  if (!wallPopoutWindow) return;
+  const win = wallPopoutWindow;
+  wallPopoutWindow = null;
+  try {
+    if (!win.isDestroyed()) {
+      win.removeAllListeners("closed");
+      win.close();
+    }
+  } catch (_) { /* yok */ }
+}
+
+function openWallPopout(url) {
+  let href = "";
+  try {
+    const next = new URL(String(url || ""));
+    if (next.protocol !== "https:" && next.protocol !== "http:") return { ok: false };
+    href = next.toString();
+  } catch (_) {
+    return { ok: false };
+  }
+  // Üstte Bind edilmiş BrowserView varsa kapat; pop-out ayrı pencere olacak.
+  destroyWallBrowser();
+  if (wallPopoutWindow && !wallPopoutWindow.isDestroyed()) {
+    preferWallPopoutCapture = true;
+    wallPopoutWindow.loadURL(href).catch(() => {});
+    wallPopoutWindow.show();
+    wallPopoutWindow.focus();
+  } else {
+    wallPopoutWindow = new BrowserWindow({
+      width: 1120,
+      height: 720,
+      minWidth: 640,
+      minHeight: 400,
+      show: true,
+      autoHideMenuBar: true,
+      backgroundColor: "#0b0b10",
+      title: "BCD TV",
+      icon: path.join(__dirname, "icon.ico"),
+      webPreferences: {
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        backgroundThrottling: false,
+      },
+    });
+    wallPopoutWindow.setMenuBarVisibility(false);
+    preferWallPopoutCapture = true;
+    wallPopoutWindow.on("closed", () => {
+      wallPopoutWindow = null;
+      preferWallPopoutCapture = false;
+      try {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send("desktop:wall-popout-closed");
+        }
+      } catch (_) { /* yok */ }
+    });
+    wallPopoutWindow.webContents.setWindowOpenHandler(({ url: openUrl }) => {
+      if (/^https?:\/\//i.test(openUrl)) shell.openExternal(openUrl);
+      return { action: "deny" };
+    });
+    wallPopoutWindow.loadURL(href).catch(() => {});
+  }
+  let sourceId = "";
+  try {
+    if (typeof wallPopoutWindow.getMediaSourceId === "function") {
+      sourceId = String(wallPopoutWindow.getMediaSourceId() || "");
+    }
+  } catch (_) { /* yok */ }
+  return {
+    ok: true,
+    sourceId,
+    title: wallPopoutWindow.getTitle() || "BCD TV",
+  };
+}
 
 function destroyWallBrowser() {
   if (!wallBrowserView) return;
@@ -370,6 +449,25 @@ ipcMain.handle("desktop:wall-browser-close", () => {
   destroyWallBrowser();
   return { ok: true };
 });
+ipcMain.handle("desktop:wall-popout-open", (_event, url) => openWallPopout(url));
+ipcMain.handle("desktop:wall-popout-close", () => {
+  destroyWallPopout();
+  return { ok: true };
+});
+ipcMain.handle("desktop:wall-popout-source", () => {
+  if (!wallPopoutWindow || wallPopoutWindow.isDestroyed()) return { ok: false, sourceId: "" };
+  let sourceId = "";
+  try {
+    if (typeof wallPopoutWindow.getMediaSourceId === "function") {
+      sourceId = String(wallPopoutWindow.getMediaSourceId() || "");
+    }
+  } catch (_) { /* yok */ }
+  return {
+    ok: Boolean(sourceId),
+    sourceId,
+    title: wallPopoutWindow.getTitle() || "BCD TV",
+  };
+});
 ipcMain.on("desktop:open-external", (_event, url) => {
   const target = String(url || "").trim();
   if (/^https?:\/\//i.test(target)) shell.openExternal(target);
@@ -553,6 +651,8 @@ ipcMain.on("desktop:request-activity", (event) => {
 });
 app.on("before-quit", () => {
   quitting = true;
+  destroyWallPopout();
+  destroyWallBrowser();
   stopGameWatcher();
 });
 
@@ -942,6 +1042,7 @@ function createWindow(options) {
     // Discord gibi: X = gizle, tepside oyun taraması devam eder.
     event.preventDefault();
     destroyWallBrowser();
+    destroyWallPopout();
     hideToTray();
     destroySplashNow();
   });
@@ -994,6 +1095,7 @@ function createWindow(options) {
   if (!forceOffline) setTimeout(reveal, shouldReveal ? 2500 : 0);
   mainWindow.on("closed", () => {
     destroyWallBrowser();
+    destroyWallPopout();
     mainWindow = null;
   });
   mainWindow.webContents.on("did-finish-load", () => {
@@ -1317,13 +1419,33 @@ app.whenReady().then(() => {
   });
   session.defaultSession.setDisplayMediaRequestHandler(async (request, callback) => {
     const sources = await desktopCapturer.getSources({ types: ["screen", "window"] });
+    const wantsAudio = Boolean(request && request.audioRequested) && process.platform === "win32";
+    // TV pop-out açıksa mümkünse o pencereyi otomatik seç (ayrı pencere → duvar yansıtma).
+    if (preferWallPopoutCapture && wallPopoutWindow && !wallPopoutWindow.isDestroyed()) {
+      let mediaId = "";
+      try {
+        mediaId = String(wallPopoutWindow.getMediaSourceId() || "");
+      } catch (_) { /* yok */ }
+      const popTitle = String(wallPopoutWindow.getTitle() || "");
+      const match = sources.find((item) => {
+        const id = String(item.id || "");
+        const name = String(item.name || "");
+        if (mediaId && (id === mediaId || id.includes(mediaId) || mediaId.includes(id))) return true;
+        if (/bcd\s*tv/i.test(name)) return true;
+        if (popTitle && name && name.indexOf(popTitle.slice(0, 24)) >= 0) return true;
+        return false;
+      });
+      if (match) {
+        callback(wantsAudio ? { video: match, audio: "loopback" } : { video: match });
+        return;
+      }
+    }
     const screen = sources.find((item) => String(item.id).startsWith("screen")) || sources[0];
     if (!screen) {
       callback({});
       return;
     }
     // Sayfa sesi de istediyse (ekran paylaşımında sistem sesi) Windows'ta sistem çıkışı yakalanır.
-    const wantsAudio = Boolean(request && request.audioRequested) && process.platform === "win32";
     callback(wantsAudio ? { video: screen, audio: "loopback" } : { video: screen });
   }, { useSystemPicker: true });
   bootApp().catch(() => {

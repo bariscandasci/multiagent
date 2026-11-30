@@ -112,6 +112,23 @@ const desktopApi = {
   wallBrowserClose() {
     return ipcRenderer.invoke("desktop:wall-browser-close");
   },
+  /** Ayrı BCD TV penceresi aç → getDisplayMedia / sourceId ile duvara yansıt. */
+  wallPopoutOpen(url) {
+    return ipcRenderer.invoke("desktop:wall-popout-open", String(url || ""));
+  },
+  wallPopoutClose() {
+    return ipcRenderer.invoke("desktop:wall-popout-close");
+  },
+  wallPopoutSource() {
+    return ipcRenderer.invoke("desktop:wall-popout-source");
+  },
+  onWallPopoutClosed(callback) {
+    const handler = () => {
+      try { if (typeof callback === "function") callback(); } catch (_) { /* yok */ }
+    };
+    ipcRenderer.on("desktop:wall-popout-closed", handler);
+    return () => ipcRenderer.removeListener("desktop:wall-popout-closed", handler);
+  },
 };
 
 // Ana pencere: masaüstü kabuğu + Rich Presence oyun etkinliği.
@@ -123,5 +140,9 @@ contextBridge.exposeInMainWorld("electronAPI", {
   wallBrowserOpen: (url, bounds) => desktopApi.wallBrowserOpen(url, bounds),
   wallBrowserSetBounds: (bounds) => desktopApi.wallBrowserSetBounds(bounds),
   wallBrowserClose: () => desktopApi.wallBrowserClose(),
+  wallPopoutOpen: (url) => desktopApi.wallPopoutOpen(url),
+  wallPopoutClose: () => desktopApi.wallPopoutClose(),
+  wallPopoutSource: () => desktopApi.wallPopoutSource(),
+  onWallPopoutClosed: (cb) => desktopApi.onWallPopoutClosed(cb),
   isElectron: true,
 });
