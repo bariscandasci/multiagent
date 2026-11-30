@@ -74,6 +74,10 @@ const desktopApi = {
   requestActivity() {
     ipcRenderer.send("desktop:request-activity");
   },
+  /** Bağlantı koptuğunda ana süreci offline.html'e geçir. */
+  reportOffline() {
+    ipcRenderer.send("app-offline");
+  },
   onActivity: onGameActivity,
   onGameActivity,
   // Uygulama yakınlaştırması: Chromium'un yerel sayfa yakınlaştırması (CSS zoom değil). 100vh/100vw,

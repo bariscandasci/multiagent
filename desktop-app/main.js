@@ -671,18 +671,49 @@ function splashStatus(payload) {
 function closeSplash() {
   if (!splash || splash.isDestroyed()) return;
   const win = splash;
+  splash = null;
   try {
     win.webContents.send("splash:status", { state: "fade-out" });
   } catch (_) { /* yok */ }
   setTimeout(() => {
-    if (win && !win.isDestroyed()) win.close();
+    if (win && !win.isDestroyed()) {
+      try { win.close(); } catch (_) { /* yok */ }
+    }
   }, SPLASH_FADE_MS);
+}
+
+/** Splash'i beklemeden yok et (çevrimdışı açılışta kilitlenmeyi önler). */
+function destroySplashNow() {
+  if (!splash || splash.isDestroyed()) {
+    splash = null;
+    return;
+  }
+  const win = splash;
+  splash = null;
+  try { win.destroy(); } catch (_) {
+    try { win.close(); } catch (_) { /* yok */ }
+  }
+}
+
+/** DNS + 2 sn HTTPS health — açılış kapısı. */
+function checkOnline() {
+  return probeServerReachable(START_URL, 2000);
 }
 
 function createWindow(options) {
   const opts = options || {};
+  const forceOffline = opts.offline === true;
   const shouldReveal = opts.reveal !== false && !startHidden;
+  // Çevrimdışı: pencere asla gizli/siyah kalmasın.
+  const showNow = Boolean(opts.showImmediately || forceOffline) && shouldReveal;
   if (mainWindow && !mainWindow.isDestroyed()) {
+    if (forceOffline) {
+      showOfflinePage(START_URL);
+      if (shouldReveal) {
+        try { mainWindow.show(); mainWindow.focus(); } catch (_) { /* yok */ }
+      }
+      return mainWindow;
+    }
     if (shouldReveal || opts.reveal) showMain();
     return mainWindow;
   }
@@ -691,7 +722,7 @@ function createWindow(options) {
     height: 840,
     minWidth: 960,
     minHeight: 640,
-    show: false,
+    show: showNow,
     frame: false,
     backgroundColor: "#0b0b10",
     icon: path.join(__dirname, "icon.ico"),
@@ -712,7 +743,7 @@ function createWindow(options) {
     // Discord gibi: X = gizle, tepside oyun taraması devam eder.
     event.preventDefault();
     hideToTray();
-    closeSplash();
+    destroySplashNow();
   });
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     shell.openExternal(url);
@@ -730,7 +761,10 @@ function createWindow(options) {
     } catch (_) { /* yok */ }
   });
   const reveal = () => {
-    if (!mainWindow || mainWindow.isDestroyed() || mainWindow.isVisible()) return;
+    if (!mainWindow || mainWindow.isDestroyed() || mainWindow.isVisible()) {
+      closeSplash();
+      return;
+    }
     if (!shouldReveal && !opts.reveal) {
       closeSplash();
       return;
@@ -739,13 +773,20 @@ function createWindow(options) {
     closeSplash();
   };
   mainWindow.once("ready-to-show", reveal);
-  // Sunucu yavaşsa kullanıcı splash ekranında beklemez.
-  setTimeout(reveal, shouldReveal ? 2500 : 0);
+  // Online yolda splash uzun süre kilitlenmesin.
+  if (!forceOffline) setTimeout(reveal, shouldReveal ? 2500 : 0);
   mainWindow.on("closed", () => { mainWindow = null; });
   mainWindow.webContents.on("did-finish-load", () => {
     // Sayfa (yeniden) yüklendiğinde mevcut oyunu arayüze tekrar ilet.
     if (activeGame) broadcastActivity(activeGame);
     else scanGames(true);
+    const url = String(mainWindow.webContents.getURL() || "");
+    if (url.includes("offline.html")) {
+      if (shouldReveal && mainWindow && !mainWindow.isVisible()) {
+        try { mainWindow.show(); } catch (_) { /* yok */ }
+      }
+      destroySplashNow();
+    }
   });
   // Ağ / DNS / sunucu hatasında simsiyah ekran yerine yerel offline.html.
   // isMainFrame şartına takılmadan; -3 (ERR_ABORTED) hariç tüm negatif kodlar.
@@ -761,16 +802,14 @@ function createWindow(options) {
   mainWindow.webContents.on("did-fail-load", onFailLoad);
   mainWindow.webContents.on("did-fail-provisional-load", onFailLoad);
 
-  // loadURL öncesi erişim kontrolü — ulaşılamıyorsa hiç denemeden offline.html.
-  probeServerReachable(START_URL, 2500).then((ok) => {
-    if (!mainWindow || mainWindow.isDestroyed()) return;
-    if (ok) {
-      stopOfflineWatch();
-      mainWindow.loadURL(START_URL).catch(() => showOfflinePage(START_URL));
-    } else {
-      showOfflinePage(START_URL);
-    }
-  });
+  if (forceOffline) {
+    destroySplashNow();
+    showOfflinePage(START_URL);
+  } else {
+    // Açılışta checkOnline geçildi — doğrudan uygulama.
+    stopOfflineWatch();
+    mainWindow.loadURL(START_URL).catch(() => showOfflinePage(START_URL));
+  }
   return mainWindow;
 }
 
@@ -879,11 +918,18 @@ function probeServerReachable(targetUrl, timeoutMs) {
 }
 
 function showOfflinePage(targetUrl) {
-  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    openMain({ offline: true, showImmediately: true, reveal: true });
+    return;
+  }
   const dest = String(targetUrl || START_URL);
+  destroySplashNow();
   const current = String(mainWindow.webContents.getURL() || "");
   if (current.includes("offline.html") && offlineShowing) {
     startOfflineWatch(dest);
+    if (!startHidden) {
+      try { mainWindow.show(); mainWindow.focus(); } catch (_) { /* yok */ }
+    }
     return;
   }
   const file = OFFLINE_HTML();
@@ -893,25 +939,31 @@ function showOfflinePage(targetUrl) {
       "<html><body style='background:#0b0d11;color:#fff;font-family:sans-serif;display:grid;place-items:center;height:100vh'>" +
       "<div><h1>İnternet Bağlantısı Yok</h1><p>offline.html bulunamadı.</p></div></body></html>"
     )).catch(() => {});
-    return;
+  } else {
+    mainWindow.loadFile(file, { query: { target: dest } }).catch(() => {
+      const href = "file://" + file.replace(/\\/g, "/") + "?target=" + encodeURIComponent(dest);
+      mainWindow.loadURL(href).catch(() => {});
+    });
   }
-  mainWindow.loadFile(file, { query: { target: dest } }).catch(() => {
-    // loadFile başarısızsa file:// URL ile dene
-    const href = "file://" + file.replace(/\\/g, "/") + "?target=" + encodeURIComponent(dest);
-    mainWindow.loadURL(href).catch(() => {});
-  });
   startOfflineWatch(dest);
-  if (!mainWindow.isVisible()) {
-    try { mainWindow.show(); } catch (_) { /* yok */ }
+  if (!startHidden) {
+    try {
+      if (!mainWindow.isVisible()) mainWindow.show();
+      mainWindow.focus();
+    } catch (_) { /* yok */ }
   }
-  closeSplash();
 }
 
-function openMain() {
-  if (launched) return;
+function openMain(options) {
+  const opts = options || {};
+  if (launched && mainWindow && !mainWindow.isDestroyed()) {
+    if (opts.offline) showOfflinePage(START_URL);
+    else if (opts.reveal !== false && !startHidden) showMain();
+    return;
+  }
   launched = true;
   createTray();
-  createWindow({ reveal: !startHidden });
+  createWindow(Object.assign({ reveal: !startHidden }, opts));
 }
 
 function startUpdateFlow() {
@@ -924,10 +976,10 @@ function startUpdateFlow() {
     else splashStatus({ state: "launching" });
     const minWait = !app.isPackaged ? SPLASH_DEV_MS : SPLASH_MIN_MS;
     const wait = startHidden ? 0 : Math.max(0, minWait - (Date.now() - started));
-    setTimeout(openMain, wait);
+    setTimeout(() => openMain({ reveal: !startHidden }), wait);
   };
   if (startHidden) {
-    closeSplash();
+    destroySplashNow();
     proceed();
     return;
   }
@@ -941,17 +993,17 @@ function startUpdateFlow() {
   try {
     ({ autoUpdater } = require("electron-updater"));
   } catch (error) {
-    proceed("offline");
+    proceed("latest");
     return;
   }
   let downloading = false;
   let stallTimer = null;
   const checkTimer = setTimeout(() => {
-    if (!downloading) proceed("offline");
+    if (!downloading) proceed("latest");
   }, CHECK_TIMEOUT_MS);
   const watchStall = () => {
     clearTimeout(stallTimer);
-    stallTimer = setTimeout(() => proceed("offline"), DOWNLOAD_STALL_MS);
+    stallTimer = setTimeout(() => proceed("latest"), DOWNLOAD_STALL_MS);
   };
 
   autoUpdater.autoDownload = true;
@@ -994,13 +1046,44 @@ function startUpdateFlow() {
   autoUpdater.on("error", () => {
     clearTimeout(checkTimer);
     clearTimeout(stallTimer);
-    proceed("offline");
+    // Güncelleme hatası ≠ internet yok: splash kapanıp uygulamaya geç.
+    proceed("latest");
   });
   autoUpdater.checkForUpdates().catch(() => {
     clearTimeout(checkTimer);
-    proceed("offline");
+    proceed("latest");
   });
 }
+
+async function bootApp() {
+  syncLoginItemFromOs();
+  startGameWatcher();
+  createTray();
+
+  if (startHidden) {
+    openMain({ reveal: false });
+    return;
+  }
+
+  // İlk iş: çevrimiçi mi? Yoksa splash + autoUpdater tamamen atlanır.
+  const online = await checkOnline();
+  if (!online) {
+    destroySplashNow();
+    openMain({ offline: true, showImmediately: true, reveal: true });
+    return;
+  }
+
+  createSplash();
+  startUpdateFlow();
+}
+
+// Renderer → ana süreç: bağlantı koptu.
+ipcMain.on("app-offline", () => {
+  showOfflinePage(START_URL);
+});
+ipcMain.on("desktop:app-offline", () => {
+  showOfflinePage(START_URL);
+});
 
 app.whenReady().then(() => {
   session.defaultSession.setPermissionCheckHandler(allowMedia);
@@ -1023,16 +1106,10 @@ app.whenReady().then(() => {
     const wantsAudio = Boolean(request && request.audioRequested) && process.platform === "win32";
     callback(wantsAudio ? { video: screen, audio: "loopback" } : { video: screen });
   }, { useSystemPicker: true });
-  syncLoginItemFromOs();
-  // Oyun taraması pencere görünür olmasa da çalışır.
-  startGameWatcher();
-  createTray();
-  if (startHidden) {
-    openMain();
-  } else {
-    createSplash();
-    startUpdateFlow();
-  }
+  bootApp().catch(() => {
+    destroySplashNow();
+    openMain({ offline: true, showImmediately: true, reveal: true });
+  });
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow({ reveal: true });
     else showMain();
