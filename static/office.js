@@ -5753,7 +5753,14 @@ async function applyShareStream(stream, opts) {
   mediaOwner = true;
   if (typeof window.onOfficeShare === "function") window.onOfficeShare(stream);
   announceMedia({ mode: "share", youtubeId: "", isPlaying: true });
+  // Küçük/sinema ekranına stream'i hemen bağla (sonra theater tekrar sync eder).
+  ensureScreenPip(document.getElementById("office-floor") || document.body);
+  syncPipMedia();
   paintPipRestore();
+  window.requestAnimationFrame(() => {
+    syncPipMedia();
+    window.setTimeout(() => syncPipMedia(), 250);
+  });
   return true;
 }
 
@@ -7152,6 +7159,11 @@ function openTheater() {
   showPip(true);
   paintPipRestore();
   applyAudio();
+  // Stream bir kare gecikmeli gelebilir — sinema ekranını tekrar bağla.
+  window.requestAnimationFrame(() => {
+    syncPipMedia();
+    window.setTimeout(() => syncPipMedia(), 200);
+  });
   if (screenMode === "webview") {
     window.requestAnimationFrame(() => syncWallBrowserBounds(true));
   }
@@ -7208,12 +7220,29 @@ function syncPipMedia() {
   if (screenMode === "share") {
     hideAll();
     video.hidden = false;
+    video.removeAttribute("hidden");
     video.controls = false;
+    video.autoplay = true;
+    video.playsInline = true;
+    video.muted = true;
+    video.style.display = "block";
+    video.style.visibility = "visible";
+    video.style.opacity = "1";
+    video.style.zIndex = "3";
     if (web && web.src && web.src !== "about:blank") web.src = "about:blank";
     const stream = shareStream || (shareVideo && shareVideo.srcObject);
-    if (stream && video.srcObject !== stream) {
-      video.srcObject = stream;
-      video.play().catch(() => {});
+    if (stream) {
+      if (video.srcObject !== stream) video.srcObject = stream;
+      const playPip = () => {
+        const run = video.play();
+        if (run && typeof run.catch === "function") run.catch(() => {});
+      };
+      if (video.readyState >= 2) playPip();
+      else video.addEventListener("loadeddata", playPip, { once: true });
+      playPip();
+    } else if (note) {
+      note.hidden = false;
+      note.textContent = "Yayın görüntüsü bağlanıyor… BCD TV penceresi açıksa oradan izleyebilirsin.";
     }
     return;
   }
@@ -7383,6 +7412,7 @@ function updateScreenPip() {
     return;
   }
   if (theater) {
+    syncPipMedia();
     showPip(true);
     paintPipRestore();
     return;
