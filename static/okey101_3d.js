@@ -616,50 +616,63 @@ export function createOkey101Rack(ctx) {
       g.add(ind);
     }
 
-    // 3) Her oyuncunun atış yığını: oyuncunun sağ eli tarafındaki köşede, son taşın yüzü açık
+    // 3) Her oyuncunun atış yığını — son taş yüzü açık ve büyütülmüş (3D'de 2D keçe gizli).
     const filled = order.length ? order : [0, 1, 2, 3];
     const pos = filled.indexOf(you);
     const leftSeat = seated && pos >= 0 ? filled[(pos + 1) % filled.length] : -1;
+    const DISCARD_SCALE = 1.85;
     (state.players || []).forEach((player, seat) => {
       if (!player) return;
       const yaw = yawOf(seat);
       const root = new THREE.Group();
-      place(root, yaw, { x: 0.42, z: -0.37 });
-      const slot = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.135), matte(0x052e1a, 0.55));
+      // Yandan alınabilir yığın: oyuncunun sol-önüne yaklaştır ki net görünsün.
+      const local = seat === leftSeat
+        ? { x: 0.28, z: -0.22 }
+        : (seated && seat === state.you ? { x: 0.48, z: -0.28 } : { x: 0.42, z: -0.34 });
+      place(root, yaw, local);
+      const slot = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.2), matte(seat === leftSeat ? 0x1a4d2e : 0x052e1a, 0.7));
       slot.rotation.x = -Math.PI / 2;
       slot.position.y = 0.002;
       root.add(slot);
       const list = ((p.discards || {})[String(seat)] || []).slice(-4);
       list.forEach((tile, k) => {
         const mesh = flatTile(tile, true);
-        mesh.position.set(((k * 5) % 3 - 1) * 0.004, TILE_D / 2 + k * (TILE_D * 0.9), ((k * 3) % 3 - 1) * 0.004);
-        mesh.rotation.z = (((k * 7) % 5) - 2) * 0.05;
+        const isTop = k === list.length - 1;
+        const scale = isTop ? DISCARD_SCALE : DISCARD_SCALE * 0.92;
+        mesh.scale.set(scale, scale, scale);
+        mesh.position.set(
+          ((k * 5) % 3 - 1) * 0.006,
+          (TILE_D * scale) / 2 + k * (TILE_D * scale * 0.85) + 0.004,
+          ((k * 3) % 3 - 1) * 0.006,
+        );
+        mesh.rotation.z = (((k * 7) % 5) - 2) * 0.04;
         root.add(mesh);
       });
       if (seated && seat === state.you) {
-        const zone = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 0.19), matte(0xffffff, 0));
-        zone.position.y = 0.04;
+        const zone = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.1, 0.24), matte(0xffffff, 0));
+        zone.position.y = 0.05;
         zone.userData.kind = "discard";
         root.add(zone);
         pub.picks.push(zone);
         if (opts.canDiscard) {
-          const frame = new THREE.Mesh(new THREE.RingGeometry(0.078, 0.092, 4, 1, Math.PI / 4), matte(0x4ade80, 0.9));
+          const frame = new THREE.Mesh(new THREE.RingGeometry(0.09, 0.11, 4, 1, Math.PI / 4), matte(0x4ade80, 0.95));
           frame.rotation.x = -Math.PI / 2;
-          frame.position.y = 0.004;
-          frame.scale.set(1.15, 1.45, 1);
+          frame.position.y = 0.006;
+          frame.scale.set(1.2, 1.5, 1);
           root.add(frame);
         }
       } else if (seat === leftSeat) {
-        const zone = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, 0.17), matte(0xffffff, 0));
-        zone.position.y = 0.05;
+        const zone = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.12, 0.26), matte(0xffffff, 0));
+        zone.position.y = 0.06;
         zone.userData.kind = "take";
         root.add(zone);
         pub.picks.push(zone);
-        if (opts.canDraw && list.length) {
-          const frame = new THREE.Mesh(new THREE.RingGeometry(0.078, 0.092, 4, 1, Math.PI / 4), matte(0xfbbf24, 0.9));
+        // Yandan taş varken her zaman sarı çerçeve — sıra sende olmasa da rakibin attığı görünsün.
+        if (list.length) {
+          const frame = new THREE.Mesh(new THREE.RingGeometry(0.1, 0.125, 4, 1, Math.PI / 4), matte(opts.canDraw ? 0xfbbf24 : 0x94a3b8, opts.canDraw ? 0.98 : 0.75));
           frame.rotation.x = -Math.PI / 2;
-          frame.position.y = 0.004;
-          frame.scale.set(1.15, 1.45, 1);
+          frame.position.y = 0.006;
+          frame.scale.set(1.25, 1.55, 1);
           root.add(frame);
         }
       }

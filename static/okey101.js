@@ -235,6 +235,7 @@
     '      <button id="o101-open" class="o101-btn is-primary" type="button" disabled>El Aç</button>',
     '      <button id="o101-finish" class="o101-btn is-primary" type="button" hidden>Bitir</button>',
     "    </div>",
+    '    <div class="o101-take-hud" id="o101-take-hud" hidden aria-label="Soldan atılan taş"></div>',
     '    <div class="o101-rack" id="o101-rack" aria-label="Istaka"></div>',
     "  </footer>",
     '  <div id="o101-result" class="o101-result" hidden></div>',
@@ -321,6 +322,43 @@
     return pile;
   }
 
+  function renderTakeHud() {
+    const hud = $("o101-take-hud");
+    if (!hud) return;
+    const state = S.state;
+    if (!state || S.mode !== "3d" || state.phase !== "play") {
+      hud.hidden = true;
+      hud.replaceChildren();
+      return;
+    }
+    const rel = relativeSeats(state);
+    if (rel.left == null) {
+      hud.hidden = true;
+      hud.replaceChildren();
+      return;
+    }
+    const list = (pub().discards || {})[String(rel.left)] || [];
+    const top = list.length ? list[list.length - 1] : null;
+    const who = (state.players || [])[rel.left];
+    hud.hidden = false;
+    hud.replaceChildren();
+    const label = h("div", "o101-take-hud-label", (who ? who.name : "Sol") + " attı");
+    hud.append(label);
+    if (top) {
+      const tile = tileNode(top);
+      tile.classList.add("o101-take-hud-tile");
+      hud.append(tile);
+      if (list.length > 1) hud.append(h("small", "o101-take-hud-count", "×" + list.length));
+      const take = h("button", "o101-btn is-primary o101-take-hud-btn", "Yandan Al");
+      take.type = "button";
+      take.disabled = !(canDraw() && list.length > 0);
+      take.addEventListener("click", drawLeft);
+      hud.append(take);
+    } else {
+      hud.append(h("span", "o101-take-hud-empty", "Henüz taş yok"));
+    }
+  }
+
   function renderCorners() {
     const state = S.state;
     const rel = relativeSeats(state);
@@ -337,6 +375,7 @@
     if (mine.length) slot.append(tileNode(mine[mine.length - 1]));
     slot.classList.toggle("is-ready", canDiscard());
     mount("o101-se", [slot, seatCard(rel.me, true)]);
+    renderTakeHud();
   }
 
   function renderCenter() {
@@ -502,7 +541,13 @@
     const card = h("div", "o101-result-card");
     const winner = result.rows.find((r) => r.winner);
     card.append(h("h2", "", result.draw ? "Deste bitti — el berabere" : (winner ? winner.name + " eli bitirdi" : "El bitti")));
-    if (result.special) card.append(h("p", "o101-result-note", "Özel bitiş (çift ya da okey atarak): −202"));
+    const classic = (result.mode === "classic") || (S.state && S.state.kind === "duzokey");
+    if (!classic && result.special) {
+      card.append(h("p", "o101-result-note", "Özel bitiş (çift ya da okey atarak): −202"));
+    } else if (classic && !result.draw) {
+      const pen = Number(result.penalty) || (result.special ? 4 : 2);
+      card.append(h("p", "o101-result-note", "Rakiplerden " + pen + " puan düşüldü (20 puan sistemi" + (result.special ? ", özel bitiş" : "") + ")"));
+    }
     const table = h("table", "o101-result-table");
     const head = h("tr");
     ["Oyuncu", "Durum", "Bu el", "Toplam"].forEach((label) => head.append(h("th", "", label)));
@@ -510,7 +555,7 @@
     result.rows.forEach((row) => {
       const tr = h("tr", row.winner ? "is-winner" : "");
       tr.append(h("td", "", row.id === myId() ? row.name + " (sen)" : row.name), h("td", "", row.note));
-      const delta = h("td", "o101-delta " + (row.delta < 0 ? "is-good" : "is-bad"), (row.delta > 0 ? "+" : "") + row.delta);
+      const delta = h("td", "o101-delta " + (row.delta < 0 ? "is-good" : (row.delta > 0 ? "is-bad" : "")), (row.delta > 0 ? "+" : "") + row.delta);
       tr.append(delta, h("td", "", String(row.total)));
       table.append(tr);
     });

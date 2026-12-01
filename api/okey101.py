@@ -805,7 +805,14 @@ class Okey101:
         table["phase"] = "ended"
         table["turn_deadline"] = 0.0
         table["bot_at"] = None
-        table["public"]["result"] = {"rows": rows, "winner": winner, "special": bool(pairs or okey_discard), "draw": False}
+        table["public"]["result"] = {
+            "rows": rows,
+            "winner": winner,
+            "special": bool(pairs or okey_discard),
+            "draw": False,
+            "penalty": penalty,
+            "mode": "classic",
+        }
         self._sync(table)
 
     def _advance(self, table: dict[str, Any]) -> None:
@@ -944,7 +951,13 @@ class Okey101:
         table["phase"] = "ended"
         table["turn_deadline"] = 0.0
         table["bot_at"] = None
-        table["public"]["result"] = {"rows": rows, "winner": winner, "special": bool(special and winner), "draw": not winner}
+        table["public"]["result"] = {
+            "rows": rows,
+            "winner": winner,
+            "special": bool(special and winner),
+            "draw": not winner,
+            "mode": "classic" if is_classic(table) else "101",
+        }
         self._sync(table)
 
     def next_hand(self, table: dict[str, Any]) -> None:

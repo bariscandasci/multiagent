@@ -30,7 +30,7 @@ class HudLabel extends CSS2DObject {
   }
 }
 import { CSS3DObject, CSS3DRenderer } from "three/addons/renderers/CSS3DRenderer.js";
-import { createOkey101Rack } from "/okey101_3d.js?v=20261130-3";
+import { createOkey101Rack } from "/okey101_3d.js?v=20261201-1";
 import { createPisti3D, createTavla3D } from "/table3d_games.js?v=20261129-1";
 
 const HOME = {
