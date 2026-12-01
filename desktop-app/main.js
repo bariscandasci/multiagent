@@ -85,11 +85,100 @@ function openUrlSafely(url) {
   return Object.assign({ mode: "tv" }, openWallPopout(target));
 }
 
+const BCD_TV_UA =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+const BCD_TV_ACCEPT_LANG = "tr-TR,tr;q=0.9,en-US;q=0.8";
+let tvSessionHeadersReady = false;
+
+function ensureTvSessionHeaders() {
+  if (tvSessionHeadersReady) return;
+  tvSessionHeadersReady = true;
+  try {
+    const tvSession = session.fromPartition("persist:bcd-tv");
+    tvSession.webRequest.onBeforeSendHeaders((details, callback) => {
+      const headers = Object.assign({}, details.requestHeaders || {});
+      headers["User-Agent"] = BCD_TV_UA;
+      headers["Accept-Language"] = BCD_TV_ACCEPT_LANG;
+      callback({ requestHeaders: headers });
+    });
+  } catch (_) {
+    tvSessionHeadersReady = false;
+  }
+}
+
+function normalizeWallPopoutUrl(url) {
+  let text = String(url || "").trim();
+  if (!text) return "";
+  if (!/^https?:\/\//i.test(text)) text = "https://" + text.replace(/^\/+/, "");
+  try {
+    const next = new URL(text);
+    if (next.protocol !== "https:" && next.protocol !== "http:") return "";
+    return next.toString();
+  } catch (_) {
+    return "";
+  }
+}
+
+function sameSiteHost(a, b) {
+  const left = String(a || "").replace(/^www\./i, "").toLowerCase();
+  const right = String(b || "").replace(/^www\./i, "").toLowerCase();
+  if (!left || !right) return false;
+  return left === right || left.endsWith("." + right) || right.endsWith("." + left);
+}
+
+function isPlayerLikeUrl(url) {
+  try {
+    const next = new URL(String(url || ""));
+    const path = (next.pathname + next.search).toLowerCase();
+    return /(?:^|\/)(?:embed|player|playback|watch|video)(?:\/|$|\?)/i.test(path)
+      || /(?:[?&](?:embed|player)=)/i.test(next.search);
+  } catch (_) {
+    return false;
+  }
+}
+
 function hardenWallPopout(win) {
   const wc = win.webContents;
-  // Yalnız popup'ları kes. will-navigate ile about:blank/blob engellemek
-  // video sitelerinde siyah boş sayfaya yol açıyordu.
-  wc.setWindowOpenHandler(() => ({ action: "deny" }));
+  ensureTvSessionHeaders();
+  try {
+    wc.setUserAgent(BCD_TV_UA);
+  } catch (_) { /* yok */ }
+
+  // Aynı domain veya embed/player yollarına izin ver; reklam popup'larını kes.
+  wc.setWindowOpenHandler(({ url: openUrl }) => {
+    let currentHost = "";
+    try {
+      currentHost = new URL(String(wc.getURL() || "")).hostname;
+    } catch (_) { /* yok */ }
+    let nextHost = "";
+    try {
+      nextHost = new URL(String(openUrl || "")).hostname;
+    } catch (_) {
+      return { action: "deny" };
+    }
+    if (sameSiteHost(currentHost, nextHost) || isPlayerLikeUrl(openUrl)) {
+      return {
+        action: "allow",
+        overrideBrowserWindowOptions: {
+          parent: win,
+          modal: false,
+          autoHideMenuBar: true,
+          backgroundColor: "#0f1117",
+          webPreferences: {
+            contextIsolation: true,
+            nodeIntegration: false,
+            sandbox: false,
+            webSecurity: false,
+            allowRunningInsecureContent: true,
+            partition: "persist:bcd-tv",
+            backgroundThrottling: false,
+          },
+        },
+      };
+    }
+    return { action: "deny" };
+  });
+
   wc.setPermissionRequestHandler((_contents, permission, callback) => {
     if (permission === "fullscreen" || permission === "pointerLock") {
       callback(true);
@@ -101,29 +190,32 @@ function hardenWallPopout(win) {
     }
     callback(false);
   });
-  // Gerçek Chrome UA — Electron imzası birçok sitede boş sayfa üretir.
-  try {
-    wc.setUserAgent(
-      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-    );
-  } catch (_) { /* yok */ }
-  wc.on("did-fail-load", (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
-    if (!isMainFrame || errorCode === -3) return; // -3 = aborted
-    const safeUrl = String(validatedURL || "");
-    const html = `<!doctype html><meta charset="utf-8"><title>BCD TV</title>
-      <body style="margin:0;background:#111;color:#eee;font:15px/1.5 system-ui;padding:24px">
-      <h1 style="margin:0 0 8px">Sayfa yüklenemedi</h1>
-      <p style="opacity:.8">${String(errorDescription || "ağ hatası")} (${errorCode})</p>
-      <p style="word-break:break-all;opacity:.7">${safeUrl.replace(/[<>&]/g, "")}</p>
-      <p><button onclick="location.reload()" style="padding:8px 14px;cursor:pointer">Yeniden dene</button></p>
-      </body>`;
-    wc.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(html)).catch(() => {});
+
+  wc.on("did-start-loading", () => {
+    try { win.setTitle("BCD TV — Yükleniyor..."); } catch (_) { /* yok */ }
   });
   wc.on("did-finish-load", () => {
     try {
       const href = String(wc.getURL() || "");
-      if (href && !href.startsWith("data:")) win.setTitle("BCD TV — " + href.slice(0, 80));
+      if (href.startsWith("data:")) return;
+      win.setTitle(href ? ("BCD TV — " + href.slice(0, 80)) : "BCD TV");
     } catch (_) { /* yok */ }
+  });
+  wc.on("did-fail-load", (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+    if (!isMainFrame || errorCode === -3) return; // -3 = aborted
+    const safeUrl = String(validatedURL || "");
+    const desc = String(errorDescription || "ağ hatası");
+    try {
+      win.setTitle("BCD TV — Hata: " + desc + " (" + errorCode + ")");
+    } catch (_) { /* yok */ }
+    const html = `<!doctype html><meta charset="utf-8"><title>BCD TV</title>
+      <body style="margin:0;background:#0f1117;color:#eee;font:15px/1.5 system-ui;padding:24px">
+      <h1 style="margin:0 0 8px">Sayfa yüklenemedi</h1>
+      <p style="opacity:.85">${desc.replace(/[<>&]/g, "")} <code>(${errorCode})</code></p>
+      <p style="word-break:break-all;opacity:.65">${safeUrl.replace(/[<>&]/g, "")}</p>
+      <p><button type="button" onclick="location.reload()" style="padding:10px 16px;cursor:pointer;border:0;border-radius:8px;background:#3b82f6;color:#fff;font-weight:600">Yeniden Dene</button></p>
+      </body>`;
+    wc.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(html)).catch(() => {});
   });
 }
 
@@ -198,18 +290,17 @@ function ensureWallPopoutWindow() {
     minHeight: 400,
     show: true,
     autoHideMenuBar: true,
-    backgroundColor: "#ffffff",
+    backgroundColor: "#0f1117",
     title: "BCD TV",
     icon: path.join(__dirname, "icon.ico"),
     webPreferences: {
+      partition: "persist:bcd-tv",
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
-      backgroundThrottling: false,
-      // Bazı medya siteleri karışık içerik / player için gevşek güvenlik ister.
       webSecurity: false,
       allowRunningInsecureContent: true,
-      partition: "persist:bcd-tv",
+      backgroundThrottling: false,
     },
   });
   wallPopoutWindow.setMenuBarVisibility(false);
@@ -227,33 +318,29 @@ function ensureWallPopoutWindow() {
 }
 
 function openWallPopout(url) {
-  let href = "";
-  try {
-    const next = new URL(String(url || "").trim());
-    if (next.protocol !== "https:" && next.protocol !== "http:") return { ok: false };
-    href = next.toString();
-  } catch (_) {
-    return { ok: false };
-  }
+  const href = normalizeWallPopoutUrl(url);
+  if (!href) return { ok: false };
   preferWallPopoutCapture = true;
   const win = ensureWallPopoutWindow();
   try {
-    win.setTitle("BCD TV — yükleniyor…");
+    win.setTitle("BCD TV — Yükleniyor...");
     win.show();
     if (win.isMinimized()) win.restore();
     win.focus();
   } catch (_) { /* yok */ }
-  // Önceki sayfayı temizleyip hedefi yükle.
   try { win.webContents.stop(); } catch (_) { /* yok */ }
   win.loadURL(href, {
     httpReferrer: "https://www.google.com/",
-    userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    userAgent: BCD_TV_UA,
   }).catch((err) => {
     const msg = String((err && err.message) || err || "loadURL failed");
+    try { win.setTitle("BCD TV — Hata: " + msg.slice(0, 60)); } catch (_) { /* yok */ }
     const html = `<!doctype html><meta charset="utf-8"><title>BCD TV</title>
-      <body style="margin:0;background:#111;color:#eee;font:15px system-ui;padding:24px">
+      <body style="margin:0;background:#0f1117;color:#eee;font:15px system-ui;padding:24px">
       <h1>Açılamadı</h1><p>${msg.replace(/[<>&]/g, "")}</p>
-      <p style="word-break:break-all;opacity:.7">${href.replace(/[<>&]/g, "")}</p></body>`;
+      <p style="word-break:break-all;opacity:.7">${href.replace(/[<>&]/g, "")}</p>
+      <p><button type="button" onclick="location.href=${JSON.stringify(href)}" style="padding:10px 16px;cursor:pointer;border:0;border-radius:8px;background:#3b82f6;color:#fff;font-weight:600">Yeniden Dene</button></p>
+      </body>`;
     win.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(html)).catch(() => {});
   });
   return {
