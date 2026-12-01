@@ -184,7 +184,7 @@ function hardenWallPopout(win) {
     return { action: "deny" };
   });
 
-  wc.setPermissionRequestHandler((_contents, permission, callback) => {
+  wc.session?.setPermissionRequestHandler?.((_contents, permission, callback) => {
     if (permission === "fullscreen" || permission === "pointerLock") {
       callback(true);
       return;
