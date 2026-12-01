@@ -1687,12 +1687,18 @@ ipcMain.on("desktop:app-offline", () => {
   showOfflinePage(START_URL);
 });
 
-// İSS DNS engelini aşmak için DoH (Cloudflare + Google).
+// Paketlenmiş BCD Ofis.exe ile npm start aynı ağ/CORS davranışında olsun.
+try {
+  app.commandLine.appendSwitch("ignore-certificate-errors");
+  app.commandLine.appendSwitch("disable-features", "OutOfBlinkCors");
+} catch (_) { /* yok */ }
+
+// İSS DNS engelini aşmak için zorunlu DoH (Cloudflare + Google).
 try {
   if (typeof app.configureHostResolver === "function") {
     app.configureHostResolver({
       enableBuiltInResolver: true,
-      secureDnsMode: "automatic",
+      secureDnsMode: "secure",
       secureDnsServers: [
         "https://cloudflare-dns.com/dns-query",
         "https://dns.google/dns-query",
