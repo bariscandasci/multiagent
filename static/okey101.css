@@ -171,13 +171,14 @@ html.o101-dragging, html.o101-dragging * { cursor: grabbing !important; }
 .o101.is-3d { inset: auto; background: none; pointer-events: none; width: auto; height: auto; }
 .o101.is-3d * { pointer-events: none; }
 .o101.is-3d :is(button, .o101-pile.is-take, .o101-discard-slot, .o101-side-hud, .o101-side-hud *, .o101-discard-hud, .o101-opens-hud, .o101-opens-hud *, .o101-meld, .o101-result, .o101-result *) { pointer-events: auto; }
-.o101.is-3d .o101-shell { grid-template-rows: auto minmax(0, 1fr) 40%; }
+.o101.is-3d .o101-shell { grid-template-rows: auto minmax(0, 1fr) 0; }
 .o101.is-3d .o101-bar { background: linear-gradient(rgba(0, 0, 0, 0.6), rgba(0, 0, 0, 0)); border: 0; }
 .o101.is-3d .o101-felt { background: none; box-shadow: none; padding-top: 0.2rem; }
 .o101.is-3d .o101-opens { background: rgba(5, 25, 15, 0.28); border-radius: 12px; }
-.o101.is-3d .o101-rackzone { background: none; justify-content: flex-start; padding: 0; }
+.o101.is-3d .o101-rackzone { background: none; justify-content: flex-start; padding: 0; min-height: 0; height: 0; overflow: visible; }
 .o101.is-3d .o101-rack { display: none; }
-.o101.is-3d .o101-toolbar { position: absolute; left: 50%; bottom: calc(40% + 0.5rem); transform: translateX(-50%); padding: 0.35rem 0.6rem; border-radius: 12px; background: rgba(0, 0, 0, 0.5); }
+/* Araç çubuğu masanın ortasını kapatmasın — ıstakanın hemen üstünde */
+.o101.is-3d .o101-toolbar { position: absolute; left: 50%; bottom: 18%; transform: translateX(-50%); padding: 0.35rem 0.6rem; border-radius: 12px; background: rgba(0, 0, 0, 0.55); z-index: 8; }
 .o101.is-3d .o101-hint { display: none; }
 /* 3D odanın kendi düğmeleri (sol üst "3D Odadan Çık", sağ üst oda seçici) açık kalsın: çubuk ortada daralır */
 .o101.is-3d .o101-bar { margin: 0 17rem 0 9.5rem; padding-left: 0.4rem; padding-right: 0.4rem; justify-content: center; }
@@ -267,7 +268,7 @@ body.is-okey101-3d #room-chat, body.is-okey101-3d #meet-bar { display: none !imp
 .o101-okey-chip-face.c-orange { color: #f9a825; }
 .o101-okey-chip-face span { color: #ea580c; font-size: 0.85rem; }
 .o101.is-3d .o101-okey-chip {
-  display: inline-flex; position: absolute; left: 50%; bottom: calc(40% + 3.15rem); transform: translateX(-50%);
+  display: inline-flex; position: absolute; left: 50%; bottom: calc(18% + 3.2rem); transform: translateX(-50%);
 }
 
 /* 3D: atış/alma masada (ıstaka sol/sağ); yan HUD kutuları kapalı — okey.gg sade görünüm */

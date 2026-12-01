@@ -7,16 +7,15 @@ import * as THREE from "three";
 
 const COLS = 15;
 const ROWS = 2;
-const PITCH = 0.066;
-const TILE_W = 0.064;
-const TILE_H = 0.086;
-const TILE_D = 0.032; // okey.gg kalınlığı
-const TILT = 0.18; // daha yatık — okey.gg istaka hissi
+const PITCH = 0.078;
+const TILE_W = 0.074;
+const TILE_H = 0.100;
+const TILE_D = 0.036;
+const TILT = 0.24;
 const RACK_W = COLS * PITCH;
-// Satır 0 = üst/arka basamak, satır 1 = alt/ön basamak
 const ROW_LAYOUT = [
-  { baseY: 0.078, baseZ: -0.048 },
-  { baseY: 0.028, baseZ: 0.048 },
+  { baseY: 0.092, baseZ: -0.055 },
+  { baseY: 0.032, baseZ: 0.055 },
 ];
 
 // okey.gg mürekkep renkleri
@@ -578,8 +577,8 @@ export function createOkey101Rack(ctx) {
   // Rakip ıstakaları (yalnız kapalı yüzler), orta deste + gösterge, her oyuncunun atış yığını ve açılan perler gerçek 3D
   // nesnelerdir; masaya oturanlar da, odada dolaşıp bakanlar da aynı durumu görür. Hiçbir oyun kuralı burada yoktur.
 
-  const SEAT_DIST = 0.72; // biraz daha açık masa — geniş açı kadrajda 4 ıstaka net
-  const OPP_SCALE = 0.88;
+  const SEAT_DIST = 0.68;
+  const OPP_SCALE = 0.78;
   let pub = null; // { group, parent, felt, picks: [] }
   let lastDragEnd = 0;
   let mountYaw = 0; // oturan oyuncunun koltuk yönü (masa yerel uzayında)
@@ -705,14 +704,14 @@ export function createOkey101Rack(ctx) {
     const leftSeat = seated && pos >= 0 ? filled[(pos + 1) % filled.length] : -1;
     const focus = Boolean(opts.opensFocus);
     const attachSet = new Set((opts.attachTargets || []).map((t) => t.owner + ":" + t.index));
-    const DISCARD_SCALE = 1.85;
+    const DISCARD_SCALE = 2.15;
 
     // atSeat: konum; tileSeat: hangi atışlar; localX dışarı, localZ oyuncuya doğru
     function addDiscardPile(atSeat, tileSeat, localX, kind, active) {
       const yaw = yawOf(atSeat);
       const root = new THREE.Group();
-      place(root, yaw, { x: localX, z: 0.08 });
-      root.rotation.y = yaw + (localX > 0 ? -0.7 : 0.7);
+      place(root, yaw, { x: localX, z: 0.1 });
+      root.rotation.y = yaw + (localX > 0 ? -0.65 : 0.65);
       const list = ((p.discards || {})[String(tileSeat)] || []).slice(-5);
       // Boşken de keçe üzerinde hafif yer işareti (kutu değil)
       if (!list.length) {
@@ -754,8 +753,8 @@ export function createOkey101Rack(ctx) {
     if (seated && state.you != null) {
       const takeFrom = leftSeat >= 0 ? leftSeat : state.you;
       // Istakanın dışında, keçede — ahşap uçla karışmasın
-      addDiscardPile(state.you, takeFrom, -0.72, "take", opts.canDraw ? "take" : null);
-      addDiscardPile(state.you, state.you, 0.72, "discard", opts.canDiscard ? "discard" : null);
+      addDiscardPile(state.you, takeFrom, -0.82, "take", opts.canDraw ? "take" : null);
+      addDiscardPile(state.you, state.you, 0.82, "discard", opts.canDiscard ? "discard" : null);
       (state.players || []).forEach((player, seat) => {
         if (!player || seat === state.you || seat === leftSeat) return;
         addDiscardPile(seat, seat, 0.68, null, null);
