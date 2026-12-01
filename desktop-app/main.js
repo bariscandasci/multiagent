@@ -1687,6 +1687,20 @@ ipcMain.on("desktop:app-offline", () => {
   showOfflinePage(START_URL);
 });
 
+// İSS DNS engelini aşmak için DoH (Cloudflare + Google).
+try {
+  if (typeof app.configureHostResolver === "function") {
+    app.configureHostResolver({
+      enableBuiltInResolver: true,
+      secureDnsMode: "automatic",
+      secureDnsServers: [
+        "https://cloudflare-dns.com/dns-query",
+        "https://dns.google/dns-query",
+      ],
+    });
+  }
+} catch (_) { /* eski Electron */ }
+
 app.whenReady().then(() => {
   session.defaultSession.setPermissionCheckHandler(allowMedia);
   session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
