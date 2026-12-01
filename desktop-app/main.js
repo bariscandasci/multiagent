@@ -28,6 +28,15 @@ Menu.setApplicationMenu(null);
 // Windows bildirimlerinin (toast) uygulama adıyla görünmesi için.
 if (process.platform === "win32") app.setAppUserModelId("com.bcdtechnologies.ofis");
 
+// Chromium bayrakları app ready öncesi (paketli exe = npm start).
+try {
+  app.commandLine.appendSwitch("ignore-certificate-errors");
+  app.commandLine.appendSwitch("disable-features", "OutOfBlinkCors");
+  // ERR_FAILED (-2) sık HTTP/2 veya QUIC yolunda oluşur.
+  app.commandLine.appendSwitch("disable-http2");
+  app.commandLine.appendSwitch("disable-quic");
+} catch (_) { /* yok */ }
+
 let splash = null;
 let mainWindow = null;
 let wallBrowserView = null;
@@ -103,11 +112,28 @@ function ensureTvSessionHeaders() {
       const headers = Object.assign({}, details.requestHeaders || {});
       headers["User-Agent"] = BCD_TV_UA;
       headers["Accept-Language"] = BCD_TV_ACCEPT_LANG;
+      headers["Cache-Control"] = "no-cache";
       callback({ requestHeaders: headers });
     });
+    // Sertifika / DPI engellerinde TV penceresi ERR_FAILED vermesin.
+    if (typeof tvSession.setCertificateVerifyProc === "function") {
+      tvSession.setCertificateVerifyProc((_request, callback) => callback(0));
+    }
   } catch (_) {
     tvSessionHeadersReady = false;
   }
+}
+
+async function prepareTvNetwork() {
+  try {
+    const tvSession = session.fromPartition("persist:bcd-tv");
+    if (typeof tvSession.clearHostResolverCache === "function") {
+      await tvSession.clearHostResolverCache();
+    }
+    if (typeof tvSession.forceReloadProxyConfig === "function") {
+      await tvSession.forceReloadProxyConfig();
+    }
+  } catch (_) { /* yok */ }
 }
 
 function normalizeWallPopoutUrl(url) {
@@ -196,6 +222,7 @@ function hardenWallPopout(win) {
     callback(false);
   });
 
+  let tvFailRetried = false;
   wc.on("did-start-loading", () => {
     try { win.setTitle("BCD TV — Yükleniyor..."); } catch (_) { /* yok */ }
   });
@@ -203,13 +230,24 @@ function hardenWallPopout(win) {
     try {
       const href = String(wc.getURL() || "");
       if (href.startsWith("data:")) return;
+      tvFailRetried = false;
       win.setTitle(href ? ("BCD TV — " + href.slice(0, 80)) : "BCD TV");
     } catch (_) { /* yok */ }
   });
-  wc.on("did-fail-load", (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+  wc.on("did-fail-load", async (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
     if (!isMainFrame || errorCode === -3) return; // -3 = aborted
     const safeUrl = String(validatedURL || "");
     const desc = String(errorDescription || "ağ hatası");
+    // ERR_FAILED (-2) / name not resolved: DNS önbelleğini temizleyip bir kez daha dene.
+    if (!tvFailRetried && safeUrl && /^https?:\/\//i.test(safeUrl) && (errorCode === -2 || errorCode === -105 || errorCode === -106 || errorCode === -109)) {
+      tvFailRetried = true;
+      try {
+        win.setTitle("BCD TV — Yeniden deneniyor…");
+        await prepareTvNetwork();
+        await wc.loadURL(safeUrl, { httpReferrer: "https://www.google.com/", userAgent: BCD_TV_UA });
+        return;
+      } catch (_) { /* aşağıda hata sayfası */ }
+    }
     try {
       win.setTitle("BCD TV — Hata: " + desc + " (" + errorCode + ")");
     } catch (_) { /* yok */ }
@@ -335,21 +373,24 @@ function openWallPopout(url) {
     win.focus();
   } catch (_) { /* yok */ }
   try { win.webContents.stop(); } catch (_) { /* yok */ }
-  // loadURL'yi senkron tetikle (promise sonra); URL boş/about:blank ile çağrılmaz.
-  const loadPromise = win.loadURL(href, {
-    httpReferrer: "https://www.google.com/",
-    userAgent: BCD_TV_UA,
-  });
-  loadPromise.catch((err) => {
-    const msg = String((err && err.message) || err || "loadURL failed");
-    try { win.setTitle("BCD TV — Hata: " + msg.slice(0, 60)); } catch (_) { /* yok */ }
-    const html = `<!doctype html><meta charset="utf-8"><title>BCD TV</title>
-      <body style="margin:0;background:#0f1117;color:#eee;font:15px system-ui;padding:24px">
-      <h1>Açılamadı</h1><p>${msg.replace(/[<>&]/g, "")}</p>
-      <p style="word-break:break-all;opacity:.7">${href.replace(/[<>&]/g, "")}</p>
-      <p><button type="button" onclick="location.href=${JSON.stringify(href)}" style="padding:10px 16px;cursor:pointer;border:0;border-radius:8px;background:#3b82f6;color:#fff;font-weight:600">Yeniden Dene</button></p>
-      </body>`;
-    win.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(html)).catch(() => {});
+  // DNS önbelleğini temizleyip yükle (ERR_FAILED -2 azaltır).
+  prepareTvNetwork().finally(() => {
+    if (!wallPopoutWindow || wallPopoutWindow.isDestroyed()) return;
+    wallPopoutWindow.loadURL(href, {
+      httpReferrer: "https://www.google.com/",
+      userAgent: BCD_TV_UA,
+    }).catch((err) => {
+      const msg = String((err && err.message) || err || "loadURL failed");
+      try { wallPopoutWindow.setTitle("BCD TV — Hata: " + msg.slice(0, 60)); } catch (_) { /* yok */ }
+      // did-fail-load yeniden denemeyi de tetikler; burada ikinci şans: http fallback yok, hata sayfası.
+      const html = `<!doctype html><meta charset="utf-8"><title>BCD TV</title>
+        <body style="margin:0;background:#0f1117;color:#eee;font:15px system-ui;padding:24px">
+        <h1>Açılamadı</h1><p>${msg.replace(/[<>&]/g, "")}</p>
+        <p style="word-break:break-all;opacity:.7">${href.replace(/[<>&]/g, "")}</p>
+        <p><button type="button" onclick="location.href=${JSON.stringify(href)}" style="padding:10px 16px;cursor:pointer;border:0;border-radius:8px;background:#3b82f6;color:#fff;font-weight:600">Yeniden Dene</button></p>
+        </body>`;
+      wallPopoutWindow.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(html)).catch(() => {});
+    });
   });
   return {
     ok: true,
@@ -361,6 +402,7 @@ function openWallPopout(url) {
 
 async function openWallPopoutAndReady(url) {
   try {
+    await prepareTvNetwork();
     const opened = openWallPopout(url);
     if (!opened.ok) return opened;
     await waitWallPopoutLoad(20000);
@@ -1687,18 +1729,12 @@ ipcMain.on("desktop:app-offline", () => {
   showOfflinePage(START_URL);
 });
 
-// Paketlenmiş BCD Ofis.exe ile npm start aynı ağ/CORS davranışında olsun.
-try {
-  app.commandLine.appendSwitch("ignore-certificate-errors");
-  app.commandLine.appendSwitch("disable-features", "OutOfBlinkCors");
-} catch (_) { /* yok */ }
-
-// İSS DNS engelini aşmak için zorunlu DoH (Cloudflare + Google).
+// DoH tercih et; İSS engelinde sistem DNS'e düş (secure = DoH kırılınca ERR_FAILED -2).
 try {
   if (typeof app.configureHostResolver === "function") {
     app.configureHostResolver({
       enableBuiltInResolver: true,
-      secureDnsMode: "secure",
+      secureDnsMode: "automatic",
       secureDnsServers: [
         "https://cloudflare-dns.com/dns-query",
         "https://dns.google/dns-query",
