@@ -76,8 +76,12 @@ function isTrustedAuthUrl(url) {
  * reklam script'i sonsuz sekme patlatıyordu. MicUp gibi uygulama içi pencere kullan.
  */
 function openUrlSafely(url) {
-  const target = String(url || "").trim();
-  if (!/^https?:\/\//i.test(target)) return { ok: false, mode: "invalid" };
+  const raw = String(url || "").trim();
+  if (!raw || /^about:(?:blank|newtab)?$/i.test(raw)) {
+    return { ok: false, mode: "invalid" };
+  }
+  const target = normalizeWallPopoutUrl(raw);
+  if (!target) return { ok: false, mode: "invalid" };
   if (isTrustedAuthUrl(target)) {
     shell.openExternal(target);
     return { ok: true, mode: "external" };
@@ -108,11 +112,12 @@ function ensureTvSessionHeaders() {
 
 function normalizeWallPopoutUrl(url) {
   let text = String(url || "").trim();
-  if (!text) return "";
+  if (!text || /^about:(?:blank|newtab)?$/i.test(text)) return "";
   if (!/^https?:\/\//i.test(text)) text = "https://" + text.replace(/^\/+/, "");
   try {
     const next = new URL(text);
     if (next.protocol !== "https:" && next.protocol !== "http:") return "";
+    if (!next.hostname) return "";
     return next.toString();
   } catch (_) {
     return "";
@@ -319,20 +324,23 @@ function ensureWallPopoutWindow() {
 
 function openWallPopout(url) {
   const href = normalizeWallPopoutUrl(url);
-  if (!href) return { ok: false };
+  if (!href) return { ok: false, reason: "empty-url" };
   preferWallPopoutCapture = true;
+  // Pencereyi oluşturur oluşturmaz başlık + loadURL — boş koyu ekranı önle.
   const win = ensureWallPopoutWindow();
   try {
-    win.setTitle("BCD TV — Yükleniyor...");
+    win.setTitle("BCD TV — Yükleniyor: " + href);
     win.show();
     if (win.isMinimized()) win.restore();
     win.focus();
   } catch (_) { /* yok */ }
   try { win.webContents.stop(); } catch (_) { /* yok */ }
-  win.loadURL(href, {
+  // loadURL'yi senkron tetikle (promise sonra); URL boş/about:blank ile çağrılmaz.
+  const loadPromise = win.loadURL(href, {
     httpReferrer: "https://www.google.com/",
     userAgent: BCD_TV_UA,
-  }).catch((err) => {
+  });
+  loadPromise.catch((err) => {
     const msg = String((err && err.message) || err || "loadURL failed");
     try { win.setTitle("BCD TV — Hata: " + msg.slice(0, 60)); } catch (_) { /* yok */ }
     const html = `<!doctype html><meta charset="utf-8"><title>BCD TV</title>
@@ -729,6 +737,11 @@ ipcMain.handle("desktop:wall-popout-source", async () => {
     title: wallPopoutWindow.getTitle() || "BCD TV",
   };
 });
+// TV'de paylaş: URL'yi hemen yükle (boş pencere açılmasın).
+ipcMain.on("open-tv-window", (_event, url) => {
+  openWallPopout(url);
+});
+ipcMain.handle("open-tv-window", (_event, url) => openWallPopoutAndReady(url));
 ipcMain.on("desktop:open-external", (_event, url) => {
   openUrlSafely(url);
 });
@@ -1306,9 +1319,20 @@ function createWindow(options) {
     hideToTray();
     destroySplashNow();
   });
-  // window.open → Brave YASAK. OAuth dışında her şey BCD TV penceresinde.
+  // window.open → Brave YASAK. Boş/about:blank URL ile TV açma.
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    openUrlSafely(url);
+    const raw = String(url || "").trim();
+    if (!raw || /^about:(?:blank|newtab)?$/i.test(raw)) {
+      return { action: "deny" };
+    }
+    const normalized = normalizeWallPopoutUrl(raw);
+    if (!normalized) return { action: "deny" };
+    if (isTrustedAuthUrl(normalized)) {
+      shell.openExternal(normalized);
+      return { action: "deny" };
+    }
+    // Geçerli URL → hemen BCD TV + loadURL
+    openWallPopout(normalized);
     return { action: "deny" };
   });
   // Ana pencereyi uygulama origin'inde tut. Harici URL / form submit kaçışını kes.
@@ -1320,7 +1344,8 @@ function createWindow(options) {
       const cur = new URL(current);
       if (next.origin !== cur.origin) {
         event.preventDefault();
-        openUrlSafely(next.href);
+        const normalized = normalizeWallPopoutUrl(next.href);
+        if (normalized) openUrlSafely(normalized);
         return;
       }
       // Aynı origin ama farklı belge (ör. / → youtube path'e düşmüş gibi): SPA dışına çıkma.

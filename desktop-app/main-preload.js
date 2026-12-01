@@ -116,6 +116,15 @@ const desktopApi = {
   wallPopoutOpen(url) {
     return ipcRenderer.invoke("desktop:wall-popout-open", String(url || ""));
   },
+  /**
+   * TV'de paylaş birincil API: URL'yi hemen main'e gönder (send) + yüklemeyi bekle (invoke).
+   * Boş pencere / loadURL kaçırmasını önler.
+   */
+  openTvWindow(url) {
+    const href = String(url || "").trim();
+    try { ipcRenderer.send("open-tv-window", href); } catch (_) { /* yok */ }
+    return ipcRenderer.invoke("open-tv-window", href);
+  },
   wallPopoutClose() {
     return ipcRenderer.invoke("desktop:wall-popout-close");
   },
@@ -140,6 +149,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   wallBrowserOpen: (url, bounds) => desktopApi.wallBrowserOpen(url, bounds),
   wallBrowserSetBounds: (bounds) => desktopApi.wallBrowserSetBounds(bounds),
   wallBrowserClose: () => desktopApi.wallBrowserClose(),
+  openTvWindow: (url) => desktopApi.openTvWindow(url),
   wallPopoutOpen: (url) => desktopApi.wallPopoutOpen(url),
   wallPopoutClose: () => desktopApi.wallPopoutClose(),
   wallPopoutSource: () => desktopApi.wallPopoutSource(),

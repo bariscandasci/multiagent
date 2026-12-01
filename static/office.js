@@ -6713,13 +6713,15 @@ async function openPopoutAndShare(url, state) {
   screenNote("BCD TV penceresi açılıyor…");
   try {
     // Sistem tarayıcısı (Brave/Edge) ASLA açılmaz — MicUp mantığı: yalnız uygulama penceresi.
-    if (!api || typeof api.wallPopoutOpen !== "function") {
+    const openTv = api && (api.openTvWindow || api.wallPopoutOpen);
+    if (!api || typeof openTv !== "function") {
       return wallNeedsDesktopApp();
     }
     let opened = null;
     let openErr = "";
     try {
-      opened = await api.wallPopoutOpen(url);
+      // openTvWindow: send+invoke ile URL'yi hemen main'e iletir ve loadURL tetikler.
+      opened = await openTv.call(api, url);
     } catch (error) {
       openErr = String((error && error.message) || error || "ipc");
       opened = null;
