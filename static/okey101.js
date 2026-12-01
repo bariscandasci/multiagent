@@ -19,6 +19,10 @@
     evaluation: Rules.evaluateRack(Array(RACK_SIZE).fill(null), { c: "K", v: 1 }),
     skew: 0,
     lastDragAt: 0, // sürükleme sonrası tarayıcının ürettiği sahte çift tık atmaya dönüşmesin
+    selectedId: "",
+    lastPenaltyAt: 0,
+    opensFocus: false,
+    opensHudCollapsed: false,
     mode: "2d", // "3d": ıstaka 3D masada (okey101_3d.js), bu dosya yalnız ince bindirmeyi çizer; "2d": tam ekran yedek masa
     prefer2d: false,
     arrangeTimer: 0,
@@ -68,6 +72,12 @@
   // ------------------------------------------------------------------ taş çizimi
 
   const COLOR_CLASS = { K: "c-red", M: "c-blue", S: "c-black", L: "c-orange" };
+  const COLOR_NAME = { K: "Kırmızı", M: "Mavi", S: "Siyah", L: "Sarı" };
+
+  function okeyLabel(ok) {
+    if (!ok) return "";
+    return (COLOR_NAME[ok.c] || ok.c) + " " + ok.v + " ★";
+  }
 
   function tileNode(tile, opts) {
     const o = Object.assign({ rack: false, mini: false, fc: null, fv: null }, opts || {});
@@ -82,10 +92,10 @@
     node.append(h("b", "", String(value)), h("i", "o101-dimple"));
     if (wild) {
       node.append(h("span", "o101-star", "★"), h("span", "o101-okey-line"));
-      node.title = "Okey (joker)";
+      node.title = "Okey (joker) — her taşın yerine geçer";
     } else if (fake) {
-      node.append(h("span", "o101-fake-mark", "✦"));
-      node.title = "Sahte okey";
+      node.append(h("span", "o101-fake-mark", "sahte"));
+      node.title = "Sahte okey — yalnız " + okeyLabel(ok) + " yüzü (joker değil)";
     }
     return node;
   }
@@ -142,30 +152,122 @@
     action("draw_discard");
   }
 
+  function discardRisk(id) {
+    const tile = S.rack.find((t) => t && t.id === id);
+    if (!tile) return null;
+    if (Rules.isWild(tile, okey())) return "okey";
+    const opens = pub().opens || [];
+    for (let e = 0; e < opens.length; e += 1) {
+      const entry = opens[e];
+      for (let i = 0; i < (entry.melds || []).length; i += 1) {
+        if (fitsMeld(tile, entry.player, i)) return "islek";
+      }
+    }
+    return null;
+  }
+
   function discardTile(id) {
     if (!myTurn()) return flash("Sıra sende değil.");
     if (!canDiscard()) return flash("Önce desteden ya da soldan taş çek.");
     const slot = S.rack.findIndex((tile) => tile && tile.id === id);
     if (slot < 0) return;
+    const risk = discardRisk(id);
+    // Eli bitirme (tek taş + açılmış) cezası yok; aksi halde işlek/okey onayı.
+    const finishing = openedMode() && (S.state.hand || []).length === 1;
+    if (risk && !finishing) {
+      const msg = risk === "okey"
+        ? "Bu taş OKEY (joker)! Yine de atarsan +101 ceza yersin. Atmak istiyor musun?"
+        : "Bu taş masadaki açılan pere işlek! Yine de atarsan +101 ceza yersin. Atmak istiyor musun?";
+      if (!window.confirm(msg)) return;
+    }
+    S.selectedId = "";
     S.rack[slot] = null; // iyimser: sunucu durumu gelince kesinleşir
     renderRack();
     action("discard", { tile_id: id });
   }
 
-  function attachTile(id, owner, index) {
-    if (!canDiscard()) return flash(myTurn() ? "Önce taş çek." : "Sıra sende değil.");
-    if (openedMode() !== "points") return flash(openedMode() === "pairs" ? "Çift açanlar işleyemez." : "İşlemek için önce 101 puanla el açmalısın.");
-    if (!attachable(id, owner, index)) return flash("Bu taş bu pere işlemez.");
-    action("attach", { tile_id: id, target: { player: owner, index } });
+  function selectTile(id) {
+    if (!id || !S.rack.some((t) => t && t.id === id)) return;
+    S.selectedId = S.selectedId === id ? "" : id;
+    renderToolbar();
+    highlightSelection();
+    syncPublic3d();
+    if (S.selectedId && canDiscard()) {
+      const targets = attachTargetsFor(S.selectedId);
+      if (openedMode() === "points" && targets.length) {
+        flash("İşlek — yeşil perlere tıkla veya «Taş At»");
+      } else {
+        flash("Seçildi — «Taş At» veya kutuya sürükle / çift tıkla");
+      }
+    }
   }
 
-  function attachable(id, owner, index) {
-    const tile = S.rack.find((t) => t && t.id === id);
+  function fitsMeld(tile, owner, index) {
     const entry = (pub().opens || []).find((o) => o.player === owner);
     const meld = entry && entry.melds[index];
     if (!tile || !meld || meld.kind === "pair") return false;
     const info = Rules.classify(meld.tiles.concat([tile]), okey());
     return Boolean(info && info.kind !== "pair");
+  }
+
+  function attachTargetsFor(id) {
+    const tile = S.rack.find((t) => t && t.id === id);
+    if (!tile) return [];
+    const out = [];
+    (pub().opens || []).forEach((entry) => {
+      (entry.melds || []).forEach((meld, index) => {
+        if (fitsMeld(tile, entry.player, index)) out.push({ owner: entry.player, index });
+      });
+    });
+    return out;
+  }
+
+  function highlightSelection() {
+    document.querySelectorAll("#o101 .o101-meld.is-target, #o101 .o101-meld.can-attach").forEach((n) => {
+      n.classList.remove("is-target", "can-attach");
+    });
+    if (!S.selectedId || !(canDiscard() && openedMode() === "points")) return;
+    attachTargetsFor(S.selectedId).forEach((t) => {
+      document.querySelectorAll(
+        '#o101 .o101-meld[data-owner="' + t.owner + '"][data-index="' + t.index + '"]',
+      ).forEach((node) => node.classList.add("is-target", "can-attach"));
+    });
+  }
+
+  function discardSelected() {
+    if (!canDiscard()) return flash(myTurn() ? "Önce taş çek." : "Sıra sende değil.");
+    if (!S.selectedId) return flash("Önce ıstakadan bir taş seç (tıkla).");
+    discardTile(S.selectedId);
+  }
+
+  function attachTile(id, owner, index) {
+    if (!canDiscard()) return flash(myTurn() ? "Önce taş çek, sonra işle." : "Sıra sende değil.");
+    if (openedMode() !== "points") {
+      return flash(openedMode() === "pairs"
+        ? "Çiftle açtın — bu elde işleyemezsin."
+        : "İşlemek için önce 101 puanla el aç (El Aç).");
+    }
+    if (!attachable(id, owner, index)) return flash("Bu taş bu pere işlemez.");
+    S.selectedId = "";
+    action("attach", { tile_id: id, target: { player: owner, index } });
+  }
+
+  function attachable(id, owner, index) {
+    const tile = S.rack.find((t) => t && t.id === id);
+    return fitsMeld(tile, owner, index);
+  }
+
+  function syncPublic3d() {
+    if (S.mode !== "3d" || !rack3d() || !rack3d().setPublic || !S.state) return;
+    const targets = (S.selectedId && canDiscard() && openedMode() === "points")
+      ? attachTargetsFor(S.selectedId)
+      : [];
+    rack3d().setPublic(S.state, {
+      canDraw: canDraw(),
+      canDiscard: canDiscard(),
+      attachTargets: targets,
+      opensFocus: S.opensFocus,
+    });
   }
 
   // Düz Okey ipucu: dizilimde 14+ taş geçerli perlerdeyse Bitir parlar (kesin karar sunucudadır).
@@ -233,9 +335,16 @@
     '      <button id="o101-series" class="o101-btn" type="button">Seri Diz</button>',
     '      <button id="o101-pairs" class="o101-btn" type="button">Çift Diz</button>',
     '      <button id="o101-open" class="o101-btn is-primary" type="button" disabled>El Aç</button>',
+    '      <button id="o101-discard-btn" class="o101-btn is-discard" type="button" disabled>Taş At</button>',
+    '      <button id="o101-focus-opens" class="o101-btn is-ghost" type="button">Açılan Taşlara Yaklaş</button>',
     '      <button id="o101-finish" class="o101-btn is-primary" type="button" hidden>Bitir</button>',
     "    </div>",
-    '    <div class="o101-take-hud" id="o101-take-hud" hidden aria-label="Soldan atılan taş"></div>',
+    '    <div class="o101-okey-chip" id="o101-okey-chip" hidden aria-label="Bu elin joker okeyi"></div>',
+    '    <aside class="o101-side-hud" id="o101-side-hud" aria-label="Atış ve alma">',
+    '      <div class="o101-take-hud" id="o101-take-hud" hidden aria-label="Soldan atılan taş"></div>',
+    '      <div class="o101-discard-hud" id="o101-discard-hud" hidden aria-label="Taş atma yuvası" data-drop="discard"></div>',
+    "    </aside>",
+    '    <aside class="o101-opens-hud" id="o101-opens-hud" hidden aria-label="Açılan perler"></aside>',
     '    <div class="o101-rack" id="o101-rack" aria-label="Istaka"></div>',
     "  </footer>",
     '  <div id="o101-result" class="o101-result" hidden></div>',
@@ -359,6 +468,38 @@
     }
   }
 
+  // 3D: atma yuvası solda (yandan almanın altında) — kaçırılmayacak kadar net.
+  function renderDiscardHud() {
+    const hud = $("o101-discard-hud");
+    if (!hud) return;
+    const state = S.state;
+    if (!state || S.mode !== "3d" || state.phase !== "play") {
+      hud.hidden = true;
+      hud.replaceChildren();
+      return;
+    }
+    const rel = relativeSeats(state);
+    const mine = ((pub().discards || {})[String(rel.me)] || []);
+    const top = mine.length ? mine[mine.length - 1] : null;
+    hud.hidden = false;
+    hud.replaceChildren();
+    hud.dataset.drop = "discard";
+    hud.classList.toggle("is-ready", canDiscard());
+    hud.classList.toggle("is-hot", false);
+    const head = h("div", "o101-discard-hud-head");
+    head.append(h("div", "o101-discard-hud-label", "Taş At"));
+    head.append(h("span", "o101-discard-hud-hint", canDiscard() ? "buraya sürükle / çift tıkla" : "önce taş çek"));
+    hud.append(head);
+    if (top) {
+      const tile = tileNode(top);
+      tile.classList.add("o101-discard-hud-tile");
+      hud.append(tile);
+      if (mine.length > 1) hud.append(h("small", "o101-discard-hud-count", "×" + mine.length));
+    } else {
+      hud.append(h("span", "o101-discard-hud-empty", "Son attığın taş burada görünür"));
+    }
+  }
+
   function renderCorners() {
     const state = S.state;
     const rel = relativeSeats(state);
@@ -376,6 +517,7 @@
     slot.classList.toggle("is-ready", canDiscard());
     mount("o101-se", [slot, seatCard(rel.me, true)]);
     renderTakeHud();
+    renderDiscardHud();
   }
 
   function renderCenter() {
@@ -386,12 +528,30 @@
     const ind = $("o101-indicator");
     ind.replaceChildren(h("span", "o101-cap", "Gösterge"));
     if (p.indicator) ind.append(tileNode(p.indicator));
-    if (p.okey) ind.append(h("span", "o101-okey-hint", "Okey: " + p.okey.v));
+    if (p.okey) ind.append(h("span", "o101-okey-hint", "Joker: " + okeyLabel(p.okey)));
+    renderOkeyChip();
   }
 
-  function renderOpens() {
-    const box = $("o101-opens");
-    const opens = pub().opens || [];
+  // 3D'de keçe gizli olduğu için joker okey her zaman durum çubuğunda / çipte görünür.
+  function renderOkeyChip() {
+    const chip = $("o101-okey-chip");
+    if (!chip) return;
+    const ok = pub().okey;
+    if (!ok || !S.state || S.state.phase === "ended") {
+      chip.hidden = true;
+      chip.replaceChildren();
+      return;
+    }
+    chip.hidden = false;
+    chip.replaceChildren();
+    chip.append(h("span", "o101-okey-chip-label", "Joker okey"));
+    const face = h("span", "o101-okey-chip-face " + (COLOR_CLASS[ok.c] || "c-black"));
+    face.append(h("b", "", String(ok.v)), h("span", "", "★"));
+    chip.append(face);
+    chip.title = "Göstergenin bir üstü. ★ işaretli taş jokerdir; «sahte» yazılı taş yalnız bu yüzdür.";
+  }
+
+  function fillOpensInto(box, opens, large) {
     box.replaceChildren();
     if (!opens.length) {
       box.append(h("p", "o101-opens-empty", "Açılan perler burada görünür"));
@@ -403,7 +563,7 @@
       row.append(h("span", "o101-open-owner", entry.name + (entry.mode === "points" ? " · " + total : " · çift")));
       const wrap = h("div", "o101-open-melds");
       entry.melds.forEach((meld, index) => {
-        const group = h("div", "o101-meld" + (meld.kind === "pair" ? " is-pair" : ""));
+        const group = h("div", "o101-meld" + (meld.kind === "pair" ? " is-pair" : "") + (large ? " is-large" : ""));
         group.dataset.owner = entry.player;
         group.dataset.index = String(index);
         meld.tiles.forEach((tile) => group.append(tileNode(tile, { mini: true, fc: tile.fc, fv: tile.fv })));
@@ -412,6 +572,42 @@
       row.append(wrap);
       box.append(row);
     });
+  }
+
+  function renderOpens() {
+    const opens = pub().opens || [];
+    fillOpensInto($("o101-opens"), opens, false);
+    const hud = $("o101-opens-hud");
+    if (!hud) return;
+    if (S.mode !== "3d" || !S.state || S.state.phase !== "play") {
+      hud.hidden = true;
+      hud.replaceChildren();
+      return;
+    }
+    hud.hidden = false;
+    hud.classList.toggle("is-collapsed", S.opensHudCollapsed);
+    hud.classList.toggle("is-focus", S.opensFocus);
+    hud.replaceChildren();
+    const title = h("div", "o101-opens-hud-title");
+    const head = h("button", "o101-opens-hud-toggle", S.opensHudCollapsed ? "Açılan Perler ▸" : "Açılan Perler ▾");
+    head.type = "button";
+    head.addEventListener("click", () => {
+      S.opensHudCollapsed = !S.opensHudCollapsed;
+      renderOpens();
+    });
+    title.append(head);
+    if (!S.opensHudCollapsed) {
+      if (openedMode() === "points") title.append(h("small", "", "seçili taşı yeşil pere tıkla"));
+      else if (!openedMode()) title.append(h("small", "", "işlemek için önce 101 ile el aç"));
+      else title.append(h("small", "", "çift açanlar işleyemez"));
+    }
+    hud.append(title);
+    if (!S.opensHudCollapsed) {
+      const body = h("div", "o101-opens-hud-body");
+      fillOpensInto(body, opens, true);
+      hud.append(body);
+    }
+    highlightSelection();
   }
 
   function renderBar() {
@@ -429,14 +625,17 @@
     if (state.phase === "ended") text = "El bitti";
     else if (myTurn()) {
       const left = remaining();
-      text = "SIRA SENDE — " + (canDraw() ? "desteden ya da soldan bir taş çek" : "bir taşı sağdaki yuvaya at (sürükle ya da çift tıkla)") + (left != null ? "  ·  " + left + " sn" : "");
+      text = "SIRA SENDE — " + (canDraw() ? "desteden ya da sol kutudan taş çek" : "taş seç → sağdaki atma kutusuna at / Taş At / çift tıkla") + (left != null ? "  ·  " + left + " sn" : "");
     } else {
       const who = (state.players || [])[state.turn];
       text = "Sıra: " + (who ? who.name : "—");
     }
+    const ok = pub().okey;
+    if (ok && state.phase === "play") text += "  ·  Joker: " + okeyLabel(ok);
     if (state.kind === "okey101" && state.phase === "play") text += "  ·  Açılış Puanı: " + (S.evaluation ? S.evaluation.score : 0) + " / 101";
     status.textContent = text;
     hint.textContent = state.phase === "play" ? "Elinde " + (state.hand || []).length + " taş" : "";
+    renderOkeyChip();
     const left = remaining();
     document.querySelectorAll("#o101 .o101-timer").forEach((node) => { node.textContent = left != null ? String(left) : ""; node.classList.toggle("is-low", left != null && left <= 5); });
   }
@@ -524,9 +723,29 @@
     btn.disabled = !ready;
     btn.textContent = opened ? "Per Aç" : "El Aç";
     btn.classList.toggle("is-hot", ready);
+    const discardBtn = $("o101-discard-btn");
+    if (discardBtn) {
+      const can = canDiscard();
+      discardBtn.disabled = !can;
+      discardBtn.hidden = classic;
+      discardBtn.classList.toggle("is-hot", can);
+      discardBtn.textContent = S.selectedId && can ? "Seçileni At" : "Taş At";
+      discardBtn.title = can
+        ? (S.selectedId ? "Seçili taşı at (işlek/okey +101 olabilir)" : "Taş seç, sonra bas — veya çift tıkla")
+        : "Önce taş çek";
+    }
+    const focusBtn = $("o101-focus-opens");
+    if (focusBtn) {
+      const playing = Boolean(S.state && S.state.phase === "play");
+      focusBtn.hidden = classic || S.mode !== "3d";
+      focusBtn.disabled = !playing;
+      focusBtn.textContent = S.opensFocus ? "Masaya Dön" : "Açılan Taşlara Yaklaş";
+      focusBtn.classList.toggle("is-hot", S.opensFocus);
+    }
     const playing = Boolean(S.state && S.state.phase === "play");
     $("o101-series").disabled = !playing;
     $("o101-pairs").disabled = !playing;
+    highlightSelection();
   }
 
   function renderResult() {
@@ -583,7 +802,7 @@
     if (!isDragging()) renderRack();
     else renderToolbar();
     // 3D masa: deste, gösterge, atış yığınları, rakip ıstakaları ve açılan perler gerçek nesneler olarak güncellenir
-    if (S.mode === "3d" && rack3d() && rack3d().setPublic) rack3d().setPublic(S.state, { canDraw: canDraw(), canDiscard: canDiscard() });
+    syncPublic3d();
   }
 
   // ------------------------------------------------------------------ açma / kapama
@@ -603,12 +822,17 @@
 
   const callbacks3d = {
     canStart: () => Boolean(S.state),
-    onBegin: (id) => dragBegin(id),
+    onBegin: (id) => { S.selectedId = id; dragBegin(id); syncPublic3d(); },
     onHover: (target) => dragHover(target),
     onDrop: (id, target) => handleDrop(id, target),
     onCancel: () => dragCancel(),
+    onSelect: (id) => selectTile(id),
+    onMeldClick: (owner, index) => {
+      if (!S.selectedId) return flash("Önce ıstakadan bir taş seç.");
+      attachTile(S.selectedId, owner, index);
+    },
     resolveDom: (el) => {
-      if (el.closest("[data-drop='discard']")) return { kind: "discard" };
+      if (el.closest("[data-drop='discard']") || el.closest("#o101-discard-btn")) return { kind: "discard" };
       const meld = el.closest(".o101-meld");
       if (meld) return { kind: "meld", owner: meld.dataset.owner, index: Number(meld.dataset.index) };
       return el.closest(".o101-seat, .o101-toolbar, .o101-bar") ? false : null;
@@ -616,10 +840,13 @@
     onDouble: (id) => {
       if (Date.now() - S.lastDragAt > 700) discardTile(id);
     },
-    // 3D deste ya da soldaki atış yığınına tıklama
     onPick: (kind) => {
       if (kind === "stock") drawStock();
       else if (kind === "take") drawLeft();
+      else if (kind === "discard") {
+        if (!S.selectedId) return flash("Önce bir taş seç, sonra atma kutusuna tıkla.");
+        discardTile(S.selectedId);
+      }
     },
   };
 
@@ -688,6 +915,8 @@
     S.state = null;
     S.rack = Array(RACK_SIZE).fill(null);
     S.deal = -1;
+    S.selectedId = "";
+    S.opensFocus = false;
     clearTimeout(S.arrangeTimer);
   }
 
@@ -702,11 +931,14 @@
   // Sürükleme olayları iki kipte de aynıdır: DOM taşları (2D) ve 3D taşlar aynı işleyicilere gelir.
   function dragBegin(id) {
     S.lastDragAt = Date.now();
+    const canLay = canDiscard() && openedMode() === "points";
     document.querySelectorAll("#o101 .o101-meld").forEach((node) => {
-      node.classList.toggle("can-attach", canDiscard() && openedMode() === "points" && attachable(id, node.dataset.owner, Number(node.dataset.index)));
+      node.classList.toggle("can-attach", canLay && attachable(id, node.dataset.owner, Number(node.dataset.index)));
     });
-    const slot = $("o101-se").querySelector(".o101-discard-slot");
-    if (slot) slot.classList.toggle("is-hot", canDiscard());
+    const ready = canDiscard();
+    document.querySelectorAll("#o101 [data-drop='discard']").forEach((node) => node.classList.toggle("is-hot", ready));
+    const disc = $("o101-discard-hud");
+    if (disc) disc.classList.toggle("is-hot", ready);
   }
 
   function dragHover(target) {
@@ -714,8 +946,10 @@
     if (!target) return;
     let node = null;
     if (target.kind === "slot") node = document.querySelector('#o101 .o101-slot[data-slot="' + target.index + '"]');
-    else if (target.kind === "discard") node = document.querySelector("#o101 [data-drop='discard']");
-    else node = document.querySelector('#o101 .o101-meld[data-owner="' + target.owner + '"][data-index="' + target.index + '"]');
+    else if (target.kind === "discard") {
+      const hud = $("o101-discard-hud");
+      node = (hud && !hud.hidden) ? hud : document.querySelector("#o101 [data-drop='discard']");
+    } else node = document.querySelector('#o101 .o101-meld[data-owner="' + target.owner + '"][data-index="' + target.index + '"]');
     if (node) node.classList.add("is-over");
   }
 
@@ -796,6 +1030,28 @@
   $("o101-finish").addEventListener("click", finishHand);
   $("o101-pairs").addEventListener("click", () => autoArrange("pairs"));
   $("o101-open").addEventListener("click", openHand);
+  $("o101-discard-btn").addEventListener("click", discardSelected);
+  $("o101-focus-opens").addEventListener("click", () => {
+    S.opensFocus = !S.opensFocus;
+    if (S.opensFocus) S.opensHudCollapsed = false;
+    renderToolbar();
+    renderOpens();
+    syncPublic3d();
+  });
+  // Açılan per paneline tıkla → seçili taşı işle
+  root.addEventListener("click", (event) => {
+    const meld = event.target.closest && event.target.closest("#o101-opens-hud .o101-meld, #o101-opens .o101-meld");
+    if (!meld || !S.selectedId) return;
+    event.preventDefault();
+    attachTile(S.selectedId, meld.dataset.owner, Number(meld.dataset.index));
+  });
+  // 2D: kısa tıkla seç
+  root.addEventListener("click", (event) => {
+    if (S.mode !== "2d") return;
+    const tile = event.target.closest && event.target.closest(".o101-tile[data-rack='1']");
+    if (!tile || Date.now() - S.lastDragAt < 400) return;
+    selectTile(tile.dataset.id);
+  });
   // 3D sahnenin ESC ile masadan kalkma kısayolu modal açıkken devre dışıdır; çıkış için "Masadan Kalk".
   window.addEventListener("keydown", (event) => {
     if (S.open && event.key === "Escape") event.stopPropagation();
@@ -814,8 +1070,16 @@
     S.state = state;
     if (state.server_now) S.skew = state.server_now * 1000 - Date.now();
     reconcile(state);
+    if (S.selectedId && !(state.hand || []).some((t) => t.id === S.selectedId)) S.selectedId = "";
     show();
     renderAll();
+    const pen = (state.public || {}).last_penalty;
+    if (pen && pen.at && pen.at !== S.lastPenaltyAt) {
+      S.lastPenaltyAt = pen.at;
+      const mine = pen.player === myId();
+      const why = pen.reason === "okey" ? "Okey attın" : "İşlek taş attın";
+      flash((mine ? why : "Ceza") + " +" + (pen.amount || 101));
+    }
     return true;
   }
 

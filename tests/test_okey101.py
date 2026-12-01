@@ -316,6 +316,47 @@ def test_open_attach_and_finish_with_scoring():
     assert len(table["hands"][me]) == 2  # M2, S4 kaldı
 
 
+def test_islek_and_okey_discard_penalties():
+    """Masadaki pere işlenebilir taş veya gerçek okey atmak (bitiş dışı) +101 yazar."""
+    games, table = _table()
+    _start(games, table)
+    me = "h"
+    table["secret"]["okey"] = dict(OKEY)
+    table["turn"] = 0
+    table["public"]["turn_phase"] = "discard"
+    other = next(p["id"] for p in table["players"] if p["id"] != me)
+    table["secret"]["open_mode"][other] = "points"
+    table["secret"]["opened"][other] = [{"tiles": [T("M", 10), T("M", 11), T("M", 12)], "kind": "run", "score": 33}]
+    games.okey101._sync(table)
+    _set_hand(games, table, me, [T("M", 13), T("S", 2), T("L", 4)])
+    before = table["scores"][me]
+    games.handle(me, {}, {"action": "move", "table_id": "okey101", "step": "discard", "tile_id": "M13-0"})
+    assert table["scores"][me] == before + 101
+    assert table["public"]["last_penalty"]["reason"] == "islek"
+
+    games2, t2 = _table()
+    _start(games2, t2)
+    t2["secret"]["okey"] = dict(OKEY)
+    t2["turn"] = 0
+    t2["public"]["turn_phase"] = "discard"
+    _set_hand(games2, t2, "h", [WILD(), T("S", 2)])
+    before2 = t2["scores"]["h"]
+    games2.handle("h", {}, {"action": "move", "table_id": "okey101", "step": "discard", "tile_id": "K5-0"})
+    assert t2["scores"]["h"] == before2 + 101
+    assert t2["public"]["last_penalty"]["reason"] == "okey"
+    # Eli bitirirken okey atmak ceza değil, -202
+    games3, t3 = _table()
+    _start(games3, t3)
+    t3["secret"]["okey"] = dict(OKEY)
+    t3["turn"] = 0
+    t3["public"]["turn_phase"] = "discard"
+    t3["secret"]["open_mode"]["h"] = "points"
+    _set_hand(games3, t3, "h", [WILD()])
+    games3.handle("h", {}, {"action": "move", "table_id": "okey101", "step": "discard", "tile_id": "K5-0"})
+    assert t3["phase"] == "ended"
+    assert {r["id"]: r for r in t3["public"]["result"]["rows"]}["h"]["delta"] == -202
+
+
 def test_finish_scoring_normal_special_and_losers():
     games, table = _table()
     _start(games, table)
