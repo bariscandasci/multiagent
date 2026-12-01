@@ -270,12 +270,9 @@ body.is-okey101-3d #room-chat, body.is-okey101-3d #meet-bar { display: none !imp
   display: inline-flex; position: absolute; left: 50%; bottom: calc(40% + 3.15rem); transform: translateX(-50%);
 }
 
-/* 3D sol panel: yandan alınan + senin atma yuvası (üst üste, net kutular) */
+/* 3D: atış/alma masada (ıstaka sol/sağ); yan HUD kutuları kapalı — okey.gg sade görünüm */
 .o101-side-hud {
-  display: none; flex-direction: column; gap: 0.55rem; z-index: 6; pointer-events: auto;
-}
-.o101.is-3d .o101-side-hud {
-  display: flex; position: absolute; left: 0.85rem; bottom: calc(40% + 3.2rem); width: min(17rem, 42vw);
+  display: none !important;
 }
 .o101-take-hud {
   display: none; align-items: center; flex-wrap: wrap; gap: 0.45rem; padding: 0.55rem 0.7rem; border-radius: 14px;
@@ -365,7 +362,7 @@ body.is-okey101-3d #room-chat, body.is-okey101-3d #meet-bar { display: none !imp
   border-color: #86efac; transform: scale(1.04); background: rgba(22, 101, 52, 0.5);
 }
 .o101-opens-hud .o101-opens-empty { color: #94a3b8; font-size: 0.8rem; margin: 0.2rem 0; }
-.o101.is-3d .o101-bar { margin: 0 17rem 0 9.5rem; border-radius: 12px; background: rgba(17, 19, 24, 0.85); border: 1px solid rgba(255, 255, 255, 0.10); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.o101.is-3d .o101-bar { margin: 0 11rem 0 0.75rem; border-radius: 12px; background: rgba(17, 19, 24, 0.85); border: 1px solid rgba(255, 255, 255, 0.10); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
 .o101-shell { grid-template-columns: minmax(0, 1fr); }
 .o101.is-3d .o101-bar { min-width: 0; box-sizing: border-box; }
 .o101.is-3d .o101-status { min-width: 0; }

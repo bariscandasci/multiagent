@@ -22,7 +22,7 @@
     selectedId: "",
     lastPenaltyAt: 0,
     opensFocus: false,
-    opensHudCollapsed: false,
+    opensHudCollapsed: true,
     mode: "2d", // "3d": ıstaka 3D masada (okey101_3d.js), bu dosya yalnız ince bindirmeyi çizer; "2d": tam ekran yedek masa
     prefer2d: false,
     arrangeTimer: 0,
@@ -432,72 +432,20 @@
   }
 
   function renderTakeHud() {
+    // 3D'de yandan alma ıstakanın solundaki yığında; ekstra HUD kutusu yok.
     const hud = $("o101-take-hud");
     if (!hud) return;
-    const state = S.state;
-    if (!state || S.mode !== "3d" || state.phase !== "play") {
-      hud.hidden = true;
-      hud.replaceChildren();
-      return;
-    }
-    const rel = relativeSeats(state);
-    if (rel.left == null) {
-      hud.hidden = true;
-      hud.replaceChildren();
-      return;
-    }
-    const list = (pub().discards || {})[String(rel.left)] || [];
-    const top = list.length ? list[list.length - 1] : null;
-    const who = (state.players || [])[rel.left];
-    hud.hidden = false;
+    hud.hidden = true;
     hud.replaceChildren();
-    const label = h("div", "o101-take-hud-label", (who ? who.name : "Sol") + " attı");
-    hud.append(label);
-    if (top) {
-      const tile = tileNode(top);
-      tile.classList.add("o101-take-hud-tile");
-      hud.append(tile);
-      if (list.length > 1) hud.append(h("small", "o101-take-hud-count", "×" + list.length));
-      const take = h("button", "o101-btn is-primary o101-take-hud-btn", "Yandan Al");
-      take.type = "button";
-      take.disabled = !(canDraw() && list.length > 0);
-      take.addEventListener("click", drawLeft);
-      hud.append(take);
-    } else {
-      hud.append(h("span", "o101-take-hud-empty", "Henüz taş yok"));
-    }
   }
 
   // 3D: atma yuvası solda (yandan almanın altında) — kaçırılmayacak kadar net.
   function renderDiscardHud() {
+    // 3D'de atış yığını masada ıstakanın sağında; ekstra HUD kutusu yok (okey.gg).
     const hud = $("o101-discard-hud");
     if (!hud) return;
-    const state = S.state;
-    if (!state || S.mode !== "3d" || state.phase !== "play") {
-      hud.hidden = true;
-      hud.replaceChildren();
-      return;
-    }
-    const rel = relativeSeats(state);
-    const mine = ((pub().discards || {})[String(rel.me)] || []);
-    const top = mine.length ? mine[mine.length - 1] : null;
-    hud.hidden = false;
+    hud.hidden = true;
     hud.replaceChildren();
-    hud.dataset.drop = "discard";
-    hud.classList.toggle("is-ready", canDiscard());
-    hud.classList.toggle("is-hot", false);
-    const head = h("div", "o101-discard-hud-head");
-    head.append(h("div", "o101-discard-hud-label", "Taş At"));
-    head.append(h("span", "o101-discard-hud-hint", canDiscard() ? "buraya sürükle / çift tıkla" : "önce taş çek"));
-    hud.append(head);
-    if (top) {
-      const tile = tileNode(top);
-      tile.classList.add("o101-discard-hud-tile");
-      hud.append(tile);
-      if (mine.length > 1) hud.append(h("small", "o101-discard-hud-count", "×" + mine.length));
-    } else {
-      hud.append(h("span", "o101-discard-hud-empty", "Son attığın taş burada görünür"));
-    }
   }
 
   function renderCorners() {

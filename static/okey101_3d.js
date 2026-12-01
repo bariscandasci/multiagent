@@ -8,10 +8,10 @@ import * as THREE from "three";
 const COLS = 15;
 const ROWS = 2;
 const PITCH = 0.064;
-const TILE_W = 0.059;
-const TILE_H = 0.079;
-const TILE_D = 0.02;
-const TILT = 0.3; // taşlar arkaya yaslanır
+const TILE_W = 0.062;
+const TILE_H = 0.084;
+const TILE_D = 0.028; // okey.gg benzeri kalın taş
+const TILT = 0.28; // taşlar arkaya yaslanır
 const RACK_W = COLS * PITCH;
 // Satır 0 = üst/arka basamak, satır 1 = alt/ön basamak
 const ROW_LAYOUT = [
@@ -37,8 +37,8 @@ export function createOkey101Rack(ctx) {
   const textures = new Map();
   const faceMats = new Map();
   const tileGeo = new THREE.BoxGeometry(TILE_W, TILE_H, TILE_D, 1, 1, 1);
-  const sideMat = new THREE.MeshStandardMaterial({ color: 0xf4efe8, roughness: 0.42, metalness: 0.04 });
-  const backMat = new THREE.MeshStandardMaterial({ map: null, color: 0xffffff, roughness: 0.48, metalness: 0.05 });
+  const sideMat = new THREE.MeshStandardMaterial({ color: 0xf8f6f1, roughness: 0.38, metalness: 0.03 });
+  const backMat = new THREE.MeshStandardMaterial({ map: null, color: 0xffffff, roughness: 0.45, metalness: 0.04 });
   const badgeTex = new Map();
   const ray = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
@@ -134,62 +134,50 @@ export function createOkey101Rack(ctx) {
     if (textures.has(key)) return textures.get(key);
     const tex = makeCanvasTex((g, w, h) => {
       const ink = COLOR[color] || "#17171c";
-      g.fillStyle = "#d6cbb3";
+      // okey.gg: kalın beyaz taş, büyük renkli sayı, altta hafif oyuk
+      g.fillStyle = "#e8e4dc";
       g.fillRect(0, 0, w, h);
-      const ivory = g.createLinearGradient(0, 0, 0, h);
-      ivory.addColorStop(0, "#fffef8");
-      ivory.addColorStop(0.45, "#f7f0e2");
-      ivory.addColorStop(1, "#e8dcc4");
-      g.fillStyle = ivory;
-      roundRect(g, 10, 10, w - 20, h - 20, 28);
+      const face = g.createLinearGradient(0, 0, 0, h);
+      face.addColorStop(0, "#ffffff");
+      face.addColorStop(0.55, "#f7f7f4");
+      face.addColorStop(1, "#ebe8e0");
+      g.fillStyle = face;
+      roundRect(g, 8, 8, w - 16, h - 16, 36);
       g.fill();
-      g.save();
-      roundRect(g, 10, 10, w - 20, h - 20, 28);
-      g.clip();
-      const sheen = g.createLinearGradient(0, 0, w * 0.4, h);
-      sheen.addColorStop(0, "rgba(255,255,255,0.55)");
-      sheen.addColorStop(0.35, "rgba(255,255,255,0)");
-      g.fillStyle = sheen;
-      g.fillRect(0, 0, w, h);
-      g.restore();
+      g.strokeStyle = "rgba(0,0,0,0.08)";
+      g.lineWidth = 4;
+      roundRect(g, 8, 8, w - 16, h - 16, 36);
+      g.stroke();
       if (wild) {
         g.strokeStyle = "#ea580c";
-        g.lineWidth = 9;
-        roundRect(g, 16, 16, w - 32, h - 32, 22);
-        g.stroke();
-      } else {
-        g.strokeStyle = fake ? "rgba(90,80,70,0.45)" : "rgba(120,90,40,0.28)";
-        g.lineWidth = 5;
-        roundRect(g, 18, 18, w - 36, h - 36, 20);
+        g.lineWidth = 8;
+        roundRect(g, 18, 18, w - 36, h - 36, 26);
         g.stroke();
       }
       g.fillStyle = ink;
-      g.font = "900 158px Trebuchet MS, Arial Black, sans-serif";
+      g.font = "900 168px Trebuchet MS, Arial Black, sans-serif";
       g.textAlign = "center";
       g.textBaseline = "middle";
-      g.shadowColor = "rgba(0,0,0,0.12)";
-      g.shadowBlur = 4;
-      g.shadowOffsetY = 2;
-      g.fillText(String(value), w / 2, h * 0.4);
-      g.shadowColor = "transparent";
+      g.fillText(String(value), w / 2, h * 0.42);
       const dx = w / 2;
-      const dy = h * 0.76;
-      const rg = g.createRadialGradient(dx - 6, dy - 7, 2, dx, dy, 24);
-      rg.addColorStop(0, "#f8f2e4");
-      rg.addColorStop(0.55, "#cfc4ab");
-      rg.addColorStop(1, "#9f947c");
-      g.fillStyle = rg;
+      const dy = h * 0.78;
+      const dimple = g.createRadialGradient(dx, dy - 4, 2, dx, dy, 22);
+      dimple.addColorStop(0, "rgba(0,0,0,0.06)");
+      dimple.addColorStop(0.55, "rgba(0,0,0,0.03)");
+      dimple.addColorStop(1, "rgba(0,0,0,0)");
+      g.fillStyle = dimple;
       g.beginPath();
-      g.arc(dx, dy, 19, 0, Math.PI * 2);
+      g.arc(dx, dy, 20, 0, Math.PI * 2);
       g.fill();
-      g.strokeStyle = "rgba(80,60,30,0.25)";
+      g.strokeStyle = "rgba(0,0,0,0.12)";
       g.lineWidth = 2;
+      g.beginPath();
+      g.arc(dx, dy, 14, 0, Math.PI * 2);
       g.stroke();
       if (wild) {
         g.fillStyle = "#ea580c";
         g.font = "800 52px Georgia, serif";
         g.fillText("★", w - 44, 48);
-        g.fillRect(w * 0.2, h * 0.62, w * 0.6, 7);
       } else if (fake) {
         g.fillStyle = "#78716c";
         g.font = "800 26px Trebuchet MS, sans-serif";
@@ -309,8 +297,10 @@ export function createOkey101Rack(ctx) {
     add(w + 0.02, 0.012, 0.36, 0, 0.006, 0.01, dark);
     if (lowBack) add(w, 0.08, 0.034, 0, 0.04, ROW_LAYOUT[0].baseZ - 0.112);
     else add(w, 0.22, 0.034, 0, 0.11, ROW_LAYOUT[0].baseZ - 0.112);
-    add(0.034, 0.18, 0.36, -w / 2 + 0.017, 0.09, -0.01);
-    add(0.034, 0.18, 0.36, w / 2 - 0.017, 0.09, -0.01);
+    // Yan kapaklar — okey.gg benzeri açık krem uçlar
+    const cap = new THREE.MeshStandardMaterial({ color: 0xf3efe6, roughness: 0.4, metalness: 0.05 });
+    add(0.038, 0.18, 0.36, -w / 2 + 0.019, 0.09, -0.01, cap);
+    add(0.038, 0.18, 0.36, w / 2 - 0.019, 0.09, -0.01, cap);
     // Ön dudaklar — biraz daha yüksek ve cilalı
     add(w - 0.05, 0.022, 0.02, 0, ROW_LAYOUT[1].baseY + 0.012, ROW_LAYOUT[1].baseZ + 0.102, lip);
     add(w - 0.05, 0.022, 0.02, 0, ROW_LAYOUT[0].baseY + 0.012, ROW_LAYOUT[0].baseZ + 0.072, lip);
@@ -626,80 +616,11 @@ export function createOkey101Rack(ctx) {
 
   const SEAT_DIST = 0.66;
   const OPP_SCALE = 0.82;
-  const MELD_SCALE = 1.25;
   let pub = null; // { group, parent, felt, picks: [] }
   let lastDragEnd = 0;
   let mountYaw = 0; // oturan oyuncunun koltuk yönü (masa yerel uzayında)
-  let woodTrayMat = null;
-  let woodTrayDark = null;
-
   function matte(color, opacity) {
     return new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false });
-  }
-
-  function trayMaterials() {
-    if (!woodTrayMat) {
-      const map = woodTexture();
-      map.wrapS = THREE.RepeatWrapping;
-      map.wrapT = THREE.RepeatWrapping;
-      map.repeat.set(1.4, 1.1);
-      woodTrayMat = new THREE.MeshStandardMaterial({ map, roughness: 0.45, metalness: 0.08 });
-      woodTrayDark = new THREE.MeshStandardMaterial({ color: 0x3f2412, roughness: 0.7, metalness: 0.04 });
-    }
-    return { wood: woodTrayMat, dark: woodTrayDark };
-  }
-
-  /** Ahşap çerçeveli atılan-taş kutusu: çukur zemin + parlak kenar. */
-  function buildDiscardTray(opts) {
-    const o = opts || {};
-    const glow = o.glow; // "discard" | "take" | null
-    const { wood, dark } = trayMaterials();
-    const group = new THREE.Group();
-    group.name = "okey101-discard-tray";
-    const outer = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.028, 0.28), wood);
-    outer.position.y = 0.014;
-    outer.castShadow = true;
-    outer.receiveShadow = true;
-    group.add(outer);
-    const well = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.016, 0.22), dark);
-    well.position.y = 0.022;
-    well.receiveShadow = true;
-    group.add(well);
-    // Parlak kenar şeritleri
-    const rimMat = new THREE.MeshStandardMaterial({
-      color: glow === "discard" ? 0x4ade80 : (glow === "take" ? 0xfbbf24 : 0xc4a574),
-      roughness: 0.28,
-      metalness: 0.35,
-      emissive: glow === "discard" ? 0x14532d : (glow === "take" ? 0x78350f : 0x000000),
-      emissiveIntensity: glow ? 0.55 : 0,
-    });
-    [[0.105, 0.03, 0.28, 0.012, 0.02, 0.28], [-0.105, 0.03, 0.28, 0.012, 0.02, 0.28],
-      [0, 0.03, 0.134, 0.22, 0.02, 0.012], [0, 0.03, -0.134, 0.22, 0.02, 0.012]].forEach(([x, y, z, w, h, d]) => {
-      const rim = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), rimMat);
-      rim.position.set(x, y, z);
-      group.add(rim);
-    });
-    return group;
-  }
-
-  function zoneLabel(text, color) {
-    const tex = makeCanvasTex((g, w, h) => {
-      g.clearRect(0, 0, w, h);
-      g.fillStyle = "rgba(10,16,22,0.82)";
-      roundRect(g, 8, 10, w - 16, h - 20, 18);
-      g.fill();
-      g.fillStyle = color || "#4ade80";
-      g.font = "800 42px Trebuchet MS, sans-serif";
-      g.textAlign = "center";
-      g.textBaseline = "middle";
-      g.fillText(text, w / 2, h / 2 + 2);
-    }, 256, 96);
-    const mesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.2, 0.075),
-      new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }),
-    );
-    mesh.rotation.x = -0.35;
-    return mesh;
   }
 
   function flatTile(tile, faceUp, as) {
@@ -771,7 +692,7 @@ export function createOkey101Rack(ctx) {
       g.add(root);
     });
 
-    // 2) Orta deste (kalan taş sayısına göre alçalır) ve yüzü açık gösterge
+    // 2) Deste + gösterge (masa merkezine yakın, okey.gg gibi)
     const stock = Math.max(0, Number(p.stock_left) || 0);
     const deck = new THREE.Group();
     const perStack = Math.ceil(stock / 4);
@@ -779,98 +700,116 @@ export function createOkey101Rack(ctx) {
       const height = Math.max(0, Math.min(perStack, stock - k * perStack));
       for (let h = 0; h < height; h += 1) {
         const tile = new THREE.Mesh(tileGeo, [sideMat, sideMat, sideMat, sideMat, backMat, backMat]);
-        tile.rotation.x = Math.PI / 2; // arka yüz yukarı
-        tile.position.set(x, TILE_D / 2 + h * 0.008, z);
+        tile.rotation.x = Math.PI / 2;
+        tile.position.set(x, TILE_D / 2 + h * 0.01, z);
         tile.castShadow = true;
         deck.add(tile);
       }
     });
-    deck.position.set(-0.1, 0, 0);
-    deck.scale.set(1.25, 1.25, 1.25);
+    deck.position.set(0, 0, seated ? 0.12 : 0);
+    deck.scale.set(1.35, 1.35, 1.35);
     g.add(deck);
-    const stockPick = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.12, 0.2), matte(0xffffff, 0));
-    stockPick.position.set(-0.1, 0.06, 0);
+    const stockPick = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.12, 0.2), matte(0xffffff, 0));
+    stockPick.position.set(0, 0.06, seated ? 0.12 : 0);
     stockPick.userData.kind = "stock";
     g.add(stockPick);
     pub.picks.push(stockPick);
     if (opts.canDraw && stock > 0) {
-      const ring = new THREE.Mesh(new THREE.RingGeometry(0.1, 0.115, 40), matte(0xfbbf24, 0.85));
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.1, 0.115, 40), matte(0xfbbf24, 0.9));
       ring.rotation.x = -Math.PI / 2;
-      ring.position.set(-0.1, 0.003, 0);
+      ring.position.set(0, 0.003, seated ? 0.12 : 0);
       g.add(ring);
     }
     if (p.indicator) {
       const ind = flatTile(p.indicator, true);
-      ind.position.set(0.06, TILE_D * 0.7, 0);
-      ind.scale.set(1.35, 1.35, 1.35);
-      ind.rotation.z = 0.12;
+      ind.position.set(0.12, TILE_D * 0.75, seated ? 0.12 : 0);
+      ind.scale.set(1.5, 1.5, 1.5);
       g.add(ind);
     }
-    // Göstergenin yanında bu elin joker okey yüzü (★) — 3D'de 2D keçe gizli olduğu için burada.
     if (p.okey) {
-      const face = { id: "okey-face", c: p.okey.c, v: p.okey.v, joker: false };
-      const okTile = flatTile(face, true);
-      okTile.position.set(0.2, TILE_D * 0.7, 0.01);
+      const okTile = flatTile({ id: "okey-face", c: p.okey.c, v: p.okey.v, joker: false }, true);
+      okTile.position.set(0.22, TILE_D * 0.75, seated ? 0.12 : 0);
       okTile.scale.set(1.35, 1.35, 1.35);
-      okTile.rotation.z = -0.08;
       g.add(okTile);
     }
 
-    // 3) Dört kenarda ahşap Atılan Taş Kutuları — taşlar kutuya düzgün yığılır.
+    // 3) Atış yığınları — okey.gg: ıstakanın hemen solunda (yandan al) / sağında (taş at), çapraz yatık.
     const filled = order.length ? order : [0, 1, 2, 3];
     const pos = filled.indexOf(you);
     const leftSeat = seated && pos >= 0 ? filled[(pos + 1) % filled.length] : -1;
-    const DISCARD_SCALE = 1.55;
     const focus = Boolean(opts.opensFocus);
     const attachSet = new Set((opts.attachTargets || []).map((t) => t.owner + ":" + t.index));
-    (state.players || []).forEach((player, seat) => {
-      if (!player) return;
-      const yaw = yawOf(seat);
+    const DISCARD_SCALE = 1.7;
+
+    // atSeat: yığının hangi ıstakanın yanında duracağı; tileSeat: hangi oyuncunun atışları gösterilir
+    function addDiscardPile(atSeat, tileSeat, localX, kind, active) {
+      const yaw = yawOf(atSeat);
       const root = new THREE.Group();
-      // Her koltuğun sağ-ön köşesi (oyuncuya göre sağ = atış kutusu).
-      place(root, yaw, { x: 0.4, z: -0.2 });
-      const isMine = seated && seat === state.you;
-      const isTake = seat === leftSeat;
-      const glow = isMine && opts.canDiscard ? "discard" : (isTake && opts.canDraw ? "take" : null);
-      root.add(buildDiscardTray({ glow }));
-      const list = ((p.discards || {})[String(seat)] || []).slice(-5);
+      place(root, yaw, { x: localX, z: -0.06 });
+      root.rotation.y = yaw + (localX > 0 ? -0.55 : 0.55); // çapraz açı
+      const pad = new THREE.Mesh(
+        new THREE.CircleGeometry(0.09, 24),
+        matte(active === "discard" ? 0x166534 : (active === "take" ? 0x854d0e : 0x0b3d24), active ? 0.75 : 0.4),
+      );
+      pad.rotation.x = -Math.PI / 2;
+      pad.position.y = 0.002;
+      root.add(pad);
+      const list = ((p.discards || {})[String(tileSeat)] || []).slice(-4);
       list.forEach((tile, k) => {
         const mesh = flatTile(tile, true);
-        const isTop = k === list.length - 1;
-        const scale = isTop ? DISCARD_SCALE : DISCARD_SCALE * 0.94;
+        const scale = DISCARD_SCALE * (k === list.length - 1 ? 1 : 0.92);
         mesh.scale.set(scale, scale, scale);
-        mesh.position.set(0, 0.03 + (TILE_D * scale) / 2 + k * (TILE_D * scale * 0.78), 0);
-        mesh.rotation.z = 0;
+        mesh.position.set(
+          (k - (list.length - 1) / 2) * 0.012,
+          (TILE_D * scale) / 2 + 0.003 + k * 0.004,
+          (k - (list.length - 1) / 2) * 0.01,
+        );
         root.add(mesh);
       });
-      const zone = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.3), matte(0xffffff, 0));
-      zone.position.y = 0.07;
-      if (isMine) {
-        zone.userData.kind = "discard";
+      if (kind) {
+        const zone = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.1, 0.22), matte(0xffffff, 0));
+        zone.position.y = 0.05;
+        zone.userData.kind = kind;
+        root.add(zone);
         pub.picks.push(zone);
-        const lbl = zoneLabel(opts.canDiscard ? "TAŞ AT" : "ATMA", opts.canDiscard ? "#4ade80" : "#94a3b8");
-        lbl.position.set(0, 0.11, 0.16);
-        root.add(lbl);
-      } else if (isTake) {
-        zone.userData.kind = "take";
-        pub.picks.push(zone);
-        if (list.length) {
-          const lbl = zoneLabel(opts.canDraw ? "YANDAN AL" : "SOL", opts.canDraw ? "#fbbf24" : "#94a3b8");
-          lbl.position.set(0, 0.11, 0.16);
-          root.add(lbl);
+        if (active) {
+          const ring = new THREE.Mesh(
+            new THREE.RingGeometry(0.08, 0.1, 32),
+            matte(active === "discard" ? 0x4ade80 : 0xfbbf24, 0.95),
+          );
+          ring.rotation.x = -Math.PI / 2;
+          ring.position.y = 0.004;
+          root.add(ring);
         }
       }
-      root.add(zone);
       g.add(root);
-    });
+    }
 
-    // 4) Açılan perler: büyük, yüksek kontrast; işlenebilir olanlar yeşil çerçeveli.
-    const meldScale = focus ? MELD_SCALE * 1.35 : MELD_SCALE;
+    if (seated && state.you != null) {
+      // Senin ıstakanın solu = soldaki oyuncunun attığı (yandan al); sağı = senin attığın
+      const takeFrom = leftSeat >= 0 ? leftSeat : state.you;
+      addDiscardPile(state.you, takeFrom, -0.58, "take", opts.canDraw ? "take" : null);
+      addDiscardPile(state.you, state.you, 0.58, "discard", opts.canDiscard ? "discard" : null);
+      (state.players || []).forEach((player, seat) => {
+        if (!player || seat === state.you) return;
+        // Rakip atışları kendi ıstakalarının sağında (sol yığın zaten senin solda gösteriliyor)
+        if (seat === leftSeat) return;
+        addDiscardPile(seat, seat, 0.55, null, null);
+      });
+    } else {
+      (state.players || []).forEach((player, seat) => {
+        if (!player) return;
+        addDiscardPile(seat, seat, 0.55, null, null);
+      });
+    }
+
+    // 4) Açılan perler — masa ortasında düz, okunaklı dizilim (okey.gg)
+    const meldScale = focus ? 1.45 : 1.2;
     const rowsZ = focus
-      ? [-0.08, -0.2, -0.32, -0.44, 0.08, 0.2, 0.32, 0.44]
-      : [-0.1, -0.2, -0.3, -0.4, 0.1, 0.2, 0.3, 0.4];
-    const pitch = TILE_W * meldScale + 0.005;
-    const capacity = focus ? 1.05 : 0.95;
+      ? [-0.02, -0.14, -0.26, -0.38, 0.1, 0.22, 0.34]
+      : [0.02, -0.1, -0.22, -0.34, 0.14, 0.26];
+    const pitch = TILE_W * meldScale + 0.006;
+    const capacity = 0.88;
     let row = 0;
     let cursor = -capacity / 2;
     (p.opens || []).forEach((open) => {
@@ -880,38 +819,29 @@ export function createOkey101Rack(ctx) {
         if (row >= rowsZ.length) return;
         const holder = new THREE.Group();
         const hot = attachSet.has(open.player + ":" + index);
-        holder.position.set(cursor + width / 2 - pitch / 2, focus ? 0.02 : 0, rowsZ[row]);
-        // Zemin plakası (kontrast)
-        const plate = new THREE.Mesh(
-          new THREE.PlaneGeometry(width + 0.03, TILE_H * meldScale + 0.03),
-          matte(hot ? 0x166534 : 0x052e1a, hot ? 0.85 : 0.55),
-        );
-        plate.rotation.x = -Math.PI / 2;
-        plate.position.y = 0.001;
-        holder.add(plate);
+        holder.position.set(cursor + width / 2 - pitch / 2, 0, rowsZ[row] + (seated ? -0.05 : 0));
         if (hot) {
-          const frame = new THREE.Mesh(
-            new THREE.RingGeometry(Math.max(width, 0.12) * 0.55, Math.max(width, 0.12) * 0.62, 4, 1, Math.PI / 4),
-            matte(0x4ade80, 0.95),
+          const glow = new THREE.Mesh(
+            new THREE.PlaneGeometry(width + 0.04, TILE_H * meldScale + 0.04),
+            matte(0x22c55e, 0.55),
           );
-          frame.rotation.x = -Math.PI / 2;
-          frame.position.y = 0.004;
-          frame.scale.set(1.2, 1.5, 1);
-          holder.add(frame);
+          glow.rotation.x = -Math.PI / 2;
+          glow.position.y = 0.002;
+          holder.add(glow);
         }
         meld.tiles.forEach((t, i) => {
           const mesh = flatTile(t, true, { c: t.fc, v: t.fv });
           mesh.scale.set(meldScale, meldScale, meldScale);
-          mesh.position.set((i - (meld.tiles.length - 1) / 2) * pitch, TILE_D * meldScale / 2 + 0.004, 0);
+          mesh.position.set((i - (meld.tiles.length - 1) / 2) * pitch, TILE_D * meldScale / 2 + 0.002, 0);
           holder.add(mesh);
         });
-        const box = new THREE.Mesh(new THREE.BoxGeometry(width + 0.03, 0.09, TILE_H * meldScale + 0.03), matte(0xffffff, 0));
-        box.position.y = 0.04;
+        const box = new THREE.Mesh(new THREE.BoxGeometry(width + 0.02, 0.08, TILE_H * meldScale + 0.02), matte(0xffffff, 0));
+        box.position.y = 0.035;
         box.userData = { kind: "meld", owner: open.player, index };
         holder.add(box);
         pub.picks.push(box);
         g.add(holder);
-        cursor += width + 0.035;
+        cursor += width + 0.04;
       });
     });
   }
