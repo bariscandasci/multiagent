@@ -6728,8 +6728,7 @@ async function openPopoutAndShare(url, state) {
     }
     wallPopoutOn = true;
     watchWallPopoutClosed();
-    // Pencere boyansın diye kısa bekle, sourceId tazele.
-    await new Promise((resolve) => setTimeout(resolve, 600));
+    // Ana süreç yüklemeyi bekledi; sourceId'yi bir kez daha tazele.
     let sourceId = String((opened && opened.sourceId) || "");
     try {
       if (typeof api.wallPopoutSource === "function") {
@@ -6740,14 +6739,23 @@ async function openPopoutAndShare(url, state) {
     if (applyingRemote) return true;
     let stream = null;
     if (sourceId) {
-      try {
-        stream = await captureDesktopSource(sourceId);
-      } catch (_) {
-        stream = null;
+      for (let attempt = 0; attempt < 3 && !stream; attempt += 1) {
+        try {
+          stream = await captureDesktopSource(sourceId);
+        } catch (_) {
+          stream = null;
+          await new Promise((resolve) => setTimeout(resolve, 350));
+          try {
+            if (typeof api.wallPopoutSource === "function") {
+              const fresh = await api.wallPopoutSource();
+              if (fresh && fresh.sourceId) sourceId = String(fresh.sourceId);
+            }
+          } catch (_) { /* yok */ }
+        }
       }
     }
     if (!stream) {
-      // Handler «BCD TV» penceresini otomatik seçer (sistem tarayıcısı yok).
+      // Handler «BCD TV» penceresini otomatik seçer.
       const ok = await startScreenShare({
         audio: true,
         preferWindow: true,
@@ -6755,8 +6763,14 @@ async function openPopoutAndShare(url, state) {
         hint: "BCD TV penceresi duvara bağlanıyor…",
         successNote: "TV penceresi duvarda yansıtılıyor.",
       });
-      if (ok) openTheater();
-      return ok;
+      if (ok) {
+        openTheater();
+        return true;
+      }
+      // Pencere açık kalsın; siyah sinema açma.
+      screenNote("BCD TV penceresi açık — duvara yansıtılamadı. Videoyu o pencereden izle.");
+      if (window.bcdToast) window.bcdToast("TV penceresi açıldı. Duvar yansıtması bağlanamadı.", "error");
+      return true;
     }
     await applyShareStream(stream, {
       keepPopout: true,

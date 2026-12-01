@@ -85,29 +85,9 @@ function openUrlSafely(url) {
   return Object.assign({ mode: "tv" }, openWallPopout(target));
 }
 
-function killWallPopoutScripts(wc) {
-  if (!wc || wc.isDestroyed()) return;
-  // Sistem tarayıcısına hiç düşmeden: window.open / hedef _blank tamamen ölü.
-  wc.executeJavaScript(`(() => {
-    const nop = function () { return null; };
-    try { window.open = nop; } catch (e) {}
-    try {
-      Object.defineProperty(window, "open", {
-        configurable: true,
-        enumerable: true,
-        get() { return nop; },
-        set() { return nop; },
-      });
-    } catch (e) {}
-    try {
-      document.querySelectorAll('a[target="_blank"]').forEach((a) => a.setAttribute("target", "_self"));
-    } catch (e) {}
-  })();`).catch(() => {});
-}
-
 function hardenWallPopout(win) {
   const wc = win.webContents;
-  // ASLA shell.openExternal — reklam popup'ları Brave/Edge'te sonsuz sekme açıyordu.
+  // Popup → Brave yok; siteyi bozmamak için JS'e agresif müdahale etme.
   wc.setWindowOpenHandler(() => ({ action: "deny" }));
   wc.setPermissionRequestHandler((_contents, permission, callback) => {
     if (permission === "fullscreen" || permission === "pointerLock") {
@@ -120,20 +100,84 @@ function hardenWallPopout(win) {
     }
     callback(false);
   });
-  const onNav = (event, navUrl) => {
+  // Electron imzasını gizle — bazı siteler boş/siyah sayfa veriyor.
+  try {
+    const ua = String(wc.getUserAgent() || "").replace(/\s*Electron\/[\d.]+\s*/ig, " ").trim();
+    if (ua) wc.setUserAgent(ua);
+  } catch (_) { /* yok */ }
+  wc.on("will-navigate", (event, navUrl) => {
     try {
       const next = new URL(String(navUrl || ""));
       if (next.protocol !== "https:" && next.protocol !== "http:") event.preventDefault();
     } catch (_) {
       event.preventDefault();
     }
-  };
-  wc.on("will-navigate", onNav);
-  wc.on("will-redirect", onNav);
-  wc.on("dom-ready", () => killWallPopoutScripts(wc));
-  wc.on("did-finish-load", () => killWallPopoutScripts(wc));
-  wc.on("did-navigate", () => killWallPopoutScripts(wc));
-  wc.on("did-frame-navigate", () => killWallPopoutScripts(wc));
+  });
+}
+
+function wallPopoutSourceIdSync() {
+  if (!wallPopoutWindow || wallPopoutWindow.isDestroyed()) return "";
+  try {
+    if (typeof wallPopoutWindow.getMediaSourceId === "function") {
+      return String(wallPopoutWindow.getMediaSourceId() || "");
+    }
+  } catch (_) { /* yok */ }
+  return "";
+}
+
+async function resolveWallPopoutSourceId() {
+  if (!wallPopoutWindow || wallPopoutWindow.isDestroyed()) return "";
+  try {
+    wallPopoutWindow.show();
+    if (wallPopoutWindow.isMinimized()) wallPopoutWindow.restore();
+    wallPopoutWindow.focus();
+  } catch (_) { /* yok */ }
+  const mediaId = wallPopoutSourceIdSync();
+  try {
+    const sources = await desktopCapturer.getSources({
+      types: ["window"],
+      thumbnailSize: { width: 0, height: 0 },
+    });
+    const match = sources.find((item) => {
+      const id = String(item.id || "");
+      const name = String(item.name || "");
+      if (mediaId && id === mediaId) return true;
+      if (/bcd\s*tv/i.test(name)) return true;
+      return false;
+    });
+    if (match) return String(match.id);
+  } catch (_) { /* yok */ }
+  return mediaId;
+}
+
+function waitWallPopoutLoad(timeoutMs) {
+  return new Promise((resolve) => {
+    if (!wallPopoutWindow || wallPopoutWindow.isDestroyed()) {
+      resolve(false);
+      return;
+    }
+    const wc = wallPopoutWindow.webContents;
+    let done = false;
+    const finish = (ok) => {
+      if (done) return;
+      done = true;
+      try { clearTimeout(timer); } catch (_) { /* yok */ }
+      try { wc.removeListener("did-finish-load", onOk); } catch (_) { /* yok */ }
+      try { wc.removeListener("did-fail-load", onFail); } catch (_) { /* yok */ }
+      resolve(ok);
+    };
+    const onOk = () => finish(true);
+    const onFail = () => finish(false);
+    const timer = setTimeout(() => finish(true), Math.max(1000, Number(timeoutMs) || 10000));
+    try {
+      if (!wc.isLoading()) {
+        finish(true);
+        return;
+      }
+    } catch (_) { /* yok */ }
+    wc.once("did-finish-load", onOk);
+    wc.once("did-fail-load", onFail);
+  });
 }
 
 function openWallPopout(url) {
@@ -145,23 +189,22 @@ function openWallPopout(url) {
   } catch (_) {
     return { ok: false };
   }
-  // Üstte Bind edilmiş BrowserView varsa kapat; pop-out uygulama içi pencere olacak.
+  // BrowserView katmanını kapat; TV ayrı görünür uygulama penceresi.
   destroyWallBrowser();
   preferWallPopoutCapture = true;
   if (wallPopoutWindow && !wallPopoutWindow.isDestroyed()) {
     wallPopoutWindow.loadURL(href).catch(() => {});
     wallPopoutWindow.show();
+    if (wallPopoutWindow.isMinimized()) wallPopoutWindow.restore();
     wallPopoutWindow.focus();
   } else {
-    const parent = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
+    // parent YOK: gizli/child pencere desktopCapturer'da siyah çıkıyordu.
     wallPopoutWindow = new BrowserWindow({
       width: 1120,
       height: 720,
       minWidth: 640,
       minHeight: 400,
-      show: false,
-      parent,
-      modal: false,
+      show: true,
       autoHideMenuBar: true,
       backgroundColor: "#0b0b10",
       title: "BCD TV",
@@ -171,18 +214,11 @@ function openWallPopout(url) {
         nodeIntegration: false,
         sandbox: true,
         backgroundThrottling: false,
-        // Uygulama oturumundan ayrı; ana pencereyi kirletmez / dış tarayıcıya kaçmaz.
         partition: "persist:bcd-tv",
       },
     });
     wallPopoutWindow.setMenuBarVisibility(false);
     hardenWallPopout(wallPopoutWindow);
-    wallPopoutWindow.once("ready-to-show", () => {
-      if (wallPopoutWindow && !wallPopoutWindow.isDestroyed()) {
-        wallPopoutWindow.show();
-        wallPopoutWindow.focus();
-      }
-    });
     wallPopoutWindow.on("closed", () => {
       wallPopoutWindow = null;
       preferWallPopoutCapture = false;
@@ -194,16 +230,24 @@ function openWallPopout(url) {
     });
     wallPopoutWindow.loadURL(href).catch(() => {});
   }
-  let sourceId = "";
-  try {
-    if (typeof wallPopoutWindow.getMediaSourceId === "function") {
-      sourceId = String(wallPopoutWindow.getMediaSourceId() || "");
-    }
-  } catch (_) { /* yok */ }
+  return {
+    ok: true,
+    sourceId: wallPopoutSourceIdSync(),
+    title: wallPopoutWindow.getTitle() || "BCD TV",
+  };
+}
+
+async function openWallPopoutAndReady(url) {
+  const opened = openWallPopout(url);
+  if (!opened.ok) return opened;
+  await waitWallPopoutLoad(12000);
+  // İlk boyanın desktopCapturer'a düşmesi için kısa bekle.
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  const sourceId = await resolveWallPopoutSourceId();
   return {
     ok: true,
     sourceId,
-    title: wallPopoutWindow.getTitle() || "BCD TV",
+    title: (wallPopoutWindow && !wallPopoutWindow.isDestroyed() && wallPopoutWindow.getTitle()) || "BCD TV",
   };
 }
 
@@ -539,19 +583,14 @@ ipcMain.handle("desktop:wall-browser-close", () => {
   destroyWallBrowser();
   return { ok: true };
 });
-ipcMain.handle("desktop:wall-popout-open", (_event, url) => openWallPopout(url));
+ipcMain.handle("desktop:wall-popout-open", (_event, url) => openWallPopoutAndReady(url));
 ipcMain.handle("desktop:wall-popout-close", () => {
   destroyWallPopout();
   return { ok: true };
 });
-ipcMain.handle("desktop:wall-popout-source", () => {
+ipcMain.handle("desktop:wall-popout-source", async () => {
   if (!wallPopoutWindow || wallPopoutWindow.isDestroyed()) return { ok: false, sourceId: "" };
-  let sourceId = "";
-  try {
-    if (typeof wallPopoutWindow.getMediaSourceId === "function") {
-      sourceId = String(wallPopoutWindow.getMediaSourceId() || "");
-    }
-  } catch (_) { /* yok */ }
+  const sourceId = await resolveWallPopoutSourceId();
   return {
     ok: Boolean(sourceId),
     sourceId,
