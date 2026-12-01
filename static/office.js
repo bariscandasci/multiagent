@@ -30,7 +30,7 @@ class HudLabel extends CSS2DObject {
   }
 }
 import { CSS3DObject, CSS3DRenderer } from "three/addons/renderers/CSS3DRenderer.js";
-import { createOkey101Rack } from "/okey101_3d.js?v=20261201-8";
+import { createOkey101Rack } from "/okey101_3d.js?v=20261201-9";
 import { createPisti3D, createTavla3D } from "/table3d_games.js?v=20261129-1";
 
 const HOME = {
@@ -1894,7 +1894,7 @@ let okey101Rack = null;
 
 // Kadraj: okey.gg gibi geniş açı — tüm masa + 4 ıstaka görünsün, ıstaka ekranın altında kalsın.
 // fill ↓ = uzaklaş, elevation ↑ = daha yukarıdan bak, frac ↑ = ıstaka daha alta oturur.
-const okey101RigDefault = { fill: 0.48, elevation: 54, frac: 0.86 };
+const okey101RigDefault = { fill: 0.40, elevation: 60, frac: 0.90 };
 const okey101Rig = okey101RigDefault;
 
 // Pişti / Tavla 3D masa (static/table3d_games.js); kadraj ayarları oyuna göre.
@@ -1910,13 +1910,13 @@ function okey101CameraRig(geometry, rigValues) {
   const aspect = Math.max(0.7, (renderer && renderer.domElement.clientWidth / Math.max(1, renderer.domElement.clientHeight)) || 1.6);
   const vfov = THREE.MathUtils.degToRad(camera.fov);
   const tanH = Math.tan(vfov / 2) * aspect;
-  const distance = Math.min(3.6, Math.max(1.1, (g.width / 2) / okey101Rig.fill / tanH));
+  const distance = Math.min(4.2, Math.max(1.2, (g.width / 2) / okey101Rig.fill / tanH));
   const toRack = THREE.MathUtils.degToRad(okey101Rig.elevation);
   const lift = (okey101Rig.frac - 0.5) * vfov; // optik eksen ıstaka merkezinin bu kadar üstünden geçer
   const pitch = toRack - lift;
-  // Bakış noktası ıstakadan biraz masaya doğru kayar → orta saha + rakip ıstakaları kadraja girer
-  const lookBias = (rigValues || okey101RigDefault) === okey101RigDefault ? 0.28 : 0;
-  const center = { back: g.dist - lookBias, y: g.height + 0.06 };
+  // Bakış masanın ortasına kayar → okey.gg gibi tüm keçe + 4 ıstaka
+  const lookBias = (rigValues || okey101RigDefault) === okey101RigDefault ? 0.42 : 0;
+  const center = { back: g.dist - lookBias, y: g.height + 0.04 };
   const eye = { back: center.back + Math.cos(toRack) * distance, y: center.y + Math.sin(toRack) * distance };
   const look = { back: eye.back - Math.cos(pitch) * distance, y: eye.y - Math.sin(pitch) * distance };
   return { eye, look };
