@@ -30,7 +30,7 @@ class HudLabel extends CSS2DObject {
   }
 }
 import { CSS3DObject, CSS3DRenderer } from "three/addons/renderers/CSS3DRenderer.js";
-import { createOkey101Rack } from "/okey101_3d.js?v=20261201-7";
+import { createOkey101Rack } from "/okey101_3d.js?v=20261201-8";
 import { createPisti3D, createTavla3D } from "/table3d_games.js?v=20261129-1";
 
 const HOME = {
@@ -1892,9 +1892,9 @@ function sitAtGameTable(slotId, seatIndex) {
 // tuval en-boy oranına göre uzaklaştırılır. Profil "default" ise eski masa kamerası geri gelir.
 let okey101Rack = null;
 
-// Kadraj ayarları: fill = ıstaka genişliğinin tuvale oranı, elevation = ıstaka merkezine bakış açısı (derece, aşağı),
-// frac = ıstaka merkezinin tuval yüksekliğindeki konumu (0 üst, 1 alt; alt %15 ve üst bindirme için boş kalır).
-const okey101RigDefault = { fill: 0.76, elevation: 40, frac: 0.79 };
+// Kadraj: okey.gg gibi geniş açı — tüm masa + 4 ıstaka görünsün, ıstaka ekranın altında kalsın.
+// fill ↓ = uzaklaş, elevation ↑ = daha yukarıdan bak, frac ↑ = ıstaka daha alta oturur.
+const okey101RigDefault = { fill: 0.48, elevation: 54, frac: 0.86 };
 const okey101Rig = okey101RigDefault;
 
 // Pişti / Tavla 3D masa (static/table3d_games.js); kadraj ayarları oyuna göre.
@@ -1910,11 +1910,13 @@ function okey101CameraRig(geometry, rigValues) {
   const aspect = Math.max(0.7, (renderer && renderer.domElement.clientWidth / Math.max(1, renderer.domElement.clientHeight)) || 1.6);
   const vfov = THREE.MathUtils.degToRad(camera.fov);
   const tanH = Math.tan(vfov / 2) * aspect;
-  const distance = Math.min(2.4, Math.max(0.8, (g.width / 2) / okey101Rig.fill / tanH));
+  const distance = Math.min(3.6, Math.max(1.1, (g.width / 2) / okey101Rig.fill / tanH));
   const toRack = THREE.MathUtils.degToRad(okey101Rig.elevation);
   const lift = (okey101Rig.frac - 0.5) * vfov; // optik eksen ıstaka merkezinin bu kadar üstünden geçer
   const pitch = toRack - lift;
-  const center = { back: g.dist, y: g.height + 0.1 };
+  // Bakış noktası ıstakadan biraz masaya doğru kayar → orta saha + rakip ıstakaları kadraja girer
+  const lookBias = (rigValues || okey101RigDefault) === okey101RigDefault ? 0.28 : 0;
+  const center = { back: g.dist - lookBias, y: g.height + 0.06 };
   const eye = { back: center.back + Math.cos(toRack) * distance, y: center.y + Math.sin(toRack) * distance };
   const look = { back: eye.back - Math.cos(pitch) * distance, y: eye.y - Math.sin(pitch) * distance };
   return { eye, look };
