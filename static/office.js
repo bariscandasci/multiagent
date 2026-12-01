@@ -6717,13 +6717,26 @@ async function openPopoutAndShare(url, state) {
       return wallNeedsDesktopApp();
     }
     let opened = null;
+    let openErr = "";
     try {
       opened = await api.wallPopoutOpen(url);
-    } catch (_) {
+    } catch (error) {
+      openErr = String((error && error.message) || error || "ipc");
       opened = null;
     }
+    // IPC hata verse bile pencere openExternal yolundan açık kalmış olabilir.
     if (!(opened && opened.ok !== false)) {
-      screenNote("TV penceresi açılamadı.");
+      try {
+        if (typeof api.wallPopoutSource === "function") {
+          const existing = await api.wallPopoutSource();
+          if (existing && (existing.ok || existing.sourceId)) {
+            opened = { ok: true, sourceId: existing.sourceId || "", title: existing.title || "BCD TV" };
+          }
+        }
+      } catch (_) { /* yok */ }
+    }
+    if (!(opened && opened.ok !== false)) {
+      screenNote(openErr ? ("TV penceresi açılamadı: " + openErr) : "TV penceresi açılamadı.");
       return false;
     }
     wallPopoutOn = true;
