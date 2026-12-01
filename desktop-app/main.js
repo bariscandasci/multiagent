@@ -87,7 +87,8 @@ function openUrlSafely(url) {
 
 function hardenWallPopout(win) {
   const wc = win.webContents;
-  // Popup → Brave yok; siteyi bozmamak için JS'e agresif müdahale etme.
+  // Yalnız popup'ları kes. will-navigate ile about:blank/blob engellemek
+  // video sitelerinde siyah boş sayfaya yol açıyordu.
   wc.setWindowOpenHandler(() => ({ action: "deny" }));
   wc.setPermissionRequestHandler((_contents, permission, callback) => {
     if (permission === "fullscreen" || permission === "pointerLock") {
@@ -100,19 +101,12 @@ function hardenWallPopout(win) {
     }
     callback(false);
   });
-  // Electron imzasını gizle — bazı siteler boş/siyah sayfa veriyor.
+  // Gerçek Chrome UA — Electron imzası birçok sitede boş sayfa üretir.
   try {
-    const ua = String(wc.getUserAgent() || "").replace(/\s*Electron\/[\d.]+\s*/ig, " ").trim();
-    if (ua) wc.setUserAgent(ua);
+    wc.setUserAgent(
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    );
   } catch (_) { /* yok */ }
-  wc.on("will-navigate", (event, navUrl) => {
-    try {
-      const next = new URL(String(navUrl || ""));
-      if (next.protocol !== "https:" && next.protocol !== "http:") event.preventDefault();
-    } catch (_) {
-      event.preventDefault();
-    }
-  });
   wc.on("did-fail-load", (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
     if (!isMainFrame || errorCode === -3) return; // -3 = aborted
     const safeUrl = String(validatedURL || "");
@@ -124,6 +118,12 @@ function hardenWallPopout(win) {
       <p><button onclick="location.reload()" style="padding:8px 14px;cursor:pointer">Yeniden dene</button></p>
       </body>`;
     wc.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(html)).catch(() => {});
+  });
+  wc.on("did-finish-load", () => {
+    try {
+      const href = String(wc.getURL() || "");
+      if (href && !href.startsWith("data:")) win.setTitle("BCD TV — " + href.slice(0, 80));
+    } catch (_) { /* yok */ }
   });
 }
 
@@ -198,16 +198,17 @@ function ensureWallPopoutWindow() {
     minHeight: 400,
     show: true,
     autoHideMenuBar: true,
-    backgroundColor: "#111111",
+    backgroundColor: "#ffffff",
     title: "BCD TV",
     icon: path.join(__dirname, "icon.ico"),
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
-      // sandbox bazı sitelerde siyah/boş sayfa üretebiliyor
       sandbox: false,
       backgroundThrottling: false,
-      webSecurity: true,
+      // Bazı medya siteleri karışık içerik / player için gevşek güvenlik ister.
+      webSecurity: false,
+      allowRunningInsecureContent: true,
       partition: "persist:bcd-tv",
     },
   });
@@ -228,7 +229,7 @@ function ensureWallPopoutWindow() {
 function openWallPopout(url) {
   let href = "";
   try {
-    const next = new URL(String(url || ""));
+    const next = new URL(String(url || "").trim());
     if (next.protocol !== "https:" && next.protocol !== "http:") return { ok: false };
     href = next.toString();
   } catch (_) {
@@ -237,11 +238,17 @@ function openWallPopout(url) {
   preferWallPopoutCapture = true;
   const win = ensureWallPopoutWindow();
   try {
+    win.setTitle("BCD TV — yükleniyor…");
     win.show();
     if (win.isMinimized()) win.restore();
     win.focus();
   } catch (_) { /* yok */ }
-  win.loadURL(href).catch((err) => {
+  // Önceki sayfayı temizleyip hedefi yükle.
+  try { win.webContents.stop(); } catch (_) { /* yok */ }
+  win.loadURL(href, {
+    httpReferrer: "https://www.google.com/",
+    userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+  }).catch((err) => {
     const msg = String((err && err.message) || err || "loadURL failed");
     const html = `<!doctype html><meta charset="utf-8"><title>BCD TV</title>
       <body style="margin:0;background:#111;color:#eee;font:15px system-ui;padding:24px">
@@ -253,6 +260,7 @@ function openWallPopout(url) {
     ok: true,
     sourceId: wallPopoutSourceIdSync(),
     title: win.getTitle() || "BCD TV",
+    href,
   };
 }
 

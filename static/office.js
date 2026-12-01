@@ -6741,6 +6741,7 @@ async function openPopoutAndShare(url, state) {
     }
     wallPopoutOn = true;
     watchWallPopoutClosed();
+    if (opened.href) screenNote("BCD TV: " + String(opened.href).slice(0, 96));
     // Ana süreç yüklemeyi bekledi; sourceId'yi bir kez daha tazele.
     let sourceId = String((opened && opened.sourceId) || "");
     try {
