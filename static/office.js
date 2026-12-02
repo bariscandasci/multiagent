@@ -1742,7 +1742,7 @@ function makeLoungeRug(width, depth) {
 }
 
 // Koyu ahşap orta sehpa (üstünde oyun kolları): halının üzerinde, kanepenin önünde.
-function makeLoungeTable(parent, x, z) {
+function makeGameLoungeTable(parent, x, z) {
   const group = new THREE.Group();
   group.position.set(x, 0.006, z);
   const wood = standard(0x2a1a12, { roughness: 0.55, metalness: 0.05 });
@@ -1965,7 +1965,7 @@ function buildGameRoom() {
   loungeRug.position.set(LOUNGE_X, 0.006, 0.1);
   gameRoomGroup.add(loungeRug);
   buildLoungeSofa({ parent: gameRoomGroup, x: -5.0, z: 0.1, yaw: -Math.PI / 2, markSeat, blockFrom });
-  makeLoungeTable(gameRoomGroup, -6.75, -0.35);
+  makeGameLoungeTable(gameRoomGroup, -6.75, -0.35);
   // Arka duvar: oyuncu istasyonları (L masa, çift monitör, RGB kasa, oyuncu koltuğu)
   const rgb = [0xa855f7, 0x22d3ee, LOUNGE_GOLD, 0xa855f7];
   GAMING_SETUPS.forEach((x, index) => { makeGamingSetup(gameRoomGroup, x, rgb[index]).userData.desk = index; });
@@ -3872,7 +3872,7 @@ function buildMeetingCorner() {
       coffeeCorner = corner;
       obstacles.forEach((item) => { if (item.meeting && item.off === undefined && !meetingGroup.parent) item.off = true; });
     } else makeCoffeeBar(coffeeGroup, 0.2, 8.6);
-  });
+  }).catch(() => makeCoffeeBar(coffeeGroup, 0.2, 8.6));
   makeBookshelf(meetingGroup, 10.7, 0, -Math.PI / 2);
   makePainting(meetingGroup, 10.86, 2.7, -4.0, -Math.PI / 2, 1);
   makePainting(meetingGroup, 10.86, 2.7, 4.0, -Math.PI / 2, 2);
@@ -8173,6 +8173,7 @@ function scheduleIdleRelease() {
 
 let lastFrameAt = 0;
 let labelTick = 0;
+let contextLost = false;
 
 function frame(now) {
   const view = document.getElementById("view-office");
@@ -8189,6 +8190,7 @@ function frame(now) {
   }
   if (idleReleaseTimer) { clearTimeout(idleReleaseTimer); idleReleaseTimer = 0; }
   requestAnimationFrame(frame);
+  if (contextLost) return;
   if (lastFrameAt && window.bcdPerf) window.bcdPerf.reportFrame(now - lastFrameAt);
   lastFrameAt = now;
   if (!officeWasVisible) {
@@ -8419,16 +8421,31 @@ async function bootOffice() {
   officeRim = new THREE.DirectionalLight(0xbfd0ff, 0.38);
   officeRim.position.set(-3.5, 4.2, -7.5);
   scene.add(officeRim);
-  buildShell();
-  buildWallScreen();
-  buildStations();
-  buildMeetingCorner();
-  buildBots();
-  bindMediaBar();
-  buildFounder();
-  indexSeats();
-  buildYoutubeLayer(host, canvas);
-  bindOfficeInput(canvas);
+  // Her yapı taşı ayrı korunur: biri hata verse bile oda, ışıklar ve diğer parçalar sahnede kalır (karanlık ekran yok).
+  const safely = (name, build) => {
+    try { build(); } catch (error) { console.error("3D bölüm kurulamadı: " + name, error); }
+  };
+  safely("kabuk", buildShell);
+  safely("duvar ekranı", buildWallScreen);
+  safely("istasyonlar", buildStations);
+  safely("toplantı köşesi", buildMeetingCorner);
+  safely("botlar", buildBots);
+  safely("medya çubuğu", bindMediaBar);
+  safely("karakter", buildFounder);
+  safely("koltuklar", indexSeats);
+  safely("youtube katmanı", () => buildYoutubeLayer(host, canvas));
+  safely("girdi", () => bindOfficeInput(canvas));
+  // WebGL bağlamı kaybolursa (GPU sıfırlama, donanım ivmesi değişimi) döngü durur, geri gelince kaldığı yerden sürer.
+  canvas.addEventListener("webglcontextlost", (event) => {
+    event.preventDefault();
+    contextLost = true;
+  });
+  canvas.addEventListener("webglcontextrestored", () => {
+    contextLost = false;
+    applyGfx();
+    lastFrameAt = 0;
+    startLoop();
+  });
   orb = new THREE.Mesh(
     new THREE.SphereGeometry(0.11, 22, 16),
     new THREE.MeshStandardMaterial({ color: 0xe8c99a, emissive: 0xe8c99a, emissiveIntensity: 2.2, roughness: 0.25 }),
