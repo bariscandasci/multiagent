@@ -12,10 +12,12 @@
   const CYAN = "#22d3ee";
   const PURPLE = "#a855f7";
   const GAMES = [
-    { id: "tetris", name: "Tetris", desc: "Blokları yerleştir, satırları temizle." },
-    { id: "snake", name: "Yılan", desc: "Yemi ye, büyü, kendine çarpma." },
-    { id: "breakout", name: "Neon Breakout", desc: "Topu sektir, neon tuğlaları kır." },
+    { id: "tetris", name: "Tetris", desc: "Blokları yerleştir, satırları temizle.", icon: "🧱", color: "#a855f7", controls: ["← → hareket · ↑ döndür", "↓ yumuşak · Boşluk hızlı düşür"] },
+    { id: "snake", name: "Yılan", desc: "Yemi ye, büyü, kendine çarpma.", icon: "🐍", color: "#22c55e", controls: ["WASD / Ok tuşları ile yön ver"] },
+    { id: "breakout", name: "Neon Breakout", desc: "Topu sektir, neon tuğlaları kır.", icon: "🔆", color: "#22d3ee", controls: ["← → / A D raket · Boşluk fırlat"] },
   ];
+  // Ek oyunlar modules/minigames_pack.js ile register() üzerinden eklenir.
+  const REG = {};
 
   let canvas = null;
   let ctx = null;
@@ -34,6 +36,50 @@
     if (score <= best(id)) return false;
     try { localStorage.setItem("bcd-" + id + "-best", String(score)); } catch (error) { /* depolama kapalı */ }
     return true;
+  }
+
+  // ---- Hafif Web Audio 8-bit ses efektleri (harici dosya yok; N tuşu sesi açar / kapatır) ----
+  let audioCtx = null;
+  let muted = false;
+  try { muted = localStorage.getItem("bcd-minigame-mute") === "1"; } catch (error) { muted = false; }
+  const TONES = {
+    jump: [["square", 330, 660, 0.13, 0.05]],
+    coin: [["square", 988, 988, 0.06, 0.05], ["square", 1319, 1319, 0.12, 0.05]],
+    hit: [["sawtooth", 220, 60, 0.22, 0.07]],
+    stomp: [["square", 200, 90, 0.1, 0.06]],
+    power: [["square", 392, 392, 0.07, 0.05], ["square", 523, 523, 0.07, 0.05], ["square", 784, 784, 0.12, 0.05]],
+    win: [["square", 523, 523, 0.1, 0.05], ["square", 659, 659, 0.1, 0.05], ["square", 784, 784, 0.1, 0.05], ["square", 1047, 1047, 0.25, 0.05]],
+    shoot: [["square", 880, 220, 0.09, 0.035]],
+    bounce: [["triangle", 260, 330, 0.07, 0.07]],
+    die: [["sawtooth", 440, 110, 0.5, 0.06]],
+    eat: [["square", 520, 620, 0.04, 0.03]],
+    blip: [["square", 600, 600, 0.04, 0.03]],
+  };
+  function sfx(name) {
+    if (muted) return;
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      let when = audioCtx.currentTime;
+      (TONES[name] || []).forEach(([type, from, to, length, gain]) => {
+        const osc = audioCtx.createOscillator();
+        const amp = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(from, when);
+        osc.frequency.exponentialRampToValueAtTime(Math.max(30, to), when + length);
+        amp.gain.setValueAtTime(gain, when);
+        amp.gain.exponentialRampToValueAtTime(0.0001, when + length);
+        osc.connect(amp).connect(audioCtx.destination);
+        osc.start(when);
+        osc.stop(when + length + 0.02);
+        when += length * 0.9;
+      });
+    } catch (error) { /* ses desteklenmiyor */ }
+  }
+  function toggleMute() {
+    muted = !muted;
+    try { localStorage.setItem("bcd-minigame-mute", muted ? "1" : "0"); } catch (error) { /* yok */ }
+    if (!muted) sfx("blip");
   }
 
   // ---- Çizim yardımcıları ----
@@ -70,31 +116,49 @@
     lines.forEach((line, index) => text(line, R.x + 70, R.h - 40 - (lines.length - 1 - index) * 34, 22, "#6b7080", "left", 500));
   }
 
-  // ---- Menü ----
+  // ---- Menü: oyun kütüphanesi (sol: kaydırmalı liste, sağ: seçili oyunun kartı) ----
+  const MENU_ROWS = 7;
   function drawMenu(view) {
     const sel = view ? view.selected : selected;
     const bests = view ? view.bests : GAMES.map((item) => best(item.id));
     panel(L, "rgba(212,175,55,0.14)");
     panel(R, "rgba(34,211,238,0.12)");
-    text("BCD OS", L.x + 80, 80, 54, GOLD, "left", 900);
-    text("Oyun Odası terminali", L.x + 80, 128, 26, "#8b8f9a", "left", 500);
-    GAMES.forEach((item, index) => {
-      const y = 210 + index * 100;
+    text("BCD OS", L.x + 70, 52, 44, GOLD, "left", 900);
+    text("Oyun Kütüphanesi · " + GAMES.length + " oyun", L.x + 70, 94, 22, "#8b8f9a", "left", 500);
+    const top = Math.max(0, Math.min(Math.max(0, GAMES.length - MENU_ROWS), sel - 3));
+    for (let row = 0; row < MENU_ROWS && top + row < GAMES.length; row += 1) {
+      const index = top + row;
+      const item = GAMES[index];
+      const y = 150 + row * 56;
       const on = index === sel;
       ctx.fillStyle = on ? "rgba(212,175,55,0.16)" : "rgba(255,255,255,0.04)";
-      ctx.fillRect(L.x + 60, y - 40, L.w - 120, 80);
-      if (on) {
-        ctx.fillStyle = GOLD;
-        ctx.fillRect(L.x + 60, y - 40, 8, 80);
-      }
-      text((index + 1) + "  " + item.name, L.x + 96, y, 40, on ? "#fff" : "#c7c9d1", "left", 800);
-      text("Rekor " + (bests[index] || 0), L.x + L.w - 90, y, 26, on ? CYAN : "#6b7080", "right", 700);
-    });
+      ctx.fillRect(L.x + 50, y - 24, L.w - 100, 50);
+      if (on) { ctx.fillStyle = GOLD; ctx.fillRect(L.x + 50, y - 24, 7, 50); }
+      text(item.icon || "🎮", L.x + 90, y + 1, 28, "#fff", "center", 400);
+      text((index + 1) + "  " + item.name, L.x + 122, y + 1, 30, on ? "#fff" : "#c7c9d1", "left", 800);
+      text("Rekor " + (bests[index] || 0), L.x + L.w - 76, y + 1, 22, on ? CYAN : "#6b7080", "right", 700);
+    }
+    if (top > 0) text("▲", L.x + L.w / 2, 128, 16, "#6b7080", "center", 700);
+    if (top + MENU_ROWS < GAMES.length) text("▼", L.x + L.w / 2, 150 + MENU_ROWS * 56 - 14, 16, "#6b7080", "center", 700);
     const item = GAMES[sel] || GAMES[0];
-    text(item.name, R.x + 70, 110, 56, "#fff", "left", 900);
-    text(item.desc, R.x + 70, 175, 30, "#b5bac1", "left", 500);
-    text("En yüksek skor: " + (bests[sel] || 0), R.x + 70, 240, 32, CYAN, "left", 700);
-    help(["↑ / ↓ seç · Enter ya da 1-3 başlat", "ESC: bilgisayarı kapat"]);
+    // Kart: kapak ikonu, ad, açıklama, kontroller, rekor, Oyna düğmesi
+    ctx.fillStyle = item.color || PURPLE;
+    ctx.globalAlpha = 0.22;
+    ctx.fillRect(R.x + 60, 40, 150, 150);
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = item.color || PURPLE;
+    ctx.lineWidth = 4;
+    ctx.strokeRect(R.x + 60, 40, 150, 150);
+    text(item.icon || "🎮", R.x + 135, 116, 84, "#fff", "center", 400);
+    text(item.name, R.x + 240, 78, 46, "#fff", "left", 900);
+    text(item.desc, R.x + 240, 130, 22, "#b5bac1", "left", 500);
+    text("En yüksek skor: " + (bests[sel] || 0), R.x + 240, 170, 26, CYAN, "left", 700);
+    (item.controls || []).slice(0, 3).forEach((line, index) => text(line, R.x + 70, 232 + index * 34, 24, "#e4e6eb", "left", 600));
+    ctx.fillStyle = GOLD;
+    ctx.fillRect(R.x + 70, 350, 250, 62);
+    text("Enter  ▶  Oyna", R.x + 195, 382, 28, "#1a1405", "center", 900);
+    text("Ses: " + (muted ? "kapalı" : "açık") + "  (N)", R.x + 350, 382, 24, muted ? "#f87171" : "#4ade80", "left", 700);
+    help(["↑ / ↓ seç · Enter ya da 1-" + Math.min(9, GAMES.length) + " başlat", "Oyun içinde: Tab = kütüphane · N = ses · ESC = kapat"]);
   }
 
   function menuKey(event) {
@@ -102,14 +166,16 @@
     if (k === "arrowup" || k === "w") selected = (selected + GAMES.length - 1) % GAMES.length;
     else if (k === "arrowdown" || k === "s") selected = (selected + 1) % GAMES.length;
     else if (k === "enter" || k === " ") start(GAMES[selected].id);
-    else if (["1", "2", "3"].includes(k)) start(GAMES[Number(k) - 1].id);
+    else if (/^[1-9]$/.test(k) && GAMES[Number(k) - 1]) start(GAMES[Number(k) - 1].id);
     else return false;
+    sfx("blip");
     return true;
   }
 
   function start(id) {
     selected = Math.max(0, GAMES.findIndex((item) => item.id === id));
-    game = id === "tetris" ? tetris() : id === "snake" ? snake() : breakout();
+    const def = REG[id];
+    game = def ? def.make(env) : id === "tetris" ? tetris() : id === "snake" ? snake() : breakout();
     game.id = id;
     state = "game";
   }
@@ -127,7 +193,21 @@
     game.over = true;
     game.record = saveBest(game.id, game.score);
     game.best = best(game.id);
+    sfx(game.record ? "win" : "die");
+    // Rekor: oda sohbetine / bildirime kısa skor duyurusu (office.js verir).
+    if (game.record && game.score >= 10 && typeof options.onRecord === "function") {
+      const item = GAMES.find((entry) => entry.id === game.id);
+      options.onRecord({ id: game.id, name: item ? item.name : game.id, score: game.score });
+    }
   }
+
+  // Ek oyunların kullandığı ortak araçlar.
+  const env = {
+    held, W, H, L, R, GOLD, CYAN, PURPLE, text, panel, block, stats, help, best,
+    c: () => ctx,
+    finish: () => finish(),
+    sfx,
+  };
 
   // ---- Tetris ----
   const SHAPES = {
@@ -477,6 +557,14 @@
     breakout: ["score", "over", "lives", "level", "hp", "px", "bx", "by", "stuck", "best", "record"],
   };
 
+  function register(def) {
+    if (REG[def.id]) return;
+    REG[def.id] = def;
+    GAMES.push({ id: def.id, name: def.name, desc: def.desc, icon: def.icon, color: def.color, controls: def.controls });
+    DRAW[def.id] = (g) => def.draw(g, env);
+    SNAP[def.id] = def.fields.concat(["score", "over", "best", "record"]);
+  }
+
   function render(view) {
     if (!view || view.screen === "menu") drawMenu(view && view.screen === "menu" ? view : null);
     else if (DRAW[view.game] && view.state) {
@@ -514,6 +602,7 @@
     held.clear();
     window.bcdMiniGameOpen = true;
     last = 0;
+    if (options.game && (REG[options.game] || GAMES.some((item) => item.id === options.game))) start(options.game);
     cancelAnimationFrame(raf);
     raf = requestAnimationFrame(frame);
   }
@@ -542,7 +631,10 @@
       close(false);
       return;
     }
-    held.add(event.key.toLowerCase());
+    const lower = event.key.toLowerCase();
+    if (lower === "n") { event.preventDefault(); toggleMute(); return; }
+    if (lower === "tab") { event.preventDefault(); state = "menu"; game = null; held.clear(); return; }
+    held.add(lower);
     let used = false;
     if (state === "menu") used = menuKey(event);
     else if (game && game.over) {
@@ -573,5 +665,5 @@
     }
   }
 
-  window.bcdMiniGames = { open, close, snapshot, renderRemote, isOpen: () => Boolean(window.bcdMiniGameOpen), size: { width: W, height: H } };
+  window.bcdMiniGames = { register, open, close, snapshot, renderRemote, isOpen: () => Boolean(window.bcdMiniGameOpen), size: { width: W, height: H } };
 })();
