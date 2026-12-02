@@ -680,10 +680,6 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     def okey101_3d_script() -> FileResponse:
         return FileResponse(ROOT / "static" / "okey101_3d.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
 
-    @app.get("/furniture3d.js", include_in_schema=False)
-    def furniture3d_script() -> FileResponse:
-        return FileResponse(ROOT / "static" / "furniture3d.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
-
     @app.get("/table3d_games.js", include_in_schema=False)
     def table3d_games_script() -> FileResponse:
         return FileResponse(ROOT / "static" / "table3d_games.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
