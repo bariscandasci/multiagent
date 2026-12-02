@@ -676,6 +676,24 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     def games_script() -> FileResponse:
         return FileResponse(ROOT / "static" / "games.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
 
+    _ASSET_TYPES = {
+        ".glb": "model/gltf-binary",
+        ".wasm": "application/wasm",
+        ".js": "text/javascript",
+    }
+
+    @app.get("/static/{kind}/{asset_path:path}", include_in_schema=False)
+    def static_assets(kind: str, asset_path: str):
+        """3D modeller (GLB), Draco çözücü ve ES modülleri; yalnız izin verilen klasörler ve türler."""
+        if kind not in {"models", "vendor", "modules"}:
+            return JSONResponse(status_code=404, content={"detail": "Bulunamadı."})
+        base = (ROOT / "static" / kind).resolve()
+        target = (base / asset_path).resolve()
+        media = _ASSET_TYPES.get(target.suffix.lower())
+        if media is None or base not in target.parents or not target.is_file():
+            return JSONResponse(status_code=404, content={"detail": "Bulunamadı."})
+        return FileResponse(target, media_type=media, headers={"Cache-Control": "no-cache"})
+
     @app.get("/okey101_3d.js", include_in_schema=False)
     def okey101_3d_script() -> FileResponse:
         return FileResponse(ROOT / "static" / "okey101_3d.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})

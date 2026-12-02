@@ -30,6 +30,7 @@ class HudLabel extends CSS2DObject {
   }
 }
 import { CSS3DObject, CSS3DRenderer } from "three/addons/renderers/CSS3DRenderer.js";
+import { buildCoffeeCorner, preloadCoffeeModels } from "/static/modules/coffee_corner.js?v=20261202-1";
 import { createOkey101Rack } from "/okey101_3d.js?v=20261201-10";
 import { createPisti3D, createTavla3D } from "/table3d_games.js?v=20261129-1";
 
@@ -989,6 +990,7 @@ function markSeat(group) {
 }
 
 function updateSitRings(time) {
+  if (coffeeCorner) coffeeCorner.update(time, 0.016);
   if (!founder || !seats.length) return;
   const sitWorld = new THREE.Vector3();
   seats.forEach((seat) => {
@@ -3308,6 +3310,8 @@ function makeSofaModule(parent, x, z, yaw, fabric, frame, arms) {
 // ---- Gece Lounge: L koltuk takımı, sehpa, halı, kahve barı, kitaplık, tablolar, pencereler, LED ----
 // Hepsi tek grupta; oyun salonu temasında grup (oturma yerleri ve engelleriyle) kalkar.
 let meetingGroup = null;
+let coffeeCorner = null;
+preloadCoffeeModels().catch(() => {});
 const meetingSeats = [];
 const LOUNGE_GOLD = 0xd4af37;
 const LOUNGE_FOG = 0x2a221c; // sıcak, koyu derinlik sisi
@@ -3452,7 +3456,14 @@ function buildMeetingCorner() {
   makeLoungeTable(meetingGroup, x, z + 0.05);
 
   // Ön duvar: kahve barı; sağ duvar: kitaplık; duvarlarda tablolar; arka duvarda gece pencereleri.
-  makeCoffeeBar(meetingGroup, 0.2, 8.6);
+  // Kahve köşesi: GLB tezgâh / makine / raf (Draco). Yüklenemezse eski sade bar yedek olarak kurulur.
+  const coffeeGroup = meetingGroup;
+  buildCoffeeCorner({ standard, parent: coffeeGroup, x: 0.2, wallZ: 8.85, blockFrom, obstacles }).then((corner) => {
+    if (corner) {
+      coffeeCorner = corner;
+      obstacles.forEach((item) => { if (item.meeting && item.off === undefined && !meetingGroup.parent) item.off = true; });
+    } else makeCoffeeBar(coffeeGroup, 0.2, 8.6);
+  });
   makeBookshelf(meetingGroup, 10.7, 0, -Math.PI / 2);
   makePainting(meetingGroup, 10.86, 2.7, -4.0, -Math.PI / 2, 1);
   makePainting(meetingGroup, 10.86, 2.7, 4.0, -Math.PI / 2, 2);
@@ -4087,6 +4098,7 @@ function actionState() {
   if (pose === "sit" && ownPcSeat()) return "pc";
   if (pose === "sit") return "sit";
   if (nearSeat()) return "near";
+  if (coffeeCorner && founder && meetingGroup && meetingGroup.parent && coffeeCorner.near(founder.position.x, founder.position.z)) return "coffee";
   return "";
 }
 function paintActionPill() {
@@ -4118,8 +4130,14 @@ function paintActionPill() {
     pc: [chip("F", "Bilgisayarı Kullan", openComputer), chip("E", "Kalk", () => toggleSit())],
     sit: [chip("E", "Kalk", () => toggleSit())],
     near: [chip("E", "Otur", () => toggleSit())],
+    coffee: [chip("E", "Kahve Al", () => takeCoffee())],
   }[state];
   actionPill.replaceChildren(...items);
+}
+
+function takeCoffee() {
+  if (!coffeeCorner || !founder || pose === "sit") return;
+  coffeeCorner.brew(founder);
 }
 
 function toggleSit() {
@@ -5344,7 +5362,8 @@ window.addEventListener("keydown", (event) => {
       // Tek standart: E = otur / kalk, F = bilgisayar / masa etkileşimi.
       if (event.code === "KeyF") {
         if (pose === "sit" && ownPcSeat()) openComputer();
-      } else toggleSit();
+      } else if (actionState() === "coffee") takeCoffee();
+      else toggleSit();
       return;
     }
   }
