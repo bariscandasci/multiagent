@@ -31,6 +31,7 @@ class HudLabel extends CSS2DObject {
 }
 import { CSS3DObject, CSS3DRenderer } from "three/addons/renderers/CSS3DRenderer.js";
 import { buildCoffeeCorner, preloadCoffeeModels } from "/static/modules/coffee_corner.js?v=20261202-1";
+import { buildLoungeSofa, preloadSofaModel } from "/static/modules/sofa.js?v=20261202-1";
 import { createOkey101Rack } from "/okey101_3d.js?v=20261201-10";
 import { createPisti3D, createTavla3D } from "/table3d_games.js?v=20261129-1";
 
@@ -1691,6 +1692,72 @@ function makeSofaModuleFor(parent, x, z, yaw, fabric, frame, arms, tags) {
   return seat;
 }
 
+// Lounge halısı: koyu zümrüt zemin, ince altın + krem çerçeve, dokuma deseni (mat kumaş, z-fighting için polygonOffset).
+function makeLoungeRug(width, depth) {
+  const px = 1024;
+  const tex = canvasTexture(px, Math.round(px * depth / width), (ctx, w, h) => {
+    ctx.fillStyle = "#0e3b2e";
+    ctx.fillRect(0, 0, w, h);
+    // dokuma çizgileri
+    for (let y = 0; y < h; y += 6) {
+      ctx.fillStyle = y % 12 === 0 ? "rgba(255,255,255,0.035)" : "rgba(0,0,0,0.05)";
+      ctx.fillRect(0, y, w, 3);
+    }
+    for (let x = 0; x < w; x += 8) {
+      ctx.fillStyle = "rgba(0,0,0,0.04)";
+      ctx.fillRect(x, 0, 2, h);
+    }
+    const frame = (inset, line, color) => {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = line;
+      ctx.strokeRect(inset, inset, w - inset * 2, h - inset * 2);
+    };
+    frame(14, 10, "#d9c9a0"); // krem dış çerçeve
+    frame(34, 5, "#c9a227"); // ince altın
+    frame(52, 3, "#d9c9a0");
+    // iç bordür deseni: bordo pano
+    ctx.fillStyle = "rgba(92,20,40,0.55)";
+    ctx.fillRect(70, 70, w - 140, 26);
+    ctx.fillRect(70, h - 96, w - 140, 26);
+    ctx.fillRect(70, 70, 26, h - 140);
+    ctx.fillRect(w - 96, 70, 26, h - 140);
+    // merkez madalyon
+    ctx.strokeStyle = "rgba(201,162,39,0.5)";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.ellipse(w / 2, h / 2, w * 0.3, h * 0.3, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(w / 2, h / 2, w * 0.24, h * 0.24, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  });
+  tex.anisotropy = 4;
+  const rug = new THREE.Mesh(
+    new THREE.PlaneGeometry(width, depth),
+    new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+  );
+  rug.rotation.x = -Math.PI / 2;
+  rug.receiveShadow = true;
+  return rug;
+}
+
+// Koyu ahşap orta sehpa (üstünde oyun kolları): halının üzerinde, kanepenin önünde.
+function makeLoungeTable(parent, x, z) {
+  const group = new THREE.Group();
+  group.position.set(x, 0.006, z);
+  const wood = standard(0x2a1a12, { roughness: 0.55, metalness: 0.05 });
+  addMesh(group, createRoundedBox(0.62, 0.05, 1.1, 0.02, 2), wood, 0, 0.4, 0);
+  addMesh(group, createRoundedBox(0.54, 0.03, 1.02, 0.015, 2), standard(0x1c120c, { roughness: 0.6 }), 0, 0.15, 0, false);
+  [[-0.26, -0.48], [0.26, -0.48], [-0.26, 0.48], [0.26, 0.48]].forEach(([lx, lz]) => addMesh(group, createRoundedBox(0.05, 0.4, 0.05, 0.01, 1), wood, lx, 0.2, lz, false));
+  const pad = standard(0x111827, { roughness: 0.45 });
+  [[0.05, -0.3, 0x22d3ee], [-0.05, 0.25, 0xa855f7]].forEach(([px, pz, hex]) => {
+    addMesh(group, createRoundedBox(0.2, 0.04, 0.13, 0.03, 2), pad, px, 0.445, pz, false);
+    addMesh(group, new THREE.BoxGeometry(0.06, 0.008, 0.02), standard(hex, { emissive: hex, emissiveIntensity: 1.2 }), px, 0.47, pz + 0.04, false);
+  });
+  parent.add(group);
+  blockFrom(group, { game: true });
+}
+
 function makeControllerTable(parent, x, z) {
   const group = new THREE.Group();
   group.position.set(x, 0, z);
@@ -1892,21 +1959,13 @@ function buildGameRoom() {
     corner.rotation.y = rot;
   });
 
-  // Dinlenme alanı: sol duvardaki büyük ekranın karşısında düz kanepe, sehpa (oyun kolları), halı.
-  const watchRug = new THREE.Mesh(
-    new THREE.PlaneGeometry(4.6, 5.2),
-    new THREE.MeshStandardMaterial({ map: rugTexture("#1e1b3a", "#22d3ee"), roughness: 0.92 }),
-  );
-  watchRug.rotation.x = -Math.PI / 2;
-  watchRug.position.set(-7.4, 0.012, 0);
-  watchRug.receiveShadow = true;
-  gameRoomGroup.add(watchRug);
-  const sofaFabric = new THREE.MeshStandardMaterial({ map: fabricTexture("#3b1d5c", "#ffffff12"), roughness: 0.88 });
-  const sofaFrame = standard(0x1b1226, { roughness: 0.5 });
-  [-0.82, 0, 0.82].forEach((dz, index) => {
-    makeSofaModuleFor(gameRoomGroup, -5.4, dz, -Math.PI / 2, sofaFabric, sofaFrame, index === 0 ? [-1] : index === 2 ? [1] : [], { game: true });
-  });
-  makeControllerTable(gameRoomGroup, -7.3, 0);
+  // Dinlenme alanı: sol duvardaki büyük ekranın karşısında GLB üçlü kanepe (3 oturma noktası), lounge halısı, orta sehpa.
+  const LOUNGE_X = -6.05; // halı merkezi (x), kanepe sırtı x ≈ -4.55
+  const loungeRug = makeLoungeRug(3.3, 3.5);
+  loungeRug.position.set(LOUNGE_X, 0.006, 0.1);
+  gameRoomGroup.add(loungeRug);
+  buildLoungeSofa({ parent: gameRoomGroup, x: -5.0, z: 0.1, yaw: -Math.PI / 2, markSeat, blockFrom });
+  makeLoungeTable(gameRoomGroup, -6.75, -0.35);
   // Arka duvar: oyuncu istasyonları (L masa, çift monitör, RGB kasa, oyuncu koltuğu)
   const rgb = [0xa855f7, 0x22d3ee, LOUNGE_GOLD, 0xa855f7];
   GAMING_SETUPS.forEach((x, index) => { makeGamingSetup(gameRoomGroup, x, rgb[index]).userData.desk = index; });
@@ -3661,6 +3720,7 @@ function makeSofaModule(parent, x, z, yaw, fabric, frame, arms) {
 let meetingGroup = null;
 let coffeeCorner = null;
 preloadCoffeeModels().catch(() => {});
+preloadSofaModel().catch(() => {});
 const meetingSeats = [];
 const LOUNGE_GOLD = 0xd4af37;
 const LOUNGE_FOG = 0x2a221c; // sıcak, koyu derinlik sisi
