@@ -13,14 +13,16 @@
   const OPEN_GOAL = 101;
   const PAIR_GOAL = 5;
 
-  // Gerçek okey: joker. Sahte okey (joker:true): okeyin yüzünü taşıyan sıradan taş.
+  // Gerçek okey (gösterge+1 sayı taşı): joker. Sahte okey (joker:true): yalnız okey yüzü — joker değil.
   function isWild(tile, okey) {
-    return !tile.joker && tile.c === okey.c && Number(tile.v) === Number(okey.v);
+    if (!tile || !okey || tile.joker) return false;
+    return tile.c === okey.c && Number(tile.v) === Number(okey.v);
   }
 
   function face(tile, okey) {
+    if (!tile) return null;
     if (isWild(tile, okey)) return null;
-    if (tile.joker) return { c: okey.c, v: Number(okey.v) };
+    if (tile.joker) return okey ? { c: okey.c, v: Number(okey.v) } : null;
     return { c: tile.c, v: Number(tile.v) };
   }
 

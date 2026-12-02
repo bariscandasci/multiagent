@@ -125,9 +125,13 @@
   function absorbScreen(screen) {
     if (!screen) return;
     const id = String(screen.video_id || screen.youtubeId || "");
-    const live = screen.mode === "youtube" && id;
-    if (live && window.officeWallVideoId === id) return;
-    if (!live && !window.officeWallVideoId && (screen.mode === "board" || screen.mode === "default" || screen.playing === false)) return;
+    const url = String(screen.url || "");
+    const liveYt = screen.mode === "youtube" && id;
+    const liveWeb = (screen.mode === "web" || screen.mode === "video" || screen.mode === "embed" || screen.mode === "webview") && url;
+    if (liveYt && window.officeWallVideoId === id) return;
+    const wall = window.officeWallState ? window.officeWallState() : null;
+    if (liveWeb && wall && wall.url === url && wall.mode === screen.mode) return;
+    if (!liveYt && !liveWeb && !window.officeWallVideoId && !(wall && wall.url) && (screen.mode === "board" || screen.mode === "default" || screen.playing === false)) return;
     applyRoomMedia(screen);
   }
 
@@ -135,6 +139,8 @@
     const message = Object.assign({ action: "screen_media", type: "screen_media" }, payload || {});
     if (message.mode === "default" || message.mode === "board") {
       message.mode = "default";
+    } else if (message.mode === "web" || message.mode === "video" || message.mode === "embed" || message.mode === "webview" || message.mode === "share") {
+      /* olduğu gibi */
     } else if (message.mode !== "share") {
       message.mode = message.mode || "youtube";
     }
@@ -896,7 +902,7 @@
       selfPose = payload.self || null;
       if (selfPose && window.placeOfficeSelf) window.placeOfficeSelf(selfPose);
       const screen = payload.office_screen_state || payload.media;
-      if (screen && (screen.mode === "youtube" || screen.mode === "share")) applyRoomMedia(screen);
+      if (screen && (screen.mode === "youtube" || screen.mode === "share" || screen.mode === "web" || screen.mode === "video" || screen.mode === "embed" || screen.mode === "webview")) applyRoomMedia(screen);
       lastVoiceState = "";
       sendVoiceState();
       office = "bcd";
@@ -1027,6 +1033,14 @@
     }
     if (payload.type === "community") {
       window.dispatchEvent(new CustomEvent("bcd:community", { detail: payload }));
+      return;
+    }
+    if (payload.type === "channel_layout") {
+      window.dispatchEvent(new CustomEvent("bcd:channel-layout", { detail: payload }));
+      return;
+    }
+    if (payload.type === "message_pins") {
+      window.dispatchEvent(new CustomEvent("bcd:message-pins", { detail: payload }));
       return;
     }
     if (payload.type === "chat") {
@@ -1231,6 +1245,24 @@
       mic.className = "roster-badge roster-mic" + (micOff ? " is-muted" : "");
       const ear = stateIcon(Boolean(devices.deaf), "ear", "Kulaklık Açık", "Kulaklık Sağırlaştırılmış");
       ear.className = "roster-badge roster-ear" + (devices.deaf ? " is-muted" : "");
+      if (extras && extras.self) {
+        mic.classList.add("is-control");
+        ear.classList.add("is-control");
+        mic.setAttribute("role", "button");
+        ear.setAttribute("role", "button");
+        mic.tabIndex = 0;
+        ear.tabIndex = 0;
+        mic.title = micOff ? "Mikrofonu aç" : "Mikrofonu kapat";
+        ear.title = devices.deaf ? "Kulaklığı aç" : "Kulaklığı kapat";
+        mic.addEventListener("click", (event) => { event.preventDefault(); event.stopPropagation(); toggleMic(event); });
+        ear.addEventListener("click", (event) => { event.preventDefault(); event.stopPropagation(); toggleDeafen(event); });
+        mic.addEventListener("keydown", (event) => {
+          if (event.key === "Enter" || event.key === " ") { event.preventDefault(); toggleMic(event); }
+        });
+        ear.addEventListener("keydown", (event) => {
+          if (event.key === "Enter" || event.key === " ") { event.preventDefault(); toggleDeafen(event); }
+        });
+      }
       item.append(mic, ear);
     }
     if (extras && extras.sharing) {
@@ -1260,11 +1292,13 @@
   let micMuted = false;
 
   function localMuted() {
-    return Boolean(voiceOn && micMuted);
+    // Kulaklık kapalıysa mikrofon da susturulmuş sayılır (Discord mantığı).
+    return Boolean(voiceOn && (micMuted || deaf));
   }
 
   function applyMicState() {
-    if (localStream) localStream.getAudioTracks().forEach((track) => { track.enabled = !micMuted; });
+    const live = !(micMuted || deaf);
+    if (localStream) localStream.getAudioTracks().forEach((track) => { track.enabled = live; });
   }
 
   // ---- Katılımcı başına ses seviyesi (%0-200) ve yerel susturma ----
@@ -1793,7 +1827,7 @@
       const row = personRow(
         person.name, roleMark, false, { muted: person.muted, deaf: person.deaf },
         person.avatar, person.style, person.userId || person.username, person.activity,
-        { sharing: Boolean(person.sharing) }
+        { sharing: Boolean(person.sharing), self: Boolean(person.self) }
       );
       row.classList.toggle("is-speaking", person.speaking);
       if (list.dataset.seen && !before.has(person.key)) row.classList.add("is-enter");
@@ -3941,6 +3975,22 @@
   }
   window.bcdRefreshPins = refreshPinnedMarks;
 
+  function absorbMessagePins(payload) {
+    const key = String((payload && payload.channel) || "").trim();
+    if (!key) return;
+    const set = pinIdsFromRows((payload && payload.pins) || []);
+    pinnedCache.set(key, set);
+    try {
+      const map = scrubLocalPins();
+      map[key] = ((payload && payload.pins) || []).filter((row) => validPinId(row && (row.mid || row.id)));
+      localStorage.setItem("bcd-pins", JSON.stringify(map));
+    } catch (_) { /* yok */ }
+    if (key === channel) applyPinnedMarks(key, set);
+  }
+  window.addEventListener("bcd:message-pins", (event) => {
+    absorbMessagePins(event.detail || {});
+  });
+
   document.addEventListener("contextmenu", (event) => {
     const row = event.target.closest && event.target.closest("#channel-log .msg[data-mid]");
     if (!row) return;
@@ -4191,10 +4241,19 @@
     }
   }
 
-  // Mikrofon butonu yalnız mikrofonu açar / kapatır. Sesli kanalda değilken tercih saklanır ve
-  // katılınca uygulanır; kanal değiştirmez (eskiden burada "Genel" sesli kanalına katılınıyordu).
+  // Mikrofon butonu yalnız mikrofonu açar / kapatır. Kulaklık kapalıyken mic'e basmak
+  // kulaklığı da açar (aksi halde duyulmayan bir "açık mic" durumu kalır).
   async function toggleMic(event) {
     if (event && event.stopPropagation) event.stopPropagation();
+    if (deaf) {
+      deaf = false;
+      micMuted = false;
+      playToggleTone(false);
+      applyDeafState();
+      applyMicState();
+      paintDevices();
+      return;
+    }
     if (!localStream) {
       micMuted = !micMuted;
       playToggleTone(micMuted);
@@ -4231,8 +4290,8 @@
   }
 
   function paintDevices() {
-    // Butonlar ses kanalı dışında da tercihi gösterir (katılınca bu durumla başlanır).
-    const shownMute = micMuted;
+    // Kulaklık kapalıysa mic butonu da kapalı görünür.
+    const shownMute = micMuted || deaf;
     ["room-mic", "meet-mic", "stage-mic"].forEach((id) => paintAudio(document.getElementById(id), shownMute, "Mikrofon Açık", "Mikrofon Kapalı", "mic"));
     ["dock-deafen", "meet-deafen", "stage-deafen"].forEach((id) => paintAudio(document.getElementById(id), deaf, "Kulaklık Açık", "Kulaklık Kapalı", "ear"));
     const chipMic = document.getElementById("chip-mic");
@@ -4248,8 +4307,11 @@
   function toggleDeafen(event) {
     if (event && event.stopPropagation) event.stopPropagation();
     deaf = !deaf;
+    // Kulaklık kapanınca mikrofon da kapanır; açılınca mic tercihi korunur (kapalı kalabilir).
+    if (deaf) micMuted = true;
     playToggleTone(deaf);
     applyDeafState();
+    applyMicState();
     paintDevices();
   }
 
@@ -4546,8 +4608,13 @@
         remoteVideoTracks.add(event.track);
         event.track.addEventListener("ended", () => remoteVideoTracks.delete(event.track));
         event.track.enabled = remoteMediaVisible();
-        // Sesle aynı akıştan gelen görüntü kameradır (katılımcı kartı); ayrı akış ekran paylaşımıdır.
-        if (stream.getAudioTracks().length) {
+        // Ekran/TV: displaySurface veya masaüstü etiketi → duvar. Ses+kamera aynı stream → kart.
+        const settings = event.track.getSettings ? event.track.getSettings() : {};
+        const surface = String(settings.displaySurface || "");
+        const label = String(event.track.label || "");
+        const isDisplayShare = surface === "monitor" || surface === "window" || surface === "browser"
+          || /screen|window|web.?contents|bcd\s*tv|desktop/i.test(label);
+        if (stream.getAudioTracks().length && !isDisplayShare) {
           remoteCams.set(id, stream);
           const repaint = () => paintRoster();
           event.track.addEventListener("ended", repaint);
@@ -5084,22 +5151,64 @@
   window.bcdBindFileDrop = bindFileDropZone;
 
   const COMPOSER_GIFS = [
-    { cat: "Tepki", url: "https://media.giphy.com/media/3oEjI6SIIHBdRxXI40/giphy.gif", label: "Alkış" },
-    { cat: "Tepki", url: "https://media.giphy.com/media/l0MYt5jPR6QX5pnqM/giphy.gif", label: "Evet" },
-    { cat: "Tepki", url: "https://media.giphy.com/media/26u4cqiYI30juCOGY/giphy.gif", label: "Hayır" },
-    { cat: "Komik", url: "https://media.giphy.com/media/JIX9t2j0ZTN9S/giphy.gif", label: "Kedi" },
-    { cat: "Komik", url: "https://media.giphy.com/media/ICOgUNjpvO0PC/giphy.gif", label: "Kahve" },
-    { cat: "Ofis", url: "https://media.giphy.com/media/xT9IgzoKnwFNmISR8I/giphy.gif", label: "Çalış" },
-    { cat: "Ofis", url: "https://media.giphy.com/media/3o7abKhOpu0NwenH3O/giphy.gif", label: "Toplantı" },
-    { cat: "Kutlama", url: "https://media.giphy.com/media/g9582DMo3hpiuCRv18/giphy.gif", label: "Kutla" },
+    { cat: "Tepki", url: "https://media.giphy.com/media/3oEjI6SIIHBdRxXI40/200.gif", label: "Alkış" },
+    { cat: "Tepki", url: "https://media.giphy.com/media/l0MYt5jPR6QX5pnqM/200.gif", label: "Evet" },
+    { cat: "Tepki", url: "https://media.giphy.com/media/26u4cqiYI30juCOGY/200.gif", label: "Hayır" },
+    { cat: "Tepki", url: "https://media.giphy.com/media/Yb86zjRa7hQZs/200.gif", label: "Çak" },
+    { cat: "Tepki", url: "https://media.giphy.com/media/KyBdQOFPeiFYkxUfA5/200.gif", label: "El salla" },
+    { cat: "Tepki", url: "https://media.giphy.com/media/26BRuo1RKqLBQHBtu/200.gif", label: "Şok" },
+    { cat: "Tepki", url: "https://media.giphy.com/media/l0HlNMW8EeddqxIEo/200.gif", label: "Düşün" },
+    { cat: "Tepki", url: "https://media.giphy.com/media/3oEjHCWdU3ZXtVMUQo/200.gif", label: "Yüzüm" },
+    { cat: "Komik", url: "https://media.giphy.com/media/JIX9t2j0ZTN9S/200.gif", label: "Kedi" },
+    { cat: "Komik", url: "https://media.giphy.com/media/ICOgUNjpvO0PC/200.gif", label: "Kahve" },
+    { cat: "Komik", url: "https://media.giphy.com/media/14uQ3cO2EiBWI/200.gif", label: "SüngerBob" },
+    { cat: "Komik", url: "https://media.giphy.com/media/13HgwGsXF0aiGY/200.gif", label: "SüngerBob 2" },
+    { cat: "Komik", url: "https://media.giphy.com/media/mlL9LCTAALYum/200.gif", label: "Dans" },
+    { cat: "Komik", url: "https://media.giphy.com/media/3oriO0OEd9QIDdllqo/200.gif", label: "Gül" },
+    { cat: "Komik", url: "https://media.giphy.com/media/xUA7aM09ByyR1wPfOW/200.gif", label: "LOL" },
+    { cat: "Komik", url: "https://media.giphy.com/media/3o6Zt6KHxJTbXCnSvu/200.gif", label: "Parti" },
+    { cat: "Ofis", url: "https://media.giphy.com/media/xT9IgzoKnwFNmISR8I/200.gif", label: "Çalış" },
+    { cat: "Ofis", url: "https://media.giphy.com/media/3o7abKhOpu0NwenH3O/200.gif", label: "Toplantı" },
+    { cat: "Ofis", url: "https://media.giphy.com/media/xT0xeJpnrWCFdt8nK0/200.gif", label: "Michael" },
+    { cat: "Ofis", url: "https://media.giphy.com/media/l0MYC0LZmdUCdANcQ/200.gif", label: "Ofis" },
+    { cat: "Ofis", url: "https://media.giphy.com/media/3o7abldjFpTfN82KJG/200.gif", label: "Yazıyor" },
+    { cat: "Ofis", url: "https://media.giphy.com/media/26BRBKqUiq586bRVm/200.gif", label: "İş başı" },
+    { cat: "Ofis", url: "https://media.giphy.com/media/xT9IgG50Ybks7svwQ0/200.gif", label: "Brifing" },
+    { cat: "Ofis", url: "https://media.giphy.com/media/l3q2K5jinAlChoCLS/200.gif", label: "Akıl" },
+    { cat: "Kutlama", url: "https://media.giphy.com/media/g9582DMo3hpiuCRv18/200.gif", label: "Kutla" },
+    { cat: "Kutlama", url: "https://media.giphy.com/media/26tn33aiTi1jkl6H6/200.gif", label: "Zafer" },
+    { cat: "Kutlama", url: "https://media.giphy.com/media/5VYbUfF2uVsHK/200.gif", label: "Tebrik" },
+    { cat: "Kutlama", url: "https://media.giphy.com/media/11s7Ke7jcNxCHS/200.gif", label: "Heyecan" },
+    { cat: "Kutlama", url: "https://media.giphy.com/media/3oz8xIsloV7zOmt81G/200.gif", label: "Günaydın" },
+    { cat: "Kutlama", url: "https://media.giphy.com/media/26tPcN0kQk5g3u0xG/200.gif", label: "Ateş" },
+    { cat: "Sevgi", url: "https://media.giphy.com/media/3o6ZtpxSZbQRRdwCKc/200.gif", label: "Aşk" },
+    { cat: "Sevgi", url: "https://media.giphy.com/media/26xBwdIkH5jg18TQOc/200.gif", label: "Kalp" },
+    { cat: "Sevgi", url: "https://media.giphy.com/media/3oEduYc6cQXJ6VbJIs/200.gif", label: "Göz kalp" },
+    { cat: "Sevgi", url: "https://media.giphy.com/media/l41lGvvEFmxu5pW00/200.gif", label: "Vay" },
+    { cat: "Hayvan", url: "https://media.giphy.com/media/3o7TKSjRrfIPjeiVyM/200.gif", label: "Köpek" },
+    { cat: "Hayvan", url: "https://media.giphy.com/media/26FPqfeNbcCdQcUmQ/200.gif", label: "Köpek 2" },
+    { cat: "Hayvan", url: "https://media.giphy.com/media/VbnUVdydiPs9O/200.gif", label: "Kedi bakış" },
+    { cat: "Hayvan", url: "https://media.giphy.com/media/MDJ9IbxxvDUQM/200.gif", label: "Kedi zıpla" },
+    { cat: "Trend", url: "https://media.giphy.com/media/5GoVGqAkvLph3WZbWQ/200.gif", label: "Mutlu" },
+    { cat: "Trend", url: "https://media.giphy.com/media/26gsjCZpILqQJ3g3W/200.gif", label: "Dans 2" },
+    { cat: "Trend", url: "https://media.giphy.com/media/ROF8OQvDmxylW/200.gif", label: "Ağla" },
+    { cat: "Trend", url: "https://media.giphy.com/media/26ufdipQqJ2FNBVDw/200.gif", label: "Şaşır" },
+    { cat: "Trend", url: "https://media.giphy.com/media/qYueZF2ZrfxMk/200.gif", label: "OK" },
+    { cat: "Trend", url: "https://media.giphy.com/media/3oEduQAsYcJKQH2XsI/200.gif", label: "Cool" },
+    { cat: "Trend", url: "https://media.giphy.com/media/dXICDhR5X88hy/200.gif", label: "Alkış 2" },
+    { cat: "Trend", url: "https://media.giphy.com/media/3orieUe6ej64JYX5vG/200.gif", label: "Omuz" },
   ];
-  const COMPOSER_STICKERS = ["🔥", "🚀", "😎", "🤖", "💡", "🎯", "✨", "✅", "🙌", "🎉", "🧠", "☕"];
+  const COMPOSER_GIF_CATS = ["Tümü", "Trend", "Tepki", "Komik", "Ofis", "Kutlama", "Sevgi", "Hayvan"];
+  const COMPOSER_STICKERS = ["🔥", "🚀", "😎", "🤖", "💡", "🎯", "✨", "✅", "🙌", "🎉", "🧠", "☕", "💼", "📌", "⚡", "🏆", "💬", "🛠️", "📈", "🤝", "🌟", "🫡", "📎", "🧩"];
   const COMPOSER_EMOJI = {
-    Yüzler: ["😀", "😁", "😂", "🤣", "😊", "😍", "🤔", "😴", "😮", "😢", "😡", "🥳"],
-    Jestler: ["👍", "👎", "👏", "🙏", "🤝", "👋", "✌️", "🤞", "💪", "🫶", "👌", "👊"],
-    Nesneler: ["💻", "📱", "📎", "📁", "🖊️", "📌", "🎧", "📷", "🔑", "🔔", "📦", "🧪"],
-    Semboller: ["❤️", "💙", "💚", "⭐", "⚡", "⚠️", "❓", "❗", "💯", "🔴", "🟢", "🟣"],
+    Yüzler: ["😀", "😁", "😂", "🤣", "😃", "😄", "😅", "😆", "😉", "😊", "😋", "😎", "😍", "🥰", "😘", "😗", "😙", "😚", "🙂", "🤗", "🤩", "🤔", "🤨", "😐", "😑", "😶", "🙄", "😏", "😣", "😥", "😮", "🤐", "😯", "😪", "😫", "🥱", "😴", "😌", "😛", "😜", "😝", "🤤", "😒", "😓", "😔", "😕", "🙃", "🤑", "😲", "☹️", "🙁", "😖", "😞", "😟", "😤", "😢", "😭", "😦", "😧", "😨", "😩", "🤯", "😬", "😰", "😱", "🥵", "🥶", "😳", "🤪", "😵", "😡", "😠", "🤬", "😷", "🤒", "🤕", "🤢", "🤮", "🥴", "😇", "🥳", "🥺", "🤠", "🤡", "🤥", "🤫", "🤭", "🧐", "🤓", "😈", "👿", "👹", "👺", "💀", "☠️", "👻", "👽", "🤖", "💩", "😺", "😸", "😹", "😻", "😼", "😽", "🙀", "😿", "😾"],
+    Jestler: ["👍", "👎", "👏", "🙌", "👐", "🤲", "🤝", "🙏", "✌️", "🤞", "🤟", "🤘", "🤙", "👌", "🤌", "🤏", "👈", "👉", "👆", "👇", "☝️", "👋", "🤚", "🖐️", "✋", "🖖", "👊", "✊", "🤛", "🤜", "💅", "🤳", "💪", "🦾", "🦵", "🦶", "👂", "🦻", "👃", "🧠", "👀", "👁️", "👅", "👄", "💋", "🩸"],
+    Kalpler: ["❤️", "🧡", "💛", "💚", "💙", "💜", "🖤", "🤍", "🤎", "💔", "❣️", "💕", "💞", "💓", "💗", "💖", "💘", "💝", "💟", "♥️", "💌", "💋", "💯", "💢", "💥", "💫", "💦", "💨", "🕳️", "💣", "💬", "👁️‍🗨️", "🗨️", "🗯️", "💭", "💤"],
+    Nesneler: ["⌚", "📱", "💻", "⌨️", "🖥️", "🖨️", "🖱️", "🕹️", "🗜️", "💾", "💿", "📀", "📷", "📸", "📹", "🎥", "📽️", "📞", "☎️", "📟", "📠", "📺", "📻", "🎙️", "⏱️", "⏰", "⌛", "⏳", "📡", "🔋", "🔌", "💡", "🔦", "🕯️", "🧯", "💸", "💵", "💴", "💶", "💷", "💰", "💳", "💎", "⚖️", "🧰", "🔧", "🔨", "⚒️", "🛠️", "⛏️", "🔩", "⚙️", "🧱", "⛓️", "🧲", "🔫", "💣", "🔪", "🗡️", "⚔️", "🛡️", "🔮", "🧿", "💈", "⚗️", "🔭", "🔬", "💊", "💉", "🩸", "🧬", "🦠", "🧫", "🧪", "🌡️", "🧹", "🧺", "🧻", "🚽", "🚿", "🛁", "🧼", "🪥", "🧽", "🛎️", "🔑", "🗝️", "🚪", "🪑", "🛋️", "🛏️", "🧸", "🖼️", "🪞", "🪟", "🛍️", "🛒", "🎁", "🎈", "🎀", "🪄", "🎊", "🎉", "✉️", "📧", "📦", "🏷️", "📋", "📁", "📂", "📰", "📓", "📔", "📒", "📕", "📗", "📘", "📙", "📚", "📖", "🔖", "📎", "🖇️", "📐", "📏", "📌", "📍", "✂️", "🖊️", "🖋️", "✒️", "🖌️", "🖍️", "📝", "✏️", "🔍", "🔎", "🔏", "🔐", "🔒", "🔓"],
+    Ofis: ["💼", "🖇️", "📊", "📈", "📉", "🗓️", "📆", "📅", "🗂️", "🗃️", "🗄️", "🧾", "🧮", "💻", "🖥️", "🖨️", "⌨️", "🖱️", "📱", "☎️", "📧", "📨", "📩", "📤", "📥", "📦", "🏷️", "☕", "🧃", "🧋", "🫖", "📎", "📌", "📍", "✂️", "🖊️", "🖋️", "📝", "✏️", "🗒️", "📄", "📃", "📑", "🗂️", "📁", "📂", "📰", "🔖"],
+    Semboller: ["⭐", "🌟", "✨", "⚡", "🔥", "💥", "☀️", "🌤️", "⛅", "🌈", "☁️", "❄️", "💧", "🌊", "⚠️", "🚫", "⛔", "✔️", "✅", "❌", "❎", "➕", "➖", "➗", "✖️", "♾️", "‼️", "⁉️", "❓", "❔", "❕", "❗", "〰️", "💱", "💲", "⚕️", "♻️", "⚜️", "🔱", "📛", "🔰", "⭕", "✅", "☑️", "🔘", "🔴", "🟠", "🟡", "🟢", "🔵", "🟣", "⚫", "⚪", "🟤", "🔺", "🔻", "🔸", "🔹", "🔶", "🔷", "🔳", "🔲", "▪️", "▫️", "◾", "◽", "◼️", "◻️", "🟥", "🟧", "🟨", "🟩", "🟦", "🟪", "⬛", "⬜", "🟫", "🔈", "🔇", "🔉", "🔊", "🔔", "🔕", "📣", "📢", "🚩", "🏁", "🏳️", "🏴", "🏳️‍🌈", "🇹🇷", "🇺🇳"],
   };
+  const COMPOSER_EMOJI_RECENT_KEY = "bcd-composer-emoji-recent";
   const pop = document.getElementById("composer-pop");
   const popBody = document.getElementById("composer-pop-body");
   const popTitle = document.getElementById("composer-pop-title");
@@ -5109,6 +5218,7 @@
     if (!pop) return;
     pop.hidden = true;
     pop.classList.add("hidden");
+    pop.classList.remove("is-gif", "is-emoji", "is-sticker");
     popMode = "";
     document.querySelectorAll(".composer-tool").forEach((btn) => btn.classList.remove("is-on"));
   }
@@ -5130,34 +5240,77 @@
     if (mode === "emoji") paintEmojiPop();
   }
 
+  function loadRecentEmojis() {
+    try {
+      const rows = JSON.parse(localStorage.getItem(COMPOSER_EMOJI_RECENT_KEY) || "[]");
+      return Array.isArray(rows) ? rows.filter((mark) => typeof mark === "string").slice(0, 24) : [];
+    } catch (_) { return []; }
+  }
+
+  function pushRecentEmoji(mark) {
+    const next = [mark].concat(loadRecentEmojis().filter((row) => row !== mark)).slice(0, 24);
+    try { localStorage.setItem(COMPOSER_EMOJI_RECENT_KEY, JSON.stringify(next)); } catch (_) { /* yok */ }
+  }
+
+  function gifFullUrl(url) {
+    return String(url || "").replace(/\/200\.gif$/i, "/giphy.gif");
+  }
+
   function paintGifPop() {
     const search = document.createElement("input");
     search.className = "composer-search";
-    search.placeholder = "GIF ara veya kategori seç";
+    search.placeholder = "GIF ara · kategori veya etiket";
+    const meta = document.createElement("div");
+    meta.className = "composer-meta";
     const cats = document.createElement("div");
     cats.className = "composer-cats";
     const grid = document.createElement("div");
-    grid.className = "composer-grid";
+    grid.className = "composer-grid is-gif";
     let active = "Tümü";
     function render() {
       const needle = search.value.trim().toLocaleLowerCase("tr");
       grid.replaceChildren();
-      COMPOSER_GIFS.filter((item) => (active === "Tümü" || item.cat === active) && (!needle || item.label.toLocaleLowerCase("tr").includes(needle) || item.cat.toLocaleLowerCase("tr").includes(needle))).forEach((item) => {
+      const rows = COMPOSER_GIFS.filter((item) =>
+        (active === "Tümü" || item.cat === active)
+        && (!needle || item.label.toLocaleLowerCase("tr").includes(needle) || item.cat.toLocaleLowerCase("tr").includes(needle))
+      );
+      meta.textContent = rows.length + " GIF";
+      if (!rows.length) {
+        const empty = document.createElement("div");
+        empty.className = "composer-empty";
+        empty.textContent = "Eşleşen GIF yok. Başka bir arama dene veya URL yapıştır.";
+        grid.append(empty);
+        return;
+      }
+      rows.forEach((item) => {
         const btn = document.createElement("button");
         btn.type = "button";
-        btn.title = item.label;
+        btn.className = "composer-gif-item";
+        btn.title = item.label + " · " + item.cat;
         const img = document.createElement("img");
         img.src = item.url;
         img.alt = item.label;
-        btn.append(img);
+        img.loading = "lazy";
+        img.decoding = "async";
+        img.onerror = () => {
+          btn.classList.add("is-broken");
+          const fallback = document.createElement("span");
+          fallback.className = "composer-gif-fallback";
+          fallback.textContent = item.label;
+          img.replaceWith(fallback);
+        };
+        const tag = document.createElement("span");
+        tag.className = "composer-gif-label";
+        tag.textContent = item.label;
+        btn.append(img, tag);
         btn.addEventListener("click", () => {
-          say(channel, "gif:" + item.url);
+          say(channel, "gif:" + gifFullUrl(item.url));
           closeComposerPop();
         });
         grid.append(btn);
       });
     }
-    ["Tümü", "Tepki", "Komik", "Ofis", "Kutlama"].forEach((name) => {
+    COMPOSER_GIF_CATS.forEach((name) => {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.textContent = name;
@@ -5184,13 +5337,15 @@
     });
     urlRow.append(urlInput, sendUrl);
     search.addEventListener("input", render);
-    popBody.append(search, cats, grid, urlRow);
+    popBody.append(search, meta, cats, grid, urlRow);
+    pop.classList.add("is-gif");
+    pop.classList.remove("is-emoji", "is-sticker");
     render();
   }
 
   function paintStickerPop() {
     const grid = document.createElement("div");
-    grid.className = "composer-grid";
+    grid.className = "composer-grid is-sticker";
     COMPOSER_STICKERS.forEach((mark) => {
       const btn = document.createElement("button");
       btn.type = "button";
@@ -5202,7 +5357,22 @@
       });
       grid.append(btn);
     });
+    pop.classList.add("is-sticker");
+    pop.classList.remove("is-gif", "is-emoji");
     popBody.append(grid);
+  }
+
+  function insertComposerEmoji(mark) {
+    const input = document.getElementById("channel-text");
+    if (!input) return;
+    const start = input.selectionStart || input.value.length;
+    const end = input.selectionEnd || start;
+    input.value = input.value.slice(0, start) + mark + input.value.slice(end);
+    input.focus();
+    const pos = start + mark.length;
+    input.setSelectionRange(pos, pos);
+    input.dispatchEvent(new Event("input"));
+    pushRecentEmoji(mark);
   }
 
   function paintEmojiPop() {
@@ -5212,33 +5382,39 @@
     const cats = document.createElement("div");
     cats.className = "composer-cats";
     const grid = document.createElement("div");
-    grid.className = "composer-grid";
-    let active = "Yüzler";
+    grid.className = "composer-grid is-emoji";
+    const recent = loadRecentEmojis();
+    let active = recent.length ? "Sık" : "Yüzler";
     function render() {
-      const needle = search.value.trim();
+      const needle = search.value.trim().toLocaleLowerCase("tr");
       grid.replaceChildren();
-      const pool = needle
-        ? Object.values(COMPOSER_EMOJI).flat().filter((mark) => mark.includes(needle))
-        : (COMPOSER_EMOJI[active] || []);
+      let pool = [];
+      if (needle) {
+        pool = Object.values(COMPOSER_EMOJI).flat().filter((mark, index, all) => all.indexOf(mark) === index && mark.includes(needle));
+      } else if (active === "Sık") {
+        pool = loadRecentEmojis();
+      } else {
+        pool = COMPOSER_EMOJI[active] || [];
+      }
+      if (!pool.length) {
+        const empty = document.createElement("div");
+        empty.className = "composer-empty";
+        empty.textContent = active === "Sık" ? "Henüz sık kullanılan emoji yok." : "Sonuç yok.";
+        grid.append(empty);
+        return;
+      }
       pool.forEach((mark) => {
         const btn = document.createElement("button");
         btn.type = "button";
+        btn.className = "composer-emoji-item";
         btn.textContent = mark;
-        btn.addEventListener("click", () => {
-          const input = document.getElementById("channel-text");
-          if (!input) return;
-          const start = input.selectionStart || input.value.length;
-          const end = input.selectionEnd || start;
-          input.value = input.value.slice(0, start) + mark + input.value.slice(end);
-          input.focus();
-          const pos = start + mark.length;
-          input.setSelectionRange(pos, pos);
-          input.dispatchEvent(new Event("input"));
-        });
+        btn.title = mark;
+        btn.addEventListener("click", () => insertComposerEmoji(mark));
         grid.append(btn);
       });
     }
-    Object.keys(COMPOSER_EMOJI).forEach((name) => {
+    const names = (recent.length ? ["Sık"] : []).concat(Object.keys(COMPOSER_EMOJI));
+    names.forEach((name) => {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.textContent = name;
@@ -5246,11 +5422,14 @@
       btn.addEventListener("click", () => {
         active = name;
         Array.from(cats.children).forEach((node) => node.classList.toggle("is-on", node.textContent === active));
+        search.value = "";
         render();
       });
       cats.append(btn);
     });
     search.addEventListener("input", render);
+    pop.classList.add("is-emoji");
+    pop.classList.remove("is-gif", "is-sticker");
     popBody.append(search, cats, grid);
     render();
   }

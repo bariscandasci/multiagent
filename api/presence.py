@@ -51,7 +51,7 @@ def flush_writes() -> None:
 
 CHANNELS = ("genel", "projeler", "room")
 STATUSES = ("online", "idle", "meeting", "busy", "invisible")
-MEDIA_MODES = ("board", "youtube", "share")
+MEDIA_MODES = ("board", "youtube", "share", "web", "video", "embed", "webview")
 MENTIONS = (
     ("@yönetici", "supervisor"),
     ("@yonetici", "supervisor"),
@@ -1019,14 +1019,16 @@ class PresenceHub:
         action = str(payload.get("action") or "")
         mode = payload.get("mode")
         video_id = str(payload.get("video_id") or payload.get("youtubeId") or "")
-        if (
+        if mode in {"web", "video", "embed", "webview"}:
+            pass
+        elif (
             kind in {"youtube", "screen_media", "media_update"}
-            and mode not in {"board", "default", "share"}
+            and mode not in {"board", "default", "share", "web", "video", "embed", "webview"}
             and payload.get("playing") is not False
             and video_id
         ):
             mode = "youtube"
-        if kind == "media_sync" and payload.get("playing") is not False and video_id:
+        if kind == "media_sync" and payload.get("playing") is not False and video_id and mode not in {"web", "video", "embed", "webview"}:
             mode = "youtube"
         if action == "screen_media" and mode == "youtube":
             mode = "youtube"
@@ -1081,6 +1083,42 @@ class PresenceHub:
                 "position_sec": float(stamp),
                 "updated_at": self.media["updated_at"],
                 "started_at": started_at,
+                "host_id": host_id,
+                "host_name": host_name,
+                "from": peer_id,
+            }
+        if mode in {"web", "video", "embed", "webview"}:
+            url = _label(payload.get("url"), 500)
+            if not url.startswith("https://"):
+                return None
+            title = _label(payload.get("title"), 120) or ("Video" if mode in {"video", "embed"} else "Web")
+            host_id, host_name = self._host_identity(peer_id)
+            self.media = {
+                "type": mode,
+                "mode": mode,
+                "youtubeId": "",
+                "video_id": "",
+                "url": url,
+                "title": title,
+                "playing": True,
+                "is_playing": True,
+                "timestamp": 0,
+                "position_sec": 0.0,
+                "updated_at": time.time(),
+                "started_at": time.time(),
+                "host_id": host_id,
+                "host_name": host_name,
+                "from": peer_id,
+            }
+            return {
+                "type": "screen_media",
+                "action": "screen_media",
+                "mode": mode,
+                "url": url,
+                "title": title,
+                "playing": True,
+                "is_playing": True,
+                "timestamp": 0,
                 "host_id": host_id,
                 "host_name": host_name,
                 "from": peer_id,

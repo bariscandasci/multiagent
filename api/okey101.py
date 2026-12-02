@@ -13,6 +13,8 @@ Kurallar
   taşlar (çift dışındaki) masadaki perlere eklenebilir.
 - El bitişi: eli boşaltan kazanır. Puan: kazanan -101 (çiftle açıp bitirme ya da okey atarak bitirme -202),
   açamayan +202, açanlar elde kalan taş toplamı (okey ve sahte okey 101).
+- Cezalı atış (el bitirme dışı): gerçek okey atmak veya masadaki bir pere işlenebilecek (işlek) taşı
+  atmak +101. Elini açmamış oyuncu da işlek/okey cezasını yer.
 """
 
 from __future__ import annotations
@@ -35,6 +37,7 @@ WIN_NORMAL = -101
 WIN_SPECIAL = -202
 LOSS_NOT_OPENED = 202
 OKEY_LEFTOVER = 101
+DISCARD_PENALTY = 101  # okey veya işlek atma (el bitirme hariç)
 BOT_NAMES = ("Kyron", "Daria", "Pofu", "Umay")
 
 
@@ -731,16 +734,35 @@ class Okey101:
         seat = seat_of(table, pid)
         table["public"]["discards"][str(seat)].append(tile)
         okey = table["secret"]["okey"]
+        table["public"]["last_penalty"] = None
         if is_classic(table):
             if self.classic_can_finish(hand, okey):
                 self._finish_classic(table, pid, tile)
             else:
                 self._advance(table)
             return
+        # Eli bitirme: okey/işlek cezası yazılmaz (okeyle bitiş zaten -202).
         if not hand and table["secret"]["open_mode"].get(pid):
             special = bool(is_wild(tile, okey)) or table["secret"]["open_mode"].get(pid) == "pairs"
             self._finish(table, pid, special, "okey atarak" if is_wild(tile, okey) else "")
             return
+        # Cezalı atış: gerçek okey veya masadaki bir pere işlenebilir (işlek) taş → +101.
+        reason = ""
+        if is_wild(tile, okey):
+            reason = "okey"
+        elif self.attach_targets(table, tile):
+            reason = "islek"
+        if reason:
+            table["scores"][pid] = int(table["scores"].get(pid, 0)) + DISCARD_PENALTY
+            name = _player(table, seat)["name"]
+            label = "Okey attı" if reason == "okey" else "İşlek attı"
+            table["log"].append(f"{name} {label} (+{DISCARD_PENALTY}).")
+            table["public"]["last_penalty"] = {
+                "player": pid,
+                "amount": DISCARD_PENALTY,
+                "reason": reason,
+                "at": time.time(),
+            }
         self._advance(table)
 
     # ------------------------------------------------------------ Düz Okey (klasik) kuralları
@@ -805,7 +827,14 @@ class Okey101:
         table["phase"] = "ended"
         table["turn_deadline"] = 0.0
         table["bot_at"] = None
-        table["public"]["result"] = {"rows": rows, "winner": winner, "special": bool(pairs or okey_discard), "draw": False}
+        table["public"]["result"] = {
+            "rows": rows,
+            "winner": winner,
+            "special": bool(pairs or okey_discard),
+            "draw": False,
+            "penalty": penalty,
+            "mode": "classic",
+        }
         self._sync(table)
 
     def _advance(self, table: dict[str, Any]) -> None:
@@ -944,7 +973,13 @@ class Okey101:
         table["phase"] = "ended"
         table["turn_deadline"] = 0.0
         table["bot_at"] = None
-        table["public"]["result"] = {"rows": rows, "winner": winner, "special": bool(special and winner), "draw": not winner}
+        table["public"]["result"] = {
+            "rows": rows,
+            "winner": winner,
+            "special": bool(special and winner),
+            "draw": not winner,
+            "mode": "classic" if is_classic(table) else "101",
+        }
         self._sync(table)
 
     def next_hand(self, table: dict[str, Any]) -> None:
@@ -1105,7 +1140,9 @@ class Okey101:
                 table["secret"]["racks"][pid] = layout_slots(plan["groups"], plan["rest"], okey)
                 self.open_hand(table, pid)
                 return
-        self.discard(table, pid, self.worst_tile(hand, okey)["id"])
+        # İşlek/okey atmamaya çalış (ceza +101).
+        safe = [t for t in hand if not is_wild(t, okey) and not self.attach_targets(table, t)]
+        self.discard(table, pid, self.worst_tile(safe or hand, okey)["id"])
 
     def _bot_step_classic(self, table: dict[str, Any], pid: str) -> None:
         secret = table["secret"]

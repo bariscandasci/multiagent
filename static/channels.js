@@ -16,6 +16,10 @@
     return Boolean(window.bcdCanManageChannels && window.bcdCanManageChannels());
   }
 
+  function canPin() {
+    return Boolean(window.bcdCanPinChannels && window.bcdCanPinChannels()) || canManage();
+  }
+
   function channelAccess(key) {
     const text = String(key || "");
     if (text.includes(":")) {
@@ -139,6 +143,7 @@
   menu.hidden = true;
   menu.setAttribute("role", "menu");
   menu.innerHTML =
+    '<button type="button" role="menuitem" data-act="pin"><span class="ch-menu-pin" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M16.5 4.5l3 3-2.2 2.2 3.4 6.1-1.7 1.7-6.1-3.4-2.2 2.2-3-3 8.8-8.8zm-9.2 9.9l-1.8 4.6 4.6-1.8 3.3-3.3-2.8-2.8-3.3 3.3z"/></svg></span><span data-pin-label>Kanala sabitle</span></button>' +
     '<button type="button" role="menuitem" data-act="lock"><span data-lock-ico>' + ICON_LOCK + '</span><span data-lock-label>Odayı Kilitle</span></button>' +
     '<button type="button" role="menuitem" data-act="access">' + ICON_GEAR + "<span>Kanal İzinleri</span></button>" +
     '<button type="button" role="menuitem" data-act="edit">' + ICON_EDIT + "<span>Kanal Adını Düzenle</span></button>" +
@@ -153,12 +158,29 @@
 
   pane.addEventListener("contextmenu", (event) => {
     const button = navButton(event.target);
-    if (!button || !canManage()) return;
+    if (!button || (!canManage() && !canPin())) return;
     event.preventDefault();
     menuFor = channelOf(button);
+    const manage = canManage();
+    const pinItem = menu.querySelector('[data-act="pin"]');
+    const pinLabel = menu.querySelector("[data-pin-label]");
+    if (pinItem && pinLabel) {
+      pinItem.hidden = !canPin();
+      const name = String(menuFor.key || "").includes(":")
+        ? String(menuFor.key).split(":").pop()
+        : String(menuFor.key || "");
+      const isPinned = Boolean(window.bcdIsChannelPinned && window.bcdIsChannelPinned(name));
+      pinLabel.textContent = isPinned ? "Sabitlemeyi kaldır" : "Kanala sabitle";
+      pinItem.dataset.pinned = isPinned ? "1" : "0";
+      pinItem.dataset.channelName = name;
+    }
+    ["lock", "access", "edit", "delete"].forEach((act) => {
+      const item = menu.querySelector('[data-act="' + act + '"]');
+      if (item) item.hidden = !manage;
+    });
     const lockItem = menu.querySelector('[data-act="lock"]');
     const lockLabel = menu.querySelector("[data-lock-label]");
-    if (lockItem && lockLabel) {
+    if (manage && lockItem && lockLabel) {
       lockItem.hidden = false;
       const voice = menuFor.kind === "voice";
       lockLabel.textContent = menuFor.is_locked ? "Kilidi Aç" : (voice ? "Odayı Kilitle" : "Kanalı Kilitle");
@@ -183,6 +205,10 @@
     else if (act.dataset.act === "delete") confirmDelete(info);
     else if (act.dataset.act === "lock") toggleLock(info);
     else if (act.dataset.act === "access") openAccessModal(info);
+    else if (act.dataset.act === "pin" && window.bcdSetChannelPinned) {
+      const name = act.dataset.channelName || String(info.key || "").split(":").pop();
+      window.bcdSetChannelPinned(name, act.dataset.pinned !== "1");
+    }
   });
   document.addEventListener("pointerdown", (event) => { if (!menu.hidden && !menu.contains(event.target)) closeMenu(); });
   document.addEventListener("keydown", (event) => { if (event.key === "Escape" && !menu.hidden) closeMenu(); });

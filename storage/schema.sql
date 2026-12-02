@@ -364,6 +364,65 @@ create table if not exists social_notes (
     updated_at timestamptz not null default now()
 );
 
+-- Üniversite kataloğu: üniversite / bölüm / hoca / materyal
+create table if not exists universities (
+    id text primary key,
+    name text not null,
+    slug text not null unique,
+    city text not null default '',
+    logo_url text not null default '',
+    domain text not null default ''
+);
+create table if not exists university_departments (
+    id text primary key,
+    university_id text not null references universities (id) on delete cascade,
+    faculty_name text not null default '',
+    department_name text not null default '',
+    source_url text not null default ''
+);
+create index if not exists uni_dept_uni on university_departments (university_id);
+create table if not exists university_professors (
+    id text primary key,
+    department_id text not null references university_departments (id) on delete cascade,
+    title text not null default '',
+    full_name text not null default '',
+    photo_url text not null default '',
+    email text not null default '',
+    phone text not null default '',
+    profile_url text not null default ''
+);
+alter table university_professors add column if not exists phone text not null default '';
+create index if not exists uni_prof_dept on university_professors (department_id);
+create table if not exists university_courses (
+    id text primary key,
+    professor_id text not null references university_professors (id) on delete cascade,
+    course_name text not null default '',
+    years text not null default '',
+    source_url text not null default ''
+);
+create index if not exists uni_course_prof on university_courses (professor_id, course_name);
+create table if not exists academic_materials (
+    id text primary key,
+    professor_id text not null references university_professors (id) on delete cascade,
+    course_name text not null default '',
+    material_type text not null default 'not',
+    exam_term text not null default 'Genel',
+    academic_year text not null default '',
+    title text not null default '',
+    file_url text not null default '',
+    uploader_id text not null default '',
+    upvotes integer not null default 0,
+    downloads integer not null default 0,
+    created_at timestamptz not null default now()
+);
+create index if not exists uni_mat_prof on academic_materials (professor_id, created_at desc);
+create table if not exists academic_material_votes (
+    material_id text not null references academic_materials (id) on delete cascade,
+    username text not null,
+    created_at timestamptz not null default now(),
+    primary key (material_id, username)
+);
+
 -- Supabase: tablolar PostgREST üzerinden okunamaz. RLS açık, politika yok, anon/authenticated yetkisi yok.
 do $$
 declare
@@ -376,7 +435,9 @@ begin
         'checkpoint_migrations', 'checkpoints', 'checkpoint_blobs', 'checkpoint_writes',
         'communities', 'community_roles', 'community_members', 'community_channels',
         'friendships', 'direct_messages',
-        'social_posts', 'social_post_likes', 'social_post_comments', 'user_follows', 'social_notes'
+        'social_posts', 'social_post_likes', 'social_post_comments', 'user_follows', 'social_notes',
+        'universities', 'university_departments', 'university_professors',
+        'university_courses', 'academic_materials', 'academic_material_votes'
     ] loop
         execute format('alter table %I enable row level security', t);
         if exists (select 1 from pg_roles where rolname = 'anon') then

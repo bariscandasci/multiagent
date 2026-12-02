@@ -99,6 +99,45 @@ const desktopApi = {
   getZoomFactor() {
     return webFrame.getZoomFactor();
   },
+  /** 3D duvar: harici sayfayı ana pencereye hizalı BrowserView ile göster. */
+  wallBrowserOpen(url, bounds) {
+    return ipcRenderer.invoke("desktop:wall-browser-open", {
+      url: String(url || ""),
+      bounds: bounds && typeof bounds === "object" ? bounds : {},
+    });
+  },
+  wallBrowserSetBounds(bounds) {
+    return ipcRenderer.invoke("desktop:wall-browser-bounds", bounds && typeof bounds === "object" ? bounds : {});
+  },
+  wallBrowserClose() {
+    return ipcRenderer.invoke("desktop:wall-browser-close");
+  },
+  /** Ayrı BCD TV penceresi aç → getDisplayMedia / sourceId ile duvara yansıt. */
+  wallPopoutOpen(url) {
+    return ipcRenderer.invoke("desktop:wall-popout-open", String(url || ""));
+  },
+  /**
+   * TV'de paylaş birincil API: URL'yi hemen main'e gönder (send) + yüklemeyi bekle (invoke).
+   * Boş pencere / loadURL kaçırmasını önler.
+   */
+  openTvWindow(url) {
+    const href = String(url || "").trim();
+    try { ipcRenderer.send("open-tv-window", href); } catch (_) { /* yok */ }
+    return ipcRenderer.invoke("open-tv-window", href);
+  },
+  wallPopoutClose() {
+    return ipcRenderer.invoke("desktop:wall-popout-close");
+  },
+  wallPopoutSource() {
+    return ipcRenderer.invoke("desktop:wall-popout-source");
+  },
+  onWallPopoutClosed(callback) {
+    const handler = () => {
+      try { if (typeof callback === "function") callback(); } catch (_) { /* yok */ }
+    };
+    ipcRenderer.on("desktop:wall-popout-closed", handler);
+    return () => ipcRenderer.removeListener("desktop:wall-popout-closed", handler);
+  },
 };
 
 // Ana pencere: masaüstü kabuğu + Rich Presence oyun etkinliği.
@@ -107,4 +146,13 @@ contextBridge.exposeInMainWorld("electronAPI", {
   onGameActivity,
   getGameActivity: () => ipcRenderer.invoke("desktop:get-activity"),
   requestGameActivity: () => ipcRenderer.send("desktop:request-activity"),
+  wallBrowserOpen: (url, bounds) => desktopApi.wallBrowserOpen(url, bounds),
+  wallBrowserSetBounds: (bounds) => desktopApi.wallBrowserSetBounds(bounds),
+  wallBrowserClose: () => desktopApi.wallBrowserClose(),
+  openTvWindow: (url) => desktopApi.openTvWindow(url),
+  wallPopoutOpen: (url) => desktopApi.wallPopoutOpen(url),
+  wallPopoutClose: () => desktopApi.wallPopoutClose(),
+  wallPopoutSource: () => desktopApi.wallPopoutSource(),
+  onWallPopoutClosed: (cb) => desktopApi.onWallPopoutClosed(cb),
+  isElectron: true,
 });

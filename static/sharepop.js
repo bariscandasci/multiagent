@@ -1,11 +1,7 @@
-// Ekran paylaşımı / YouTube açılır pencereleri.
-// İki ayrı pencere vardır, ikisi de kendi kontrol barındaki butonun hemen üstünde açılır:
-//  - 2D sesli sohbet (#stage-share): ekran paylaşımı, YouTube videosu, sinema odak modu.
-//  - 3D oda (#meet-share, #meet-wall): duvara ekran / YouTube yansıtma, ekran odak açısı,
-//    sinema ışığı ve varsayılan durum panosu.
-// Yayın durumu tektir (office.js: duvar ekranı, collab.js: paylaşım akışı ve oda senkronu); bu
-// pencereler yalnız o ortak API'leri çağırır. 2D'de başlayan yayın 3D duvarda, 3D'de başlayan
-// yayın 2D sahnede sürer.
+// Ekran paylaşımı / YouTube / Web-TV açılır pencereleri.
+// Form YOK: Enter veya submit Electron/SPA'da ana pencereyi yenileyip odadan atabiliyor.
+//  - 2D sesli sohbet (#stage-share)
+//  - 3D oda (#meet-share, #meet-wall)
 (function () {
   const VIEWS = {
     voice: { anchors: ["stage-share"] },
@@ -29,19 +25,34 @@
     return node;
   }
 
-  function youtubeForm(placeholder, submitLabel) {
-    const form = el("form", "share-pop-yt");
-    form.dataset.shareAction = "youtube";
+  function mediaRow(kind, placeholder, submitLabel, submitAction) {
+    const row = el("div", "share-pop-yt");
+    row.dataset.shareKind = kind;
     const input = el("input");
-    input.type = "url";
+    input.type = "text";
     input.inputMode = "url";
     input.placeholder = placeholder;
     input.autocomplete = "off";
-    input.setAttribute("aria-label", "YouTube bağlantısı");
-    const go = el("button", "share-pop-btn is-primary", submitLabel);
-    go.type = "submit";
-    form.append(input, go);
-    return form;
+    input.spellcheck = false;
+    input.setAttribute("aria-label", placeholder);
+    const go = button(submitAction, submitLabel, "is-primary");
+    row.append(input, go);
+    return row;
+  }
+
+  function webTvBlock() {
+    const wrap = el("div", "share-pop-web");
+    wrap.append(mediaRow("web", "YouTube / .mp4 / .m3u8 / web — uygulama içi TV → duvar", "TV'de paylaş", "playWeb"));
+    const chips = el("div", "share-pop-chips");
+    const yt = button("chipYt", "YouTube");
+    yt.className = "share-pop-chip";
+    yt.title = "YouTube örneği";
+    const web = button("chipWeb", "Web");
+    web.className = "share-pop-chip";
+    web.title = "Genel adres";
+    chips.append(yt, web);
+    wrap.append(chips);
+    return wrap;
   }
 
   function section(title, ...children) {
@@ -71,7 +82,7 @@
       pop.append(
         head,
         section("Ekran", button("share", "Ekran Paylaşımı Başlat", "is-wide")),
-        section("YouTube", youtubeForm("YouTube bağlantısı yapıştır", "Videoyu Başlat"),
+        section("YouTube", mediaRow("youtube", "YouTube bağlantısı yapıştır", "Videoyu Başlat", "playYt"),
           button("stop", "Yayını Durdur", "is-danger is-wide")),
         section("Görünüm", button("focus2d", "Sinema Odak Modu", "is-wide is-toggle")),
         note,
@@ -83,29 +94,31 @@
       pop.append(
         head,
         section("Duvar ekranı", button("share", "Duvara Ekran Yansıt", "is-wide")),
-        section("YouTube", youtubeForm("Duvara yansıtılacak YouTube bağlantısı", "Duvara Yansıt"),
-          button("closeVideo", "Videoyu Kapat", "is-danger is-wide")),
+        section("Web adresi", webTvBlock(),
+          button("closeVideo", "Yayını Kapat", "is-danger is-wide")),
+        section("YouTube", mediaRow("youtube", "YouTube bağlantısı (isteğe bağlı)", "Duvara Yansıt", "playYt")),
         section("Sahne", scene, button("board", "Varsayılan Durum Panosu", "is-wide is-quiet")),
         note,
       );
     }
     pop.addEventListener("click", onAction);
-    pop.addEventListener("submit", onYoutube);
     document.body.append(pop);
     return pop;
   }
 
   const pops = { voice: buildPop("voice"), office: buildPop("office") };
 
-  // ---- Ortak yayın durumu ----
   function media() {
     const state = window.bcdMediaState ? window.bcdMediaState() : {};
     const youtube = window.officeYoutubeState ? window.officeYoutubeState() : null;
+    const wall = window.officeWallState ? window.officeWallState() : null;
     const wallShare = Boolean(window.officeShareStream && window.officeShareStream());
+    const webLive = Boolean(wall && (wall.mode === "web" || wall.mode === "video" || wall.mode === "embed" || wall.mode === "webview") && wall.url);
     return {
       ownShare: Boolean(state.isScreenSharing),
       anyShare: Boolean(state.isScreenSharing) || wallShare,
       youtube: Boolean(youtube && youtube.videoId && youtube.mode === "youtube"),
+      web: webLive,
     };
   }
 
@@ -114,7 +127,6 @@
   }
 
   function ensureScene() {
-    // Ortak ekran durumu 3D sahnenin duvar ekranında tutulur; sahne arka planda kurulur.
     if (window.mountOffice) window.mountOffice();
   }
 
@@ -131,12 +143,12 @@
       share.classList.toggle("is-on", now.ownShare);
     }
     const stop = pop.querySelector('[data-share-action="stop"]');
-    if (stop) stop.hidden = !(now.anyShare || now.youtube);
+    if (stop) stop.hidden = !(now.anyShare || now.youtube || now.web);
     const closeVideo = pop.querySelector('[data-share-action="closeVideo"]');
-    if (closeVideo) closeVideo.hidden = !now.youtube;
+    if (closeVideo) closeVideo.hidden = !(now.youtube || now.web);
     const focus2d = pop.querySelector('[data-share-action="focus2d"]');
     if (focus2d) {
-      const live = now.anyShare || now.youtube;
+      const live = now.anyShare || now.youtube || now.web;
       focus2d.disabled = !live;
       focus2d.title = live ? "" : "Önce bir ekran ya da video paylaşın.";
       focus2d.setAttribute("aria-pressed", document.body.classList.contains("stage-focus") ? "true" : "false");
@@ -148,11 +160,10 @@
     if (lights) lights.setAttribute("aria-pressed", ctl && ctl.lights() ? "true" : "false");
   }
 
-  // ---- Konumlandırma: butonun hemen üstü, ekran dışına taşmadan ----
   function place() {
     if (!openKind || !anchorEl) return;
     const pop = pops[openKind];
-    const z = window.bcdUiZoom ? window.bcdUiZoom() : 1; // CSS zoom yedeği: görüntü px -> CSS px
+    const z = window.bcdUiZoom ? window.bcdUiZoom() : 1;
     const raw = anchorEl.getBoundingClientRect();
     const rect = { left: raw.left / z, top: raw.top / z, width: raw.width / z };
     const vw = window.innerWidth / z;
@@ -181,7 +192,7 @@
     }
     closePop();
     if (!anchor) return;
-    if (kind === "office" && stage()) stage().releaseLook(); // link yapıştırıp tıklayabilmek için
+    if (kind === "office" && stage()) stage().releaseLook();
     ensureScene();
     openKind = kind;
     anchorEl = anchor;
@@ -198,7 +209,6 @@
       document.getElementById(VIEWS[kind].anchors[0]);
   }
 
-  // Kenar paneldeki paylaşım butonu, 3D duvara tıklama ve "Sunum Ekranı" buradan açar.
   window.openScreenPanel = function () {
     const view = document.body.dataset.view || "";
     if (view === "office") {
@@ -224,9 +234,6 @@
     });
   });
 
-  // ---- Aksiyonlar ----
-  // Sinema odak modu: yayın sahneyi kaplar, kenar kanal listesi gizlenir (stage-wide), kamera
-  // kartları alt şeride küçülür. Kapanınca genişletme kullanıcının önceki seçimine döner.
   let wideBefore = false;
   function setFocus2d(on) {
     const body = document.body;
@@ -236,9 +243,45 @@
     body.classList.toggle("stage-wide", on || wideBefore);
   }
 
+  function playFromRow(row) {
+    if (!row) return false;
+    const input = row.querySelector("input");
+    const value = input ? input.value.trim() : "";
+    if (!value) {
+      if (input) input.focus();
+      return false;
+    }
+    ensureScene();
+    let ok = false;
+    try {
+      if (window.showWallWeb) ok = window.showWallWeb(value) !== false;
+      else if (window.showWallYoutube) {
+        window.showWallYoutube(value);
+        ok = true;
+      } else if (window.officePlayYoutube) {
+        window.officePlayYoutube(value);
+        ok = true;
+      }
+    } catch (error) {
+      if (window.bcdToast) window.bcdToast("Yayın açılamadı.", "error");
+      return false;
+    }
+    const wall = window.officeWallState ? window.officeWallState() : null;
+    const yt = window.officeYoutubeState ? window.officeYoutubeState() : null;
+    if (ok && ((wall && (wall.url || wall.videoId)) || (yt && yt.videoId))) input.value = "";
+    paint();
+    return ok;
+  }
+
+  function webInput() {
+    return pops[openKind] && pops[openKind].querySelector('[data-share-kind="web"] input');
+  }
+
   async function onAction(event) {
     const target = event.target.closest("[data-share-action]");
-    if (!target || target.tagName === "FORM") return;
+    if (!target) return;
+    event.preventDefault();
+    event.stopPropagation();
     const action = target.dataset.shareAction;
     const ctl = stage();
     const now = media();
@@ -259,48 +302,55 @@
       if (ctl) ctl.toggleFocus();
     } else if (action === "lights") {
       if (ctl) ctl.toggleLights();
+    } else if (action === "chipYt" || action === "chipWeb") {
+      const input = webInput();
+      if (input) {
+        input.placeholder = action === "chipYt" ? "https://youtube.com/watch?v=..." : "https://...";
+        input.focus();
+      }
+    } else if (action === "playWeb" || action === "playYt") {
+      const row = target.closest(".share-pop-yt") || target.closest(".share-pop-web");
+      playFromRow(row && row.classList.contains("share-pop-yt") ? row : (row && row.querySelector(".share-pop-yt")));
     }
     if (window.bcdPaintShareButtons) window.bcdPaintShareButtons();
     paint();
   }
 
-  function onYoutube(event) {
-    event.preventDefault();
-    const input = event.target.querySelector("input");
-    const value = input ? input.value.trim() : "";
-    if (!value) {
-      if (input) input.focus();
-      return;
-    }
-    ensureScene();
-    if (window.showWallYoutube) window.showWallYoutube(value);
-    else if (window.officePlayYoutube) window.officePlayYoutube(value);
-    if (window.officeYoutubeState && window.officeYoutubeState()) input.value = "";
-    paint();
-  }
-
-  // ---- Kapanma: dışarı tıklama, ESC, görünüm değişimi ----
   document.addEventListener("pointerdown", (event) => {
     if (!openKind) return;
     const pop = pops[openKind];
     if (pop.contains(event.target) || (anchorEl && anchorEl.contains(event.target))) return;
     closePop();
   }, true);
+
   window.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape" || !openKind) return;
+    if (!openKind) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      closePop();
+      return;
+    }
+    if (event.key !== "Enter") return;
+    const target = event.target;
+    if (!target || target.tagName !== "INPUT") return;
+    const row = target.closest(".share-pop-yt");
+    const pop = pops[openKind];
+    if (!row || !pop || !pop.contains(row)) return;
+    event.preventDefault();
     event.stopPropagation();
-    closePop();
+    playFromRow(row);
   }, true);
+
   window.addEventListener("resize", place);
   new MutationObserver(() => {
     const view = document.body.dataset.view || "";
     if (openKind && openKind !== view) closePop();
-    // Sinema odak modu yalnız sesli sahnede ve yayın sürerken geçerlidir.
     if (document.body.classList.contains("stage-focus") && view !== "voice") setFocus2d(false);
   }).observe(document.body, { attributes: true, attributeFilter: ["data-view"] });
   window.setInterval(() => {
     if (!document.body.classList.contains("stage-focus")) return;
     const now = media();
-    if (!now.anyShare && !now.youtube) setFocus2d(false);
+    if (!now.anyShare && !now.youtube && !now.web) setFocus2d(false);
   }, 1500);
 })();

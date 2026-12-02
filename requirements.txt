@@ -10,6 +10,7 @@ websockets>=12,<18
 python-dotenv>=1.0.1,<2
 pydantic>=2.7.4,<3
 httpx>=0.27.0,<1
+beautifulsoup4>=4.12.0,<5
 # Müzik Botu: YouTube / YouTube Music arama ve ses akışı. YouTube sık değiştiği için güncel tutun.
 yt-dlp>=2025.1.1
 fpdf2>=2.8.2,<3

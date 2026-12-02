@@ -34,6 +34,7 @@ def _load() -> dict:
     data.setdefault("pins", {})
     data.setdefault("notify", {})
     data.setdefault("order", {})
+    data.setdefault("pinned_channels", {})
     return data
 
 
@@ -188,11 +189,43 @@ def set_order(community_id: str, order: list[dict]) -> list[dict]:
         name = str(item.get("name") or item.get("key") or "").strip()
         if not name:
             continue
+        # Kategori işaretçileri (__cat__:…) olduğu gibi kalsın.
+        clean_name = name if name.startswith("__cat__:") else name.split(":")[-1]
         clean.append({
-            "name": name.split(":")[-1],
+            "name": clean_name,
             "category_id": str(item.get("category_id") or ""),
         })
     data = _load()
     data["order"][community_id] = clean
+    _save(data)
+    return clean
+
+
+def _clean_channel_rows(order: list) -> list[dict]:
+    clean: list[dict] = []
+    seen: set[str] = set()
+    for item in order or []:
+        if not isinstance(item, dict):
+            continue
+        name = str(item.get("name") or item.get("key") or "").strip()
+        if not name or name.startswith("__cat__:") or name in seen:
+            continue
+        seen.add(name)
+        clean.append({
+            "name": name.split(":")[-1],
+            "category_id": str(item.get("category_id") or ""),
+        })
+    return clean
+
+
+def get_pinned_channels(community_id: str) -> list[dict]:
+    data = _load()
+    return _clean_channel_rows(data["pinned_channels"].get(community_id) or [])
+
+
+def set_pinned_channels(community_id: str, order: list[dict]) -> list[dict]:
+    clean = _clean_channel_rows(order)
+    data = _load()
+    data["pinned_channels"][community_id] = clean
     _save(data)
     return clean

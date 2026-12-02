@@ -1,0 +1,4673 @@
+{
+  "source": "unis.karabuk.edu.tr",
+  "contacts": [
+    {
+      "professor_name": "A. Bilgehan İYİCAN",
+      "email": "bilgehaniyican@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/bilgehaniyican"
+    },
+    {
+      "professor_name": "A. Esra BÖLÜKBAŞI ERTÜRK",
+      "email": "esrabolukbasi@karabuk.edu.tr",
+      "phone": "(370)418-8585",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/esrabolukbasi"
+    },
+    {
+      "professor_name": "AHMED TAHA WAHBA RADWAN",
+      "email": "ahmedradwan@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ahmedradwan"
+    },
+    {
+      "professor_name": "Abdulcebbar KAVAK",
+      "email": "akavak@karabuk.edu.tr",
+      "phone": "(370)418-6700",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/akavak"
+    },
+    {
+      "professor_name": "Abdulkadir ILGAZ",
+      "email": "abdulkadirilgaz@karabuk.edu.tr",
+      "phone": "(370)418-7880",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/abdulkadirilgaz"
+    },
+    {
+      "professor_name": "Abdullah Bilal AYGÜN",
+      "email": "abilalaygun@karabuk.edu.tr",
+      "phone": "(370)418-7479Dahili7479",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/abilalaygun"
+    },
+    {
+      "professor_name": "Abdullah DAĞDEVİREN",
+      "email": "abdullahdagdeviren@karabuk.edu.tr",
+      "phone": "(370)733-3333",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/abdullahdagdeviren"
+    },
+    {
+      "professor_name": "Abdullah Talha SÖZER",
+      "email": "talhasozer@karabuk.edu.tr",
+      "phone": "(370)433-2021",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/talhasozer"
+    },
+    {
+      "professor_name": "Abdullah Yücel BABA",
+      "email": "abdullahyucelbaba@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/abdullahyucelbaba"
+    },
+    {
+      "professor_name": "Abdulvahap COŞKUN",
+      "email": "abdulvahapcoskun@karabuk.edu.tr",
+      "phone": "(370)418-9446",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/abdulvahapcoskun"
+    },
+    {
+      "professor_name": "Abdurrahim TEMİZ",
+      "email": "abdurrahimtemiz@karabuk.edu.tr",
+      "phone": "(370)418-4135",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/abdurrahimtemiz"
+    },
+    {
+      "professor_name": "Abdurrahman ÖZSAĞIR",
+      "email": "abdurrahmanozsagir@karabuk.edu.tr",
+      "phone": "(370)418-8564",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/abdurrahmanozsagir"
+    },
+    {
+      "professor_name": "Abdül Samet ÇELİKÇİ",
+      "email": "sametcelikci@karabuk.edu.tr",
+      "phone": "(370)418-6561",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/sametcelikci"
+    },
+    {
+      "professor_name": "Ahmet AÇIL",
+      "email": "ahmetacil@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ahmetacil"
+    },
+    {
+      "professor_name": "Ahmet CANAN",
+      "email": "ahmetcanan@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ahmetcanan"
+    },
+    {
+      "professor_name": "Ahmet DEMİR",
+      "email": "ademir@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ademir"
+    },
+    {
+      "professor_name": "Ahmet DUYAR",
+      "email": "ahmetduyar@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ahmetduyar"
+    },
+    {
+      "professor_name": "Ahmet Düha KOÇ",
+      "email": "ahmetkoc@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ahmetkoc"
+    },
+    {
+      "professor_name": "Ahmet EKİZOĞLU",
+      "email": "ahmetekizoglu@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ahmetekizoglu"
+    },
+    {
+      "professor_name": "Ahmet Emrah ERDOĞDU",
+      "email": "aemraherdogdu@karabuk.edu.tr",
+      "phone": "(370)418-7017",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/aemraherdogdu"
+    },
+    {
+      "professor_name": "Ahmet Fatih YILMAZ",
+      "email": "ahmetfatihyilmaz@karabuk.edu.tr",
+      "phone": "(370)418-7372Dahili7372",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ahmetfatihyilmaz"
+    },
+    {
+      "professor_name": "Ahmet GÜNEŞ",
+      "email": "ahmetgunes@karabuk.edu.tr",
+      "phone": "(370)418-8709",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/ahmetgunes"
+    },
+    {
+      "professor_name": "Ahmet GÜRBÜZ",
+      "email": "agurbuz@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/agurbuz"
+    },
+    {
+      "professor_name": "Ahmet Hayrettin YÜZER",
+      "email": "hayrettinyuzer@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/hayrettinyuzer"
+    },
+    {
+      "professor_name": "Ahmet Mekin KANDEMİR",
+      "email": "ahmetkandemir@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ahmetkandemir"
+    },
+    {
+      "professor_name": "Ahmet Mustafa ERER",
+      "email": "merer@karabuk.edu.tr",
+      "phone": "(370)418-7880",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/merer"
+    },
+    {
+      "professor_name": "Ahmet Reşit KAVSAOĞLU",
+      "email": "kavsaoglu@karabuk.edu.tr",
+      "phone": "(370)433-7046",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/kavsaoglu"
+    },
+    {
+      "professor_name": "Ahmet Serdar GÜLDİBİ",
+      "email": "aserdarguldibi@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/aserdarguldibi"
+    },
+    {
+      "professor_name": "Ahmet TEZCE",
+      "email": "ahmettezce@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/ahmettezce"
+    },
+    {
+      "professor_name": "Ahmet Ziyaeddin BULUM",
+      "email": "ahmetbulum@karabuk.edu.tr",
+      "phone": "(370)418-7304",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ahmetbulum"
+    },
+    {
+      "professor_name": "Ahmet Ziyaüddin CERAN",
+      "email": "ahmetceran@karabuk.edu.tr",
+      "phone": "(370)418-6724",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ahmetceran"
+    },
+    {
+      "professor_name": "Ahmet ÇABUK",
+      "email": "ahmetcabuk@karabuk.edu.tr",
+      "phone": "(370)418-7731",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ahmetcabuk"
+    },
+    {
+      "professor_name": "Akram ALHAMAD",
+      "email": "akramalhamad@karabuk.edu.tr",
+      "phone": "(370)418-6452",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/akramalhamad"
+    },
+    {
+      "professor_name": "Ali ART",
+      "email": "aliart@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/aliart"
+    },
+    {
+      "professor_name": "Ali ASKER",
+      "email": "aliasker@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/aliasker"
+    },
+    {
+      "professor_name": "Ali BAŞARAN",
+      "email": "alibasaran@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/alibasaran"
+    },
+    {
+      "professor_name": "Ali CAN",
+      "email": "alican@karabuk.edu.tr",
+      "phone": "(370)418-7382Dahili73820",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/alican"
+    },
+    {
+      "professor_name": "Ali Fuat ERSOY",
+      "email": "alifuatersoy@karabuk.edu.tr",
+      "phone": "(370)418-6583",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/alifuatersoy"
+    },
+    {
+      "professor_name": "Ali GÜNGÖR",
+      "email": "agungor@karabuk.edu.tr",
+      "phone": "(370)418-7428",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/agungor"
+    },
+    {
+      "professor_name": "Ali KAFALI",
+      "email": "alikafali@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/alikafali"
+    },
+    {
+      "professor_name": "Ali KONAK",
+      "email": "alikonak@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/alikonak"
+    },
+    {
+      "professor_name": "Ali Rauf KARATAŞ",
+      "email": "aliraufkaratas@karabuk.edu.tr",
+      "phone": "(370)418-6611",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/aliraufkaratas"
+    },
+    {
+      "professor_name": "Ali Rıza KANAÇ",
+      "email": "alirizakanac@karabuk.edu.tr",
+      "phone": "(370)418-9667",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/alirizakanac"
+    },
+    {
+      "professor_name": "Alirıza Han CİVAN",
+      "email": "alirizahancivan@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/alirizahancivan"
+    },
+    {
+      "professor_name": "Almabrok F. AHMID",
+      "email": "almabrokahmid@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/almabrokahmid"
+    },
+    {
+      "professor_name": "Alpay ATEŞ",
+      "email": "alpayates@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/alpayates"
+    },
+    {
+      "professor_name": "Alper ERGÜN",
+      "email": "alperergun@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/alperergun"
+    },
+    {
+      "professor_name": "Ammar Mohammed Ali AL-QADASI",
+      "email": "ammarmohammed@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ammarmohammed"
+    },
+    {
+      "professor_name": "Anday DURU",
+      "email": "andayduru@karabuk.edu.tr",
+      "phone": "(370)418-7880",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/andayduru"
+    },
+    {
+      "professor_name": "Anıl ERTOK",
+      "email": "anilertok@karabuk.edu.tr",
+      "phone": "(370)418-8564",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/anilertok"
+    },
+    {
+      "professor_name": "Arzu KALAFAT ÇAT",
+      "email": "arzukalafatcat@karabuk.edu.tr",
+      "phone": "(370)418-8250",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/arzukalafatcat"
+    },
+    {
+      "professor_name": "Arzu ÖZYÜREK",
+      "email": "a.ozyurek@karabuk.edu.tr",
+      "phone": "(370)418-9069",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/a.ozyurek"
+    },
+    {
+      "professor_name": "Assoc. Prof. Dr. Mustafa POLAT",
+      "email": "mustafapolat@karabuk.edu.tr",
+      "phone": "(370)418-9436",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mustafapolat"
+    },
+    {
+      "professor_name": "Asuman ÖZDEMİR",
+      "email": "aademir@karabuk.edu.tr",
+      "phone": "(370)418-8564",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/aademir"
+    },
+    {
+      "professor_name": "Asya ÇETİN",
+      "email": "asyacetin@karabuk.edu.tr",
+      "phone": "(370)418-9171",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/asyacetin"
+    },
+    {
+      "professor_name": "Aybala CEBECİK ÖZCAN",
+      "email": "aybalacebecik@karabuk.edu.tr",
+      "phone": "(370)415-8000",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/aybalacebecik"
+    },
+    {
+      "professor_name": "Aydın KESKİN",
+      "email": "aydinkeskin@karabuk.edu.tr",
+      "phone": "(370)415-8080",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/aydinkeskin"
+    },
+    {
+      "professor_name": "Aydın Sinan APAYDIN",
+      "email": "sinanapaydin@karabuk.edu.tr",
+      "phone": "(370)215-8000",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/sinanapaydin"
+    },
+    {
+      "professor_name": "Aydın ÖZKUL",
+      "email": "aydinozkul@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/aydinozkul"
+    },
+    {
+      "professor_name": "Ayhan IŞIK",
+      "email": "ayhanisik@karabuk.edu.tr",
+      "phone": "(370)418-6700",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ayhanisik"
+    },
+    {
+      "professor_name": "Ayhan KOCAMAN",
+      "email": "ayhankocaman@karabuk.edu.tr",
+      "phone": "(370)725-5425",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ayhankocaman"
+    },
+    {
+      "professor_name": "Aynur ÜLKÜ",
+      "email": "aynurulku@karabuk.edu.tr",
+      "phone": "(370)418-8700",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/aynurulku"
+    },
+    {
+      "professor_name": "Aysun ÖZKÖSE",
+      "email": "aysunozkose@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/aysunozkose"
+    },
+    {
+      "professor_name": "Aytül BOZKURT",
+      "email": "aytulbozkurt@karabuk.edu.tr",
+      "phone": "(370)418-7050",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/aytulbozkurt"
+    },
+    {
+      "professor_name": "Ayşe AKHAN",
+      "email": "ayseakhan@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/ayseakhan"
+    },
+    {
+      "professor_name": "Ayşe Betül ALGÜL",
+      "email": "aysebetulalgul@karabuk.edu.tr",
+      "phone": "(370)418-6732",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/aysebetulalgul"
+    },
+    {
+      "professor_name": "Ayşe Betül ÇUFALI SAĞBAZAR",
+      "email": "aysecufali@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/aysecufali"
+    },
+    {
+      "professor_name": "Ayşe KARAHAMZA",
+      "email": "ayseislam@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ayseislam"
+    },
+    {
+      "professor_name": "Ayşe KURTLU",
+      "email": "ayseergul@karabuk.edu.tr",
+      "phone": "(370)418-8693",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ayseergul"
+    },
+    {
+      "professor_name": "Ayşe Merve SARAÇOĞLU GEZER",
+      "email": "mervesaracoglu@karabuk.edu.tr",
+      "phone": "(370)418-8650",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mervesaracoglu"
+    },
+    {
+      "professor_name": "Ayşe Nihan AÇIKKAPI",
+      "email": "aysenihanacikkapi@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/aysenihanacikkapi"
+    },
+    {
+      "professor_name": "Ayşe Nur ALTINTAŞ TANKÜL",
+      "email": "aysenuraltintas@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/aysenuraltintas"
+    },
+    {
+      "professor_name": "Ayşe Nur USLU",
+      "email": "aysenuruslu@karabuk.edu.tr",
+      "phone": "(370)418-8335",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/aysenuruslu"
+    },
+    {
+      "professor_name": "Ayşe TEPEBAŞI",
+      "email": "aysetepebasi@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/aysetepebasi"
+    },
+    {
+      "professor_name": "Ayşe ÇUVADAR",
+      "email": "aysecuvadar@karabuk.edu.tr",
+      "phone": "(370)418-9172",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/aysecuvadar"
+    },
+    {
+      "professor_name": "Ayşe ŞALLI",
+      "email": "aysesalli@karabuk.edu.tr",
+      "phone": "(370)418-6800",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/aysesalli"
+    },
+    {
+      "professor_name": "Ayşe ŞİMŞEK",
+      "email": "aysesimsek@karabuk.edu.tr",
+      "phone": "(370)418-9468",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/aysesimsek"
+    },
+    {
+      "professor_name": "Ayşegül AY",
+      "email": "aysegulay@karabuk.edu.tr",
+      "phone": "(370)418-7843",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/aysegulay"
+    },
+    {
+      "professor_name": "Ayşegül KARACA DEDEOĞLU",
+      "email": "aysegulkaraca@karabuk.edu.tr",
+      "phone": "(370)480-1772",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/aysegulkaraca"
+    },
+    {
+      "professor_name": "Ayşegül OKSAY ŞAHİN",
+      "email": "ayseguloksay@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ayseguloksay"
+    },
+    {
+      "professor_name": "Ayşenur KUMAŞ",
+      "email": "aysenurkumas@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/aysenurkumas"
+    },
+    {
+      "professor_name": "Bahaddin TOPAK",
+      "email": "bahaddintopak@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/bahaddintopak"
+    },
+    {
+      "professor_name": "Bahadır ACAR",
+      "email": "bacar@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/bacar"
+    },
+    {
+      "professor_name": "Bakrı Brımo ALSAMMAN",
+      "email": "bakribalsamman@karabuk.edu.tr",
+      "phone": "(370)418-6719",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/bakribalsamman"
+    },
+    {
+      "professor_name": "Bedirhan KARAKURLUK",
+      "email": "bedirhankarakurluk@karabuk.edu.tr",
+      "phone": "(370)418-8223",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/bedirhankarakurluk"
+    },
+    {
+      "professor_name": "Begüm CAN",
+      "email": "begumcan@karabuk.edu.tr",
+      "phone": "(370)418-9381",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/begumcan"
+    },
+    {
+      "professor_name": "Bekir KORKMAZ",
+      "email": "bekirkorkmaz@karabuk.edu.tr",
+      "phone": "(370)418-8700",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/bekirkorkmaz"
+    },
+    {
+      "professor_name": "Belgin ŞEKER HIRÇIN",
+      "email": "belginseker@karabuk.edu.tr",
+      "phone": "(370)418-7646",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/belginseker"
+    },
+    {
+      "professor_name": "Betül ERCAN",
+      "email": "betulusta@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/betulusta"
+    },
+    {
+      "professor_name": "Betül KARABUDAK",
+      "email": "betulkarabudak@karabuk.edu.tr",
+      "phone": "(370)418-8768",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/betulkarabudak"
+    },
+    {
+      "professor_name": "Betül KARAOĞLAN",
+      "email": "betulkaraoglan@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/betulkaraoglan"
+    },
+    {
+      "professor_name": "Beyza ONUR",
+      "email": "beyzaonur@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/beyzaonur"
+    },
+    {
+      "professor_name": "Beyza UÇAR",
+      "email": "beyzaucar@karabuk.edu.tr",
+      "phone": "(370)418-8558",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/beyzaucar"
+    },
+    {
+      "professor_name": "Bilal YOUSFI",
+      "email": "bilalyousfi@karabuk.edu.tr",
+      "phone": "(370)418-7280",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/bilalyousfi"
+    },
+    {
+      "professor_name": "Bilal ÇOLAK",
+      "email": "bilalcolak@karabuk.edu.tr",
+      "phone": "(370)418-7729",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/bilalcolak"
+    },
+    {
+      "professor_name": "Bilge DEMİR",
+      "email": "bdemir@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/bdemir"
+    },
+    {
+      "professor_name": "Bilgehan BAKIRHAN",
+      "email": "bilgehanbakirhan@karabuk.edu.tr",
+      "phone": "(370)418-8648",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/bilgehanbakirhan"
+    },
+    {
+      "professor_name": "Bilgehan KONDUL UĞUR",
+      "email": "bilgehankondul@karabuk.edu.tr",
+      "phone": "(370)418-7050",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/bilgehankondul"
+    },
+    {
+      "professor_name": "Bora BALUN",
+      "email": "borabalun@karabuk.edu.tr",
+      "phone": "(370)418-6508",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/borabalun"
+    },
+    {
+      "professor_name": "Bora ÇEKMEN",
+      "email": "boracekmen@karabuk.edu.tr",
+      "phone": "(370)212-2222",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/boracekmen"
+    },
+    {
+      "professor_name": "Buket TENEKE ODUNCU",
+      "email": "buketoduncu@karabuk.edu.tr",
+      "phone": "(370)418-6634",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/buketoduncu"
+    },
+    {
+      "professor_name": "Burak TÜRTEN",
+      "email": "burakturten@karabuk.edu.tr",
+      "phone": "(370)418-8766",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/burakturten"
+    },
+    {
+      "professor_name": "Can Bülent FİDAN",
+      "email": "cbfidan@karabuk.edu.tr",
+      "phone": "(370)418-7022",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/cbfidan"
+    },
+    {
+      "professor_name": "Canan HAMURKAROĞLU",
+      "email": "cananhamurkaroglu@karabuk.edu.tr",
+      "phone": "(370)418-6380",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/cananhamurkaroglu"
+    },
+    {
+      "professor_name": "Canan YILDIRAN",
+      "email": "cananyildiran@karabuk.edu.tr",
+      "phone": "(370)418-6329",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/cananyildiran"
+    },
+    {
+      "professor_name": "Caner ÖZCAN",
+      "email": "canerozcan@karabuk.edu.tr",
+      "phone": "(370)418-7277",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/canerozcan"
+    },
+    {
+      "professor_name": "Celal Selçuk ÜNAL",
+      "email": "celalselcukunal@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/celalselcukunal"
+    },
+    {
+      "professor_name": "Cemal ÖZCAN",
+      "email": "cemalozcan@karabuk.edu.tr",
+      "phone": "(370)418-8567",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/cemalozcan"
+    },
+    {
+      "professor_name": "Cemil ZEYVELİ",
+      "email": "cemilzeyveli@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/cemilzeyveli"
+    },
+    {
+      "professor_name": "Cengiz ÇOKPARTAL",
+      "email": "cengizcokpartal@karabuk.edu.tr",
+      "phone": "(370)418-7570",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/cengizcokpartal"
+    },
+    {
+      "professor_name": "Cenk Murat KOÇOĞLU",
+      "email": "cmkocoglu@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/cmkocoglu"
+    },
+    {
+      "professor_name": "Cevat AKINCI",
+      "email": "cevatakinci@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/cevatakinci"
+    },
+    {
+      "professor_name": "Cevdet GÖLOĞLU",
+      "email": "cevdetgologlu@karabuk.edu.tr",
+      "phone": "(370)418-0000",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/cevdetgologlu"
+    },
+    {
+      "professor_name": "Cihan AKKAYA",
+      "email": "cihanakkaya@karabuk.edu.tr",
+      "phone": "(370)418-7513",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/cihanakkaya"
+    },
+    {
+      "professor_name": "Cihan BAYRAKTAR",
+      "email": "cihanbayraktar@karabuk.edu.tr",
+      "phone": "(370)418-7731",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/cihanbayraktar"
+    },
+    {
+      "professor_name": "Cumhur GÜNGÖROĞLU",
+      "email": "cumhurgungoroglu@karabuk.edu.tr",
+      "phone": "(370)444-0478",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/cumhurgungoroglu"
+    },
+    {
+      "professor_name": "Cüneyt UYSAL",
+      "email": "cuneytuysal@karabuk.edu.tr",
+      "phone": "(370)418-6243",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/cuneytuysal"
+    },
+    {
+      "professor_name": "Damla YILDIZ",
+      "email": "damlayildiz@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/damlayildiz"
+    },
+    {
+      "professor_name": "Damlanur İLİPINAR",
+      "email": "damlanurilipinar@karabuk.edu.tr",
+      "phone": "(370)418-8657",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/damlanurilipinar"
+    },
+    {
+      "professor_name": "Daver ALİ",
+      "email": "daverali@karabuk.edu.tr",
+      "phone": "(370)418-7021",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/daverali"
+    },
+    {
+      "professor_name": "Demet TAŞTEMÜR",
+      "email": "demettastemur@karabuk.edu.tr",
+      "phone": "(370)418-9098",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/demettastemur"
+    },
+    {
+      "professor_name": "Deniz ALCA",
+      "email": "denizalca@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/denizalca"
+    },
+    {
+      "professor_name": "Derya ÇINAR",
+      "email": "deryaacar@karabuk.edu.tr",
+      "phone": "(370)412-2782",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/deryaacar"
+    },
+    {
+      "professor_name": "Devlet KADIOĞLU",
+      "email": "devletmamiyev@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/devletmamiyev"
+    },
+    {
+      "professor_name": "Dilara Nur KAPLAN",
+      "email": "dilarakaplan@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/dilarakaplan"
+    },
+    {
+      "professor_name": "Dilek AYDOĞDU",
+      "email": "dilekaydogdu@karabuk.edu.tr",
+      "phone": "(370)444-0478",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/dilekaydogdu"
+    },
+    {
+      "professor_name": "Doğan AYDOĞAN",
+      "email": "doganaydogan@karabuk.edu.tr",
+      "phone": "(370)418-6317",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/doganaydogan"
+    },
+    {
+      "professor_name": "Doğan Delil GÜLTEKİN",
+      "email": "dogangultekin@karabuk.edu.tr",
+      "phone": "(370)418-6787",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/dogangultekin"
+    },
+    {
+      "professor_name": "Doğan URGUN",
+      "email": "durgun@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/durgun"
+    },
+    {
+      "professor_name": "Dr. Lecturer Aykut DALAK",
+      "email": "aykutdalak@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/aykutdalak"
+    },
+    {
+      "professor_name": "Dr. Lecturer Ferhat ORDU",
+      "email": "ferhatordu@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ferhatordu"
+    },
+    {
+      "professor_name": "Dr. Lecturer Gözde Begüm Mızrak",
+      "email": "begummizrak@karabuk.edu.tr",
+      "phone": "(370)418-9033",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/begummizrak"
+    },
+    {
+      "professor_name": "Dr. Lecturer Hatice GÜR",
+      "email": "haticegur@karabuk.edu.tr",
+      "phone": "(370)418-9096",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/haticegur"
+    },
+    {
+      "professor_name": "Dr. Lecturer Kürşat ARSLAN",
+      "email": "kursatarslan@karabuk.edu.tr",
+      "phone": "(370)418-9150",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/kursatarslan"
+    },
+    {
+      "professor_name": "Dr. Lecturer Murat KARAKAŞ",
+      "email": "muratkarakas@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/muratkarakas"
+    },
+    {
+      "professor_name": "Dr. Lecturer Okan DEDE",
+      "email": "okandede@karabuk.edu.tr",
+      "phone": "(370)418-9500",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/okandede"
+    },
+    {
+      "professor_name": "Dr. Lecturer Tuba AYDAN",
+      "email": "tubakaratas@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/tubakaratas"
+    },
+    {
+      "professor_name": "Dr. Lecturer Zeliha KURUDUCU",
+      "email": "zelihakuruducu@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/zelihakuruducu"
+    },
+    {
+      "professor_name": "Durdane YILMAZ GÜVEN",
+      "email": "durdaneguven@karabuk.edu.tr",
+      "phone": "(370)418-9115",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/durdaneguven"
+    },
+    {
+      "professor_name": "Dursun ÖZYÜREK",
+      "email": "dozyurek@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/dozyurek"
+    },
+    {
+      "professor_name": "Duygu KES",
+      "email": "duygukes@karabuk.edu.tr",
+      "phone": "(370)418-9128",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/duygukes"
+    },
+    {
+      "professor_name": "Duygu ÖZKAN",
+      "email": "duyguozkan@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/duyguozkan"
+    },
+    {
+      "professor_name": "Dılmurod JURAEV",
+      "email": "dilmurodjuraev@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/dilmurodjuraev"
+    },
+    {
+      "professor_name": "Ebrar TÜLÜMENOĞLU",
+      "email": "ebrartulumenoglu@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/ebrartulumenoglu"
+    },
+    {
+      "professor_name": "Ebru KILIÇ BAKIRHAN",
+      "email": "ebrukilic@karabuk.edu.tr",
+      "phone": "(370)418-8547",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ebrukilic"
+    },
+    {
+      "professor_name": "Ebubekir IŞIK",
+      "email": "ebubekirisik@karabuk.edu.tr",
+      "phone": "(370)444-0478",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ebubekirisik"
+    },
+    {
+      "professor_name": "Ece ACAR",
+      "email": "eceacar@karabuk.edu.tr",
+      "phone": "(370)418-9171",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/eceacar"
+    },
+    {
+      "professor_name": "Eda ATAMAN",
+      "email": "edaataman@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/edaataman"
+    },
+    {
+      "professor_name": "Eda TEKİN",
+      "email": "edavatansever@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/edavatansever"
+    },
+    {
+      "professor_name": "Eda ÖZ ÇELİKBAŞ",
+      "email": "edaoz@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/edaoz"
+    },
+    {
+      "professor_name": "Edibe Begüm ÖZEREN",
+      "email": "edibebegum@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/edibebegum"
+    },
+    {
+      "professor_name": "Ediz ERDEM",
+      "email": "edizerdem@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/edizerdem"
+    },
+    {
+      "professor_name": "Efe KARAAVCI",
+      "email": "efekaraavci@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/efekaraavci"
+    },
+    {
+      "professor_name": "Eftâl ŞEHİRLİ",
+      "email": "eftalsehirli@karabuk.edu.tr",
+      "phone": "(370)418-4168",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/eftalsehirli"
+    },
+    {
+      "professor_name": "Ekrem DEMİR",
+      "email": "edemir@karabuk.edu.tr",
+      "phone": "(370)418-7234",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/edemir"
+    },
+    {
+      "professor_name": "Ekrem KÜTAHYALIOĞLU",
+      "email": "ekremkutahyalioglu@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ekremkutahyalioglu"
+    },
+    {
+      "professor_name": "Elif DORUKBAŞI",
+      "email": "elifkabullar@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/elifkabullar"
+    },
+    {
+      "professor_name": "Elif YAYGINGÖL ŞEHİRLİ",
+      "email": "elifyaygingol@karabuk.edu.tr",
+      "phone": "(370)418-8552",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/elifyaygingol"
+    },
+    {
+      "professor_name": "Elif ÇALIK",
+      "email": "elifcalik@karabuk.edu.tr",
+      "phone": "(370)418-9172",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/elifcalik"
+    },
+    {
+      "professor_name": "Elif ÇEPNİ",
+      "email": "elifcepni@karabuk.edu.tr",
+      "phone": "(370)444-0478",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/elifcepni"
+    },
+    {
+      "professor_name": "Elnaz KARAMELİKLİ",
+      "email": "elnazkaramelikli@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/elnazkaramelikli"
+    },
+    {
+      "professor_name": "Emel AKTAŞ",
+      "email": "emelaktas@karabuk.edu.tr",
+      "phone": "(370)418-9080",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/emelaktas"
+    },
+    {
+      "professor_name": "Emel BEDİR",
+      "email": "emelbedir@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/emelbedir"
+    },
+    {
+      "professor_name": "Emin Abdülkadir ÇOLAKOĞLU",
+      "email": "acolakoglu@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/acolakoglu"
+    },
+    {
+      "professor_name": "Emine ERSÖZLÜ",
+      "email": "emineonalan@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/emineonalan"
+    },
+    {
+      "professor_name": "Emine UZUNTARLA GÜNEY",
+      "email": "emineguney@karabuk.edu.tr",
+      "phone": "(370)418-9415",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/emineguney"
+    },
+    {
+      "professor_name": "Emrah DENİZ",
+      "email": "edeniz@karabuk.edu.tr",
+      "phone": "(307)418-7396",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/edeniz"
+    },
+    {
+      "professor_name": "Emrah ÖZKAYNAK",
+      "email": "eozkaynak@karabuk.edu.tr",
+      "phone": "(370)418-8860",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/eozkaynak"
+    },
+    {
+      "professor_name": "Emre KARATAŞ",
+      "email": "emrekaratas@karabuk.edu.tr",
+      "phone": "(370)418-8635",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/emrekaratas"
+    },
+    {
+      "professor_name": "Emre SÖYLEMEZ",
+      "email": "emresoylemez@karabuk.edu.tr",
+      "phone": "(370)418-8512",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/emresoylemez"
+    },
+    {
+      "professor_name": "Emre UYSAL",
+      "email": "emreuysal@karabuk.edu.tr",
+      "phone": "(370)418-7565",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/emreuysal"
+    },
+    {
+      "professor_name": "Emrullah DEMİRAL",
+      "email": "emrullahdemiral@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/emrullahdemiral"
+    },
+    {
+      "professor_name": "Emrullah SONUÇ",
+      "email": "esonuc@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/esonuc"
+    },
+    {
+      "professor_name": "Enes KILINÇ",
+      "email": "eneskilinc@karabuk.edu.tr",
+      "phone": "(370)418-7017",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/eneskilinc"
+    },
+    {
+      "professor_name": "Engin GEDİK",
+      "email": "egedik@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/egedik"
+    },
+    {
+      "professor_name": "Engin YILDIRIM",
+      "email": "enginyildirim@karabuk.edu.tr",
+      "phone": "(370)418-7373",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/enginyildirim"
+    },
+    {
+      "professor_name": "Engin ÇEVİK",
+      "email": "engincevik@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/engincevik"
+    },
+    {
+      "professor_name": "Ensar KÖKTAŞ",
+      "email": "ensarkoktas@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ensarkoktas"
+    },
+    {
+      "professor_name": "Erdem ÇETİN",
+      "email": "erdemcetin@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/erdemcetin"
+    },
+    {
+      "professor_name": "Erdoğan ÖZTÜRK",
+      "email": "erdoganozturk@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/erdoganozturk"
+    },
+    {
+      "professor_name": "Erhan KAYABAŞI",
+      "email": "erhankayabasi@karabuk.edu.tr",
+      "phone": "(370)418-7444",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/erhankayabasi"
+    },
+    {
+      "professor_name": "Erkan DOĞAN",
+      "email": "erkandogan@karabuk.edu.tr",
+      "phone": "(370)415-8000",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/erkandogan"
+    },
+    {
+      "professor_name": "Erkan KARACAN",
+      "email": "erkankaracan@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/erkankaracan"
+    },
+    {
+      "professor_name": "Erkan KOÇ",
+      "email": "ekoc@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ekoc"
+    },
+    {
+      "professor_name": "Erkan Sami KÖKTEN",
+      "email": "erkansamikokten@karabuk.edu.tr",
+      "phone": "(370)418-7321",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/erkansamikokten"
+    },
+    {
+      "professor_name": "Erkay NACAR",
+      "email": "erkaynacar@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/erkaynacar"
+    },
+    {
+      "professor_name": "Ersagun Kürşat YAYLACI",
+      "email": "ekyaylaci@karabuk.edu.tr",
+      "phone": "(370)418-7223",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ekyaylaci"
+    },
+    {
+      "professor_name": "Ersin MÜEZZİNOĞLU",
+      "email": "ersinmuezzinoglu@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ersinmuezzinoglu"
+    },
+    {
+      "professor_name": "Ertuğrul ESMERAY",
+      "email": "eesmeray@karabuk.edu.tr",
+      "phone": "(370)444-0478",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/eesmeray"
+    },
+    {
+      "professor_name": "Esad Kamil TOSUN",
+      "email": "esadtosun@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/esadtosun"
+    },
+    {
+      "professor_name": "Esat ŞAR",
+      "email": "esatsar@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/esatsar"
+    },
+    {
+      "professor_name": "Esin ERGÜN",
+      "email": "esinergun@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/esinergun"
+    },
+    {
+      "professor_name": "Esma Nur MADEN",
+      "email": "esmanurmaden@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/esmanurmaden"
+    },
+    {
+      "professor_name": "Evrim ÇAĞLAYAN",
+      "email": "ecaglayan@karabuk.edu.tr",
+      "phone": "(370)418-9668",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ecaglayan"
+    },
+    {
+      "professor_name": "Eylem SEVİNÇ",
+      "email": "eylemsevinc@karabuk.edu.tr",
+      "phone": "(370)412-2447",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/eylemsevinc"
+    },
+    {
+      "professor_name": "Eyüp ALTINÖZ",
+      "email": "eyupaltinoz@karabuk.edu.tr",
+      "phone": "(370)418-9309",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/eyupaltinoz"
+    },
+    {
+      "professor_name": "Eyüp ERTAN",
+      "email": "eyupertan@karabuk.edu.tr",
+      "phone": "(370)418-6700",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/eyupertan"
+    },
+    {
+      "professor_name": "Fahrettin Şamil UYSAL",
+      "email": "samiluysal@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/samiluysal"
+    },
+    {
+      "professor_name": "Fahri DAĞI",
+      "email": "fahridagi@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/fahridagi"
+    },
+    {
+      "professor_name": "Faruk AŞLAKCI",
+      "email": "farukaslakci@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/farukaslakci"
+    },
+    {
+      "professor_name": "Fatih BAYRAM",
+      "email": "fatihbayram@karabuk.edu.tr",
+      "phone": "(370)418-8690",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/fatihbayram"
+    },
+    {
+      "professor_name": "Fatih GÖKTEPE",
+      "email": "fatihgoktepe@karabuk.edu.tr",
+      "phone": "(370)418-7085",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/fatihgoktepe"
+    },
+    {
+      "professor_name": "Fatih GÜÇLÜ",
+      "email": "fatihguclu@karabuk.edu.tr",
+      "phone": "(370)418-6311",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/fatihguclu"
+    },
+    {
+      "professor_name": "Fatih HAYAT",
+      "email": "fhayat@karabuk.edu.tr",
+      "phone": "(370)418-7037Dahili4187037",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/fhayat"
+    },
+    {
+      "professor_name": "Fatih Harun TURHAN",
+      "email": "fharunturhan@karabuk.edu.tr",
+      "phone": "(370)418-7581",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/fharunturhan"
+    },
+    {
+      "professor_name": "Fatih Huzeyfe ÖZTÜRK",
+      "email": "fhozturk@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/fhozturk"
+    },
+    {
+      "professor_name": "Fatih KARATAŞ",
+      "email": "fatihkaratas@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/fatihkaratas"
+    },
+    {
+      "professor_name": "Fatih KIRIŞIK",
+      "email": "fatihkirisik@karabuk.edu.tr",
+      "phone": "(370)418-7879",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/fatihkirisik"
+    },
+    {
+      "professor_name": "Fatih Mehmet PARLAR",
+      "email": "fatihparlar@karabuk.edu.tr",
+      "phone": "(370)418-7566Dahili7566",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/fatihparlar"
+    },
+    {
+      "professor_name": "Fatih PEHLİVAN",
+      "email": "fatihpehlivan@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/fatihpehlivan"
+    },
+    {
+      "professor_name": "Fatih SAKA",
+      "email": "sakafatih@karabuk.edu.tr",
+      "phone": "(370)418-7473",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/sakafatih"
+    },
+    {
+      "professor_name": "Fatih TURAY",
+      "email": "fatihturay@karabuk.edu.tr",
+      "phone": "(370)418-6730",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/fatihturay"
+    },
+    {
+      "professor_name": "Fatih TÜRKMEN",
+      "email": "fatihturkmen@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/fatihturkmen"
+    },
+    {
+      "professor_name": "Fatih İNCİ",
+      "email": "fatihinci@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/fatihinci"
+    },
+    {
+      "professor_name": "Fatma Kübra ŞAHİN",
+      "email": "fatmasahin@karabuk.edu.tr",
+      "phone": "(312)369-5470",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/fatmasahin"
+    },
+    {
+      "professor_name": "Fatma MEYDANERİ TEZEL",
+      "email": "fatmameydaneri@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/fatmameydaneri"
+    },
+    {
+      "professor_name": "Fatma Sena YAMAN",
+      "email": "fatmasenayaman@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/fatmasenayaman"
+    },
+    {
+      "professor_name": "Fehmi ÇİÇEK",
+      "email": "fehmicicek@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/fehmicicek"
+    },
+    {
+      "professor_name": "Fereidoon BIDOLLAHKHANY",
+      "email": "fbidollahkhany@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/fbidollahkhany"
+    },
+    {
+      "professor_name": "Ferhat ATASOY",
+      "email": "ferhatatasoy@karabuk.edu.tr",
+      "phone": "(370)418-7275",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/ferhatatasoy"
+    },
+    {
+      "professor_name": "Ferhat BOZDUMAN",
+      "email": "ferhatbozduman@karabuk.edu.tr",
+      "phone": "(370)418-8203",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ferhatbozduman"
+    },
+    {
+      "professor_name": "Feyza AKSAKAL",
+      "email": "feyzaaksakal@karabuk.edu.tr",
+      "phone": "(370)418-6757",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/feyzaaksakal"
+    },
+    {
+      "professor_name": "Feyza BAŞAK",
+      "email": "feyzabasak@karabuk.edu.tr",
+      "phone": "(370)418-8888",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/feyzabasak"
+    },
+    {
+      "professor_name": "Feyza YALMAN ÇETİNKAYA",
+      "email": "feyzayalman@karabuk.edu.tr",
+      "phone": "(370)418-9095",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/feyzayalman"
+    },
+    {
+      "professor_name": "Feyzullah Esad ŞEKKELİ",
+      "email": "esadsekkeli@karabuk.edu.tr",
+      "phone": "(370)418-6310",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/esadsekkeli"
+    },
+    {
+      "professor_name": "Figen ARSLAN BİÇER",
+      "email": "farslan@karabuk.edu.tr",
+      "phone": "(370)418-9197",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/farslan"
+    },
+    {
+      "professor_name": "Fuat FİDAN",
+      "email": "ffidan@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ffidan"
+    },
+    {
+      "professor_name": "Furkan GÖKTAŞ",
+      "email": "furkangoktas@karabuk.edu.tr",
+      "phone": "(370)418-6431",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/furkangoktas"
+    },
+    {
+      "professor_name": "Furkan SABAZ",
+      "email": "furkansabaz@karabuk.edu.tr",
+      "phone": "(111)111-1111",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/furkansabaz"
+    },
+    {
+      "professor_name": "Furkan YILMAZ",
+      "email": "furkanyilmaz@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/furkanyilmaz"
+    },
+    {
+      "professor_name": "Gizem Nur SAĞLIK TUĞRUL",
+      "email": "gizemsaglik@karabuk.edu.tr",
+      "phone": "(370)418-6505",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/gizemsaglik"
+    },
+    {
+      "professor_name": "Gökhan GÖKOĞLU",
+      "email": "ggokoglu@karabuk.edu.tr",
+      "phone": "(370)418-7455",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ggokoglu"
+    },
+    {
+      "professor_name": "Gökhan KURAN",
+      "email": "gokhankuran@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/gokhankuran"
+    },
+    {
+      "professor_name": "Gökhan Oruç ÖNALAN",
+      "email": "gokhanoruconalan@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/gokhanoruconalan"
+    },
+    {
+      "professor_name": "Gökhan SUR",
+      "email": "gokhansur@karabuk.edu.tr",
+      "phone": "(370)418-7365",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/gokhansur"
+    },
+    {
+      "professor_name": "Gözde ZENGİN",
+      "email": "gozdecakir@karabuk.edu.tr",
+      "phone": "(370)418-8564",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/gozdecakir"
+    },
+    {
+      "professor_name": "Gül Nihal YEŞİLDAL",
+      "email": "nihalyesildal@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/nihalyesildal"
+    },
+    {
+      "professor_name": "Gülay BULUT",
+      "email": "gulaybulut@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/gulaybulut"
+    },
+    {
+      "professor_name": "Gülay GÜNAY",
+      "email": "ggunay@karabuk.edu.tr",
+      "phone": "(370)418-6684",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ggunay"
+    },
+    {
+      "professor_name": "Gülcan ERTAN HACISÜLEYMANOĞLU",
+      "email": "gulcanhso@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/gulcanhso"
+    },
+    {
+      "professor_name": "Gülcan KAR ŞEN",
+      "email": "gulcankar@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/gulcankar"
+    },
+    {
+      "professor_name": "Güldane ATEŞOĞLU",
+      "email": "guldaneertugrul@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/guldaneertugrul"
+    },
+    {
+      "professor_name": "Gülmisal AKKALE ÇELEBİ",
+      "email": "ruveydacelebi@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ruveydacelebi"
+    },
+    {
+      "professor_name": "Gülşah HÜR",
+      "email": "gulsahhur@karabuk.edu.tr",
+      "phone": "(370)418-8718",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/gulsahhur"
+    },
+    {
+      "professor_name": "Gürşah GÜRÜF",
+      "email": "gursahguruf@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/gursahguruf"
+    },
+    {
+      "professor_name": "H. Bayram SOY",
+      "email": "bayramsoy@karabuk.edu.tr",
+      "phone": "(370)418-6554",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/bayramsoy"
+    },
+    {
+      "professor_name": "Habibe TECİMER",
+      "email": "habibeuslu@karabuk.edu.tr",
+      "phone": "(370)418-7050",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/habibeuslu"
+    },
+    {
+      "professor_name": "Habibe İNCİ",
+      "email": "habibeinci@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/habibeinci"
+    },
+    {
+      "professor_name": "Hacer GERGİN",
+      "email": "hacergergin@karabuk.edu.tr",
+      "phone": "(370)418-6734",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/hacergergin"
+    },
+    {
+      "professor_name": "Hacer Hande ERGİN ÇAĞATAY",
+      "email": "handecagatay@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/ozgecmis/handecagatay"
+    },
+    {
+      "professor_name": "Hacı Mehmet KAYILI",
+      "email": "h.mehmetkayili@karabuk.edu.tr",
+      "phone": "(370)418-7039",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/h.mehmetkayili"
+    },
+    {
+      "professor_name": "Hakan CENGİZ",
+      "email": "hakancengiz@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/hakancengiz"
+    },
+    {
+      "professor_name": "Hakan KUTUCU",
+      "email": "hakankutucu@karabuk.edu.tr",
+      "phone": "(370)418-7272",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/hakankutucu"
+    },
+    {
+      "professor_name": "Hakan TAHTACI",
+      "email": "hakantahtaci@karabuk.edu.tr",
+      "phone": "(370)418-7284",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/hakantahtaci"
+    },
+    {
+      "professor_name": "Hakan VARGÜN",
+      "email": "hakanvargun@karabuk.edu.tr",
+      "phone": "(370)418-6377",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/hakanvargun"
+    },
+    {
+      "professor_name": "Hakim AZİZ",
+      "email": "hakimaziz@karabuk.edu.tr",
+      "phone": "(370)418-6430",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/hakimaziz"
+    },
+    {
+      "professor_name": "Halil DEMİR",
+      "email": "hdemir@karabuk.edu.tr",
+      "phone": "(370)418-9331",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/hdemir"
+    },
+    {
+      "professor_name": "Halil İbrahim YUMRUTAŞ",
+      "email": "iyumrutas@karabuk.edu.tr",
+      "phone": "(370)418-7038",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/iyumrutas"
+    },
+    {
+      "professor_name": "Halil İbrahim ŞAHİN",
+      "email": "halilis@karabuk.edu.tr",
+      "phone": "(370)418-7041",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/halilis"
+    },
+    {
+      "professor_name": "Halim GÜL",
+      "email": "halimgul@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/halimgul"
+    },
+    {
+      "professor_name": "Halim KALE",
+      "email": "halimkale@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/halimkale"
+    },
+    {
+      "professor_name": "Halime GÖKTAŞ KULUALP",
+      "email": "halimegoktas@karabuk.edu.tr",
+      "phone": "(370)418-8619",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/halimegoktas"
+    },
+    {
+      "professor_name": "Hamit ÇAVUŞ",
+      "email": "hamitcavus@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/hamitcavus"
+    },
+    {
+      "professor_name": "Hamiyet ŞAHİN KOL",
+      "email": "hsahinkol@karabuk.edu.tr",
+      "phone": "(370)418-7068",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/hsahinkol"
+    },
+    {
+      "professor_name": "Hamza ŞİMŞİR",
+      "email": "hamzasimsir@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/hamzasimsir"
+    },
+    {
+      "professor_name": "Hanifi LAÇİN",
+      "email": "hanifilacin@karabuk.edu.tr",
+      "phone": "(370)418-6783",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/hanifilacin"
+    },
+    {
+      "professor_name": "Harun GENÇOSMANOĞLU",
+      "email": "harungencosmanoglu@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/harungencosmanoglu"
+    },
+    {
+      "professor_name": "Harun ÇUĞ",
+      "email": "hcug@karabuk.edu.tr",
+      "phone": "(370)418-7048",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/hcug"
+    },
+    {
+      "professor_name": "Harun ÖZDEMİR",
+      "email": "harunozdemir@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/harunozdemir"
+    },
+    {
+      "professor_name": "Hasan Alp ÖZEL",
+      "email": "alpozel@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/alpozel"
+    },
+    {
+      "professor_name": "Hasan DEMİR",
+      "email": "hasandemir@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/hasandemir"
+    },
+    {
+      "professor_name": "Hasan EKER",
+      "email": "hasaneker@karabuk.edu.tr",
+      "phone": "(370)418-7726",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/hasaneker"
+    },
+    {
+      "professor_name": "Hasan GÖKKAYA",
+      "email": "hgokkaya@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/hgokkaya"
+    },
+    {
+      "professor_name": "Hasan HACISÜLEYMANOĞLU",
+      "email": "hasanhso@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/hasanhso"
+    },
+    {
+      "professor_name": "Hasan KINACI",
+      "email": "hasankinaci@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/hasankinaci"
+    },
+    {
+      "professor_name": "Hasan LÖK",
+      "email": "hasanlok@karabuk.edu.tr",
+      "phone": "(370)418-8618",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/hasanlok"
+    },
+    {
+      "professor_name": "Hasan SOLMAZ",
+      "email": "hsolmaz@karabuk.edu.tr",
+      "phone": "(370)418-9267",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/hsolmaz"
+    },
+    {
+      "professor_name": "Hasan Sami YAYGINGÖL",
+      "email": "hsyaygingol@karabuk.edu.tr",
+      "phone": "(370)418-8564",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/hsyaygingol"
+    },
+    {
+      "professor_name": "Hasan SÖYLEMEZ",
+      "email": "hasansoylemez@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/hasansoylemez"
+    },
+    {
+      "professor_name": "Hasan TEKİN",
+      "email": "hasantekin@karabuk.edu.tr",
+      "phone": "(370)418-6447",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/hasantekin"
+    },
+    {
+      "professor_name": "Hasan TERZİ",
+      "email": "hasanterzi@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/hasanterzi"
+    },
+    {
+      "professor_name": "Hasan UYGURTÜRK",
+      "email": "hasanuygurturk@karabuk.edu.tr",
+      "phone": "(370)418-6376",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/hasanuygurturk"
+    },
+    {
+      "professor_name": "Hasan YILDIRIM",
+      "email": "hasanyildirim@karabuk.edu.tr",
+      "phone": "(370)418-9129",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/hasanyildirim"
+    },
+    {
+      "professor_name": "Hasan YILMAZ",
+      "email": "hasanyilmaz@karabuk.edu.tr",
+      "phone": "(370)418-8564",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/hasanyilmaz"
+    },
+    {
+      "professor_name": "Hatice EVLEN",
+      "email": "hakgul@karabuk.edu.tr",
+      "phone": "(370)418-7373Dahili7373",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/hakgul"
+    },
+    {
+      "professor_name": "Hatice Gülşah KARATAŞ",
+      "email": "haticegulsahkaratas@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/haticegulsahkaratas"
+    },
+    {
+      "professor_name": "Hatice Hilal TOPUZ",
+      "email": "haticetopuz@karabuk.edu.tr",
+      "phone": "(370)418-8551",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/haticetopuz"
+    },
+    {
+      "professor_name": "Hatice Kübra KOÇ TOPCUOĞLU",
+      "email": "h.kubrakoctopcuoglu@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/h.kubrakoctopcuoglu"
+    },
+    {
+      "professor_name": "Hatice Tül Kübra EROL",
+      "email": "hkubrasumbul@karabuk.edu.tr",
+      "phone": "(370)418-6700",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/hkubrasumbul"
+    },
+    {
+      "professor_name": "Hatun KORKUT",
+      "email": "hatunkorkut@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/hatunkorkut"
+    },
+    {
+      "professor_name": "Hayrettin AHLATCI",
+      "email": "hahlatci@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/hahlatci"
+    },
+    {
+      "professor_name": "Hayriye ERTEK EMRE",
+      "email": "hayriyeertek@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/hayriyeertek"
+    },
+    {
+      "professor_name": "Hazar ERTÜRK",
+      "email": "hazarerturk@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/hazarerturk"
+    },
+    {
+      "professor_name": "Hidayet Zahid GÜRBÜZ",
+      "email": "hidayetgurbuz@karabuk.edu.tr",
+      "phone": "(370)418-6310",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/hidayetgurbuz"
+    },
+    {
+      "professor_name": "Hikmet KELEŞ",
+      "email": "hikmetkeles@karabuk.edu.tr",
+      "phone": "(370)418-0000",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/hikmetkeles"
+    },
+    {
+      "professor_name": "Hilal Ezgi TÜRKMEN",
+      "email": "ezgiturkmen@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/ezgiturkmen"
+    },
+    {
+      "professor_name": "Hilal KÖŞKER GÜVEN",
+      "email": "hilalkosker@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/hilalkosker"
+    },
+    {
+      "professor_name": "Hilal SANSAR",
+      "email": "hilalsansar@karabuk.edu.tr",
+      "phone": "(370)418-8640Dahili8640",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/hilalsansar"
+    },
+    {
+      "professor_name": "Hilal UYGURTÜRK",
+      "email": "hilaluygurturk@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/hilaluygurturk"
+    },
+    {
+      "professor_name": "Hilmi AYGÜN",
+      "email": "hilmiaygun@karabuk.edu.tr",
+      "phone": "(370)418-7213",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/hilmiaygun"
+    },
+    {
+      "professor_name": "Huriye İrem KALAYCI KIRLIOĞLU",
+      "email": "iremkalayci@karabuk.edu.tr",
+      "phone": "(370)418-6634",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/iremkalayci"
+    },
+    {
+      "professor_name": "Hülya ADMIŞ",
+      "email": "hulyaadmis@karabuk.edu.tr",
+      "phone": "(370)418-8265",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/hulyaadmis"
+    },
+    {
+      "professor_name": "Hülya AKDEMİR CENGİZ",
+      "email": "hulyacengiz@karabuk.edu.tr",
+      "phone": "(370)418-8613",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/hulyacengiz"
+    },
+    {
+      "professor_name": "Hülya Özçağlar EROĞLU",
+      "email": "hulyaozcaglar@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/hulyaozcaglar"
+    },
+    {
+      "professor_name": "Hüseyin ALTINKAYA",
+      "email": "haltinkaya@karabuk.edu.tr",
+      "phone": "(370)418-7214",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/haltinkaya"
+    },
+    {
+      "professor_name": "Hüseyin Avni KIRMACI",
+      "email": "avnikirmaci@karabuk.edu.tr",
+      "phone": "(370)418-8600",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/avnikirmaci"
+    },
+    {
+      "professor_name": "Hüseyin GÜVEN",
+      "email": "huseyinguven@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/huseyinguven"
+    },
+    {
+      "professor_name": "Hüseyin KARAMELİKLİ",
+      "email": "huseyinkaramelikli@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/huseyinkaramelikli"
+    },
+    {
+      "professor_name": "Hüseyin TECİMER",
+      "email": "huseyintecimer@karabuk.edu.tr",
+      "phone": "(111)111-1111",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/huseyintecimer"
+    },
+    {
+      "professor_name": "Hüseyin Utku DEMİR",
+      "email": "utkudemir@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/utkudemir"
+    },
+    {
+      "professor_name": "Hüseyin YILDIRIM",
+      "email": "huseyinyildirim@karabuk.edu.tr",
+      "phone": "(370)418-6900",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/huseyinyildirim"
+    },
+    {
+      "professor_name": "Hüseyin YÖRÜR",
+      "email": "huseyinyorur@karabuk.edu.tr",
+      "phone": "(370)418-7580",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/huseyinyorur"
+    },
+    {
+      "professor_name": "Hüseyin ÖZPINAR",
+      "email": "huseyinozpinar@karabuk.edu.tr",
+      "phone": "(370)418-8000",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/huseyinozpinar"
+    },
+    {
+      "professor_name": "Iman ELAWADY",
+      "email": "imanelawdy@karabuk.edu.tr",
+      "phone": "(370)418-7259",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/imanelawdy"
+    },
+    {
+      "professor_name": "KHALED DERSHAWİ",
+      "email": "khaleddershwi@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/khaleddershwi"
+    },
+    {
+      "professor_name": "Kadriye KARADENİZ",
+      "email": "kadriyekaradeniz@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/kadriyekaradeniz"
+    },
+    {
+      "professor_name": "Kadriye ÖZ",
+      "email": "kadriyeoz@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/kadriyeoz"
+    },
+    {
+      "professor_name": "Kamil SARPKAYA",
+      "email": "kamilsarpkaya@karabuk.edu.tr",
+      "phone": "(370)418-7637",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/kamilsarpkaya"
+    },
+    {
+      "professor_name": "Kamuran KARAHAMZA",
+      "email": "kkarahamza@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/kkarahamza"
+    },
+    {
+      "professor_name": "Kasım ÖZACAR",
+      "email": "kasimozacar@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/kasimozacar"
+    },
+    {
+      "professor_name": "Kemal AVCI",
+      "email": "kemalavci@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/kemalavci"
+    },
+    {
+      "professor_name": "Kemel FETTUH",
+      "email": "fkamal@karabuk.edu.tr",
+      "phone": "(370)418-6748",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/fkamal"
+    },
+    {
+      "professor_name": "Kenan IŞIK",
+      "email": "kenanisik@karabuk.edu.tr",
+      "phone": "(370)418-7452",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/kenanisik"
+    },
+    {
+      "professor_name": "Kenan KART",
+      "email": "kenankart@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/kenankart"
+    },
+    {
+      "professor_name": "Kenan KOŞAR",
+      "email": "kenankosar@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/kenankosar"
+    },
+    {
+      "professor_name": "Kerim Gökhan AKTAŞ",
+      "email": "kerimgokhanaktas@karabuk.edu.tr",
+      "phone": "(370)418-7111",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/kerimgokhanaktas"
+    },
+    {
+      "professor_name": "Khaled M.N. CHAHROUR",
+      "email": "khaledchahrour@karabuk.edu.tr",
+      "phone": "(370)418-7050",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/khaledchahrour"
+    },
+    {
+      "professor_name": "Khangardash ASGAROV",
+      "email": "hangardasaskerov@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/hangardasaskerov"
+    },
+    {
+      "professor_name": "Kubilay TEKİN",
+      "email": "ktekin@karabuk.edu.tr",
+      "phone": "(370)418-7044",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ktekin"
+    },
+    {
+      "professor_name": "Kübra Nur KILIÇ",
+      "email": "kubranurkilic@karabuk.edu.tr",
+      "phone": "(370)418-9085",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/kubranurkilic"
+    },
+    {
+      "professor_name": "Kürşat Mustafa KARAOĞLAN",
+      "email": "kkaraoglan@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/kkaraoglan"
+    },
+    {
+      "professor_name": "Latif PINAR",
+      "email": "latifpinar@karabuk.edu.tr",
+      "phone": "(370)418-6635",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/latifpinar"
+    },
+    {
+      "professor_name": "Lecturer ALİ KUBAT",
+      "email": "alikubat@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/alikubat"
+    },
+    {
+      "professor_name": "Lecturer Ahmet TOPBAŞ",
+      "email": "ahmettopbas@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ahmettopbas"
+    },
+    {
+      "professor_name": "Lecturer Akile BAŞAR",
+      "email": "abasar@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/abasar"
+    },
+    {
+      "professor_name": "Lecturer Aslı ÖZTÜRK",
+      "email": "asliozturk@karabuk.edu.tr",
+      "phone": "(370)712-4981",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/asliozturk"
+    },
+    {
+      "professor_name": "Lecturer Ayça GÜLÜNAY",
+      "email": "aycaaktan@karabuk.edu.tr",
+      "phone": "(370)444-0478",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/aycaaktan"
+    },
+    {
+      "professor_name": "Lecturer Ayşe ORDU",
+      "email": "ayseakdas@karabuk.edu.tr",
+      "phone": "(370)418-9549",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ayseakdas"
+    },
+    {
+      "professor_name": "Lecturer Ayşe TURAN",
+      "email": "ayseturkmen@karabuk.edu.tr",
+      "phone": "(370)418-1096",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ayseturkmen"
+    },
+    {
+      "professor_name": "Lecturer Büşra ŞANLI AKÇİN",
+      "email": "busrasanli@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/busrasanli"
+    },
+    {
+      "professor_name": "Lecturer Duygu YAZICI",
+      "email": "duyguyazici@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/duyguyazici"
+    },
+    {
+      "professor_name": "Lecturer Enes TAŞDELEN",
+      "email": "enestasdelen@karabuk.edu.tr",
+      "phone": "(370)418-9500",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/enestasdelen"
+    },
+    {
+      "professor_name": "Lecturer Erkan UZAK",
+      "email": "erkanuzak@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/erkanuzak"
+    },
+    {
+      "professor_name": "Lecturer Esin UYSAL",
+      "email": "esinuysal@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/esinuysal"
+    },
+    {
+      "professor_name": "Lecturer Esra ŞAFAK ÇOKPARTAL",
+      "email": "esracokpartal@karabuk.edu.tr",
+      "phone": "(370)418-9048",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/esracokpartal"
+    },
+    {
+      "professor_name": "Lecturer Fatma YILDIRIM",
+      "email": "fatmayildirim@karabuk.edu.tr",
+      "phone": "(370)418-9545",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/fatmayildirim"
+    },
+    {
+      "professor_name": "Lecturer Fatma Zehra KÖK",
+      "email": "fatmazehrakok@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/fatmazehrakok"
+    },
+    {
+      "professor_name": "Lecturer Hasan KANIŞ",
+      "email": "hasankanis@karabuk.edu.tr",
+      "phone": "(370)418-9546",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/hasankanis"
+    },
+    {
+      "professor_name": "Lecturer Hüseyin ATASEVEN",
+      "email": "huseyinataseven@karabuk.edu.tr",
+      "phone": "(370)418-9506",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/huseyinataseven"
+    },
+    {
+      "professor_name": "Lecturer Kenan SAPLIOĞLU",
+      "email": "kenansaplioglu@karabuk.edu.tr",
+      "phone": "(370)418-9048",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/kenansaplioglu"
+    },
+    {
+      "professor_name": "Lecturer Kerim TANIŞ",
+      "email": "kerimtanis@karabuk.edu.tr",
+      "phone": "(370)418-8174",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/kerimtanis"
+    },
+    {
+      "professor_name": "Lecturer Kübra YAVUZ SEL",
+      "email": "kubrayavuz@karabuk.edu.tr",
+      "phone": "(370)418-9033",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/kubrayavuz"
+    },
+    {
+      "professor_name": "Lecturer Lokman ŞEHİTOĞLU",
+      "email": "lokmansehitoglu@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/lokmansehitoglu"
+    },
+    {
+      "professor_name": "Lecturer Meryem ÇELİK",
+      "email": "meryemcelik@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/meryemcelik"
+    },
+    {
+      "professor_name": "Lecturer Nazan CANBULAT",
+      "email": "nazancanbulat@karabuk.edu.tr",
+      "phone": "(370)418-9088",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/nazancanbulat"
+    },
+    {
+      "professor_name": "Lecturer Okan CANBULAT",
+      "email": "okancanbulat@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/okancanbulat"
+    },
+    {
+      "professor_name": "Lecturer Pelin ŞIK",
+      "email": "pelinangin@karabuk.edu.tr",
+      "phone": "(370)418-9541",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/pelinangin"
+    },
+    {
+      "professor_name": "Lecturer Sadık Selman ÜNER",
+      "email": "selmanuner@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/selmanuner"
+    },
+    {
+      "professor_name": "Lecturer Sami AKGÖL",
+      "email": "samiakgol@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/samiakgol"
+    },
+    {
+      "professor_name": "Lecturer Saycan Bora ERDOĞAN",
+      "email": "saycanerdogan@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/saycanerdogan"
+    },
+    {
+      "professor_name": "Lecturer Sema ÇETİN",
+      "email": "semausta@karabuk.edu.tr",
+      "phone": "(370)418-9134",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/semausta"
+    },
+    {
+      "professor_name": "Lecturer Tuğba AKBAŞ",
+      "email": "tugba.avci@karabuk.edu.tr",
+      "phone": "(370)418-9048",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/tugba.avci"
+    },
+    {
+      "professor_name": "Lecturer Tuğba YILDIRIM KARAKURLUK",
+      "email": "y.tugba@karabuk.edu.tr",
+      "phone": "(370)418-9502",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/y.tugba"
+    },
+    {
+      "professor_name": "Lecturer Tuğba ÖZDEMİR",
+      "email": "tugbaozdemir@karabuk.edu.tr",
+      "phone": "(370)418-9033",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/tugbaozdemir"
+    },
+    {
+      "professor_name": "Lecturer Uğur TURAN",
+      "email": "ugurturan@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ugurturan"
+    },
+    {
+      "professor_name": "Lecturer Volkan AYDIN",
+      "email": "volkanaydin@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/volkanaydin"
+    },
+    {
+      "professor_name": "Lecturer Zeynep Gözde GÜVEN LÜLECİ",
+      "email": "gozdeguven@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/gozdeguven"
+    },
+    {
+      "professor_name": "Lecturer Özgür BİÇER",
+      "email": "ozgurbicer@karabuk.edu.tr",
+      "phone": "(370)418-9031",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ozgurbicer"
+    },
+    {
+      "professor_name": "Lecturer İlyas ÇETİN",
+      "email": "ilyascetin@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ilyascetin"
+    },
+    {
+      "professor_name": "Lecturer Şakir AŞÇI",
+      "email": "sakirasci@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/sakirasci"
+    },
+    {
+      "professor_name": "Leyla ZORLU",
+      "email": "leylazorlu@karabuk.edu.tr",
+      "phone": "(370)418-9612Dahili9612",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/leylazorlu"
+    },
+    {
+      "professor_name": "Lokman KUZU",
+      "email": "lokmankuzu@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/lokmankuzu"
+    },
+    {
+      "professor_name": "M. Kamil TURAN",
+      "email": "kamilturan@karabuk.edu.tr",
+      "phone": "(370)444-9447",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/kamilturan"
+    },
+    {
+      "professor_name": "MUHAMMED SIDDIK",
+      "email": "muhammedsiddik@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/muhammedsiddik"
+    },
+    {
+      "professor_name": "Maha Ahmed Abdulla ALBAYATI",
+      "email": "mahaalbayati@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/mahaalbayati"
+    },
+    {
+      "professor_name": "Mahfuz PEKGÖZ",
+      "email": "mahfuzpekgoz@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mahfuzpekgoz"
+    },
+    {
+      "professor_name": "Mahmut Esat UZUN",
+      "email": "mahmutuzun@karabuk.edu.tr",
+      "phone": "(370)418-7504",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mahmutuzun"
+    },
+    {
+      "professor_name": "Mahmut Esat ÖZCAN",
+      "email": "mahmutozcan@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mahmutozcan"
+    },
+    {
+      "professor_name": "Mahmut Sami ÇÖLLÜOĞLU",
+      "email": "mscolluoglu@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mscolluoglu"
+    },
+    {
+      "professor_name": "Mahmut Zahid ŞENER",
+      "email": "mahmutsener@karabuk.edu.tr",
+      "phone": "(370)418-8650",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mahmutsener"
+    },
+    {
+      "professor_name": "Mehmet Akif ERDEN",
+      "email": "makiferden@karabuk.edu.tr",
+      "phone": "(370)418-4196",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/makiferden"
+    },
+    {
+      "professor_name": "Mehmet Arif TÜRKDOĞAN",
+      "email": "mehmetaturkdogan@karabuk.edu.tr",
+      "phone": "(370)418-6507",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mehmetaturkdogan"
+    },
+    {
+      "professor_name": "Mehmet BAKIRCI",
+      "email": "mehmetbakirci@karabuk.edu.tr",
+      "phone": "(370)418-6200Dahili6200",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mehmetbakirci"
+    },
+    {
+      "professor_name": "Mehmet COŞKUN",
+      "email": "mehmetcoskun@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mehmetcoskun"
+    },
+    {
+      "professor_name": "Mehmet DAĞ",
+      "email": "mehmetdag@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mehmetdag"
+    },
+    {
+      "professor_name": "Mehmet DEMİR",
+      "email": "mehmetdemir@karabuk.edu.tr",
+      "phone": "(370)418-9362",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mehmetdemir"
+    },
+    {
+      "professor_name": "Mehmet Emin AKAY",
+      "email": "eminakay@karabuk.edu.tr",
+      "phone": "(370)418-7355",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/eminakay"
+    },
+    {
+      "professor_name": "Mehmet Emin BOZKURT",
+      "email": "eminbozkurt@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/eminbozkurt"
+    },
+    {
+      "professor_name": "Mehmet Fatih ÖZLÜK",
+      "email": "mfatihozluk@karabuk.edu.tr",
+      "phone": "(370)712-0090",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mfatihozluk"
+    },
+    {
+      "professor_name": "Mehmet Fethi ERTENLİ",
+      "email": "m.fethiertenli@karabuk.edu.tr",
+      "phone": "(370)418-7030",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/m.fethiertenli"
+    },
+    {
+      "professor_name": "Mehmet GÖKERİK",
+      "email": "mehmetgokerik@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mehmetgokerik"
+    },
+    {
+      "professor_name": "Mehmet Haşim KISA",
+      "email": "mhasimkisa@karabuk.edu.tr",
+      "phone": "(370)418-7023",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mhasimkisa"
+    },
+    {
+      "professor_name": "Mehmet KARA",
+      "email": "mehmetkara@karabuk.edu.tr",
+      "phone": "(370)418-9358",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mehmetkara"
+    },
+    {
+      "professor_name": "Mehmet KIRLIOĞLU",
+      "email": "mehmetkirlioglu@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mehmetkirlioglu"
+    },
+    {
+      "professor_name": "Mehmet Kazım YETİK",
+      "email": "kazimyetik@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/kazimyetik"
+    },
+    {
+      "professor_name": "Mehmet Kuddusi AKALIN",
+      "email": "mehmetakalin@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mehmetakalin"
+    },
+    {
+      "professor_name": "Mehmet MUTLU",
+      "email": "mehmetmutlu@karabuk.edu.tr",
+      "phone": "(370)418-8542",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mehmetmutlu"
+    },
+    {
+      "professor_name": "Mehmet Melih SUNAY",
+      "email": "melihsunay@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/melihsunay"
+    },
+    {
+      "professor_name": "Mehmet Melih TATLISÖZ",
+      "email": "mehmettatlisoz@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mehmettatlisoz"
+    },
+    {
+      "professor_name": "Mehmet Murat TUNÇBİLEK",
+      "email": "murattuncbilek@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/murattuncbilek"
+    },
+    {
+      "professor_name": "Mehmet Murat ŞAHİN",
+      "email": "murat.sahin@karabuk.edu.tr",
+      "phone": "(370)415-8000",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/murat.sahin"
+    },
+    {
+      "professor_name": "Mehmet SEKİ",
+      "email": "mehmetseki@karabuk.edu.tr",
+      "phone": "(370)418-7539",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mehmetseki"
+    },
+    {
+      "professor_name": "Mehmet TANKÜL",
+      "email": "mehmettankul@karabuk.edu.tr",
+      "phone": "(370)418-8560",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mehmettankul"
+    },
+    {
+      "professor_name": "Mehmet TAŞLIYOL",
+      "email": "mehmettasliyol@karabuk.edu.tr",
+      "phone": "(370)418-7732",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/mehmettasliyol"
+    },
+    {
+      "professor_name": "Mehmet Tayyip ÖZDEMİR",
+      "email": "tayyipozdemir@karabuk.edu.tr",
+      "phone": "(370)418-9617",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/tayyipozdemir"
+    },
+    {
+      "professor_name": "Mehmet Volkan AKSAY",
+      "email": "volkanaksay@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/volkanaksay"
+    },
+    {
+      "professor_name": "Mehmet Zahid YILDIRIM",
+      "email": "m.zahidyildirim@karabuk.edu.tr",
+      "phone": "(370)418-7183",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/m.zahidyildirim"
+    },
+    {
+      "professor_name": "Mehmet ÇELİK",
+      "email": "mehcelik@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mehcelik"
+    },
+    {
+      "professor_name": "Mehmet ÇOLAK",
+      "email": "mehmetcolak@karabuk.edu.tr",
+      "phone": "(370)418-7651",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mehmetcolak"
+    },
+    {
+      "professor_name": "Mehmet ÖZALP",
+      "email": "mozalp@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mozalp"
+    },
+    {
+      "professor_name": "Mehmet ÖZDEMİR",
+      "email": "mehmetozdemir@karabuk.edu.tr",
+      "phone": "(370)418-9442",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mehmetozdemir"
+    },
+    {
+      "professor_name": "Mehmet ÜNAL",
+      "email": "munal@karabuk.edu.tr",
+      "phone": "(370)433-8210",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/munal"
+    },
+    {
+      "professor_name": "Mehmet İSLAMOĞLU",
+      "email": "mehmetislamoglu@karabuk.edu.tr",
+      "phone": "(370)418-6333",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mehmetislamoglu"
+    },
+    {
+      "professor_name": "Mehmet İzzeddin GÜLER",
+      "email": "izzeddinguler@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/izzeddinguler"
+    },
+    {
+      "professor_name": "Mehmet ŞİMŞİR",
+      "email": "msimsir@karabuk.edu.tr",
+      "phone": "(370)418-7229",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/msimsir"
+    },
+    {
+      "professor_name": "Melek Nur ACAR",
+      "email": "meleknuracar@karabuk.edu.tr",
+      "phone": "(370)418-8518",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/meleknuracar"
+    },
+    {
+      "professor_name": "Melek ŞENTÜRK",
+      "email": "meleksenturk@karabuk.edu.tr",
+      "phone": "(370)418-9647",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/meleksenturk"
+    },
+    {
+      "professor_name": "Melik ÇETİN",
+      "email": "mcetin@karabuk.edu.tr",
+      "phone": "(370)418-4083",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mcetin"
+    },
+    {
+      "professor_name": "Melike Nur AKGÜL",
+      "email": "nurakgul@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/nurakgul"
+    },
+    {
+      "professor_name": "Meltem ECE ÇOKMUTLU",
+      "email": "meltemece@karabuk.edu.tr",
+      "phone": "(370)418-6329",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/meltemece"
+    },
+    {
+      "professor_name": "Meltem KAYA",
+      "email": "meltemkaya@karabuk.edu.tr",
+      "phone": "(378)418-8561",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/meltemkaya"
+    },
+    {
+      "professor_name": "Menşure ŞAHİN",
+      "email": "mensuresahin@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mensuresahin"
+    },
+    {
+      "professor_name": "Meral BATUR",
+      "email": "meralbatur@karabuk.edu.tr",
+      "phone": "(370)418-8671",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/meralbatur"
+    },
+    {
+      "professor_name": "Mert AYDOĞMUŞ",
+      "email": "mertaydogmus@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mertaydogmus"
+    },
+    {
+      "professor_name": "Mert UYSAL",
+      "email": "mertuysal@karabuk.edu.tr",
+      "phone": "(370)418-8504",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mertuysal"
+    },
+    {
+      "professor_name": "Merve AFACAN SATIOĞLU",
+      "email": "merveafacan@karabuk.edu.tr",
+      "phone": "(370)418-9360",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/merveafacan"
+    },
+    {
+      "professor_name": "Merve AKINCI",
+      "email": "merveakinci@karabuk.edu.tr",
+      "phone": "(370)418-7880",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/merveakinci"
+    },
+    {
+      "professor_name": "Merve KANDAZOĞLU",
+      "email": "mervekandazoglu@karabuk.edu.tr",
+      "phone": "(370)418-8241",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mervekandazoglu"
+    },
+    {
+      "professor_name": "Meryem YEŞİL ÇOLAK",
+      "email": "meryemcolak@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/meryemcolak"
+    },
+    {
+      "professor_name": "Mesut YILMAZ",
+      "email": "mesut.yilmaz@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mesut.yilmaz"
+    },
+    {
+      "professor_name": "Metehan YANA",
+      "email": "metehanyana@karabuk.edu.tr",
+      "phone": "(370)418-9084",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/metehanyana"
+    },
+    {
+      "professor_name": "Metin KAYA",
+      "email": "mkaya@karabuk.edu.tr",
+      "phone": "(370)418-6200",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mkaya"
+    },
+    {
+      "professor_name": "Metin ZEYVELİ",
+      "email": "mzeyveli@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mzeyveli"
+    },
+    {
+      "professor_name": "Mevlüde BAŞ KADIOĞLU",
+      "email": "mevludemamiyev@karabuk.edu.tr",
+      "phone": "(370)433-3306",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mevludemamiyev"
+    },
+    {
+      "professor_name": "Muammer DOLMACI",
+      "email": "muammerdolmaci@karabuk.edu.tr",
+      "phone": "(370)418-7371",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/muammerdolmaci"
+    },
+    {
+      "professor_name": "Muhammed ERZURUM",
+      "email": "muhammederzurum@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/muhammederzurum"
+    },
+    {
+      "professor_name": "Muhammed Ekrem ÖZTÜRK",
+      "email": "muhammedekremozturk@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/muhammedekremozturk"
+    },
+    {
+      "professor_name": "Muhammed Emin ARI",
+      "email": "muhammedeminari@karabuk.edu.tr",
+      "phone": "(370)418-7759",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/muhammedeminari"
+    },
+    {
+      "professor_name": "Muhammed Enes SAYIN",
+      "email": "menessayin@karabuk.edu.tr",
+      "phone": "(370)418-6445",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/menessayin"
+    },
+    {
+      "professor_name": "Muhammed Nur KAPLAN",
+      "email": "muhammednurkaplan@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/muhammednurkaplan"
+    },
+    {
+      "professor_name": "Muhammed Salih GÜL",
+      "email": "msalihgul@karabuk.edu.tr",
+      "phone": "(370)418-7333",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/msalihgul"
+    },
+    {
+      "professor_name": "Muhammed TORUN",
+      "email": "muhammedtorun@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/muhammedtorun"
+    },
+    {
+      "professor_name": "Muhammed Zahid KOÇ",
+      "email": "mzkoc@karabuk.edu.tr",
+      "phone": "(370)418-7306",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mzkoc"
+    },
+    {
+      "professor_name": "Muhammed İzzet Berat AKBAŞ",
+      "email": "beratakbas@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/beratakbas"
+    },
+    {
+      "professor_name": "Muhammet ARIKAN",
+      "email": "muhammetarikan@karabuk.edu.tr",
+      "phone": "(370)418-6628",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/muhammetarikan"
+    },
+    {
+      "professor_name": "Muhammet Emre TURAN",
+      "email": "memreturan@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/memreturan"
+    },
+    {
+      "professor_name": "Muhammet KAYFECİ",
+      "email": "mkayfeci@karabuk.edu.tr",
+      "phone": "(370)418-9127",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mkayfeci"
+    },
+    {
+      "professor_name": "Muharrem DÜĞENCİ",
+      "email": "mdugenci@karabuk.edu.tr",
+      "phone": "(370)433-2021",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mdugenci"
+    },
+    {
+      "professor_name": "Muharrem ÜNVER",
+      "email": "muharremunver@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/muharremunver"
+    },
+    {
+      "professor_name": "Mukadder BEKTAŞ",
+      "email": "mukadderbektas@karabuk.edu.tr",
+      "phone": "(370)418-8256",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mukadderbektas"
+    },
+    {
+      "professor_name": "Mukaddes KILIÇ BAYRAKTAR",
+      "email": "mukaddesbayraktar@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mukaddesbayraktar"
+    },
+    {
+      "professor_name": "Murat ALAN",
+      "email": "muratalan@karabuk.edu.tr",
+      "phone": "(370)418-7605Dahili7605",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/muratalan"
+    },
+    {
+      "professor_name": "Murat AYDIN",
+      "email": "murataydin@karabuk.edu.tr",
+      "phone": "(370)444-0478",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/murataydin"
+    },
+    {
+      "professor_name": "Murat BULUT",
+      "email": "muratbulut@karabuk.edu.tr",
+      "phone": "(370)418-8228",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/muratbulut"
+    },
+    {
+      "professor_name": "Murat ERGÜL",
+      "email": "muratergul@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/muratergul"
+    },
+    {
+      "professor_name": "Murat KOYUNCU",
+      "email": "muratkoyuncu@karabuk.edu.tr",
+      "phone": "(370)415-8000",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/muratkoyuncu"
+    },
+    {
+      "professor_name": "Murat YILDIRIM",
+      "email": "muratyildirim@karabuk.edu.tr",
+      "phone": "(370)415-6432",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/muratyildirim"
+    },
+    {
+      "professor_name": "Musa AK",
+      "email": "musaak@karabuk.edu.tr",
+      "phone": "(370)418-0000",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/musaak"
+    },
+    {
+      "professor_name": "Musa GÜNEŞ",
+      "email": "musagunes@karabuk.edu.tr",
+      "phone": "(370)418-9078",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/musagunes"
+    },
+    {
+      "professor_name": "Musa TATAR",
+      "email": "musatatar@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/musatatar"
+    },
+    {
+      "professor_name": "Musa YILDIRIM",
+      "email": "musayildirim@karabuk.edu.tr",
+      "phone": "(370)418-7349",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/musayildirim"
+    },
+    {
+      "professor_name": "Musa ŞAHİN",
+      "email": "musasahin@karabuk.edu.tr",
+      "phone": "(370)222-2222",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/musasahin"
+    },
+    {
+      "professor_name": "Mustafa ADIBATMAZ",
+      "email": "mustafaadibatmaz@karabuk.edu.tr",
+      "phone": "(370)320-3636",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mustafaadibatmaz"
+    },
+    {
+      "professor_name": "Mustafa ANUTGAN",
+      "email": "mustafaanutgan@karabuk.edu.tr",
+      "phone": "(370)418-6066",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mustafaanutgan"
+    },
+    {
+      "professor_name": "Mustafa AYBAR",
+      "email": "mustafaaybar@karabuk.edu.tr",
+      "phone": "(370)418-7537",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mustafaaybar"
+    },
+    {
+      "professor_name": "Mustafa BUĞDAY",
+      "email": "mustafabugday@karabuk.edu.tr",
+      "phone": "(370)444-0478",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mustafabugday"
+    },
+    {
+      "professor_name": "Mustafa Bahattin ÇELİK",
+      "email": "mcelik@karabuk.edu.tr",
+      "phone": "(370)418-7050",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mcelik"
+    },
+    {
+      "professor_name": "Mustafa Barış TERCAN",
+      "email": "mtercan@karabuk.edu.tr",
+      "phone": "(370)418-9289",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mtercan"
+    },
+    {
+      "professor_name": "Mustafa Burak TÜRKÖZ",
+      "email": "mbturkoz@karabuk.edu.tr",
+      "phone": "(370)418-7230",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mbturkoz"
+    },
+    {
+      "professor_name": "Mustafa ERDEMLİ",
+      "email": "mustafaerdemli@karabuk.edu.tr",
+      "phone": "(370)418-6750",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mustafaerdemli"
+    },
+    {
+      "professor_name": "Mustafa Emin AKÇİN",
+      "email": "mustafaakcin@karabuk.edu.tr",
+      "phone": "(370)418-6505",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mustafaakcin"
+    },
+    {
+      "professor_name": "Mustafa Esat GÜNEŞ",
+      "email": "esatgunes@karabuk.edu.tr",
+      "phone": "(370)418-8589",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/esatgunes"
+    },
+    {
+      "professor_name": "Mustafa Feyzi TEMEL",
+      "email": "feyzitemel@karabuk.edu.tr",
+      "phone": "(370)418-9605",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/feyzitemel"
+    },
+    {
+      "professor_name": "Mustafa GÖKDAĞ",
+      "email": "mgokdag@karabuk.edu.tr",
+      "phone": "(370)418-7255",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mgokdag"
+    },
+    {
+      "professor_name": "Mustafa GÖREGEN",
+      "email": "mustafagoregen@karabuk.edu.tr",
+      "phone": "(370)418-6700",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mustafagoregen"
+    },
+    {
+      "professor_name": "Mustafa GÜNAY",
+      "email": "mgunay@karabuk.edu.tr",
+      "phone": "(370)418-7400",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mgunay"
+    },
+    {
+      "professor_name": "Mustafa Haki ERASLAN",
+      "email": "hakieraslan@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/hakieraslan"
+    },
+    {
+      "professor_name": "Mustafa Halid KARAARSLAN",
+      "email": "mustafahk@karabuk.edu.tr",
+      "phone": "(370)418-6691",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mustafahk"
+    },
+    {
+      "professor_name": "Mustafa KAVAK",
+      "email": "mustafakavak@karabuk.edu.tr",
+      "phone": "(370)418-9093Dahili9093",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mustafakavak"
+    },
+    {
+      "professor_name": "Mustafa KOCALAN",
+      "email": "mustafakocalan@karabuk.edu.tr",
+      "phone": "(370)418-8638",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mustafakocalan"
+    },
+    {
+      "professor_name": "Mustafa KÖKSAL",
+      "email": "mustafakoksal@karabuk.edu.tr",
+      "phone": "(370)415-8000",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mustafakoksal"
+    },
+    {
+      "professor_name": "Mustafa MUŞTU",
+      "email": "mustafamustu@karabuk.edu.tr",
+      "phone": "(370)418-7880",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mustafamustu"
+    },
+    {
+      "professor_name": "Mustafa SUNA",
+      "email": "mustafasuna@karabuk.edu.tr",
+      "phone": "(370)418-6752",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mustafasuna"
+    },
+    {
+      "professor_name": "Mustafa TUNÇ",
+      "email": "mustafatunc@karabuk.edu.tr",
+      "phone": "(370)418-8675",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mustafatunc"
+    },
+    {
+      "professor_name": "Mustafa YILDIZ",
+      "email": "mustafayildiz@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mustafayildiz"
+    },
+    {
+      "professor_name": "Mustafa YILMAZ",
+      "email": "mustafayilmaz@karabuk.edu.tr",
+      "phone": "(370)418-9100",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mustafayilmaz"
+    },
+    {
+      "professor_name": "Mustafa İNCE",
+      "email": "mustafaince@karabuk.edu.tr",
+      "phone": "(370)418-8220",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mustafaince"
+    },
+    {
+      "professor_name": "Mutlu TEKİR",
+      "email": "mutlutekir@karabuk.edu.tr",
+      "phone": "(370)418-7430",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mutlutekir"
+    },
+    {
+      "professor_name": "Mutlucan BAYAT",
+      "email": "mutlucanbayat@karabuk.edu.tr",
+      "phone": "(370)418-7303",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mutlucanbayat"
+    },
+    {
+      "professor_name": "Mücahid CAN",
+      "email": "mucahidcan@karabuk.edu.tr",
+      "phone": "(370)418-9611",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mucahidcan"
+    },
+    {
+      "professor_name": "Müge ARIKAN",
+      "email": "mugearikan@karabuk.edu.tr",
+      "phone": "(370)415-2233",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mugearikan"
+    },
+    {
+      "professor_name": "Mükerrem AYAN",
+      "email": "mukerremayan@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/mukerremayan"
+    },
+    {
+      "professor_name": "Müslüm KUZU",
+      "email": "muslumkuzu@karabuk.edu.tr",
+      "phone": "(370)418-9171",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/muslumkuzu"
+    },
+    {
+      "professor_name": "Nagihan SEKİ",
+      "email": "nagihanseki@karabuk.edu.tr",
+      "phone": "(370)418-7585",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/nagihanseki"
+    },
+    {
+      "professor_name": "Naila MİRZEYEVA",
+      "email": "nailamirzayeva@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/nailamirzayeva"
+    },
+    {
+      "professor_name": "Namık BİLİCİ",
+      "email": "namikbilici@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/namikbilici"
+    },
+    {
+      "professor_name": "Narmin AGHAYEVA",
+      "email": "narminaghayeva@karabuk.edu.tr",
+      "phone": "(370)418-8551",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/narminaghayeva"
+    },
+    {
+      "professor_name": "Necati Emre ŞAHİN",
+      "email": "necatisahin@karabuk.edu.tr",
+      "phone": "(370)418-9281",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/necatisahin"
+    },
+    {
+      "professor_name": "Necla ÇAKMAK",
+      "email": "neclac@karabuk.edu.tr",
+      "phone": "(370)418-9189",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/neclac"
+    },
+    {
+      "professor_name": "Necmi Serkan TEZEL",
+      "email": "nstezel@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/nstezel"
+    },
+    {
+      "professor_name": "Nedim TEKİN",
+      "email": "nedimtekin@karabuk.edu.tr",
+      "phone": "(370)418-7516",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/nedimtekin"
+    },
+    {
+      "professor_name": "Nefise DEMİR",
+      "email": "nefisedemir@karabuk.edu.tr",
+      "phone": "(370)415-8011",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/nefisedemir"
+    },
+    {
+      "professor_name": "Nehad T.A. RAMAHA",
+      "email": "nehadramaha@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/nehadramaha"
+    },
+    {
+      "professor_name": "Neilan SOYLU",
+      "email": "neilansoylu@karabuk.edu.tr",
+      "phone": "(370)418-6427",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/neilansoylu"
+    },
+    {
+      "professor_name": "Nergiz SEVİNÇ",
+      "email": "nergizsevinc@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/nergizsevinc"
+    },
+    {
+      "professor_name": "Nesibe Sümeyye KÜTAHYALIOĞLU",
+      "email": "nesibekutahyalioglu@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/nesibekutahyalioglu"
+    },
+    {
+      "professor_name": "Nesibe YILMAZ",
+      "email": "nesibeyilmaz@karabuk.edu.tr",
+      "phone": "(370)418-9202",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/nesibeyilmaz"
+    },
+    {
+      "professor_name": "Neslihan AKER",
+      "email": "neslihanaker@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/neslihanaker"
+    },
+    {
+      "professor_name": "Neslihan AKÇAY",
+      "email": "neslihanozcan@karabuk.edu.tr",
+      "phone": "(370)418-7583",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/neslihanozcan"
+    },
+    {
+      "professor_name": "Neslihan EKŞİ",
+      "email": "neslihaneksi@karabuk.edu.tr",
+      "phone": "(370)415-8000",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/neslihaneksi"
+    },
+    {
+      "professor_name": "Nesrin ARSLAN",
+      "email": "nesrinarslan@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/nesrinarslan"
+    },
+    {
+      "professor_name": "Nesrin AYDIN ATASOY",
+      "email": "nesrinaydin@karabuk.edu.tr",
+      "phone": "(370)418-7282",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/nesrinaydin"
+    },
+    {
+      "professor_name": "Nevin ONAN",
+      "email": "nevinonan@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/nevinonan"
+    },
+    {
+      "professor_name": "Neşe YILDIZ",
+      "email": "neseyildiz@karabuk.edu.tr",
+      "phone": "(370)418-6434",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/neseyildiz"
+    },
+    {
+      "professor_name": "Nihat YILMAZ",
+      "email": "nihatyilmaz@karabuk.edu.tr",
+      "phone": "(370)000-0000",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/nihatyilmaz"
+    },
+    {
+      "professor_name": "Nisa Nur DÖNMEZ",
+      "email": "nisadonmez@karabuk.edu.tr",
+      "phone": "(370)418-9130",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/nisadonmez"
+    },
+    {
+      "professor_name": "Nizamettin KAHRAMAN",
+      "email": "nkahraman@karabuk.edu.tr",
+      "phone": "(370)418-9328",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/nkahraman"
+    },
+    {
+      "professor_name": "Nuray DORUKBAŞI",
+      "email": "nuraydorukbasi@karabuk.edu.tr",
+      "phone": "(370)418-8510",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/nuraydorukbasi"
+    },
+    {
+      "professor_name": "Nurcan CONTARLI",
+      "email": "nurcancontarli@karabuk.edu.tr",
+      "phone": "(370)418-9160",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/nurcancontarli"
+    },
+    {
+      "professor_name": "Nurettin AYAZ",
+      "email": "nurettinayaz@karabuk.edu.tr",
+      "phone": "(370)418-8600",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/nurettinayaz"
+    },
+    {
+      "professor_name": "Nurettin ELTUĞRAL",
+      "email": "nurettineltugral@karabuk.edu.tr",
+      "phone": "(370)418-7028",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/nurettineltugral"
+    },
+    {
+      "professor_name": "Nurhan ÇEVİK ELEN",
+      "email": "nurhancevik@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/nurhancevik"
+    },
+    {
+      "professor_name": "Nurhayat ÖZKAN SEVENCAN",
+      "email": "nurhayatozkan@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/nurhayatozkan"
+    },
+    {
+      "professor_name": "Nuriye KARAKAYA",
+      "email": "nuriyekarakaya@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/nuriyekarakaya"
+    },
+    {
+      "professor_name": "Nursel AYDOĞMUŞ",
+      "email": "nurselaydogmus@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/nurselaydogmus"
+    },
+    {
+      "professor_name": "Okan BAĞDATLIOĞLU",
+      "email": "okanbagdatlioglu@karabuk.edu.tr",
+      "phone": "(370)418-6487",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/okanbagdatlioglu"
+    },
+    {
+      "professor_name": "Okan ÜNAL",
+      "email": "okanunal@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/okanunal"
+    },
+    {
+      "professor_name": "Omar AL ALI",
+      "email": "omeralali@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/omeralali"
+    },
+    {
+      "professor_name": "Orhan ÖNALAN",
+      "email": "orhanonalan@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/orhanonalan"
+    },
+    {
+      "professor_name": "Osman ARIKAN",
+      "email": "osmanarikan@karabuk.edu.tr",
+      "phone": "(370)415-8000",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/osmanarikan"
+    },
+    {
+      "professor_name": "Osman Haktan UYGUN",
+      "email": "osmanhaktanuygun@karabuk.edu.tr",
+      "phone": "(370)418-7733",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/osmanhaktanuygun"
+    },
+    {
+      "professor_name": "Osman Ziyaettin YAĞCI",
+      "email": "osmanyagci@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/osmanyagci"
+    },
+    {
+      "professor_name": "Oya ÖNALAN",
+      "email": "oyaonalan@karabuk.edu.tr",
+      "phone": "(370)418-6454",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/oyaonalan"
+    },
+    {
+      "professor_name": "Oytun HAÇARIZ",
+      "email": "oytunhacariz@karabuk.edu.tr",
+      "phone": "(370)418-6388",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/oytunhacariz"
+    },
+    {
+      "professor_name": "Ozan BÜYÜKYILMAZ",
+      "email": "ozanbuyukyilmaz@karabuk.edu.tr",
+      "phone": "(370)418-6384Dahili6384",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ozanbuyukyilmaz"
+    },
+    {
+      "professor_name": "Ozan EROY",
+      "email": "ozaneroy@karabuk.edu.tr",
+      "phone": "(370)418-8575",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ozaneroy"
+    },
+    {
+      "professor_name": "Ozan GÜLBUDAK",
+      "email": "ozangulbudak@karabuk.edu.tr",
+      "phone": "(370)418-7232",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ozangulbudak"
+    },
+    {
+      "professor_name": "Oğuz BOZOĞLU",
+      "email": "oguzbozoglu@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/oguzbozoglu"
+    },
+    {
+      "professor_name": "Oğuz FINDIK",
+      "email": "oguzfindik@karabuk.edu.tr",
+      "phone": "(370)418-7260",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/oguzfindik"
+    },
+    {
+      "professor_name": "Oğuzhan MEMEMENCİOĞLU",
+      "email": "omenemencioglu@karabuk.edu.tr",
+      "phone": "(370)418-9204Dahili9204",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/omenemencioglu"
+    },
+    {
+      "professor_name": "Oğuzhan YILDIRIM",
+      "email": "oguzhanyildirim@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/oguzhanyildirim"
+    },
+    {
+      "professor_name": "Oğuzhan ZENGİN",
+      "email": "oguzhanzengin@karabuk.edu.tr",
+      "phone": "(370)418-6568",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/oguzhanzengin"
+    },
+    {
+      "professor_name": "Pakize KÜSMEZ DUMANER",
+      "email": "pakizekusmez@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/pakizekusmez"
+    },
+    {
+      "professor_name": "Pınar ATLI DANAPINAR",
+      "email": "pinaratli@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/pinaratli"
+    },
+    {
+      "professor_name": "Pınar DURMAZ",
+      "email": "pinardurmaz@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/pinardurmaz"
+    },
+    {
+      "professor_name": "Pınar ÇANAKÇİ ÇAVDUR",
+      "email": "pinar.canakci@karabuk.edu.tr",
+      "phone": "(370)418-8628",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/pinar.canakci"
+    },
+    {
+      "professor_name": "Rabia GÖRÜCÜ",
+      "email": "rabiagorucu@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/rabiagorucu"
+    },
+    {
+      "professor_name": "Rabia Hande AVCI",
+      "email": "handeavci@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/handeavci"
+    },
+    {
+      "professor_name": "Rabıe Mohammed Mohammed HEFNY",
+      "email": "rabiemohamedmohahefny@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/rabiemohamedmohahefny"
+    },
+    {
+      "professor_name": "Rahman ÇALHAN",
+      "email": "rahmancalhan@karabuk.edu.tr",
+      "phone": "(370)418-7474",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/rahmancalhan"
+    },
+    {
+      "professor_name": "Raif BAYIR",
+      "email": "rbayir@karabuk.edu.tr",
+      "phone": "(370)418-9218",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/rbayir"
+    },
+    {
+      "professor_name": "Ramazan GÜNDÜZ",
+      "email": "ramazangunduz@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ramazangunduz"
+    },
+    {
+      "professor_name": "Ramazan KAÇAR",
+      "email": "rkacar@karabuk.edu.tr",
+      "phone": "(370)418-9010",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/rkacar"
+    },
+    {
+      "professor_name": "Ramazan UYGUN",
+      "email": "ramazanuygun@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ramazanuygun"
+    },
+    {
+      "professor_name": "Ramazan YILMAZ",
+      "email": "ramazanyilmaz@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ramazanyilmaz"
+    },
+    {
+      "professor_name": "Ramazan ÖZMEN",
+      "email": "ramazanozmen@karabuk.edu.tr",
+      "phone": "(370)418-7034",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ramazanozmen"
+    },
+    {
+      "professor_name": "Raziye ÖZDEMİR",
+      "email": "raziyeozdemir@karabuk.edu.tr",
+      "phone": "(370)444-0478",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/raziyeozdemir"
+    },
+    {
+      "professor_name": "Raşit ESEN",
+      "email": "resen@karabuk.edu.tr",
+      "phone": "(370)418-8573",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/resen"
+    },
+    {
+      "professor_name": "Recep DEMİRSÖZ",
+      "email": "recepdemirsoz@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/recepdemirsoz"
+    },
+    {
+      "professor_name": "Recep SÜTOĞLU",
+      "email": "recepsutoglu@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/recepsutoglu"
+    },
+    {
+      "professor_name": "Rehile ASKERBEYLİ",
+      "email": "raskerbeyli@karabuk.edu.tr",
+      "phone": "(370)418-6449",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/raskerbeyli"
+    },
+    {
+      "professor_name": "Reyhan AYDIN DOĞAN",
+      "email": "reyhanaydin@karabuk.edu.tr",
+      "phone": "(370)418-9261",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/reyhanaydin"
+    },
+    {
+      "professor_name": "Rukiye SOYAL",
+      "email": "rukiyesoyal@karabuk.edu.tr",
+      "phone": "(370)418-8718",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/rukiyesoyal"
+    },
+    {
+      "professor_name": "Rukiye Sümeyye BAKICI",
+      "email": "sumeyyebakici@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/sumeyyebakici"
+    },
+    {
+      "professor_name": "Rukiye TEKİN ÜNVER",
+      "email": "rukiyetekin@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/rukiyetekin"
+    },
+    {
+      "professor_name": "Rüveyda KORKMAZER",
+      "email": "ruveydakorkmazer@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ruveydakorkmazer"
+    },
+    {
+      "professor_name": "Sabina AKHUNDOVA",
+      "email": "sabinaakhundova@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/sabinaakhundova"
+    },
+    {
+      "professor_name": "Saim YILDIRIMER",
+      "email": "saimyildirimer@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/saimyildirimer"
+    },
+    {
+      "professor_name": "Sait DEMİR",
+      "email": "saitdemir@karabuk.edu.tr",
+      "phone": "(111)111-1111",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/saitdemir"
+    },
+    {
+      "professor_name": "Sakine FIRINCIK",
+      "email": "sakineerakman@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/sakineerakman"
+    },
+    {
+      "professor_name": "Sakine UGURLU KARAAĞAÇ",
+      "email": "sakineugurlu@karabuk.edu.tr",
+      "phone": "(370)418-7047",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/sakineugurlu"
+    },
+    {
+      "professor_name": "Salih BÜRLUKKARA",
+      "email": "salihburlukkara@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/salihburlukkara"
+    },
+    {
+      "professor_name": "Saliha ÖZGÜNGÖR",
+      "email": "salihaozgungor@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/salihaozgungor"
+    },
+    {
+      "professor_name": "Salıh Bırhanu AHMED",
+      "email": "salihahmed@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/salihahmed"
+    },
+    {
+      "professor_name": "Samet NOHUTÇU",
+      "email": "sametnohutcu@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/sametnohutcu"
+    },
+    {
+      "professor_name": "Samet USLU",
+      "email": "sametuslu@karabuk.edu.tr",
+      "phone": "(370)418-7116",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/sametuslu"
+    },
+    {
+      "professor_name": "Sanem YAMAK",
+      "email": "syamakates@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/syamakates"
+    },
+    {
+      "professor_name": "Satiye KORKMAZ",
+      "email": "satiyekorkmaz@karabuk.edu.tr",
+      "phone": "(370)418-7050",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/satiyekorkmaz"
+    },
+    {
+      "professor_name": "Sebahat HÜSEYİNOĞLU",
+      "email": "sebahathuseyinoglu@karabuk.edu.tr",
+      "phone": "(370)418-9131",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/sebahathuseyinoglu"
+    },
+    {
+      "professor_name": "Sebahat KILIÇ BÜLBÜL",
+      "email": "skilic@karabuk.edu.tr",
+      "phone": "(370)418-8318",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/skilic"
+    },
+    {
+      "professor_name": "Sebile Merve KORKMAZ",
+      "email": "smozturk@karabuk.edu.tr",
+      "phone": "(370)418-8650",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/smozturk"
+    },
+    {
+      "professor_name": "Sedef ŞİŞMANOĞLU",
+      "email": "sedefsismanoglu@karabuk.edu.tr",
+      "phone": "(370)418-9383",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/sedefsismanoglu"
+    },
+    {
+      "professor_name": "Sefa ERKUŞ",
+      "email": "sefaerkus@karabuk.edu.tr",
+      "phone": "(370)418-6610",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/sefaerkus"
+    },
+    {
+      "professor_name": "Selami KURT",
+      "email": "selami.kurt@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/selami.kurt"
+    },
+    {
+      "professor_name": "Selami SAĞIROĞLU",
+      "email": "ssagiroglu@karabuk.edu.tr",
+      "phone": "(370)418-7363",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ssagiroglu"
+    },
+    {
+      "professor_name": "Selda Cansu CEYLAN",
+      "email": "seldacansutemel@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/seldacansutemel"
+    },
+    {
+      "professor_name": "Selhan KARAGÖZ",
+      "email": "skaragoz@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/skaragoz"
+    },
+    {
+      "professor_name": "Seliha Seçil BAYRAM",
+      "email": "secilbayram@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/secilbayram"
+    },
+    {
+      "professor_name": "Selim ÖNCÜ",
+      "email": "soncu@karabuk.edu.tr",
+      "phone": "(379)418-7270",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/soncu"
+    },
+    {
+      "professor_name": "Selman KAHRAMAN",
+      "email": "selmankahraman@karabuk.edu.tr",
+      "phone": "(370)418-7140",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/selmankahraman"
+    },
+    {
+      "professor_name": "Selçuk Alparslan AVCI",
+      "email": "selcukavci@karabuk.edu.tr",
+      "phone": "(370)418-7244",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/selcukavci"
+    },
+    {
+      "professor_name": "Selçuk KORKMAZER",
+      "email": "selcukkorkmazer@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/selcukkorkmazer"
+    },
+    {
+      "professor_name": "Selçuk SELİMLİ",
+      "email": "selcukselimli@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/selcukselimli"
+    },
+    {
+      "professor_name": "Selçuk ÖZCAN",
+      "email": "selcukozcan@karabuk.edu.tr",
+      "phone": "(370)418-7321",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/selcukozcan"
+    },
+    {
+      "professor_name": "Semahat Merve SİNE",
+      "email": "smervetop@karabuk.edu.tr",
+      "phone": "(370)418-8551",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/smervetop"
+    },
+    {
+      "professor_name": "Semih PAK",
+      "email": "semihpak@karabuk.edu.tr",
+      "phone": "(370)418-9611",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/semihpak"
+    },
+    {
+      "professor_name": "Semiha YILDIRIM SARIKAYA",
+      "email": "semihayildirim@karabuk.edu.tr",
+      "phone": "(370)418-9387",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/semihayildirim"
+    },
+    {
+      "professor_name": "Sena AKSOY",
+      "email": "senaaksoy@karabuk.edu.tr",
+      "phone": "(370)418-9600",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/senaaksoy"
+    },
+    {
+      "professor_name": "Sena KABAVE KILINÇARSLAN",
+      "email": "senakilincarslan@karabuk.edu.tr",
+      "phone": "(370)418-7386",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/senakilincarslan"
+    },
+    {
+      "professor_name": "Serap ARSLAN",
+      "email": "seraparslan@karabuk.edu.tr",
+      "phone": "(370)418-9237",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/seraparslan"
+    },
+    {
+      "professor_name": "Sercan YİĞİT",
+      "email": "sercanyigit@karabuk.edu.tr",
+      "phone": "(370)418-8711",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/sercanyigit"
+    },
+    {
+      "professor_name": "Serdar KUL",
+      "email": "serdarkul@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/serdarkul"
+    },
+    {
+      "professor_name": "Serdar SABUNCU",
+      "email": "ssabuncu@karabuk.edu.tr",
+      "phone": "(370)418-8358",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ssabuncu"
+    },
+    {
+      "professor_name": "Serhan GÜRKAN",
+      "email": "serhangurkan@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/serhangurkan"
+    },
+    {
+      "professor_name": "Serhat EKEMEN",
+      "email": "serhatekemen@karabuk.edu.tr",
+      "phone": "(370)415-4017",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/serhatekemen"
+    },
+    {
+      "professor_name": "Sevgi DİNÇ UZUN",
+      "email": "sevgidinc@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/sevgidinc"
+    },
+    {
+      "professor_name": "Sevil ÖZTAŞ",
+      "email": "seviloztas@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/seviloztas"
+    },
+    {
+      "professor_name": "Seyit Ali KARA",
+      "email": "seyitkara@karabuk.edu.tr",
+      "phone": "(370)418-7301",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/seyitkara"
+    },
+    {
+      "professor_name": "Sezayi YILMAZ",
+      "email": "syilmaz@karabuk.edu.tr",
+      "phone": "(370)418-7085",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/syilmaz"
+    },
+    {
+      "professor_name": "Sezer PIÇAK",
+      "email": "sezerpicak@karabuk.edu.tr",
+      "phone": "(370)418-7025",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/sezerpicak"
+    },
+    {
+      "professor_name": "Shehu Malami Sarkin TUDU",
+      "email": "shehutudu@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/shehutudu"
+    },
+    {
+      "professor_name": "Sibel AYDEMİR",
+      "email": "sibelaydemir@karabuk.edu.tr",
+      "phone": "(370)418-8723",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/sibelaydemir"
+    },
+    {
+      "professor_name": "Sibel KANDEMİR",
+      "email": "sibelkandemir@karabuk.edu.tr",
+      "phone": "(370)418-6700",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/sibelkandemir"
+    },
+    {
+      "professor_name": "Simge ERDAL",
+      "email": "simgeerdal@karabuk.edu.tr",
+      "phone": "(370)418-8560",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/simgeerdal"
+    },
+    {
+      "professor_name": "Simge KAPLAN",
+      "email": "simgekaplan@karabuk.edu.tr",
+      "phone": "(370)418-9646",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/simgekaplan"
+    },
+    {
+      "professor_name": "Songül KASKUN ERGANİ",
+      "email": "songulkaskun@karabuk.edu.tr",
+      "phone": "(905)325-6267",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/songulkaskun"
+    },
+    {
+      "professor_name": "Suat ALTUN",
+      "email": "saltun@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/saltun"
+    },
+    {
+      "professor_name": "Sulaıman Musarıa Karım KARIM",
+      "email": "sulaimankarim@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/sulaimankarim"
+    },
+    {
+      "professor_name": "Suzan ONUR",
+      "email": "suzanyaman@karabuk.edu.tr",
+      "phone": "(370)433-0202",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/suzanyaman"
+    },
+    {
+      "professor_name": "Süha ERTUĞRUL",
+      "email": "suhaertugrul@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/suhaertugrul"
+    },
+    {
+      "professor_name": "Süheyl Bilal SUNGUR",
+      "email": "suheylsungur@karabuk.edu.tr",
+      "phone": "(370)418-9617",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/suheylsungur"
+    },
+    {
+      "professor_name": "Süleyman GÜNDÜZ",
+      "email": "sgunduz@karabuk.edu.tr",
+      "phone": "(370)413-0942",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/sgunduz"
+    },
+    {
+      "professor_name": "Süleyman UĞURLU",
+      "email": "suleymanugurlu@karabuk.edu.tr",
+      "phone": "(370)418-6619",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/suleymanugurlu"
+    },
+    {
+      "professor_name": "Süleyman YAŞIN",
+      "email": "syasin@karabuk.edu.tr",
+      "phone": "(370)444-0478",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/syasin"
+    },
+    {
+      "professor_name": "Süleyman ÖZCAN",
+      "email": "suleymanozcan@karabuk.edu.tr",
+      "phone": "(370)418-8564",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/suleymanozcan"
+    },
+    {
+      "professor_name": "Sümeyra SEZER KAPLAN",
+      "email": "sskaplan@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/sskaplan"
+    },
+    {
+      "professor_name": "Tahir KAHRAMAN",
+      "email": "tahirkahraman@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/tahirkahraman"
+    },
+    {
+      "professor_name": "Tahsin HAKTANIR",
+      "email": "tahsinhaktanir@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/tahsinhaktanir"
+    },
+    {
+      "professor_name": "Talha SUNAR",
+      "email": "talhasunar@karabuk.edu.tr",
+      "phone": "(370)433-9015",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/talhasunar"
+    },
+    {
+      "professor_name": "Tamila ANUTGAN",
+      "email": "tamilaanutgan@karabuk.edu.tr",
+      "phone": "(370)418-7054",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/tamilaanutgan"
+    },
+    {
+      "professor_name": "Taner ERSÖZ",
+      "email": "tanerersoz@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/tanerersoz"
+    },
+    {
+      "professor_name": "Tansel TUNÇAY",
+      "email": "tanseltuncay@karabuk.edu.tr",
+      "phone": "(370)418-9100",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/tanseltuncay"
+    },
+    {
+      "professor_name": "Tansu KUŞAT",
+      "email": "tansukusat@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/tansukusat"
+    },
+    {
+      "professor_name": "Tarık ALMOHAMAD",
+      "email": "tarikalmohamad@karabuk.edu.tr",
+      "phone": "(370)418-7193",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/tarikalmohamad"
+    },
+    {
+      "professor_name": "Tarık ÖZMEN",
+      "email": "tarikozmen@karabuk.edu.tr",
+      "phone": "(370)418-9029",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/tarikozmen"
+    },
+    {
+      "professor_name": "Taşkın DENİZ",
+      "email": "taskindeniz@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/taskindeniz"
+    },
+    {
+      "professor_name": "Tekin ARABACI",
+      "email": "tekinarabaci@karabuk.edu.tr",
+      "phone": "(370)418-7722",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/tekinarabaci"
+    },
+    {
+      "professor_name": "Tuba ZOROĞLU",
+      "email": "tubazoroglu@karabuk.edu.tr",
+      "phone": "(370)418-9173",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/tubazoroglu"
+    },
+    {
+      "professor_name": "Tufan TEKELİ",
+      "email": "tufantekeli@karabuk.edu.tr",
+      "phone": "(370)418-7620",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/tufantekeli"
+    },
+    {
+      "professor_name": "Turan DAŞ",
+      "email": "turandas@karabuk.edu.tr",
+      "phone": "(370)418-7306",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/turandas"
+    },
+    {
+      "professor_name": "Turgut SÖNMEZ",
+      "email": "turgutsonmez@karabuk.edu.tr",
+      "phone": "(370)418-7288Dahili7288",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/turgutsonmez"
+    },
+    {
+      "professor_name": "Tuğba AYDENİZ",
+      "email": "tugbaaydeniz@karabuk.edu.tr",
+      "phone": "(370)418-6756",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/tugbaaydeniz"
+    },
+    {
+      "professor_name": "Tuğba AYDIN YILDIRIM",
+      "email": "tugbaaydin@karabuk.edu.tr",
+      "phone": "(370)418-9183",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/tugbaaydin"
+    },
+    {
+      "professor_name": "Tuğba DEMİRİZ YÜCER",
+      "email": "tugbayucer@karabuk.edu.tr",
+      "phone": "(370)418-9171",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/tugbayucer"
+    },
+    {
+      "professor_name": "Tuğba GÜNGÖR",
+      "email": "tugbagungor@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/tugbagungor"
+    },
+    {
+      "professor_name": "Tuğba KAPANŞAHİN",
+      "email": "tugbakapansahin@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/tugbakapansahin"
+    },
+    {
+      "professor_name": "Tuğba URAL",
+      "email": "tugbaural@karabuk.edu.tr",
+      "phone": "(370)418-8040",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/tugbaural"
+    },
+    {
+      "professor_name": "Tuğba YEĞİN",
+      "email": "tugbayegin@karabuk.edu.tr",
+      "phone": "(370)418-7880",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/tugbayegin"
+    },
+    {
+      "professor_name": "Tuğrul BAYRAKTAR",
+      "email": "tugrulbayraktar@karabuk.edu.tr",
+      "phone": "(370)418-7339",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/tugrulbayraktar"
+    },
+    {
+      "professor_name": "Tuğrul TEZCAN",
+      "email": "ttezcan@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ttezcan"
+    },
+    {
+      "professor_name": "Tuğçe OLCAY",
+      "email": "tugceolcay@karabuk.edu.tr",
+      "phone": "(370)418-6622",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/tugceolcay"
+    },
+    {
+      "professor_name": "Tuğçe YILDIZ",
+      "email": "tugcekoden@karabuk.edu.tr",
+      "phone": "(370)418-7422",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/tugcekoden"
+    },
+    {
+      "professor_name": "Tülay EKEMEN KESKİN",
+      "email": "tulayekemen@karabuk.edu.tr",
+      "phone": "(370)418-7055",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/tulayekemen"
+    },
+    {
+      "professor_name": "Tülay YILDIRIM TURAN",
+      "email": "tulayturan@karabuk.edu.tr",
+      "phone": "(370)418-7753",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/tulayturan"
+    },
+    {
+      "professor_name": "Ufuk COŞGUN",
+      "email": "ufukcosgun@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ufukcosgun"
+    },
+    {
+      "professor_name": "Ufuk DEVECİ",
+      "email": "ufukdeveci@karabuk.edu.tr",
+      "phone": "(370)418-6752",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ufukdeveci"
+    },
+    {
+      "professor_name": "Ufuk KARADAVUT",
+      "email": "ufukkaradavut@karabuk.edu.tr",
+      "phone": "(377)077-1711",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ufukkaradavut"
+    },
+    {
+      "professor_name": "Ulvi KANBUR",
+      "email": "ulvikanbur@karabuk.edu.tr",
+      "phone": "(370)418-7185Dahili7185",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ulvikanbur"
+    },
+    {
+      "professor_name": "Umut Kadir OĞUZ",
+      "email": "umutoguz@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/umutoguz"
+    },
+    {
+      "professor_name": "Uygar DAŞAR",
+      "email": "uygardasar@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/uygardasar"
+    },
+    {
+      "professor_name": "Uğur GÖZEL",
+      "email": "ugurgozel@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ugurgozel"
+    },
+    {
+      "professor_name": "Venhar GÜRBÜZ CAN",
+      "email": "venhargurbuz@karabuk.edu.tr",
+      "phone": "(370)000-0000",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/venhargurbuz"
+    },
+    {
+      "professor_name": "Veysi BAYDAR",
+      "email": "veysibaydar@karabuk.edu.tr",
+      "phone": "(370)418-6513",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/veysibaydar"
+    },
+    {
+      "professor_name": "Volkan TEMİZKAN",
+      "email": "vtemizkan@karabuk.edu.tr",
+      "phone": "(370)418-8892",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/vtemizkan"
+    },
+    {
+      "professor_name": "Yakup DAŞDEMİRLİ",
+      "email": "yakupdasdemirli@karabuk.edu.tr",
+      "phone": "(370)418-9288",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/yakupdasdemirli"
+    },
+    {
+      "professor_name": "Yakup KOÇYİĞİT",
+      "email": "yakupkocyigit@karabuk.edu.tr",
+      "phone": "(370)418-6702",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/yakupkocyigit"
+    },
+    {
+      "professor_name": "Yaprak ÖZBOZKURT",
+      "email": "yaprakozbozkurt@karabuk.edu.tr",
+      "phone": "(370)418-8650",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/yaprakozbozkurt"
+    },
+    {
+      "professor_name": "Yasemin BOZKURT ÖZYALÇIN",
+      "email": "yaseminbozkurt@karabuk.edu.tr",
+      "phone": "(370)418-6610",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/yaseminbozkurt"
+    },
+    {
+      "professor_name": "Yasemin ERSOY",
+      "email": "yaseminersoy@karabuk.edu.tr",
+      "phone": "(370)418-9402Dahili9402",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/yaseminersoy"
+    },
+    {
+      "professor_name": "Yasemin SANDAL",
+      "email": "yaseminsandal@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/yaseminsandal"
+    },
+    {
+      "professor_name": "Yasemin TÜMER",
+      "email": "yasemintumer@karabuk.edu.tr",
+      "phone": "(370)418-9375",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/yasemintumer"
+    },
+    {
+      "professor_name": "Yasin DÖNMEZ",
+      "email": "yasindonmez@karabuk.edu.tr",
+      "phone": "(370)418-8584Dahili8584",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/yasindonmez"
+    },
+    {
+      "professor_name": "Yasin KANBUR",
+      "email": "yasinkanbur@karabuk.edu.tr",
+      "phone": "(370)418-7260",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/yasinkanbur"
+    },
+    {
+      "professor_name": "Yasin ORTAKCI",
+      "email": "yasinortakci@karabuk.edu.tr",
+      "phone": "(370)418-7253",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/yasinortakci"
+    },
+    {
+      "professor_name": "Yavuz SUN",
+      "email": "ysun@karabuk.edu.tr",
+      "phone": "(370)418-6001",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ysun"
+    },
+    {
+      "professor_name": "Yaşar YETİŞKEN",
+      "email": "yyetisken@karabuk.edu.tr",
+      "phone": "(370)418-7332",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/yyetisken"
+    },
+    {
+      "professor_name": "Yeliz TAŞDELEN",
+      "email": "yeliztasdelen@karabuk.edu.tr",
+      "phone": "(370)418-9158",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/yeliztasdelen"
+    },
+    {
+      "professor_name": "Yeşim AKIN",
+      "email": "yesimakin@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/yesimakin"
+    },
+    {
+      "professor_name": "Yuliya BİLETSKA",
+      "email": "yuliyabiletska@karabuk.edu.tr",
+      "phone": "(370)418-6624",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/yuliyabiletska"
+    },
+    {
+      "professor_name": "Yunus Emre KARASU",
+      "email": "yekarasu@karabuk.edu.tr",
+      "phone": "(370)418-7258",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/yekarasu"
+    },
+    {
+      "professor_name": "Yurdanur YUMUK",
+      "email": "yurdanuryumuk@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/yurdanuryumuk"
+    },
+    {
+      "professor_name": "Yusuf AYAN",
+      "email": "yusufayan@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/yusufayan"
+    },
+    {
+      "professor_name": "Yusuf BAHÇACI",
+      "email": "yusufbahcaci@karabuk.edu.tr",
+      "phone": "(370)418-9609",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/yusufbahcaci"
+    },
+    {
+      "professor_name": "Yusuf DENİZ",
+      "email": "yusufdeniz@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/yusufdeniz"
+    },
+    {
+      "professor_name": "Yusuf DEVECİ",
+      "email": "yusufdeveci@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/yusufdeveci"
+    },
+    {
+      "professor_name": "Yusuf EFE",
+      "email": "yusufefe@karabuk.edu.tr",
+      "phone": "(370)418-8572",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/yusufefe"
+    },
+    {
+      "professor_name": "Yusuf ERSAN",
+      "email": "yusufersan@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/yusufersan"
+    },
+    {
+      "professor_name": "Yusuf KARATAY",
+      "email": "yusufkaratay@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/yusufkaratay"
+    },
+    {
+      "professor_name": "Yusuf Mehmet AKAY",
+      "email": "yusufakay@karabuk.edu.tr",
+      "phone": "(378)444-0078Dahili6611",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/yusufakay"
+    },
+    {
+      "professor_name": "Yusuf SEÇGİN",
+      "email": "yusufsecgin@karabuk.edu.tr",
+      "phone": "(370)418-9281",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/yusufsecgin"
+    },
+    {
+      "professor_name": "Yılmaz ALTUNER",
+      "email": "ayilmaz@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ayilmaz"
+    },
+    {
+      "professor_name": "Yılmaz CANKALOĞLU",
+      "email": "yilmazcankaloglu@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/yilmazcankaloglu"
+    },
+    {
+      "professor_name": "Yılmaz ERGİŞİ",
+      "email": "yilmazergisi@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/yilmazergisi"
+    },
+    {
+      "professor_name": "Yılmaz YÜKSEL",
+      "email": "yyuksel@karabuk.edu.tr",
+      "phone": "(370)418-7534",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/yyuksel"
+    },
+    {
+      "professor_name": "Zafer LİMAN",
+      "email": "zaferliman@karabuk.edu.tr",
+      "phone": "(370)418-9446",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/zaferliman"
+    },
+    {
+      "professor_name": "Zehra Şule GARİP",
+      "email": "zsulegarip@karabuk.edu.tr",
+      "phone": "(370)418-7476",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/zsulegarip"
+    },
+    {
+      "professor_name": "Zeynep DAĞLAR",
+      "email": "zeynepdaglar@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/zeynepdaglar"
+    },
+    {
+      "professor_name": "Zeynep KARA",
+      "email": "zeynepkara@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/zeynepkara"
+    },
+    {
+      "professor_name": "Zeynep ÖZCAN",
+      "email": "zeynepozcan@karabuk.edu.tr",
+      "phone": "(370)418-8450",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/zeynepozcan"
+    },
+    {
+      "professor_name": "Ziyaddin RECEBLİ",
+      "email": "zrecebli@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/zrecebli"
+    },
+    {
+      "professor_name": "Zulfiyya NURALIYEVA",
+      "email": "zulfiyyanureliyeva@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/zulfiyyanureliyeva"
+    },
+    {
+      "professor_name": "Zübeyde UZUN",
+      "email": "zubeydeuzun@karabuk.edu.tr",
+      "phone": "(370)418-8673",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/zubeydeuzun"
+    },
+    {
+      "professor_name": "Zühal ÇAMUR DEMİR",
+      "email": "zuhalcamur@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/zuhalcamur"
+    },
+    {
+      "professor_name": "Zülfiye HANALİOĞLU",
+      "email": "zulfiyyamammadova@karabuk.edu.tr",
+      "phone": "(370)418-6434",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/zulfiyyamammadova"
+    },
+    {
+      "professor_name": "Zıyodulla YUSUPOV",
+      "email": "ziyadullayusupov@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ziyadullayusupov"
+    },
+    {
+      "professor_name": "Çağrı SEL",
+      "email": "cagrisel@karabuk.edu.tr",
+      "phone": "(370)418-7391",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/cagrisel"
+    },
+    {
+      "professor_name": "Çiğdem BOGENÇ YILMAZ",
+      "email": "cigdembogenc@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/cigdembogenc"
+    },
+    {
+      "professor_name": "Ömer DAKKAK",
+      "email": "omardakkak@karabuk.edu.tr",
+      "phone": "(370)418-7880",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/omardakkak"
+    },
+    {
+      "professor_name": "Ömer Faik ERSOY",
+      "email": "omerfaikersoy@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/omerfaikersoy"
+    },
+    {
+      "professor_name": "Ömer Faruk ACAR",
+      "email": "farukacar@karabuk.edu.tr",
+      "phone": "(370)418-9374Dahili9374",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/farukacar"
+    },
+    {
+      "professor_name": "Ömer Faruk HABERGETİREN",
+      "email": "ofhabergetiren@karabuk.edu.tr",
+      "phone": "(370)418-6763",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ofhabergetiren"
+    },
+    {
+      "professor_name": "Ömer Faruk ÖZYALÇIN",
+      "email": "omerfozyalcin@karabuk.edu.tr",
+      "phone": "(370)418-6610",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/omerfozyalcin"
+    },
+    {
+      "professor_name": "Ömer KARTALTEPE",
+      "email": "omerkartaltepe@karabuk.edu.tr",
+      "phone": "(370)418-9603",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/omerkartaltepe"
+    },
+    {
+      "professor_name": "Ömer ÇÖLOVA",
+      "email": "omercolova@karabuk.edu.tr",
+      "phone": "(370)418-7759",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/omercolova"
+    },
+    {
+      "professor_name": "Övgü ÖZPARLAK",
+      "email": "ovguozparlak@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ovguozparlak"
+    },
+    {
+      "professor_name": "Özden İŞBİLİR",
+      "email": "ozdenisbilir@karabuk.edu.tr",
+      "phone": "(370)418-7316",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ozdenisbilir"
+    },
+    {
+      "professor_name": "Özer BARAN",
+      "email": "ozerbaran@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ozerbaran"
+    },
+    {
+      "professor_name": "Özgür İNANÇ",
+      "email": "ozgurinanc@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ozgurinanc"
+    },
+    {
+      "professor_name": "Özhan ÖZGÜN",
+      "email": "ozhanozgun@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ozhanozgun"
+    },
+    {
+      "professor_name": "Özkan SÜZER",
+      "email": "ozkansuzer@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ozkansuzer"
+    },
+    {
+      "professor_name": "Özkan ÖZ",
+      "email": "ooz@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ooz"
+    },
+    {
+      "professor_name": "Özlem BATTAL ŞAL",
+      "email": "ozlembattal@karabuk.edu.tr",
+      "phone": "(370)418-7043",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ozlembattal"
+    },
+    {
+      "professor_name": "Özlem ÖZER ALTUNDAĞ",
+      "email": "ozlemozeraltundag@karabuk.edu.tr",
+      "phone": "(370)418-8697",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ozlemozeraltundag"
+    },
+    {
+      "professor_name": "Özlem ÖZTÜRK",
+      "email": "ozlem.ozturk@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ozlem.ozturk"
+    },
+    {
+      "professor_name": "Ülkü Hayriye İNCİ",
+      "email": "ulkuinci@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ulkuinci"
+    },
+    {
+      "professor_name": "Ümit Bircan BİLGİN",
+      "email": "bircanbilgin@karabuk.edu.tr",
+      "phone": "(370)418-8630",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/bircanbilgin"
+    },
+    {
+      "professor_name": "Ümit TOPCUOĞLU",
+      "email": "umittopcuoglu@karabuk.edu.tr",
+      "phone": "(370)417-8704",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/umittopcuoglu"
+    },
+    {
+      "professor_name": "Ümit YILMAZ",
+      "email": "umityilmaz@karabuk.edu.tr",
+      "phone": "(370)418-9202",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/umityilmaz"
+    },
+    {
+      "professor_name": "Ümmet AYDAN",
+      "email": "uaydan@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/uaydan"
+    },
+    {
+      "professor_name": "Ümran KOCAKURT",
+      "email": "umrankocakurt@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen-detay/umrankocakurt"
+    },
+    {
+      "professor_name": "İbrahim Ethem YILMAZ",
+      "email": "ibrahimethemyilmaz@karabuk.edu.tr",
+      "phone": "(370)418-9619",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ibrahimethemyilmaz"
+    },
+    {
+      "professor_name": "İbrahim Fevzi GÜVEN",
+      "email": "ibrahimguven@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ibrahimguven"
+    },
+    {
+      "professor_name": "İbrahim GÜNEŞ",
+      "email": "ibrahimgunes@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ibrahimgunes"
+    },
+    {
+      "professor_name": "İbrahim Hakkı İMAMOĞLU",
+      "email": "ibrahimimamoglu@karabuk.edu.tr",
+      "phone": "(370)418-6700",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ibrahimimamoglu"
+    },
+    {
+      "professor_name": "İbrahim TORLAK",
+      "email": "ibrahimtorlak@karabuk.edu.tr",
+      "phone": "(370)418-9609",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ibrahimtorlak"
+    },
+    {
+      "professor_name": "İbrahim YILMAZ",
+      "email": "ibrahimyilmaz@karabuk.edu.tr",
+      "phone": "(370)418-8699",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ibrahimyilmaz"
+    },
+    {
+      "professor_name": "İbrahim ÇAYIROĞLU",
+      "email": "icayiroglu@karabuk.edu.tr",
+      "phone": "(370)418-7440",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/icayiroglu"
+    },
+    {
+      "professor_name": "İdil GÖKGÖZ",
+      "email": "idilgokgoz@karabuk.edu.tr",
+      "phone": "(370)444-0478Dahili478",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/idilgokgoz"
+    },
+    {
+      "professor_name": "İdris KAHRAMAN",
+      "email": "idriskahraman@karabuk.edu.tr",
+      "phone": "(370)433-8446",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/idriskahraman"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "email": "imorak@karabuk.edu.tr",
+      "phone": "(370)418-7190",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/imorak"
+    },
+    {
+      "professor_name": "İlhan CEYLAN",
+      "email": "ilhanceylan@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ilhanceylan"
+    },
+    {
+      "professor_name": "İlhan PEKGÖZLÜ",
+      "email": "ilhanpekgozlu@karabuk.edu.tr",
+      "phone": "(370)418-7241",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ilhanpekgozlu"
+    },
+    {
+      "professor_name": "İlkay BURAN",
+      "email": "ilkayburan@karabuk.edu.tr",
+      "phone": "(370)418-8700",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ilkayburan"
+    },
+    {
+      "professor_name": "İlker TEKİN",
+      "email": "ilkertekin@karabuk.edu.tr",
+      "phone": "(370)418-7064",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ilkertekin"
+    },
+    {
+      "professor_name": "İlker TÜRKER",
+      "email": "iturker@karabuk.edu.tr",
+      "phone": "(370)418-7050",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/iturker"
+    },
+    {
+      "professor_name": "İlyas HAŞİMOĞLU",
+      "email": "i.hasimoglu@karabuk.edu.tr",
+      "phone": "(312)251-8367",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/i.hasimoglu"
+    },
+    {
+      "professor_name": "İnan KESKİN",
+      "email": "inankeskin@karabuk.edu.tr",
+      "phone": "(370)418-9602",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/inankeskin"
+    },
+    {
+      "professor_name": "İpek ŞENGÜL",
+      "email": "ipeksengul@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ipeksengul"
+    },
+    {
+      "professor_name": "İrem OKMAN KOÇOĞLU",
+      "email": "iremokman@karabuk.edu.tr",
+      "phone": "(370)418-7246",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/iremokman"
+    },
+    {
+      "professor_name": "İrfan YAVAŞ",
+      "email": "irfanyavas@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/irfanyavas"
+    },
+    {
+      "professor_name": "İrfan YURT",
+      "email": "irfanyurt@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/irfanyurt"
+    },
+    {
+      "professor_name": "İsa AVCI",
+      "email": "isaavci@karabuk.edu.tr",
+      "phone": "(370)418-8178",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/isaavci"
+    },
+    {
+      "professor_name": "İsa ÖZKAN",
+      "email": "isaozkan@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/isaozkan"
+    },
+    {
+      "professor_name": "İsmail AK",
+      "email": "ismailak@karabuk.edu.tr",
+      "phone": "(370)418-9446",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ismailak"
+    },
+    {
+      "professor_name": "İsmail ESEN",
+      "email": "iesen@karabuk.edu.tr",
+      "phone": "(370)413-7362",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/iesen"
+    },
+    {
+      "professor_name": "İsmail Hakkı KARA",
+      "email": "ihakkikara@karabuk.edu.tr",
+      "phone": "(370)418-4084",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ihakkikara"
+    },
+    {
+      "professor_name": "İsmail Hakkı TAYYAR",
+      "email": "ismailtayyar@karabuk.edu.tr",
+      "phone": "(370)418-7050",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ismailtayyar"
+    },
+    {
+      "professor_name": "İsmail KARATAŞ",
+      "email": "ismail.karatas@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ismail.karatas"
+    },
+    {
+      "professor_name": "İsmail Rakıp KARAŞ",
+      "email": "ismail.karas@karabuk.edu.tr",
+      "phone": "(370)418-7283Dahili8118",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ismail.karas"
+    },
+    {
+      "professor_name": "İsmail TOZLU",
+      "email": "ismailtozlu@karabuk.edu.tr",
+      "phone": "(370)414-9604",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ismailtozlu"
+    },
+    {
+      "professor_name": "İsmail YILMAZ",
+      "email": "ismailyilmaz@karabuk.edu.tr",
+      "phone": "(370)418-9038",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ismailyilmaz"
+    },
+    {
+      "professor_name": "İsmail ÇEVİK",
+      "email": "ismailcevik@karabuk.edu.tr",
+      "phone": "(370)418-6780",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/ismailcevik"
+    },
+    {
+      "professor_name": "Şaban UYSAL",
+      "email": "sabanuysal@karabuk.edu.tr",
+      "phone": "(370)433-7256Dahili7249",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/sabanuysal"
+    },
+    {
+      "professor_name": "Şafak ATAŞ",
+      "email": "satas@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/satas"
+    },
+    {
+      "professor_name": "Şahay OK",
+      "email": "sahayok@karabuk.edu.tr",
+      "phone": "(370)418-7880",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/sahayok"
+    },
+    {
+      "professor_name": "Şakir BEZCİ",
+      "email": "sakirbezci@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/sakirbezci"
+    },
+    {
+      "professor_name": "Şehnaz YAYLA",
+      "email": "sehnazceylan@karabuk.edu.tr",
+      "phone": "(370)418-9284",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/sehnazceylan"
+    },
+    {
+      "professor_name": "Şenay ŞENER",
+      "email": "senaysener@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/senaysener"
+    },
+    {
+      "professor_name": "Şengül METİN TARHAN",
+      "email": "sengulmetintarhan@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/sengulmetintarhan"
+    },
+    {
+      "professor_name": "Şengül ŞENTÜRK ÜNAL",
+      "email": "sengulunal@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/sengulunal"
+    },
+    {
+      "professor_name": "Şenol GÜRSOY",
+      "email": "sgursoy@karabuk.edu.tr",
+      "phone": "(370)418-7060",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/sgursoy"
+    },
+    {
+      "professor_name": "Şeref KURT",
+      "email": "serefkurt@karabuk.edu.tr",
+      "phone": "(370)418-7641",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/serefkurt"
+    },
+    {
+      "professor_name": "Şerife YILMAZ GÜRBÜZ",
+      "email": "serifeyilmaz@karabuk.edu.tr",
+      "phone": "(370)444-0478",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/serifeyilmaz"
+    },
+    {
+      "professor_name": "Şevket Enes SAMANCIOĞLU",
+      "email": "s.enessamancioglu@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/s.enessamancioglu"
+    },
+    {
+      "professor_name": "Şeyda SEÇGİN",
+      "email": "seydasecgin@karabuk.edu.tr",
+      "phone": "(370)418-9011",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/seydasecgin"
+    },
+    {
+      "professor_name": "Şeyma TOY",
+      "email": "seymatoy@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/seymatoy"
+    },
+    {
+      "professor_name": "Şükriye Tuğçe RENDA",
+      "email": "tugcerenda@karabuk.edu.tr",
+      "phone": "",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/tugcerenda"
+    },
+    {
+      "professor_name": "Şükrü MADEN",
+      "email": "sukrumaden@karabuk.edu.tr",
+      "phone": "(370)444-0478",
+      "profile_url": "https://unis.karabuk.edu.tr/akademisyen/sukrumaden"
+    }
+  ]
+}
