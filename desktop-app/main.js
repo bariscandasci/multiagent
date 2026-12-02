@@ -535,6 +535,34 @@ function writeSettings(change) {
   return next;
 }
 
+// ---- Donanım ivmesi: ready öncesi okunur; kapalıysa GPU devre dışı, yazılım işleme kullanılır ----
+function hardwareAccelerationEnabled() {
+  return readSettings().hardwareAcceleration !== false;
+}
+
+try {
+  if (!hardwareAccelerationEnabled()) app.disableHardwareAcceleration();
+} catch (_) { /* ready sonrası çağrıldıysa yok sayılır */ }
+
+// GPU kara liste / sürücü hatalarına karşı güvenli geri dönüş: GPU süreci 2 kez çökerse
+// ivme bir sonraki açılış için kapatılır (kullanıcı ayarlardan tekrar açabilir).
+let gpuCrashes = 0;
+app.on("child-process-gone", (_event, details) => {
+  if (!details || details.type !== "GPU" || details.reason === "clean-exit") return;
+  gpuCrashes += 1;
+  if (gpuCrashes >= 2 && hardwareAccelerationEnabled()) {
+    writeSettings({ hardwareAcceleration: false, gpuFallback: true });
+  }
+});
+
+ipcMain.handle("desktop:get-hw-accel", () => hardwareAccelerationEnabled());
+ipcMain.on("desktop:set-hw-accel", (_event, enabled) => writeSettings({ hardwareAcceleration: Boolean(enabled), gpuFallback: false }));
+ipcMain.on("desktop:relaunch", () => {
+  quitting = true;
+  app.relaunch();
+  app.exit(0);
+});
+
 function closeToTray() {
   // Discord gibi: kapatma her zaman tepsiye indirir (açıkça kapatılmadıkça).
   return readSettings().closeToTray !== false;

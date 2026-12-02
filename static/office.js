@@ -7992,21 +7992,96 @@ window.showOfficeChatBubble = showOfficeChatBubble;
 // 3D odada değilken döngü tamamen durur (CPU/GPU harcamaz); oda açılınca yeniden başlar.
 let loopRunning = false;
 
+// ---- Grafik kalitesi (Ayarlar > Görünüm > 3D grafik kalitesi; modules/perf.js) ----
+// Düşük: DPR 1, gölge yok, AA yok, minimum ışık, seyrek etiket güncelleme. Orta: DPR ≤ 1.25, 512 px gölge.
+// Yüksek: DPR ≤ 1.5, 2048 px gölge. Kalite değişince antialias dışındaki her şey canlı uygulanır.
+let labelEvery = 1;
+const FALLBACK_GFX = { dpr: 1.5, shadows: true, shadowMap: 2048, antialias: true, lights: "full", labelEvery: 1 };
+
+function gfxProfile() {
+  const profile = window.bcdPerf ? window.bcdPerf.profile() : FALLBACK_GFX;
+  labelEvery = profile.labelEvery || 1;
+  return profile;
+}
+
+function applyGfx() {
+  if (!renderer || !scene) return;
+  const gfx = gfxProfile();
+  const ratio = Math.min(window.devicePixelRatio || 1, gfx.dpr);
+  if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
+  const shadowsChanged = renderer.shadowMap.enabled !== gfx.shadows;
+  renderer.shadowMap.enabled = gfx.shadows;
+  if (officeSun) {
+    officeSun.castShadow = gfx.shadows;
+    const size = gfx.shadowMap || 512;
+    if (officeSun.shadow.mapSize.x !== size) {
+      officeSun.shadow.mapSize.set(size, size);
+      if (officeSun.shadow.map) { officeSun.shadow.map.dispose(); officeSun.shadow.map = null; }
+    }
+  }
+  // Işık sayısı: düşük modda yalnız ortam + ana ışık (shader'lar yeniden derlenir).
+  const minimal = gfx.lights === "min";
+  const lightsChanged = (officeHemi && officeHemi.visible === minimal) || (officeRim && officeRim.visible === minimal);
+  if (officeHemi) officeHemi.visible = !minimal;
+  if (officeRim) officeRim.visible = !minimal;
+  if (officeAmbient) officeAmbient.intensity = cinemaLights ? 0.28 : (minimal ? 1.1 : 0.78);
+  if (shadowsChanged || lightsChanged) {
+    scene.traverse((node) => {
+      const list = node.material ? [].concat(node.material) : [];
+      list.forEach((material) => { material.needsUpdate = true; });
+    });
+  }
+  resize();
+}
+
+window.addEventListener("bcd:perf", applyGfx);
+// Sekme yeniden görünür olunca döngü kaldığı yerden devam eder.
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && document.body.dataset.view === "office") startLoop();
+});
+
 function startLoop() {
   if (loopRunning || !renderer) return;
   loopRunning = true;
   requestAnimationFrame(frame);
 }
 
+// Oda görünmez olduktan 20 sn sonra GPU tarafı önbellekler (render listeleri, gölge haritası) bırakılır;
+// geri dönünce tembel olarak yeniden kurulur. Geometri / doku sahneyle birlikte yaşar (oda temaları kendi dispose'unu yapar).
+let idleReleaseTimer = 0;
+function scheduleIdleRelease() {
+  if (idleReleaseTimer) return;
+  idleReleaseTimer = window.setTimeout(() => {
+    idleReleaseTimer = 0;
+    const view = document.getElementById("view-office");
+    const hidden = !view || view.classList.contains("hidden") || document.hidden;
+    if (!hidden || !renderer) return;
+    renderer.renderLists.dispose();
+    if (officeSun && officeSun.shadow.map) { officeSun.shadow.map.dispose(); officeSun.shadow.map = null; }
+    THREE.Cache.clear();
+  }, 20000);
+}
+
+let lastFrameAt = 0;
+let labelTick = 0;
+
 function frame(now) {
   const view = document.getElementById("view-office");
-  if (!view || view.classList.contains("hidden")) {
+  // Sekme arka plandayken / pencere simge durumundayken döngü tamamen durur (boşta CPU/GPU ≈ 0);
+  // görünür olunca visibilitychange döngüyü yeniden başlatır.
+  if (!view || view.classList.contains("hidden") || document.hidden) {
+    lastFrameAt = 0;
+    if (window.bcdPerf) window.bcdPerf.resetFrames();
+    scheduleIdleRelease();
     if (pointerLocked()) releaseLook();
     officeWasVisible = false;
     loopRunning = false;
     return;
   }
+  if (idleReleaseTimer) { clearTimeout(idleReleaseTimer); idleReleaseTimer = 0; }
   requestAnimationFrame(frame);
+  if (lastFrameAt && window.bcdPerf) window.bcdPerf.reportFrame(now - lastFrameAt);
+  lastFrameAt = now;
   if (!officeWasVisible) {
     officeWasVisible = true;
     onOfficeEntered();
@@ -8083,8 +8158,13 @@ function frame(now) {
   if (css3d) css3d.render(scene, camera);
   syncWallBrowserBounds();
   renderer.render(scene, camera);
-  labels.render(scene, camera);
-  pinLabels();
+  // Düşük modda sahne içi etiketler her karede değil, birkaç karede bir güncellenir.
+  labelTick += 1;
+  if (labelTick >= labelEvery) {
+    labelTick = 0;
+    labels.render(scene, camera);
+    pinLabels();
+  }
 }
 
 function ensureNameLabelHost() {
@@ -8196,9 +8276,10 @@ async function bootOffice() {
   const host = document.getElementById("office-floor");
   const canvas = document.getElementById("office-canvas");
   if (!host || !canvas) return;
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.shadowMap.enabled = true;
+  const gfx = gfxProfile();
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: gfx.antialias, alpha: true, powerPreference: gfx.shadows ? "high-performance" : "default" });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, gfx.dpr));
+  renderer.shadowMap.enabled = gfx.shadows;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -8215,7 +8296,8 @@ async function bootOffice() {
   officeSun = new THREE.DirectionalLight(0xfff0dc, 0.55);
   officeSun.position.set(2.4, 4.6, 4.2);
   officeSun.castShadow = true;
-  officeSun.shadow.mapSize.set(2048, 2048);
+  officeSun.shadow.mapSize.set(gfx.shadowMap || 512, gfx.shadowMap || 512);
+  officeSun.castShadow = gfx.shadows;
   officeSun.shadow.camera.near = 0.5;
   officeSun.shadow.camera.far = 28;
   officeSun.shadow.camera.left = -14;
@@ -8279,7 +8361,7 @@ async function bootOffice() {
   }
   ensureScreenPip(host);
   ensurePipRestore(host);
-  resize();
+  applyGfx();
   if (typeof ResizeObserver !== "undefined") {
     const observer = new ResizeObserver(() => resize());
     observer.observe(host);

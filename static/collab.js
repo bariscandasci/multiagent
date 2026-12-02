@@ -3170,6 +3170,7 @@
       img.src = url;
       img.alt = "";
       img.loading = "lazy";
+      img.decoding = "async";
       img.referrerPolicy = "no-referrer";
       img.addEventListener("error", () => img.remove());
       frag.append(img);
@@ -3302,6 +3303,7 @@
       thumb.src = embed.thumbnail;
       thumb.alt = "";
       thumb.loading = "lazy";
+      thumb.decoding = "async";
       thumb.addEventListener("error", () => thumb.remove());
       card.append(thumb);
     }
@@ -3373,6 +3375,7 @@
         img.src = gif[1];
         img.alt = "GIF";
         img.loading = "lazy";
+      img.decoding = "async";
         body.append(img);
       } else {
         const text = document.createElement("p");
@@ -3591,6 +3594,7 @@
         img.src = url;
         img.alt = entry.name || "Görsel";
         img.loading = "lazy";
+      img.decoding = "async";
         img.addEventListener("load", () => {
           const scroller = FEEDS.channel.scroller();
           if (scroller && FEEDS.channel.pinned) scroller.scrollTop = scroller.scrollHeight;
@@ -5291,6 +5295,7 @@
         img.src = item.url;
         img.alt = item.label;
         img.loading = "lazy";
+      img.decoding = "async";
         img.decoding = "async";
         img.onerror = () => {
           btn.classList.add("is-broken");
