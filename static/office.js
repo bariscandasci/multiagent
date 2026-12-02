@@ -6691,7 +6691,13 @@ let lastWallPopoutUrl = "";
 let lastWallPopoutAt = 0;
 
 function wallNeedsDesktopApp() {
-  const msg = "Web TV yalnız BCD Ofis masaüstü uygulamasında açılır (uygulama içi pencere → duvar). Tarayıcıda link açılmaz.";
+  const api = window.bcdDesktop || window.electronAPI;
+  const hasShell = Boolean(api && (api.isDesktop || api.isElectron));
+  const hasTv = Boolean(api && (typeof api.openTvWindow === "function" || typeof api.wallPopoutOpen === "function"));
+  // Masaüstü açık ama eski sürüm: TV IPC yok → güncelleme iste.
+  const msg = hasShell && !hasTv
+    ? "BCD Ofis sürümün eski — Web TV için uygulamayı güncelle (BCD-Ofis-Setup ile yeniden kur / yeniden başlat)."
+    : "Web TV yalnız BCD Ofis masaüstü uygulamasında açılır (uygulama içi pencere → duvar). Tarayıcıda link açılmaz.";
   screenNote(msg);
   if (window.bcdToast) window.bcdToast(msg, "error");
   return false;
@@ -6723,6 +6729,7 @@ async function openPopoutAndShare(url, state) {
     // Sistem tarayıcısı (Brave/Edge) ASLA açılmaz — MicUp mantığı: yalnız uygulama penceresi.
     const openTv = api && (api.openTvWindow || api.wallPopoutOpen);
     if (!api || typeof openTv !== "function") {
+      // isDesktop true olsa bile eski kabukta TV API yoktur.
       return wallNeedsDesktopApp();
     }
     let opened = null;
