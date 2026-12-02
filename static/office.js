@@ -684,8 +684,10 @@ function glbPalette(look) {
 
 // ---- GLB karakter süsleri: şapka, gözlük, kulaklık, saç stili, yüz işareti, kıyafet, sırt çantası, pelerin ----
 // Modelde bu seçenekler yok; kafa ve gövde kemiğini izleyen taşıyıcı gruplara prosedürel parçalar eklenir.
-const EXTRA_HEAD_SCALE = 1.08;
-const EXTRA_BODY_SCALE = 1.0;
+// Ölçüler modelden ölçüldü: kafa ~0.21 x 0.31 x 0.25 m (merkez: Head kemiği + 0.10 m), gövde Hips'ten omuza ~0.59 m.
+const EXTRA_HEAD_SCALE = [0.76, 1.0, 0.9];
+const EXTRA_HEAD_LIFT = 0.1;
+const EXTRA_BODY_SCALE = [0.9, 1.1, 1.0];
 const EXTRA_V = new THREE.Vector3();
 
 function buildGlbExtras(a, figure, look, palette) {
@@ -699,9 +701,9 @@ function buildGlbExtras(a, figure, look, palette) {
     accent: standard(0xd9dee7, { roughness: 0.6 }),
   };
   const headHolder = new THREE.Group();
-  headHolder.scale.setScalar(EXTRA_HEAD_SCALE);
+  headHolder.scale.set(...EXTRA_HEAD_SCALE);
   const bodyHolder = new THREE.Group();
-  bodyHolder.scale.setScalar(EXTRA_BODY_SCALE);
+  bodyHolder.scale.set(...EXTRA_BODY_SCALE);
   figure.add(headHolder, bodyHolder);
   const head = headHolder;
   const spine = bodyHolder;
@@ -739,7 +741,11 @@ function buildGlbExtras(a, figure, look, palette) {
     });
   }
   ["hat", "glasses"].forEach((kind) => {
-    if (look[kind] && look[kind] !== "none") head.add(buildAccessory(kind, look[kind]));
+    if (!look[kind] || look[kind] === "none") return;
+    const piece = buildAccessory(kind, look[kind]);
+    // Bere kafaya göre fazla büyük/alçak kuruluyor: kaşların üstünde dursun.
+    if (kind === "hat" && look[kind] === "beanie") { piece.scale.set(0.95, 0.8, 0.82); piece.position.y = 0.03; }
+    head.add(piece);
   });
   // Kıyafet tarzı: gövde önüne yaka / iç tişört / yelek parçaları (waist = taşıyıcı orijini).
   const outfit = look.outfit;
@@ -785,7 +791,7 @@ function updateExtras(a) {
   const figure = a.headHolder.parent;
   a.headBone.getWorldPosition(EXTRA_V);
   figure.worldToLocal(EXTRA_V);
-  a.headHolder.position.set(EXTRA_V.x, EXTRA_V.y + 0.07, EXTRA_V.z);
+  a.headHolder.position.set(EXTRA_V.x, EXTRA_V.y + EXTRA_HEAD_LIFT, EXTRA_V.z);
   a.waistBone.getWorldPosition(EXTRA_V);
   figure.worldToLocal(EXTRA_V);
   a.bodyHolder.position.copy(EXTRA_V);
