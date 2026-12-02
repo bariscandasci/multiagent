@@ -150,12 +150,12 @@ export async function buildCoffeeCorner(ctx) {
   bar.rotation.y = Math.PI;
   group.add(bar);
 
-  // Tezgâh: kapalı uç | kapaklı | çekmeceli | kapalı uç (yansıtılmış) — sıfır boşluk, tabanlar y=0.
+  // Tezgâh: kapalı uç (yansıtılmış) | kapaklı | çekmeceli | kapalı uç; uçların kapalı yüzü dışa bakar — sıfır boşluk, tabanlar y=0.
   const parts = [
-    normalized(models.end, { height: COUNTER_H }),
+    normalized(models.end, { height: COUNTER_H, mirror: true }),
     normalized(models.doors, { height: COUNTER_H }),
     normalized(models.drawers, { height: COUNTER_H }),
-    normalized(models.end, { height: COUNTER_H, mirror: true }),
+    normalized(models.end, { height: COUNTER_H }),
   ];
   let cursor = 0;
   parts.forEach((part) => {
