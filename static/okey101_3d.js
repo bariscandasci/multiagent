@@ -672,7 +672,7 @@ export function createOkey101Rack(ctx) {
     // Deste masa merkezinin karşı tarafına yakın (okey.gg: orta saha perlere açık)
     const stockZ = seated ? -0.06 : 0;
     deck.position.set(-0.04, 0, stockZ);
-    deck.scale.set(1.45, 1.45, 1.45);
+    deck.scale.set(0.84, 0.84, 0.84); // gerçek okey taşı oranı: önceki devasa ölçünün ~%58'i
     g.add(deck);
     const stockPick = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, 0.22), matte(0xffffff, 0));
     stockPick.position.set(-0.04, 0.06, stockZ);
@@ -687,14 +687,14 @@ export function createOkey101Rack(ctx) {
     }
     if (p.indicator) {
       const ind = flatTile(p.indicator, true);
-      ind.position.set(0.1, TILE_D * 0.75, stockZ);
-      ind.scale.set(1.55, 1.55, 1.55);
+      ind.position.set(0.07, TILE_D * 0.45, stockZ);
+      ind.scale.set(0.9, 0.9, 0.9);
       g.add(ind);
     }
     if (p.okey) {
       const okTile = flatTile({ id: "okey-face", c: p.okey.c, v: p.okey.v, joker: false }, true);
-      okTile.position.set(0.2, TILE_D * 0.75, stockZ);
-      okTile.scale.set(1.4, 1.4, 1.4);
+      okTile.position.set(0.14, TILE_D * 0.42, stockZ);
+      okTile.scale.set(0.82, 0.82, 0.82);
       g.add(okTile);
     }
 
@@ -704,7 +704,7 @@ export function createOkey101Rack(ctx) {
     const leftSeat = seated && pos >= 0 ? filled[(pos + 1) % filled.length] : -1;
     const focus = Boolean(opts.opensFocus);
     const attachSet = new Set((opts.attachTargets || []).map((t) => t.owner + ":" + t.index));
-    const DISCARD_SCALE = 2.15;
+    const DISCARD_SCALE = 1.25; // atılan taşlar yüzü yukarı, sayı net okunur; önceki ölçünün ~%58'i
 
     // atSeat: konum; tileSeat: hangi atışlar; localX dışarı, localZ oyuncuya doğru
     function addDiscardPile(atSeat, tileSeat, localX, kind, active) {
@@ -712,7 +712,7 @@ export function createOkey101Rack(ctx) {
       const root = new THREE.Group();
       place(root, yaw, { x: localX, z: 0.1 });
       root.rotation.y = yaw + (localX > 0 ? -0.65 : 0.65);
-      const list = ((p.discards || {})[String(tileSeat)] || []).slice(-5);
+      const list = ((p.discards || {})[String(tileSeat)] || []).slice(-6);
       // Boşken de keçe üzerinde hafif yer işareti (kutu değil)
       if (!list.length) {
         const ghost = new THREE.Mesh(
@@ -723,12 +723,13 @@ export function createOkey101Rack(ctx) {
         ghost.position.y = 0.002;
         root.add(ghost);
       }
+      // Yeni atılan taş üste istiflenir: her taş bir öncekinin kalınlığı kadar yukarıda, hafif kaymış (sayılar okunur).
       list.forEach((tile, k) => {
         const mesh = flatTile(tile, true);
-        const scale = DISCARD_SCALE * (0.9 + k * 0.025);
+        const scale = DISCARD_SCALE;
         mesh.scale.set(scale, scale, scale);
-        mesh.position.set(k * 0.008, (TILE_D * scale) / 2 + 0.002 + k * 0.006, k * 0.01);
-        mesh.rotation.z = (localX > 0 ? -0.12 : 0.12) + k * 0.03;
+        mesh.position.set(k * 0.012, (TILE_D * scale) / 2 + 0.002 + k * TILE_D * scale * 0.9, k * 0.02);
+        mesh.rotation.z = (localX > 0 ? -0.1 : 0.1) + (k % 2 ? 0.05 : -0.04);
         root.add(mesh);
       });
       if (kind) {
@@ -767,12 +768,12 @@ export function createOkey101Rack(ctx) {
     }
 
     // 4) Açılan perler — oyuncu ile deste arası, geniş açıda okunan ızgara
-    const meldScale = focus ? 1.55 : 1.35;
-    const rowsZ = focus
-      ? [0.18, 0.04, -0.1, -0.24, -0.38, 0.32]
-      : [0.16, 0.02, -0.12, -0.26, 0.3];
+    // Açılan perler: önceki ölçünün ~%60'ı; kuşbakışı odakta bir miktar büyük, satırlar birbirine girmeden dizilir.
+    const meldScale = focus ? 1.0 : 0.82;
+    const rowStep = TILE_H * meldScale + 0.03;
+    const rowsZ = Array.from({ length: focus ? 9 : 7 }, (_, i) => (focus ? 0.42 : 0.3) - i * rowStep);
     const pitch = TILE_W * meldScale + 0.008;
-    const capacity = 1.05;
+    const capacity = 1.5;
     let row = 0;
     let cursor = -capacity / 2;
     (p.opens || []).forEach((open) => {
@@ -804,7 +805,7 @@ export function createOkey101Rack(ctx) {
         holder.add(box);
         pub.picks.push(box);
         g.add(holder);
-        cursor += width + 0.045;
+        cursor += width + 0.04;
       });
     });
   }

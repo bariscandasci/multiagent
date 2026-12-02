@@ -33,7 +33,7 @@ import { CSS3DObject, CSS3DRenderer } from "three/addons/renderers/CSS3DRenderer
 import { buildCoffeeCorner, preloadCoffeeModels } from "/static/modules/coffee_corner.js?v=20261202-1";
 import { buildLoungeSofa, preloadSofaModel } from "/static/modules/sofa.js?v=20261202-1";
 import { buildArcadeRow, nearestArcade, preloadArcadeModel, ARCADE_SCREEN } from "/static/modules/arcade.js?v=20261202-1";
-import { createOkey101Rack } from "/okey101_3d.js?v=20261201-10";
+import { createOkey101Rack } from "/okey101_3d.js?v=20261203-1";
 import { createPisti3D, createTavla3D } from "/table3d_games.js?v=20261129-1";
 
 const HOME = {
@@ -2339,6 +2339,11 @@ function setTableCameraProfile(profile) {
     if (!rig) return false;
     eye = new THREE.Vector3(def.x + dir.x * rig.eye.back, rig.eye.y, def.z + dir.z * rig.eye.back);
     look = new THREE.Vector3(def.x + dir.x * rig.look.back, rig.look.y, def.z + dir.z * rig.look.back);
+  } else if (profile === "opens" && okey101Rack) {
+    // Açılan perler: masa ortasının üstünden kuşbakışı (hafif oyuncu tarafına eğik) → bütün sayılar okunur.
+    const g = okey101Rack.geometry;
+    eye = new THREE.Vector3(def.x + dir.x * 0.42, g.height + 1.28, def.z + dir.z * 0.42);
+    look = new THREE.Vector3(def.x + dir.x * 0.02, g.height, def.z + dir.z * 0.02);
   } else if (profile === "rack3d" && okey101Rack) {
     const rig = okey101CameraRig();
     if (!rig) return false;
@@ -2397,7 +2402,9 @@ window.bcdOkey101Rack = {
     if (okey101Rack) okey101Rack.unmount();
     setTableCameraProfile("default");
   },
-  refit: () => setTableCameraProfile(tableCam && tableCam.profile === "rack3d" ? "rack3d" : "default"),
+  refit: () => setTableCameraProfile(tableCam && (tableCam.profile === "rack3d" || tableCam.profile === "opens") ? tableCam.profile : "default"),
+  /** Açılan Taşlara Yaklaş / Tab: true → kuşbakışı perler, false → ıstaka arkası (yumuşak kamera geçişi). */
+  focusOpens: (on) => setTableCameraProfile(on ? "opens" : "rack3d"),
   tune(values) { Object.assign(okey101Rig, values || {}); return setTableCameraProfile("rack3d"); },
   setRack: (slots, okey, evaluation) => { if (okey101Rack) okey101Rack.setRack(slots, okey, evaluation); },
   setPublic: (state, flags) => { if (okey101Rack) okey101Rack.setPublic(state, flags); },
