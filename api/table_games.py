@@ -505,6 +505,8 @@ class TableGames:
                     engine.finish(table, peer_id, str(payload.get("tile_id") or ""))
                 elif step == "open":
                     engine.open_hand(table, peer_id, slots)
+                elif step == "lay_pairs":
+                    engine.lay_pairs(table, peer_id, slots)
                 elif step == "attach":
                     target = payload.get("target") or {}
                     engine.attach(table, peer_id, str(payload.get("tile_id") or ""), str(target.get("player") or ""), int(target.get("index", -1)), slots)

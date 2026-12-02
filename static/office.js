@@ -33,7 +33,7 @@ import { CSS3DObject, CSS3DRenderer } from "three/addons/renderers/CSS3DRenderer
 import { buildCoffeeCorner, preloadCoffeeModels } from "/static/modules/coffee_corner.js?v=20261202-1";
 import { buildLoungeSofa, preloadSofaModel } from "/static/modules/sofa.js?v=20261202-1";
 import { buildArcadeRow, nearestArcade, preloadArcadeModel, ARCADE_SCREEN } from "/static/modules/arcade.js?v=20261202-1";
-import { createOkey101Rack } from "/okey101_3d.js?v=20261203-1";
+import { createOkey101Rack } from "/okey101_3d.js?v=20261203-2";
 import { createPisti3D, createTavla3D } from "/table3d_games.js?v=20261129-1";
 
 const HOME = {

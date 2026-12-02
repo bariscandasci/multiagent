@@ -895,3 +895,41 @@ def test_side_pick_must_be_used_and_unopened_cannot_discard_islek():
     before = table["scores"][me]
     games.handle(me, {}, {"action": "move", "table_id": "okey101", "step": "discard", "tile_id": "M13-0"})
     assert table["scores"][me] == before
+
+
+def test_points_opener_lays_pairs_and_attaches_to_pair_melds():
+    games, table = _table()
+    _start(games, table)
+    me = "h"
+    table["secret"]["okey"] = dict(OKEY)
+    table["turn"] = 0
+    table["public"]["turn_phase"] = "discard"
+    other = next(p["id"] for p in table["players"] if p["id"] != me)
+    table["secret"]["open_mode"][me] = "points"
+    table["secret"]["opened"][me] = [{"tiles": [T("M", 10), T("M", 11), T("M", 12)], "kind": "run", "score": 33}]
+    _set_hand(games, table, me, [T("K", 8), T("K", 8, 1), T("S", 2), WILD(0), T("L", 4), T("S", 9)])
+    games.okey101._sync(table)
+    # Masada çift açan yokken indirilemez
+    err = games.handle(me, {}, {"action": "move", "table_id": "okey101", "step": "lay_pairs"})
+    assert err["error"] == "Masada henüz çift açan yok."
+    table["secret"]["open_mode"][other] = "pairs"
+    table["secret"]["opened"][other] = [{"tiles": [T("M", 6), T("M", 6, 1)], "kind": "pair", "score": 0}]
+    games.okey101._sync(table)
+    ev = games.handle(me, {}, {"action": "move", "table_id": "okey101", "step": "lay_pairs"})
+    assert ev.get("error") is None, ev
+    laid = [m for m in table["secret"]["opened"][me] if m["kind"] == "pair"]
+    assert laid and {t["id"] for m in laid for t in m["tiles"]} >= {"K8-0", "K8-1"}
+    assert "çift indirdi" in " ".join(table["log"])
+    # Başkasının çiftine aynı yüzlü taş işlenir, farklı taş işlenmez
+    table["public"]["turn_phase"] = "discard"
+    _set_hand(games, table, me, [T("M", 6, 0, ) | {"id": "M6-9"}, T("S", 2), T("L", 4)])
+    bad = games.handle(me, {}, {"action": "move", "table_id": "okey101", "step": "attach", "tile_id": "S2-0", "target": {"player": other, "index": 0}})
+    assert bad["error"] == "Bu taş bu çifte işlemez."
+    ok = games.handle(me, {}, {"action": "move", "table_id": "okey101", "step": "attach", "tile_id": "M6-9", "target": {"player": other, "index": 0}})
+    assert ok.get("error") is None, ok
+    assert len(table["secret"]["opened"][other][0]["tiles"]) == 3
+    # Çiftle açan oyuncu işleyemez / indiremez (yalnız seri açanlar)
+    table["secret"]["open_mode"][me] = "pairs"
+    table["public"]["turn_phase"] = "discard"
+    again = games.handle(me, {}, {"action": "move", "table_id": "okey101", "step": "lay_pairs"})
+    assert again["error"].startswith("Çift indirmek için")
