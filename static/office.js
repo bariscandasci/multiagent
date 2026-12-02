@@ -32,6 +32,7 @@ class HudLabel extends CSS2DObject {
 import { CSS3DObject, CSS3DRenderer } from "three/addons/renderers/CSS3DRenderer.js";
 import { buildCoffeeCorner, preloadCoffeeModels } from "/static/modules/coffee_corner.js?v=20261202-1";
 import { buildLoungeSofa, preloadSofaModel } from "/static/modules/sofa.js?v=20261202-1";
+import { buildArcadeRow, nearestArcade, preloadArcadeModel, ARCADE_SCREEN } from "/static/modules/arcade.js?v=20261202-1";
 import { createOkey101Rack } from "/okey101_3d.js?v=20261201-10";
 import { createPisti3D, createTavla3D } from "/table3d_games.js?v=20261129-1";
 
@@ -1316,6 +1317,7 @@ function updateSitRings(time) {
 }
 
 let gameRoomGroup = null;
+let arcadeMachines = [];
 let roomThemeName = "main";
 window.officeCurrentRoom = "main";
 const ROOM_SPAWNS = {
@@ -1861,19 +1863,6 @@ function makeConsoleShelf(parent, x, z) {
   blockFrom(group, { game: true });
 }
 
-function makeArcade(parent, x, z, accent) {
-  const group = new THREE.Group();
-  group.position.set(x, 0, z);
-  group.rotation.y = Math.PI; // ön yüzü odaya
-  const body = standard(0x15121c, { roughness: 0.45 });
-  addMesh(group, createRoundedBox(0.8, 1.8, 0.7, 0.04, 2), body, 0, 0.9, 0);
-  addMesh(group, new THREE.PlaneGeometry(0.6, 0.45), new THREE.MeshBasicMaterial({ color: accent, toneMapped: false }), 0, 1.35, 0.355, false);
-  addMesh(group, createRoundedBox(0.72, 0.06, 0.3, 0.02, 1), standard(0x22222b), 0, 0.98, 0.42, false);
-  addMesh(group, new THREE.PlaneGeometry(0.7, 0.16), new THREE.MeshBasicMaterial({ color: accent, toneMapped: false }), 0, 1.72, 0.356, false);
-  parent.add(group);
-  blockFrom(group, { game: true });
-}
-
 function buildGameRoom() {
   clearGameRoom();
   if (!scene) return;
@@ -1971,8 +1960,11 @@ function buildGameRoom() {
   GAMING_SETUPS.forEach((x, index) => { makeGamingSetup(gameRoomGroup, x, rgb[index]).userData.desk = index; });
   // Ön duvar: konsol rafı ve iki arcade makinesi
   makeConsoleShelf(gameRoomGroup, 2.2, 8.55);
-  makeArcade(gameRoomGroup, -7.6, 8.35, 0x22d3ee);
-  makeArcade(gameRoomGroup, -6.4, 8.35, 0xa855f7);
+  // Atari köşesi: ön duvara yaslı 3 makine (≈0.95 m aralık), ekranlar odanın merkezine bakar; mavi / mor / turuncu ekran.
+  arcadeMachines = buildArcadeRow({
+    parent: gameRoomGroup, xs: [-7.95, -7.0, -6.05], z: 8.78, yaw: Math.PI,
+    tints: [0x2f6bff, 0xa855f7, 0xff8a1f], blockFrom,
+  });
   // Köşe kavisleri yürünemez
   [[-10.4, -8.4], [10.4, -8.4], [-10.4, 8.4], [10.4, 8.4]].forEach(([cx, cz]) => obstacles.push({ x: cx, z: cz, r: 0.95, game: true }));
 
@@ -3721,6 +3713,7 @@ let meetingGroup = null;
 let coffeeCorner = null;
 preloadCoffeeModels().catch(() => {});
 preloadSofaModel().catch(() => {});
+preloadArcadeModel().catch(() => {});
 const meetingSeats = [];
 const LOUNGE_GOLD = 0xd4af37;
 const LOUNGE_FOG = 0x2a221c; // sıcak, koyu derinlik sisi
@@ -4416,10 +4409,56 @@ function openComputer() {
   paintActionPill();
 }
 
+// Atari makinesi: oyun tek (kare) CRT ekranda oynanır; motorun 2048x560 tuvalinin sol yarısı (oyun / menü) üstte,
+// sağ yarısı (skor / bilgi) altta olacak şekilde 640x700 tuvale kopyalanır. Kamera ekrana yaklaşır.
+const arcadeCanvas = document.createElement("canvas");
+arcadeCanvas.width = 640;
+arcadeCanvas.height = 700;
+
+function openArcade() {
+  if (!window.bcdMiniGames || window.bcdMiniGameOpen || !camera || !founder) return;
+  const machine = nearestArcade(arcadeMachines, founder.position.x, founder.position.z);
+  if (!machine || !machine.screen) return;
+  if (pointerLocked()) releaseLook();
+  resetHeldKeys();
+  travel = null;
+  const tex = new THREE.CanvasTexture(arcadeCanvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.flipY = false; // atari ekran UV'leri v=0 üstte
+  const face = machine.screen;
+  const originals = [face.material];
+  face.material = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
+  const group = machine.group;
+  const position = group.localToWorld(new THREE.Vector3(0, ARCADE_SCREEN.y + 0.02, ARCADE_SCREEN.front + 1.05));
+  const target = group.localToWorld(new THREE.Vector3(0, ARCADE_SCREEN.y, ARCADE_SCREEN.front));
+  monitor = { group, faces: [face], originals, textures: [tex], prevMode: camMode === "monitor" ? "third" : camMode, position, target, arcade: true };
+  glide = null;
+  followFounder = false;
+  if (controls) controls.enabled = false;
+  setFounderFirstPerson(true);
+  if (founder) founder.visible = false;
+  camMode = "monitor";
+  camBlend = { fromPos: camera.position.clone(), fromQuat: camera.quaternion.clone(), t: 0 };
+  document.body.classList.add("is-monitor-mode");
+  const ctx = arcadeCanvas.getContext("2d");
+  window.bcdMiniGames.open({
+    canvas: monitorCanvas,
+    onFrame: () => {
+      ctx.drawImage(monitorCanvas, 0, 0, 1024, 560, 0, 0, 640, 350);
+      ctx.drawImage(monitorCanvas, 1024, 0, 1024, 560, 0, 350, 640, 350);
+      tex.needsUpdate = true;
+    },
+    onClose: closeMonitor,
+    onStand: () => paintActionPill(),
+  });
+  paintCameraHud();
+  paintActionPill();
+}
+
 function closeMonitor() {
   const job = monitor;
   monitor = null;
-  if (job && typeof window.onOfficePcGame === "function") window.onOfficePcGame({ desk: job.group.userData.desk, scene: currentScene(), view: null });
+  if (job && !job.arcade && typeof window.onOfficePcGame === "function") window.onOfficePcGame({ desk: job.group.userData.desk, scene: currentScene(), view: null });
   document.body.classList.remove("is-monitor-mode");
   if (founder) founder.visible = true;
   if (job && job.seat) job.seat.visible = true;
@@ -4510,6 +4549,7 @@ function actionState() {
   if (pose === "sit") return "sit";
   if (nearSeat()) return "near";
   if (coffeeCorner && founder && meetingGroup && meetingGroup.parent && coffeeCorner.near(founder.position.x, founder.position.z)) return "coffee";
+  if (founder && gameRoomGroup && gameRoomGroup.parent && nearestArcade(arcadeMachines, founder.position.x, founder.position.z)) return "arcade";
   return "";
 }
 function paintActionPill() {
@@ -4542,6 +4582,7 @@ function paintActionPill() {
     sit: [chip("E", "Kalk", () => toggleSit())],
     near: [chip("E", "Otur", () => toggleSit())],
     coffee: [chip("E", "Kahve Al", () => takeCoffee())],
+    arcade: [chip("E", "Atari Oyna", () => openArcade())],
   }[state];
   actionPill.replaceChildren(...items);
 }
@@ -5896,6 +5937,7 @@ window.addEventListener("keydown", (event) => {
         if (pose === "sit" && ownPcSeat()) openComputer();
         else playAvatarOnce(founder, "Interact");
       } else if (actionState() === "coffee") takeCoffee();
+      else if (actionState() === "arcade") openArcade();
       else toggleSit();
       return;
     }
