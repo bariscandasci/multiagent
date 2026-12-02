@@ -14,6 +14,7 @@
   <link rel="icon" href="/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="/icon-192.png">
   <script src="/config.js"></script>
+  <script src="/static/modules/perf.js?v=20261202-1"></script>
   <script>
     // Sunucu adresi .env içindeki PUBLIC_SERVER_URL (veya NEXT_PUBLIC_SERVER_URL) değerinden gelir.
     // Boşsa ya da sayfanın kendi adresiyse istekler olduğu gibi gider.
@@ -2065,6 +2066,22 @@
           <label class="settings-switch"><input id="look-wallpaper" type="checkbox"> <span>Sunucu duvar kağıdını sohbet arka planında göster</span></label>
           <label id="tray-row" class="settings-switch" hidden><input id="look-tray" type="checkbox"> <span>Kapat butonuna basınca sistem tepsisine küçült</span></label>
           <p class="settings-note" id="tray-note"></p>
+          <h3 class="acc-heading">Performans</h3>
+          <label class="settings-field">3D grafik kalitesi
+            <select id="perf-quality">
+              <option value="low">Düşük / Performans (gölge ve kenar yumuşatma kapalı)</option>
+              <option value="medium">Orta / Dengeli (düşük çözünürlüklü gölge)</option>
+              <option value="high">Yüksek (tam gölge ve aydınlatma)</option>
+            </select>
+            <small class="settings-note">Düşük modda arayüzdeki bulanıklık efektleri ve sürekli animasyonlar da kapanır. <span id="perf-live"></span></small>
+          </label>
+          <label class="settings-switch"><input id="perf-auto" type="checkbox" checked> <span>Otomatik FPS koruması (akıcılık düşerse kaliteyi kendiliğinden azalt)</span></label>
+          <label class="settings-switch"><input id="perf-hw" type="checkbox" checked> <span>Donanım ivmesi (Hardware Acceleration)</span></label>
+          <p class="settings-note" id="perf-hw-note"></p>
+          <div id="perf-restart" class="settings-field" hidden>
+            <span>Değişikliğin uygulanması için uygulamayı yeniden başlat.</span>
+            <button id="perf-restart-btn" class="settings-button" type="button">Yeniden başlat</button>
+          </div>
         </section>
 
         <section class="settings-pane" data-settings-pane="themes" role="tabpanel" hidden>
@@ -3902,7 +3919,7 @@
   <script src="/bots.js?v=20261129-14"></script>
   <script src="/minigames.js?v=20261128-3"></script>
 <script src="/ux-hub.js?v=20261130-7"></script>
-  <script type="module" src="/office.js?v=20261202-11"></script>
+  <script type="module" src="/office.js?v=20261202-12"></script>
   <script src="/app.js?v=20261130-6"></script>
 </body>
 </html>

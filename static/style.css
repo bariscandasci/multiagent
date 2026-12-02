@@ -7107,3 +7107,32 @@ body:not([data-view="office"]) #game-root, body:not([data-view="office"]) .turn-
 @media (max-width: 820px) {
   .uni-toolbar, .uni-form-row { grid-template-columns: 1fr; }
 }
+
+
+/* ---- Düşük grafik modu: bulanıklık ve sürekli animasyonlar kapanır, yüzeyler düz ve opak ---- */
+html[data-gfx="low"] *, html[data-gfx="low"] *::before, html[data-gfx="low"] *::after {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  animation-iteration-count: 1 !important;
+  scroll-behavior: auto !important;
+}
+html[data-gfx="low"] .settings-overlay,
+html[data-gfx="low"] .community-modal,
+html[data-gfx="low"] .game-modal,
+html[data-gfx="low"] .profile-pop-backdrop,
+html[data-gfx="low"] .channel-confirm,
+html[data-gfx="low"] .offline-overlay,
+html[data-gfx="low"] .file-drop-veil {
+  background-color: rgba(10, 10, 14, 0.84) !important;
+}
+html[data-gfx="low"] .stage-bar,
+html[data-gfx="low"] .stage-pill,
+html[data-gfx="low"] .camera-hud,
+html[data-gfx="low"] .control-settings,
+html[data-gfx="low"] .control-settings-toggle,
+html[data-gfx="low"] .dm-bar,
+html[data-gfx="low"] .rail-dock,
+html[data-gfx="low"] .notify-card,
+html[data-gfx="low"] .avatar-bubble {
+  background-color: rgba(22, 24, 30, 0.97) !important;
+}

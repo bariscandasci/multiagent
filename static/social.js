@@ -408,6 +408,7 @@
       img.src = url;
       img.alt = attachment.name;
       img.loading = "lazy";
+      img.decoding = "async";
       img.addEventListener("load", () => { if (nearBottom()) scrollDown(); }, { once: true });
       link.append(img);
       return link;

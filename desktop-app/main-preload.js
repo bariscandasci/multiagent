@@ -57,6 +57,15 @@ const desktopApi = {
   setCloseToTray(enabled) {
     ipcRenderer.send("desktop:close-to-tray", Boolean(enabled));
   },
+  getHardwareAcceleration() {
+    return ipcRenderer.invoke("desktop:get-hw-accel");
+  },
+  setHardwareAcceleration(enabled) {
+    ipcRenderer.send("desktop:set-hw-accel", Boolean(enabled));
+  },
+  relaunchApp() {
+    ipcRenderer.send("desktop:relaunch");
+  },
   getCloseToTray() {
     return ipcRenderer.invoke("desktop:get-close-to-tray");
   },

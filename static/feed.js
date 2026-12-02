@@ -349,6 +349,7 @@
     img.src = post.media_url;
     img.alt = "";
     img.loading = "lazy";
+      img.decoding = "async";
     img.addEventListener("click", () => openLightbox(post.media_url));
     return img;
   }

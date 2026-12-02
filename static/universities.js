@@ -163,6 +163,7 @@
         img.src = prof.photo_url;
         img.alt = "";
         img.loading = "lazy";
+      img.decoding = "async";
         img.decoding = "async";
         img.onerror = () => { face.textContent = initials(prof.full_name); img.remove(); };
         face.append(img);
