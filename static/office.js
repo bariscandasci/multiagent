@@ -4798,7 +4798,9 @@ function updateFounder(time, reduced, dt) {
     travel = null;
     pose = "walk";
     founder.position.y = 0;
-    const stepDt = reduced ? 0.35 : dt;
+    // "Hareketi azalt" (prefers-reduced-motion) açıkken adım 0.35 sn sayılıyordu: karakter ~40 m/sn ile uçuyordu.
+    // Yürüme hızı hiçbir zaman animasyon tercihine bağlı değildir; yalnız gerçek kare süresi kullanılır.
+    const stepDt = Math.min(dt, 0.05);
     // Kameraya göre hareket: W ileri (kameranın baktığı yön), S geri, A sola, D sağa.
     // 3. şahısta kamera karakterin camYaw yönünde durur; bakış yönü bunun tersidir.
     const yaw = camMode === "first" ? viewYaw : viewYaw + Math.PI;
@@ -4821,7 +4823,7 @@ function updateFounder(time, reduced, dt) {
     const dist = Math.hypot(dx, dz);
     // Oturma yerine giderken koltuğun çarpışma çemberine varınca yerleşilir (koltuğun önünde
     // kayarak takılı kalmaz); koltuk engeli + karakter payı ≈ 0.6 m.
-    if (reduced || dist < 0.12 || (travel.seat && dist < SEAT_REACH)) {
+    if (dist < 0.12 || (travel.seat && dist < SEAT_REACH)) {
       finishTravel();
     } else {
       const moved = moveFounder(dx, dz, dt);
@@ -5198,7 +5200,7 @@ function moveFreeCam(dt) {
 
 function updateCameraRig(dt, reduced) {
   consumeLook(dt);
-  if (camMode === "free") moveFreeCam(reduced ? 0.05 : dt);
+  if (camMode === "free") moveFreeCam(Math.min(dt, 0.05));
   // Hedef açılardan anlık açılara kare hızından bağımsız sönümleme.
   const lookK = reduced ? 1 : 1 - Math.exp(-LOOK_DAMP * Math.min(dt, 0.1));
   viewYaw += wrapAngle(camYaw - viewYaw) * lookK;
@@ -9047,7 +9049,7 @@ function stepRemotes(time, reduced, dt) {
     const dist = Math.hypot(dx, dz);
     const remoteState = goal.state || (goal.sitting ? "sit" : dist > 0.05 ? "walk" : "stand");
     if (dist > 0.05 && remoteState !== "sit") {
-      const step = Math.min(dist, (reduced ? 4 : 1.85) * dt);
+      const step = Math.min(dist, 1.85 * Math.min(dt, 0.05));
       group.position.x += (dx / dist) * step;
       group.position.z += (dz / dist) * step;
       group.rotation.y = dampAngle(group.rotation.y, Math.atan2(dx, dz), 0.25);
