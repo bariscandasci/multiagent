@@ -294,7 +294,7 @@ const AVATAR_LOOK = {
   hat: "none", glasses: "none", hairStyle: "short", backpack: "none", cape: "none", faceMark: "none",
 };
 const AVATAR_TOPS = ["#2563eb", "#0f766e", "#b45309", "#7c3aed", "#be123c", "#334155"];
-const AVATAR_MODEL_URL = "/static/models/avatar.glb";
+const AVATAR_MODEL_URL = "/static/models/character/adventurer.glb";
 
 // Kişinin görünümü: kayıtlı karakter ya da kullanıcı adından türetilen (herkeste aynı) varsayılan.
 function avatarLook(character, seed) {
@@ -382,7 +382,7 @@ function buildFigure(root, look, options = {}) {
     root.remove(old);
     const shared = new Set(limbCache.values());
     old.traverse((node) => {
-      if (node.geometry && !shared.has(node.geometry)) node.geometry.dispose();
+      if (node.geometry && !shared.has(node.geometry) && !node.userData.sharedGeometry) node.geometry.dispose();
     });
   }
   const figure = new THREE.Group();
@@ -616,75 +616,207 @@ function hideHead(root, hidden) {
   a.neck.visible = !hidden;
 }
 
-// ---- Harici rigged GLB (Ready Player Me / Mixamo) desteği ----
-// static/models/avatar.glb varsa yüklenir ve bütün avatarlar ona geçer; yoksa yukarıdaki prosedürel
-// model kullanılır. Malzeme adları Skin / Hair / Top / Pants / Shoes içeriyorsa renk özelleştirmesi uygulanır.
-const avatarModel = { ready: false, scene: null, clips: [], height: 1.8, clone: null };
+// ---- Rigged Draco GLB karakter (static/models/character/adventurer.glb) ----
+// Model yüklenince bütün avatarlar ona geçer; yüklenemezse yukarıdaki prosedürel model kalır.
+// Malzemeler: Skin, Hair, Eyebrows, Eye, Green/LightGreen (üst), Brown/Brown2 (pantolon), Black/Grey (ayakkabı).
+const CHAR_HEIGHT = 1.75;
+const FADE = 0.2;
+const avatarModel = { ready: false, scene: null, clips: {}, scale: 1, clone: null, hipRest: 0.95, headY: CHAR_HEIGHT - 0.12 };
+let avatarHeadOffset = 2.15; // isim etiketi: başın tepesi + 0.25 (model yüklenince güncellenir)
 
 async function loadAvatarModel() {
   try {
-    const probe = await fetch(AVATAR_MODEL_URL, { method: "HEAD", credentials: "same-origin" });
-    if (!probe.ok) return;
-    const [{ GLTFLoader }, { clone }] = await Promise.all([
+    const [{ GLTFLoader }, { DRACOLoader }, { clone }] = await Promise.all([
       import("three/addons/loaders/GLTFLoader.js"),
+      import("three/addons/loaders/DRACOLoader.js"),
       import("three/addons/utils/SkeletonUtils.js"),
     ]);
-    const gltf = await new GLTFLoader().loadAsync(AVATAR_MODEL_URL);
+    const draco = new DRACOLoader();
+    draco.setDecoderPath("/static/vendor/draco/");
+    const loader = new GLTFLoader();
+    loader.setDRACOLoader(draco);
+    const gltf = await loader.loadAsync(AVATAR_MODEL_URL);
+    const doomed = [];
+    gltf.scene.traverse((node) => { if (/^backpack/i.test(node.name)) doomed.push(node); });
+    doomed.forEach((node) => node.parent && node.parent.remove(node)); // sırt çantası gizli
+    gltf.scene.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(gltf.scene);
-    avatarModel.height = Math.max(0.5, box.max.y - box.min.y);
+    const height = Math.max(0.5, box.max.y - box.min.y);
+    avatarModel.scale = CHAR_HEIGHT / height;
+    avatarModel.footY = -box.min.y * avatarModel.scale;
+    gltf.scene.traverse((node) => {
+      if (node.isBone && node.name === "Hips") avatarModel.hipRest = (node.getWorldPosition(new THREE.Vector3()).y) * avatarModel.scale + avatarModel.footY;
+      if (node.isBone && node.name === "Head") avatarModel.headY = (node.getWorldPosition(new THREE.Vector3()).y) * avatarModel.scale + avatarModel.footY;
+    });
     avatarModel.scene = gltf.scene;
-    avatarModel.clips = gltf.animations || [];
+    avatarModel.clips = {};
+    (gltf.animations || []).forEach((clip) => { avatarModel.clips[clip.name.replace(/^.*\|/, "")] = clip; });
     avatarModel.clone = clone;
     avatarModel.ready = true;
-    // Önceden kurulmuş avatarlar da modele geçer.
+    avatarHeadOffset = CHAR_HEIGHT + 0.25;
+    SHOULDER_HEIGHT = CHAR_HEIGHT * 0.93;
     allAvatarRoots().forEach((root) => {
-      const look = root.userData.look;
       root.userData.lookKey = "";
-      restyleAvatar(root, look);
+      restyleAvatar(root, root.userData.look);
     });
   } catch (error) {
     avatarModel.ready = false;
   }
 }
 
+function glbPalette(look) {
+  const hair = new THREE.Color(look.hair);
+  return {
+    Skin: new THREE.Color(look.skin),
+    Hair: hair,
+    Eyebrows: shade(look.hair, -0.04),
+    Eye: new THREE.Color(look.eye || "#2c2018"),
+    Green: new THREE.Color(look.top),
+    LightGreen: shade(look.top, 0.08),
+    Brown: new THREE.Color(look.pants),
+    Brown2: shade(look.pants, -0.06),
+    Black: new THREE.Color(look.shoes),
+    Grey: shade(look.shoes, 0.08),
+  };
+}
+
 function buildGlbFigure(root, figure, look) {
   const model = avatarModel.clone(avatarModel.scene);
-  model.scale.setScalar(1.8 / avatarModel.height);
-  const paint = { skin: look.skin, hair: look.hair, top: look.top, shirt: look.top, pants: look.pants, shoe: look.shoes };
-  let head = null;
+  model.scale.setScalar(avatarModel.scale);
+  model.position.y = avatarModel.footY;
+  const palette = glbPalette(look);
+  const owned = new Map(); // malzeme adı → bu karaktere ait kopya (iskelet gibi izole)
+  const bones = {};
   model.traverse((node) => {
-    if (node.isBone && !head && /head$/i.test(node.name.replace(/^mixamorig:?/i, ""))) head = node;
+    if (node.isBone) bones[node.name] = node;
     if (!node.isMesh) return;
     node.castShadow = true;
     node.receiveShadow = true;
-    const name = String((node.material && node.material.name) || node.name || "").toLowerCase();
-    const key = Object.keys(paint).find((part) => name.includes(part));
-    if (key && node.material) {
-      node.material = node.material.clone();
-      if (node.material.color) node.material.color.set(paint[key]);
+    node.frustumCulled = false;
+    node.userData.sharedGeometry = true;
+    const source = node.material;
+    if (!source) return;
+    if (!owned.has(source.name)) {
+      const copy = source.clone();
+      if (palette[source.name]) copy.color.copy(palette[source.name]);
+      owned.set(source.name, copy);
     }
+    node.material = owned.get(source.name);
   });
   figure.add(model);
   const mixer = new THREE.AnimationMixer(model);
-  const pick = (pattern) => {
-    const clip = avatarModel.clips.find((item) => pattern.test(item.name));
-    return clip ? mixer.clipAction(clip) : null;
+  const actions = {};
+  Object.keys(avatarModel.clips).forEach((name) => { actions[name] = mixer.clipAction(avatarModel.clips[name]); });
+  ["Interact", "Wave"].forEach((name) => {
+    if (!actions[name]) return;
+    actions[name].setLoop(THREE.LoopOnce, 1);
+    actions[name].clampWhenFinished = true;
+  });
+  const a = {
+    glb: true, model, mixer, actions, bones, current: null, once: null, sit: 0, lastTime: undefined,
+    lastPos: null, speed: 0, back: false, head: bones.Head || model, neck: new THREE.Group(), state: null,
+    materials: [...owned.values()],
   };
-  const actions = { idle: pick(/idle|stand/i), walk: pick(/walk|run/i), sit: pick(/sit/i) };
-  root.userData.avatar = { glb: true, mixer, actions, current: null, head: head || model, neck: new THREE.Group(), state: null };
+  mixer.addEventListener("finished", (event) => {
+    if (a.once && event.action === a.once) { a.once = null; a.current = null; }
+  });
+  root.userData.avatar = a;
+  root.userData.arms = [];
+  root.userData.legs = [];
+}
+
+function crossTo(a, action, speedScale = 1) {
+  if (!action) return;
+  action.timeScale = speedScale;
+  if (a.current === action) return;
+  action.reset().setEffectiveWeight(1).fadeIn(FADE).play();
+  if (a.current) a.current.fadeOut(FADE);
+  a.current = action;
+}
+
+// Tek seferlik animasyon (Interact / Wave): bitince Idle'a döner.
+function playAvatarOnce(root, name) {
+  const a = root && root.userData.avatar;
+  if (!a || !a.glb || !a.actions[name] || a.sit > 0.2) return;
+  const action = a.actions[name];
+  action.reset().setEffectiveWeight(1).fadeIn(FADE).play();
+  if (a.current && a.current !== action) a.current.fadeOut(FADE);
+  a.current = action;
+  a.once = action;
+}
+
+// Oturma: Hips alçalır, uyluk öne, baldır aşağı döner (oturma klibi yok; kemikler model uzayında döndürülür).
+const SITTING_Q = new THREE.Quaternion();
+const SITTING_P = new THREE.Quaternion();
+const SITTING_W = new THREE.Quaternion();
+function turnBone(bone, axisWorld, angle) {
+  if (!bone || !bone.parent) return;
+  bone.parent.getWorldQuaternion(SITTING_P);
+  SITTING_Q.setFromAxisAngle(axisWorld, angle);
+  // yerel = P⁻¹ · R · P · yerel
+  SITTING_W.copy(SITTING_P).invert().multiply(SITTING_Q).multiply(SITTING_P);
+  bone.quaternion.premultiply(SITTING_W);
+  bone.updateMatrixWorld(true);
+}
+
+const SIT_AXIS = new THREE.Vector3();
+const SIT_ROOT_Q = new THREE.Quaternion();
+function applySit(root, a, amount) {
+  if (amount < 0.001) {
+    a.model.position.y = avatarModel.footY;
+    return;
+  }
+  a.model.position.y = avatarModel.footY - (avatarModel.hipRest - 0.55) * amount;
+  root.updateWorldMatrix(true, false);
+  a.model.updateMatrixWorld(true);
+  root.getWorldQuaternion(SIT_ROOT_Q);
+  SIT_AXIS.set(1, 0, 0).applyQuaternion(SIT_ROOT_Q);
+  const b = a.bones;
+  turnBone(b.UpperLegL, SIT_AXIS, -1.5 * amount);
+  turnBone(b.UpperLegR, SIT_AXIS, -1.5 * amount);
+  turnBone(b.LowerLegL, SIT_AXIS, 1.5 * amount);
+  turnBone(b.LowerLegR, SIT_AXIS, 1.5 * amount);
+  turnBone(b.Abdomen, SIT_AXIS, 0.06 * amount);
 }
 
 function animateGlb(root, mode, time) {
   const a = root.userData.avatar;
-  const last = a.lastTime === undefined ? time : a.lastTime;
+  const dt = a.lastTime === undefined ? 0 : Math.max(0, Math.min(0.1, time - a.lastTime));
   a.lastTime = time;
-  const wanted = a.actions[mode === "walk" ? "walk" : mode === "sit" || mode === "type" ? "sit" : "idle"] || a.actions.idle;
-  if (wanted && a.current !== wanted) {
-    wanted.reset().fadeIn(0.25).play();
-    if (a.current) a.current.fadeOut(0.25);
-    a.current = wanted;
+  // Hız ve yön: konumdan türetilir (yerel oyuncu, uzak oyuncu ve botlar için aynı kod).
+  root.updateWorldMatrix(true, false);
+  const here = root.getWorldPosition(SIT_AXIS.clone());
+  if (a.lastPos && dt > 0) {
+    const vx = here.x - a.lastPos.x;
+    const vz = here.z - a.lastPos.z;
+    const instant = Math.hypot(vx, vz) / dt;
+    a.speed += (Math.min(instant, 6) - a.speed) * (1 - Math.exp(-dt * 12));
+    if (instant > 0.25) {
+      const fx = Math.sin(root.rotation.y);
+      const fz = Math.cos(root.rotation.y);
+      a.back = (vx * fx + vz * fz) / (Math.hypot(vx, vz) || 1) < -0.35;
+    }
   }
-  a.mixer.update(Math.max(0, Math.min(0.1, time - last)));
+  a.lastPos = here;
+  const sitting = mode === "sit" || mode === "type";
+  a.sit += ((sitting ? 1 : 0) - a.sit) * (dt > 0 ? 1 - Math.exp(-dt * 7) : 1);
+  const A = a.actions;
+  if (mode === "greet" && !a.greeted && A.Wave) {
+    a.greeted = true;
+    playAvatarOnce(root, "Wave");
+  } else if (mode !== "greet") a.greeted = false;
+  if (!a.once) {
+    const moving = mode === "walk" || (a.speed > 0.35 && !sitting);
+    if (sitting) crossTo(a, A.Idle_Neutral || A.Idle);
+    else if (moving) {
+      const speed = a.speed > 0.2 ? a.speed : 1.4;
+      if (a.back) crossTo(a, A.Run_Back || A.Walk, THREE.MathUtils.clamp(speed / 1.8, 0.6, 1.3));
+      else if (speed > 2.6) crossTo(a, A.Run || A.Walk, THREE.MathUtils.clamp(speed / 3.6, 0.8, 1.4));
+      else crossTo(a, A.Walk || A.Run, THREE.MathUtils.clamp(speed / 1.5, 0.6, 1.5));
+    } else crossTo(a, A.Idle_Neutral || A.Idle);
+  }
+  a.mixer.update(dt);
+  applySit(root, a, a.sit);
 }
 
 // ---- Animasyon: sinüzoidal hedef poz + sönümlü (damped) geçiş ----
@@ -929,7 +1061,7 @@ function makeFounder() {
 }
 
 // İsim etiketi: yeni karakter boyuna göre (saç / kulaklık üstü).
-const AVATAR_LABEL_Y = 2.0;
+const AVATAR_LABEL_Y = 2.0; // GLB: CHAR_HEIGHT + 0.25
 
 function peerLook(peer) {
   return lookFromAppearance(peer && peer.appearance, (peer && (peer.userId || peer.name)) || "");
@@ -4183,6 +4315,7 @@ function paintActionPill() {
 function takeCoffee() {
   if (!coffeeCorner || !founder || pose === "sit") return;
   coffeeCorner.brew(founder);
+  playAvatarOnce(founder, "Interact");
 }
 
 function toggleSit() {
@@ -4404,7 +4537,7 @@ const FOLLOW_LERP = 0.14;
 const ORBIT_DIST = 3.1;
 // Sağ omuz üstü takip kamerası: sağa kaydırma, baş/omuz yüksekliği, bakış noktasının öne ofseti.
 const SHOULDER_OFFSET = 0.52;
-const SHOULDER_HEIGHT = 1.72;
+let SHOULDER_HEIGHT = 1.62;
 const SHOULDER_LOOK_AHEAD = 2.2;
 const CAM_WALL_MARGIN = 0.3;
 // 3. şahıs yakınlaştırma (fare tekerleği) sınırları.
@@ -4433,7 +4566,7 @@ function lookQuaternion(yaw, pitch, out) {
 
 function eyePosition(out) {
   founder.userData.avatar.head.getWorldPosition(out);
-  out.y += 0.03;
+  out.y += founder.userData.avatar.glb ? 0.13 : 0.03;
   out.x += Math.sin(camYaw) * 0.13;
   out.z += Math.cos(camYaw) * 0.13;
   return out;
@@ -5067,6 +5200,10 @@ function bindCameraInput(canvas) {
   });
   window.addEventListener("keydown", (event) => {
     if (!officeVisible() || isTypingTarget(event.target) || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.code === "KeyG" && !event.repeat && !isTypingTarget(event.target) && pose !== "sit") {
+      playAvatarOnce(founder, "Wave");
+      return;
+    }
     if (event.code === "KeyV" && !event.repeat) {
       event.preventDefault();
       cycleCameraMode();
@@ -5481,6 +5618,7 @@ window.addEventListener("keydown", (event) => {
       // Tek standart: E = otur / kalk, F = bilgisayar / masa etkileşimi.
       if (event.code === "KeyF") {
         if (pose === "sit" && ownPcSeat()) openComputer();
+        else playAvatarOnce(founder, "Interact");
       } else if (actionState() === "coffee") takeCoffee();
       else toggleSit();
       return;
@@ -7857,7 +7995,7 @@ function pinLabels() {
     if (!group || !el) return;
     // Tek yöntem: karakter grubu dünya pozisyonu + sabit kafa ofseti (2.15).
     group.getWorldPosition(labelPoint);
-    labelPoint.y += 2.15;
+    labelPoint.y += avatarHeadOffset;
     const labelDistance = labelPoint.distanceTo(camera.position);
     labelPoint.project(camera);
     const bubble = el.querySelector(".avatar-bubble");
