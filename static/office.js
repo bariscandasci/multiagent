@@ -30,7 +30,6 @@ class HudLabel extends CSS2DObject {
   }
 }
 import { CSS3DObject, CSS3DRenderer } from "three/addons/renderers/CSS3DRenderer.js";
-import { createFurniture } from "/furniture3d.js?v=20261202-1";
 import { createOkey101Rack } from "/okey101_3d.js?v=20261201-10";
 import { createPisti3D, createTavla3D } from "/table3d_games.js?v=20261129-1";
 
@@ -946,8 +945,6 @@ function allAvatarRoots() {
 
 loadAvatarModel();
 
-const FX = createFurniture({ standard, addMesh, createRoundedBox, canvasTexture, fabricTexture });
-
 function makeChair(parent, x, z, yaw) {
   const seat = standard(0x3a2418, { roughness: 0.62 });
   const wood = standard(0x1a120e, { roughness: 0.55 });
@@ -992,10 +989,6 @@ function markSeat(group) {
 }
 
 function updateSitRings(time) {
-  stationSeats.forEach((chair) => {
-    const person = people[chair.userData.station];
-    if (person) person.visible = agentsOn && !(pose === "sit" && ownSeatId && chair.userData.seatId === ownSeatId);
-  });
   if (!founder || !seats.length) return;
   const sitWorld = new THREE.Vector3();
   seats.forEach((seat) => {
@@ -1346,15 +1339,10 @@ function buildGameTable(def) {
   group.add(label);
   gameTableMeta[def.id] = { def, labelHost, group };
   const angles = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
-  const chairColors = ["#3a1c26", "#2a1a14", "#3a1c26", "#2a1a14"]; // koyu bordo deri / kahve kadife
-  // Istaka yuvaları, çay altlıkları ve ayaklı metal yan sehpalar (küllük); masa yüzeyi/ıstaka ölçümü değişmez.
-  FX.decorateOkeyTable(group).forEach(([sx, sz]) => {
-    FX.makeSideTable(group, sx, sz);
-    obstacles.push({ x: def.x + sx, z: def.z + sz, r: 0.24, game: true });
-  });
+  const chairColors = ["#2dd4bf", "#14b8a6", "#2dd4bf", "#0d9488"];
   angles.forEach((yaw, index) => {
     const dist = 1.72;
-    const chair = markSeat(FX.makeOkeyChair(group, Math.sin(yaw) * dist, Math.cos(yaw) * dist, yaw + Math.PI, chairColors[index]));
+    const chair = markSeat(makeLoungeChair(group, Math.sin(yaw) * dist, Math.cos(yaw) * dist, yaw + Math.PI, chairColors[index]));
     chair.userData.gameTable = def.id;
     chair.userData.gameSeat = index;
     chair.userData.gameLabel = def.label;
@@ -1645,11 +1633,6 @@ function buildGameRoom() {
     false,
   ).castShadow = false;
 
-  // Kulüp / kıraathane atmosferi: neon tabelalar ve dart tahtası (Ana Ofis'ten net ayrışır).
-  FX.neonSign(gameRoomGroup, "OKEY KULÜP", "#ff4fd8", 6.0, 3.3, 8.8, Math.PI, 2.6, 0.75);
-  FX.neonSign(gameRoomGroup, "ÇAY OCAĞI", "#22d3ee", -10.8, 3.4, 5.6, Math.PI / 2, 1.8, 0.6);
-  FX.neonSign(gameRoomGroup, "♠ ♥ ♣ ♦", "#fbbf24", -3.4, 1.8, -8.8, 0, 1.6, 0.5);
-  FX.makeDartboard(gameRoomGroup, 8.4, 1.75, 8.78, Math.PI);
   const warm = new THREE.PointLight(0xffb07a, 2.0, 20, 1.35);
   warm.position.set(-2, 3.4, 0);
   gameRoomGroup.add(warm);
@@ -3212,14 +3195,56 @@ function makeDeskLamp(parent, x, y, z, color) {
   return { light, shade };
 }
 
-// Ergonomik fileli döner ofis koltuğu (furniture3d.js): krom 5 kollu ayak, T kolçak, file sırt + başlık. +z'ye bakar.
-function makeSwivelChair(parent, x, z, yaw) {
-  return FX.makeErgoChair(parent, x, z, yaw);
+// Döner ofis koltuğu: beş kollu ayak, amortisör, oturak (y = 0.46), sırt ve kolçaklar. +z'ye bakar.
+function makeSwivelChair(parent, x, z, yaw, color) {
+  const group = new THREE.Group();
+  group.position.set(x, 0, z);
+  group.rotation.y = yaw;
+  const dark = standard(0x1b1d22, { metalness: 0.5, roughness: 0.35 });
+  const fabric = standard(color, { roughness: 0.75 });
+  for (let leg = 0; leg < 5; leg += 1) {
+    const angle = (leg / 5) * Math.PI * 2;
+    const spoke = addMesh(group, new THREE.BoxGeometry(0.04, 0.035, 0.3), dark, Math.sin(angle) * 0.14, 0.05, Math.cos(angle) * 0.14);
+    spoke.rotation.y = angle;
+    addMesh(group, new THREE.SphereGeometry(0.03, 10, 8), dark, Math.sin(angle) * 0.28, 0.03, Math.cos(angle) * 0.28);
+  }
+  addMesh(group, new THREE.CylinderGeometry(0.03, 0.035, 0.34, 12), dark, 0, 0.24, 0);
+  addMesh(group, createRoundedBox(0.5, 0.08, 0.48, 0.04, 2), fabric, 0, 0.44, 0);
+  // Sırt dayama oturağın arka kenarına oturur (arada boşluk yok): alt kenar = oturak üstü (0.48).
+  addMesh(group, createRoundedBox(0.48, 0.46, 0.07, 0.04, 2), fabric, 0, 0.71, -0.215);
+  [-1, 1].forEach((side) => {
+    addMesh(group, new THREE.BoxGeometry(0.04, 0.2, 0.04), dark, side * 0.25, 0.56, -0.02);
+    addMesh(group, createRoundedBox(0.06, 0.03, 0.3, 0.012, 1), dark, side * 0.25, 0.67, 0.0);
+  });
+  parent.add(group);
+  return group;
 }
 
-// Çalışma masası (furniture3d.js): antrasit tabla, solda 3 çekmeceli keson, sağda U-ayak, çift monitör + aksesuar.
+// Çalışma masası: ajanın önünde (yerel +z), üstünde monitör, klavye ve masa lambası.
 function makeWorkDesk(parent, cloth) {
-  return FX.makeAnthraciteDesk(parent, cloth, makeDeskLamp);
+  const top = standard(0x2c2a38, { roughness: 0.45, metalness: 0.18 });
+  const frame = standard(0x1b1e28, { roughness: 0.5, metalness: 0.3 });
+  const surface = 0.77;
+  addMesh(parent, createRoundedBox(1.4, 0.05, 0.7, 0.02, 2), top, 0, surface - 0.025, 0.62);
+  [-0.66, 0.66].forEach((lx) => addMesh(parent, new THREE.BoxGeometry(0.05, surface - 0.05, 0.62), frame, lx, (surface - 0.05) / 2, 0.62));
+  addMesh(parent, new THREE.BoxGeometry(1.26, 0.28, 0.03), frame, 0, 0.5, 0.94);
+  // Monitör ajana dönük (ekran yüzü -z).
+  addMesh(parent, new THREE.BoxGeometry(0.2, 0.012, 0.14), frame, 0, surface + 0.006, 0.84);
+  addMesh(parent, new THREE.CylinderGeometry(0.018, 0.018, 0.2, 10), frame, 0, surface + 0.1, 0.86);
+  addMesh(parent, new THREE.BoxGeometry(0.66, 0.4, 0.035), frame, 0, surface + 0.36, 0.86);
+  const screen = addMesh(
+    parent,
+    new THREE.PlaneGeometry(0.62, 0.36),
+    standard(0x101828, { emissive: cloth, emissiveIntensity: 0.45, roughness: 0.3 }),
+    0,
+    surface + 0.36,
+    0.84,
+    false,
+  );
+  screen.rotation.y = Math.PI;
+  addMesh(parent, createRoundedBox(0.44, 0.02, 0.14, 0.008, 1), standard(0x2b2f3a, { roughness: 0.6 }), -0.04, surface + 0.01, 0.44);
+  addMesh(parent, createRoundedBox(0.07, 0.02, 0.1, 0.01, 1), standard(0x2b2f3a, { roughness: 0.6 }), 0.32, surface + 0.01, 0.46);
+  return { lamp: makeDeskLamp(parent, -0.52, surface, 0.78, cloth), screens: [screen] };
 }
 
 // Ajan istasyonu (yerel koordinat): ajan ve döner koltuk orijinde +z'ye bakar, masa önünde,
@@ -3248,9 +3273,7 @@ function buildStations() {
     rug.position.z = 0.35;
     makeRug(rug, 1.25, station.rug);
     group.add(rug);
-    const stationChair = makeSwivelChair(group, 0, 0, 0);
-    stationChair.userData.station = id;
-    stationSeats.push(stationChair);
+    makeSwivelChair(group, 0, 0, 0, new THREE.Color(station.cloth).multiplyScalar(0.45).getHex());
     const desk = makeWorkDesk(group, station.cloth);
     group.userData.screens = desk.screens;
     const person = makePerson(station.cloth);
@@ -3403,39 +3426,30 @@ function buildMeetingCorner() {
   const fabric = new THREE.MeshStandardMaterial({ map: fabricTexture("#2b2236", "#ffffff12"), roughness: 0.88 });
   const frame = standard(0x1a1412, { roughness: 0.5 });
   const { x, z } = MEETING;
-  // Sunum duvarının (sol, x=-10.86) tam karşısı: 3+2+1 koltuk takımı, orta sehpa ve kenar çerçeveli halı.
-  const LX = 2.9;
-  const LZ = 0.3;
-  FX.makeFramedRug(meetingGroup, LX + 0.5, LZ - 0.2, 5.4, 5.6);
-  const lounge = [
-    FX.makeModernSofa(meetingGroup, LX + 2.0, LZ, -Math.PI / 2, 3), // üçlü: ekrana bakar
-    FX.makeModernSofa(meetingGroup, LX, LZ - 2.2, 0, 2), // ikili: +z'ye (merkeze) bakar
-    FX.makeModernSofa(meetingGroup, LX, LZ + 2.4, Math.PI, 1), // tekli: -z'ye (merkeze) bakar
+  // Dokulu büyük halı
+  const rug = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 4.2), new THREE.MeshStandardMaterial({ map: rugTexture("#3a2a1e", "#d4af37"), roughness: 0.95 }));
+  rug.rotation.x = -Math.PI / 2;
+  rug.position.set(x, 0.012, z + 0.1);
+  rug.receiveShadow = true;
+  meetingGroup.add(rug);
+  // L koltuk takımı: taban (panoya bakar) + sol kol (içe bakar). Sağ taraf açık: yürüyüş yolu.
+  const modules = [
+    [x - 0.8, z + 1.45, Math.PI, []], [x, z + 1.45, Math.PI, []], [x + 0.8, z + 1.45, Math.PI, [-1]],
+    [x - 1.95, z + 0.45, Math.PI / 2, []], [x - 1.95, z - 0.35, Math.PI / 2, [1]],
   ];
-  lounge.forEach((sofa) => {
-    blockFrom(sofa.group, { meeting: true }); // minder noktaları eklenmeden önce: çarpışma yalnız gövdeden
-    sofa.seats.forEach((spot) => {
-      sofa.group.add(spot);
-      markSeat(spot); // her minder ayrı oturma yeri (E ile otur)
-      meetingSeats.push(spot);
-    });
+  modules.forEach(([mx, mz, yaw, arms]) => {
+    meetingSeats.push(makeSofaModule(meetingGroup, mx, mz, yaw, fabric, frame, arms));
   });
-  const table = FX.makeCoffeeTable(meetingGroup, LX - 0.1, LZ, Math.PI / 2);
-  blockFrom(table, { meeting: true });
-
-  // Duvar önü dekoru: salon bitkileri, raf üniteleri, su sebili, kahve standı, akustik paneller, LED aydınlatma.
-  const solid = (obj, r) => { blockFrom(obj, { meeting: true }, r || 0); return obj; };
-  [[-1.1, -8.3, 1.1], [1.5, -8.3, 1.0], [6.6, -2.5, 1.15], [6.6, 3.0, 1.0]].forEach(([px, pz, sc]) => solid(FX.makeMonstera(meetingGroup, px, pz, sc)));
-  [[-2.8, -8.62], [3.2, -8.62]].forEach(([sx, sz]) => solid(FX.makeShelfUnit(meetingGroup, sx, sz, 0)));
-  solid(FX.makeWaterDispenser(meetingGroup, 10.35, 7.4, -Math.PI / 2));
-  solid(FX.makeCoffeeStand(meetingGroup, 10.4, -7.4, -Math.PI / 2));
-  [[-9.3, -8.82, 0], [9.0, -8.82, 0], [-7.6, 8.82, Math.PI], [7.4, 8.82, Math.PI]].forEach(([ax, az, ay]) => FX.makeAcousticPanel(meetingGroup, ax, 2.7, az, ay));
-  makePainting(meetingGroup, -10.86, 2.7, 7.2, Math.PI / 2, 4);
-  makePainting(meetingGroup, -10.86, 2.7, -7.2, Math.PI / 2, 5);
-  FX.makeLinearLed(meetingGroup, LX + 0.8, LZ, 3.0, Math.PI / 2);
-  FX.makeLinearLed(meetingGroup, LX - 0.7, LZ, 3.0, Math.PI / 2);
-  FX.makeLinearLed(meetingGroup, -2.5, -2.2, 3.2, 0);
-  FX.makeLinearLed(meetingGroup, -2.5, 2.4, 3.2, 0);
+  // Köşe birleşim modülü
+  const corner = new THREE.Group();
+  corner.position.set(x - 1.6, 0, z + 1.45);
+  addMesh(corner, createRoundedBox(0.74, 0.3, 0.74, 0.05, 2), frame, 0, 0.16, 0);
+  addMesh(corner, createRoundedBox(0.72, 0.14, 0.72, 0.06, 2), fabric, 0, 0.38, 0, false);
+  addMesh(corner, createRoundedBox(0.74, 0.46, 0.16, 0.06, 2), fabric, 0, 0.58, 0.29, false);
+  addMesh(corner, createRoundedBox(0.16, 0.46, 0.74, 0.06, 2), fabric, -0.29, 0.58, 0, false);
+  meetingGroup.add(corner);
+  blockFrom(corner, { meeting: true });
+  makeLoungeTable(meetingGroup, x, z + 0.05);
 
   // Ön duvar: kahve barı; sağ duvar: kitaplık; duvarlarda tablolar; arka duvarda gece pencereleri.
   makeCoffeeBar(meetingGroup, 0.2, 8.6);
@@ -3494,22 +3508,8 @@ function isInScene(object) {
   return node === scene;
 }
 
-const stationSeats = [];
-
-/** Çalışma sandalyeleri yalnız istasyon sahnedeyken oturulabilir; oturan oyuncu varken ajan figürü gizlenir. */
-function syncStationSeats() {
-  let changed = false;
-  stationSeats.forEach((chair) => {
-    const index = seats.indexOf(chair);
-    if (agentsOn && index < 0) { markSeat(chair); changed = true; }
-    if (!agentsOn && index >= 0) { seats.splice(index, 1); changed = true; }
-  });
-  if (changed) indexSeats();
-}
-
 function applyStations() {
   if (!scene) return;
-  syncStationSeats();
   Object.values(stationGroups).forEach(({ group, label }) => {
     if (agentsOn && !group.parent) scene.add(group);
     if (!agentsOn && group.parent) scene.remove(group);
