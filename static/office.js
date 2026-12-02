@@ -1318,6 +1318,8 @@ function updateSitRings(time) {
 
 let gameRoomGroup = null;
 let arcadeMachines = [];
+// Her atari makinesine özel oyun (Tab ile oyun kütüphanesine geçilebilir).
+const ARCADE_GAMES = ["plumber", "pacmaze", "shooter"];
 let roomThemeName = "main";
 window.officeCurrentRoom = "main";
 const ROOM_SPAWNS = {
@@ -1965,6 +1967,7 @@ function buildGameRoom() {
     parent: gameRoomGroup, xs: [-7.95, -7.0, -6.05], z: 8.78, yaw: Math.PI,
     tints: [0x2f6bff, 0xa855f7, 0xff8a1f], blockFrom,
   });
+  arcadeMachines.forEach((machine, index) => { machine.group.userData.desk = 10 + index; machine.game = ARCADE_GAMES[index]; });
   // Köşe kavisleri yürünemez
   [[-10.4, -8.4], [10.4, -8.4], [-10.4, 8.4], [10.4, 8.4]].forEach(([cx, cz]) => obstacles.push({ x: cx, z: cz, r: 0.95, game: true }));
 
@@ -4404,6 +4407,7 @@ function openComputer() {
     },
     onClose: closeMonitor,
     onStand: () => { standUp(); paintActionPill(); },
+    onRecord: announceRecord,
   });
   paintCameraHud();
   paintActionPill();
@@ -4414,6 +4418,14 @@ function openComputer() {
 const arcadeCanvas = document.createElement("canvas");
 arcadeCanvas.width = 640;
 arcadeCanvas.height = 700;
+
+// Rekor duyurusu: oda sohbetine "<Oyun>'da N puana ulaştı!" (yoksa bildirim).
+function announceRecord(record) {
+  if (!record) return;
+  const text = "🏆 " + record.name + "'da " + Number(record.score).toLocaleString("tr-TR") + " puana ulaştı!";
+  if (typeof window.bcdRoomSay === "function") window.bcdRoomSay(text);
+  else if (window.bcdToast) window.bcdToast(text, "success");
+}
 
 function openArcade() {
   if (!window.bcdMiniGames || window.bcdMiniGameOpen || !camera || !founder) return;
@@ -4441,15 +4453,25 @@ function openArcade() {
   camBlend = { fromPos: camera.position.clone(), fromQuat: camera.quaternion.clone(), t: 0 };
   document.body.classList.add("is-monitor-mode");
   const ctx = arcadeCanvas.getContext("2d");
+  let sentAt = 0;
+  const desk = group.userData.desk;
   window.bcdMiniGames.open({
     canvas: monitorCanvas,
+    game: machine.game,
     onFrame: () => {
       ctx.drawImage(monitorCanvas, 0, 0, 1024, 560, 0, 0, 640, 350);
       ctx.drawImage(monitorCanvas, 1024, 0, 1024, 560, 0, 350, 640, 350);
       tex.needsUpdate = true;
+      // Odadakilere canlı yayın (~16 kare/sn): makinenin ekranında herkes görür.
+      const now = performance.now();
+      if (now - sentAt >= 60 && typeof window.onOfficePcGame === "function") {
+        sentAt = now;
+        window.onOfficePcGame({ desk, scene: currentScene(), view: window.bcdMiniGames.snapshot() });
+      }
     },
     onClose: closeMonitor,
     onStand: () => paintActionPill(),
+    onRecord: announceRecord,
   });
   paintCameraHud();
   paintActionPill();
@@ -4458,7 +4480,7 @@ function openArcade() {
 function closeMonitor() {
   const job = monitor;
   monitor = null;
-  if (job && !job.arcade && typeof window.onOfficePcGame === "function") window.onOfficePcGame({ desk: job.group.userData.desk, scene: currentScene(), view: null });
+  if (job && typeof window.onOfficePcGame === "function") window.onOfficePcGame({ desk: job.group.userData.desk, scene: currentScene(), view: null });
   document.body.classList.remove("is-monitor-mode");
   if (founder) founder.visible = true;
   if (job && job.seat) job.seat.visible = true;
@@ -4493,9 +4515,10 @@ function stopSpectate(desk) {
 }
 function spectate(payload) {
   const desk = Number(payload && payload.desk);
-  const group = pcGroups.find((item) => item.userData.desk === desk);
+  const arcade = arcadeMachines.find((item) => item.group.userData.desk === desk);
+  const group = arcade ? arcade.group : pcGroups.find((item) => item.userData.desk === desk);
   if (!group || !window.bcdMiniGames) return;
-  // Kendi oynadığımız masa ya da farklı sahne: çizilmez.
+  // Kendi oynadığımız masa/makine ya da farklı sahne: çizilmez.
   if ((monitor && monitor.group === group) || (payload.scene || "default") !== currentScene()) return;
   if (!payload.view) {
     stopSpectate(desk);
@@ -4504,23 +4527,42 @@ function spectate(payload) {
   let entry = spectated.get(desk);
   if (!entry) {
     const canvas = document.createElement("canvas");
-    const base = new THREE.CanvasTexture(canvas);
-    base.colorSpace = THREE.SRGBColorSpace;
-    const faces = group.userData.faces;
-    const textures = faces.map((face, index) => {
-      const tex = base.clone();
-      tex.repeat.set(0.5, 1);
-      tex.offset.set(index * 0.5, 0);
-      return tex;
-    });
-    const originals = faces.map((face) => face.material);
-    faces.forEach((face, index) => { face.material = new THREE.MeshBasicMaterial({ map: textures[index], toneMapped: false }); });
-    entry = { canvas, textures, originals, faces };
+    if (arcade) {
+      // Atari: tek kare ekran; motor tuvalinin sol yarısı üstte, sağ yarısı altta (openArcade ile aynı düzen).
+      if (!arcade.screen) return;
+      const shown = document.createElement("canvas");
+      shown.width = 640;
+      shown.height = 700;
+      const tex = new THREE.CanvasTexture(shown);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.flipY = false;
+      const originals = [arcade.screen.material];
+      arcade.screen.material = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
+      entry = { canvas, shown, textures: [tex], originals, faces: [arcade.screen] };
+    } else {
+      const base = new THREE.CanvasTexture(canvas);
+      base.colorSpace = THREE.SRGBColorSpace;
+      const faces = group.userData.faces;
+      const textures = faces.map((face, index) => {
+        const tex = base.clone();
+        tex.repeat.set(0.5, 1);
+        tex.offset.set(index * 0.5, 0);
+        return tex;
+      });
+      const originals = faces.map((face) => face.material);
+      faces.forEach((face, index) => { face.material = new THREE.MeshBasicMaterial({ map: textures[index], toneMapped: false }); });
+      entry = { canvas, textures, originals, faces };
+    }
     spectated.set(desk, entry);
   }
   entry.peer = payload.id;
   entry.at = performance.now();
   window.bcdMiniGames.renderRemote(entry.canvas, payload.view);
+  if (entry.shown) {
+    const sc = entry.shown.getContext("2d");
+    sc.drawImage(entry.canvas, 0, 0, 1024, 560, 0, 0, 640, 350);
+    sc.drawImage(entry.canvas, 1024, 0, 1024, 560, 0, 350, 640, 350);
+  }
   entry.textures.forEach((tex) => { tex.needsUpdate = true; });
 }
 window.officePcGame = spectate;

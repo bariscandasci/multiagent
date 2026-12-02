@@ -4973,6 +4973,8 @@
   window.onOfficePose = (pose) => send(Object.assign({ type: "pose" }, pose));
   // Oyun Odası bilgisayarı: oynanan mini oyunun canlı karesi aynı odadakilere gider.
   window.onOfficePcGame = (frame) => send(Object.assign({ type: "pc_game" }, frame));
+  // Mini oyun rekor duyurusu: oda sohbetine kısa mesaj (office.js çağırır).
+  window.bcdRoomSay = (text) => say("room", text);
   window.onOfficeControl = (payload) => {
     if (socket && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(payload));
   };
