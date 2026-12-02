@@ -4500,6 +4500,7 @@ function setCameraMode(next, options = {}) {
     charMode = "first";
   }
   if (next === "third") {
+    lookOptOut = false;
     charMode = "third";
     // Bakıştan arkaya orbit: kamera karakterin arkasında başlasın (mevcut yaw korunur mümkünse)
     if (prev === "first") camYaw = founder.rotation.y + Math.PI;
@@ -4816,7 +4817,7 @@ function paintCameraHud() {
   });
   help.setAttribute("aria-expanded", open ? "true" : "false");
   // Yalnız gerçekten çalışan kısayollar listelenir.
-  const rows = [hint("V", "Kamera modu"), hint("Sol/Sağ Tık", "Sürükle: etrafa bak")];
+  const rows = [hint("V", "Kamera modu"), hint("Fare", camMode === "third" ? "Kilitli: etrafa bak (L / ESC bırak)" : "Sürükle: etrafa bak")];
   if (camMode === "free") rows.push(hint("WASD", "Baktığın yöne uç"), hint("Q / E", "Alçal / Yüksel"), hint("Tekerlek", "İleri / geri"));
   else {
     rows.push(hint("WASD", "Yürü"), hint("E", "Otur / Kalk"), hint("F", "Bilgisayarı kullan"));
@@ -4884,6 +4885,10 @@ let officeCanvas = null;
 let lookVeil = null;
 let lookFailed = false;
 let lookPendingUntil = 0;
+// Takip kamerasında fare varsayılan olarak kilitlenir (tıkla → etrafa bak); L / ESC ile bırakılınca
+// kullanıcı yeniden kilitleyene (L) kadar normal imleç (tıkla-yürü, kişi kartı) kullanılır.
+let lookOptOut = false;
+let lookProgrammaticRelease = false;
 
 function pointerLocked() {
   return Boolean(officeCanvas) && document.pointerLockElement === officeCanvas;
@@ -4931,13 +4936,17 @@ function paintLookVeil(failed) {
   if (failed !== undefined) lookFailed = Boolean(failed);
   if (!lookVeil) return;
   // Tam ekran veil yalnız 1. şahısta (3. şahıs/serbest tıklamayı engellemesin); PointerLock tüm modlarda aktif
-  const show = camMode === "first" && !pointerLocked() && officeVisible() && !settingsOpen() && Date.now() >= lookPendingUntil;
+  const wantsLock = camMode === "first" || (camMode === "third" && !lookOptOut);
+  const show = wantsLock && !pointerLocked() && officeVisible() && !settingsOpen() && Date.now() >= lookPendingUntil;
   lookVeil.hidden = !show;
   lookVeil.textContent = lookFailed ? "Fareyi kilitlemek için tekrar tıklayın" : "Etrafa bakmak için tıklayın";
 }
 
 function releaseLook() {
-  if (pointerLocked() && document.exitPointerLock) document.exitPointerLock();
+  if (pointerLocked() && document.exitPointerLock) {
+    lookProgrammaticRelease = true; // oda geçişi / yazı alanı odağı: kullanıcı vazgeçmiş sayılmaz
+    document.exitPointerLock();
+  }
 }
 
 function bindCameraInput(canvas) {
@@ -4986,7 +4995,14 @@ function bindCameraInput(canvas) {
   });
   document.addEventListener("pointerlockchange", () => {
     canvas.classList.toggle("is-look-locked", pointerLocked());
-    if (pointerLocked()) lookFailed = false;
+    if (pointerLocked()) {
+      lookFailed = false;
+      lookOptOut = false;
+    } else {
+      // ESC ile kullanıcı bıraktıysa takip kamerasında otomatik kilit tekrar dayatılmaz.
+      if (!lookProgrammaticRelease && camMode === "third") lookOptOut = true;
+      lookProgrammaticRelease = false;
+    }
     paintCameraHud();
   });
   document.addEventListener("pointerlockerror", () => {
@@ -5026,8 +5042,13 @@ function bindCameraInput(canvas) {
     if (event.code === "KeyL" && !event.repeat && lookModeActive()) {
       event.preventDefault();
       // L: fareyi kilitle / kilitliyse bırak.
-      if (pointerLocked()) releaseLook();
-      else requestLook();
+      if (pointerLocked()) {
+        lookOptOut = true;
+        releaseLook();
+      } else {
+        lookOptOut = false;
+        requestLook();
+      }
       return;
     }
     if (event.code === "Escape" && settingsOpen()) {
