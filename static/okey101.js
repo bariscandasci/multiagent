@@ -210,13 +210,35 @@
     return Boolean(info && info.kind !== "pair");
   }
 
+  // Çift perine işleme: yalnız elini seri/grupla açmış oyuncu, aynı yüzlü taş (ya da okey) ekler (en fazla 4 taş).
+  function fitsPairMeld(tile, owner, index) {
+    const entry = (pub().opens || []).find((o) => o.player === owner);
+    const meld = entry && entry.melds[index];
+    if (!tile || !meld || meld.kind !== "pair" || meld.tiles.length >= 4 || openedMode() !== "points") return false;
+    const faces = new Set();
+    meld.tiles.concat([tile]).forEach((t) => {
+      const f = Rules.face(t, okey());
+      if (f) faces.add(f.c + f.v);
+    });
+    return faces.size <= 1;
+  }
+
+  const pairsOnTable = () => (pub().opens || []).some((e) => e.mode === "pairs" || (e.melds || []).some((m) => m.kind === "pair"));
+
+  function layPairs() {
+    if (!canDiscard()) return flash(myTurn() ? "Önce taş çek." : "Sıra sende değil.");
+    if (openedMode() !== "points") return flash("Çift indirmek için önce seri/grupla (101) el aç.");
+    if (!pairsOnTable()) return flash("Masada henüz çift açan yok.");
+    action("lay_pairs");
+  }
+
   function attachTargetsFor(id) {
     const tile = S.rack.find((t) => t && t.id === id);
     if (!tile) return [];
     const out = [];
     (pub().opens || []).forEach((entry) => {
       (entry.melds || []).forEach((meld, index) => {
-        if (fitsMeld(tile, entry.player, index)) out.push({ owner: entry.player, index });
+        if (fitsMeld(tile, entry.player, index) || fitsPairMeld(tile, entry.player, index)) out.push({ owner: entry.player, index });
       });
     });
     return out;
@@ -254,7 +276,7 @@
 
   function attachable(id, owner, index) {
     const tile = S.rack.find((t) => t && t.id === id);
-    return fitsMeld(tile, owner, index);
+    return fitsMeld(tile, owner, index) || fitsPairMeld(tile, owner, index);
   }
 
   function toggleOpensFocus() {
@@ -346,6 +368,7 @@
     '      <button id="o101-series" class="o101-btn" type="button">Seri Diz</button>',
     '      <button id="o101-pairs" class="o101-btn" type="button">Çift Diz</button>',
     '      <button id="o101-open" class="o101-btn is-primary" type="button" disabled>El Aç</button>',
+    '      <button id="o101-lay-pairs" class="o101-btn" type="button" hidden disabled title="Elini seri/grupla açtıysan ve masada çift açılmışsa çiftlerini indir">Çift İndir</button>',
     '      <button id="o101-discard-btn" class="o101-btn is-discard" type="button" disabled>Taş At</button>',
     '      <button id="o101-focus-opens" class="o101-btn is-ghost" type="button">Açılan Taşlara Yaklaş</button>',
     '      <button id="o101-finish" class="o101-btn is-primary" type="button" hidden>Bitir</button>',
@@ -683,6 +706,13 @@
     btn.disabled = !ready;
     btn.textContent = opened ? "Per Aç" : "El Aç";
     btn.classList.toggle("is-hot", ready);
+    const layBtn = $("o101-lay-pairs");
+    if (layBtn) {
+      const ready = !classic && canDiscard() && openedMode() === "points" && pairsOnTable();
+      layBtn.hidden = classic || openedMode() !== "points";
+      layBtn.disabled = !ready;
+      layBtn.classList.toggle("is-hot", ready);
+    }
     const discardBtn = $("o101-discard-btn");
     if (discardBtn) {
       const can = canDiscard();
@@ -990,6 +1020,7 @@
   $("o101-finish").addEventListener("click", finishHand);
   $("o101-pairs").addEventListener("click", () => autoArrange("pairs"));
   $("o101-open").addEventListener("click", openHand);
+  $("o101-lay-pairs").addEventListener("click", layPairs);
   $("o101-discard-btn").addEventListener("click", discardSelected);
   $("o101-focus-opens").addEventListener("click", () => {
     toggleOpensFocus();

@@ -767,46 +767,52 @@ export function createOkey101Rack(ctx) {
       });
     }
 
-    // 4) Açılan perler — oyuncu ile deste arası, geniş açıda okunan ızgara
-    // Açılan perler: önceki ölçünün ~%60'ı; kuşbakışı odakta bir miktar büyük, satırlar birbirine girmeden dizilir.
-    const meldScale = focus ? 1.0 : 0.82;
-    const rowStep = TILE_H * meldScale + 0.03;
-    const rowsZ = Array.from({ length: focus ? 9 : 7 }, (_, i) => (focus ? 0.42 : 0.3) - i * rowStep);
-    const pitch = TILE_W * meldScale + 0.008;
-    const capacity = 1.5;
-    let row = 0;
-    let cursor = -capacity / 2;
+    // 4) Açılan perler — her oyuncunun perleri KENDİ önündeki keçe şeridine, kendi oturuş yönüne paralel dizilir
+    // (alt: bize okunur, üst: karşıya dönük, yanlar: ±90°). Taşlar önceki ölçünün %65'i; satır dolunca hemen
+    // önündeki (merkeze doğru) 2. satıra geçer ve ıstakaların / merkez destenin altına girmez.
+    const meldScale = focus ? 0.65 : 0.53;
+    const pitch = TILE_W * meldScale + 0.004;
+    const rowStep = TILE_H * meldScale + 0.035;
+    const capacity = 0.76; // yan şeritlerle köşede çakışmayacak genişlik
+    const maxRows = focus ? 4 : 3;
+    const firstRowZ = -0.2; // ıstakanın iç kenarından sonra, merkeze doğru
     (p.opens || []).forEach((open) => {
+      const seat = open.seat != null ? open.seat : (state.players || []).findIndex((pl) => pl && pl.id === open.player);
+      if (seat == null || seat < 0) return;
+      const yaw = yawOf(seat);
+      const lane = new THREE.Group();
+      place(lane, yaw, { x: 0, z: 0 });
+      lane.rotation.y = yaw;
+      let row = 0;
+      let cursor = -capacity / 2;
       (open.melds || []).forEach((meld, index) => {
         const width = meld.tiles.length * pitch;
         if (cursor + width > capacity / 2) { row += 1; cursor = -capacity / 2; }
-        if (row >= rowsZ.length) return;
+        if (row >= maxRows) return;
         const holder = new THREE.Group();
         const hot = attachSet.has(open.player + ":" + index);
-        holder.position.set(cursor + width / 2 - pitch / 2, 0, rowsZ[row]);
+        holder.position.set(cursor + width / 2 - pitch / 2, 0, firstRowZ - row * rowStep);
         if (hot) {
-          const glow = new THREE.Mesh(
-            new THREE.PlaneGeometry(width + 0.05, TILE_H * meldScale + 0.05),
-            matte(0x22c55e, 0.55),
-          );
+          const glow = new THREE.Mesh(new THREE.PlaneGeometry(width + 0.03, TILE_H * meldScale + 0.03), matte(0x22c55e, 0.55));
           glow.rotation.x = -Math.PI / 2;
           glow.position.y = 0.002;
           holder.add(glow);
         }
-        meld.tiles.forEach((t, i) => {
-          const mesh = flatTile(t, true, { c: t.fc, v: t.fv });
+        meld.tiles.forEach((tile, i) => {
+          const mesh = flatTile(tile, true, { c: tile.fc, v: tile.fv });
           mesh.scale.set(meldScale, meldScale, meldScale);
           mesh.position.set((i - (meld.tiles.length - 1) / 2) * pitch, TILE_D * meldScale / 2 + 0.002, 0);
           holder.add(mesh);
         });
-        const box = new THREE.Mesh(new THREE.BoxGeometry(width + 0.02, 0.08, TILE_H * meldScale + 0.02), matte(0xffffff, 0));
-        box.position.y = 0.035;
+        const box = new THREE.Mesh(new THREE.BoxGeometry(width + 0.02, 0.06, TILE_H * meldScale + 0.02), matte(0xffffff, 0));
+        box.position.y = 0.03;
         box.userData = { kind: "meld", owner: open.player, index };
         holder.add(box);
         pub.picks.push(box);
-        g.add(holder);
-        cursor += width + 0.04;
+        lane.add(holder);
+        cursor += width + 0.03;
       });
+      g.add(lane);
     });
   }
 

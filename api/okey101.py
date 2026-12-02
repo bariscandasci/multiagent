@@ -926,6 +926,45 @@ class Okey101:
         if not table["hands"][pid]:
             self._finish(table, pid, mode == "pairs", "")
 
+    @staticmethod
+    def _pair_accepts(meld: dict[str, Any], tile: dict[str, Any], okey: dict[str, Any]) -> bool:
+        """Çift perine uyumlu taş: aynı yüz (renk + sayı) ya da gerçek okey; en fazla 4 taş."""
+        if len(meld["tiles"]) >= 4:
+            return False
+        faces = {f for f in (face(t, okey) for t in meld["tiles"]) if f is not None}
+        f = face(tile, okey)
+        if f is not None:
+            faces.add(f)
+        return len(faces) <= 1
+
+    def pairs_opened(self, table: dict[str, Any]) -> bool:
+        return any(mode == "pairs" or any(m["kind"] == "pair" for m in table["secret"]["opened"].get(pid, []))
+                   for pid, mode in table["secret"]["open_mode"].items())
+
+    def lay_pairs(self, table: dict[str, Any], pid: str, slots: Any = None) -> int:
+        """Elini seri/grupla açmış oyuncu, masada biri çift açtıysa elindeki geçerli çiftleri indirir. Dönüş: çift sayısı."""
+        if is_classic(table):
+            raise RuleError("Düz Okey'de çift indirilmez.")
+        self._require_turn(table, pid, "discard")
+        secret = table["secret"]
+        okey = secret["okey"]
+        if secret["open_mode"].get(pid) != "points":
+            raise RuleError("Çift indirmek için önce seri/grupla (101) el açmalısınız.")
+        if not self.pairs_opened(table):
+            raise RuleError("Masada henüz çift açan yok.")
+        self.arrange(table, pid, slots)
+        by_id = {t["id"]: t for t in table["hands"][pid]}
+        evaluation = evaluate_rack(self.rack_tiles(table, pid), okey)
+        groups = [[by_id[i] for i in p["ids"]] for p in evaluation["pairs"]]
+        if not groups:  # dizilimde çift yoksa elindeki tüm çiftler
+            groups = best_pairs(table["hands"][pid], okey)["groups"]
+        if not groups:
+            raise RuleError("Istakada indirilecek geçerli çift yok.")
+        mark = len(table["log"])
+        self._lay(table, pid, [(g, "pair", 0) for g in groups], "points")
+        table["log"][mark] = f"{_player(table, seat_of(table, pid))['name']} {len(groups)} çift indirdi."
+        return len(groups)
+
     def attach(self, table: dict[str, Any], pid: str, tile_id: str, owner: str, index: int, slots: Any = None) -> None:
         if is_classic(table):
             raise RuleError("Düz Okey'de per işlenmez.")
@@ -939,16 +978,20 @@ class Okey101:
         if not (0 <= index < len(melds)):
             raise RuleError("Per bulunamadı.")
         meld = melds[index]
-        if meld["kind"] == "pair":
-            raise RuleError("Çiftlere taş eklenemez.")
         self.arrange(table, pid, slots)
         tile = next((t for t in table["hands"][pid] if t["id"] == tile_id), None)
         if tile is None:
             raise RuleError("Taş elde yok.")
         trial = meld["tiles"] + [tile]
-        info = classify(trial, okey)
-        if not info or info["kind"] == "pair":
-            raise RuleError("Bu taş bu pere işlemez.")
+        if meld["kind"] == "pair":
+            # Çift perine yalnız elini seri/grupla açmış oyuncu, aynı yüzlü taş (ya da okey) işler.
+            if not self._pair_accepts(meld, tile, okey):
+                raise RuleError("Bu taş bu çifte işlemez.")
+            info = {"kind": "pair", "score": 0}
+        else:
+            info = classify(trial, okey)
+            if not info or info["kind"] == "pair":
+                raise RuleError("Bu taş bu pere işlemez.")
         table["hands"][pid] = [t for t in table["hands"][pid] if t["id"] != tile_id]
         rack = self._rack(table, pid)
         for i, tid in enumerate(rack):
