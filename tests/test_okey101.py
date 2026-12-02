@@ -41,7 +41,7 @@ def test_okey101_run_never_wraps_12_13_1():
     # Joker 12-13-1'i de tamamlayamaz: 12-joker-1 ve 13-1-joker reddedilir; 1-joker-3 serbest.
     assert o.run_fit([T("M", 12), WILD(), T("M", 1)], OKEY) is None
     assert o.run_fit([T("M", 1), WILD(), T("M", 3)], OKEY)[0] == 6
-    # Klasik okey kuralı (wrap=True) hâlâ erişilebilir; 101 yolu bunu kullanmaz.
+    # Oyun (101 ve Düz Okey) wrap kullanmaz; parametre yalnız geriye dönük.
     assert o.run_fit([T("M", 12), T("M", 13), T("M", 1)], OKEY, wrap=True)[0] == 26
     assert o.run_fit([T("M", 13), T("M", 1), T("M", 2)], OKEY, wrap=True) is None
 
@@ -330,6 +330,11 @@ def test_islek_and_okey_discard_penalties():
     games.okey101._sync(table)
     _set_hand(games, table, me, [T("M", 13), T("S", 2), T("L", 4)])
     before = table["scores"][me]
+    blocked = games.handle(me, {}, {"action": "move", "table_id": "okey101", "step": "discard", "tile_id": "M13-0"})
+    assert blocked["error"] == "El açmadan işlek taş atamazsınız."  # eli kapalı oyuncu işlek atamaz
+    assert table["scores"][me] == before
+    # Yalnız işlek taşı kalan eli kapalı oyuncu atmak zorunda: ceza +101
+    _set_hand(games, table, me, [T("M", 13)])
     games.handle(me, {}, {"action": "move", "table_id": "okey101", "step": "discard", "tile_id": "M13-0"})
     assert table["scores"][me] == before + 101
     assert table["public"]["last_penalty"]["reason"] == "islek"
@@ -707,11 +712,12 @@ def test_classic_has_no_opening_and_finish_checks_14_tiles():
     ok = {"c": "K", "v": 5}
     mk = lambda c, v, i=0: {"id": f"{c}{v}-{i}", "c": c, "v": v, "joker": False}
     wild = lambda i: mk("K", 5, i)
-    # 12-13-1 serisi + iki gerçek okey ayrı perlerde (seri ve 4'lü set) + düz seri
-    hand = [mk("M", 12), mk("M", 13), mk("M", 1), mk("S", 3), mk("S", 4), wild(0),
+    # 11-12-13 serisi + iki gerçek okey ayrı perlerde (seri ve 4'lü set) + düz seri
+    hand = [mk("M", 11), mk("M", 12), mk("M", 13), mk("S", 3), mk("S", 4), wild(0),
             mk("L", 9), mk("K", 9), wild(1), mk("S", 9), mk("L", 2), mk("L", 3), mk("L", 4), mk("L", 5)]
     assert engine.classic_can_finish(hand, ok)
-    # 13-1-2 hâlâ geçersiz
+    # 12-13-1 ve 13-1-2 hiçbir modda geçersiz
+    assert not engine.classic_can_finish([mk("M", 12), mk("M", 13), mk("M", 1)] + [mk("S", 3), mk("S", 4), mk("S", 5)] + [mk("L", v) for v in (6, 7, 8)] + [mk("K", v) for v in (9, 10, 11)] + [mk("L", 1), mk("L", 12)], ok)
     bad = [mk("M", 13), mk("M", 1), mk("M", 2)] + [mk("S", v) for v in (3, 4, 5)] + [mk("L", v) for v in (6, 7, 8)] + [mk("K", v) for v in (9, 10, 11)] + [mk("L", 1), mk("L", 12)]
     assert len(bad) == 14 and not engine.classic_can_finish(bad, ok)
     # 7 çift (okey tekleri tamamlar)
@@ -772,3 +778,120 @@ def test_table_slot_is_stored_and_exposed_to_spectators():
     # Geçersiz slot adı kabul edilmez
     games.handle("h1", peer, {"action": "join", "table_id": "duzokey", "slot": "../x"})
     assert games.public_state("duzokey", "")["slot"] == ""
+
+
+# ---------------------------------------------------------------- masa izolasyonu ve temizlik
+
+
+def _join(games, pid, table_id, slot="", start=False, bots=True):
+    peer = {"name": pid, "avatar": "", "user_id": pid}
+    games.handle(pid, peer, {"action": "join", "table_id": table_id, "slot": slot})
+    if start:
+        return games.handle(pid, peer, {"action": "start", "table_id": table_id, "fill_bots": bots})
+    return None
+
+
+def test_slot_tables_are_independent_and_empty_slot_is_lobby():
+    games = reset_table_games(bot_delay=0.0)
+    _join(games, "ali", "duzokey@masa1", start=True)
+    one = games.tables["duzokey@masa1"]
+    assert one["phase"] == "play" and one["slot"] == "masa1"
+    # Başka masa: boş (ali'nin elini görmez), bağımsız kurulur
+    _join(games, "veli", "duzokey@masa2")
+    two = games.tables["duzokey@masa2"]
+    assert two["phase"] == "lobby" and not two["hands"]
+    assert games.public_state("duzokey@masa2", "veli").get("hand") is None
+    _join(games, "veli", "duzokey@masa2", start=True)
+    assert two["phase"] == "play" and one["phase"] == "play"
+    assert set(games.snapshot()) >= {"duzokey@masa1", "duzokey@masa2"}
+    # Farklı tür aynı masa numarası da bağımsız
+    _join(games, "can", "okey101@masa1")
+    assert games.tables["okey101@masa1"]["phase"] == "lobby"
+    assert games.handle("x", {}, {"action": "state", "table_id": "nope@masa1"})["error"] == "Masa bulunamadı."
+    assert games.handle("x", {}, {"action": "state", "table_id": "duzokey@../x"})["error"] == "Masa bulunamadı."
+
+
+def test_leaving_last_human_wipes_table_bots_and_tiles():
+    games = reset_table_games(bot_delay=0.0)
+    _join(games, "ali", "okey101@masa3", start=True)
+    table = games.tables["okey101@masa3"]
+    assert table["phase"] == "play" and any(p and p["bot"] for p in table["players"])
+    games.handle("ali", {"name": "ali"}, {"action": "leave", "table_id": "okey101@masa3"})
+    assert table["phase"] == "lobby"
+    assert table["players"] == [None] * 4
+    assert not table["hands"] and not table["secret"] and not table["public"]
+    assert "okey101@masa3" not in games.snapshot()  # boş masa listelenmez
+    # İki insan varken biri kalkarsa el biter ama masa dolu kalır; ikincisi kalkınca tamamen boşalır.
+    _join(games, "a", "duzokey@masa1")
+    _join(games, "b", "duzokey@masa1")
+    games.handle("a", {}, {"action": "leave", "table_id": "duzokey@masa1"})
+    assert any(p and p["id"] == "b" for p in games.tables["duzokey@masa1"]["players"])
+    games.handle("b", {}, {"action": "leave", "table_id": "duzokey@masa1"})
+    assert games.tables["duzokey@masa1"]["players"] == [None] * 4
+
+
+def test_disconnect_wipes_table():
+    games = reset_table_games(bot_delay=0.0)
+    _join(games, "ali", "duzokey@masa1", start=True)
+    games.detach_peer("ali")
+    assert games.tables["duzokey@masa1"]["players"] == [None] * 4
+    assert games.tables["duzokey@masa1"]["hands"] == {}
+
+
+# ---------------------------------------------------------------- yeni kural ayrıntıları
+
+
+def test_fake_okey_is_exactly_the_real_okey_face():
+    # Gösterge K9 -> okey K10; sahte okey tam K10 yüzünü taşır, başka taşın yerine geçmez.
+    okey = o.okey_for({"c": "K", "v": 9})
+    assert okey == {"c": "K", "v": 10}
+    assert o.okey_for({"c": "S", "v": 13}) == {"c": "S", "v": 1}
+    fake = {"id": "J0", "c": "J", "v": 0, "joker": True}
+    assert o.face(fake, okey) == ("K", 10)
+    assert not o.is_wild(fake, okey)
+    # K9-K10(sahte)-K11 seri olur, K9-K10(sahte)-K12 olmaz
+    assert o.run_fit([T("K", 9), fake, T("K", 11)], okey) is not None
+    assert o.run_fit([T("K", 9), fake, T("K", 12)], okey) is None
+    # İki gerçek okey ayrı ayrı joker
+    w0, w1 = {"id": "K10-0", "c": "K", "v": 10, "joker": False}, {"id": "K10-1", "c": "K", "v": 10, "joker": False}
+    assert o.classify([T("M", 4), w0, T("M", 6)], okey)["kind"] == "run"
+    assert o.classify([T("M", 7), T("S", 7), w1], okey)["kind"] == "set"
+    assert o.set_fit([T("M", 7), T("M", 7, 1), T("S", 7)], okey) is None  # aynı renk iki kez
+
+
+def test_side_pick_must_be_used_and_unopened_cannot_discard_islek():
+    games, table = _table()
+    _start(games, table)
+    me = "h"
+    table["secret"]["okey"] = dict(OKEY)
+    # Sol oyuncunun attığı taş; eli kapalı oyuncu açamıyorsa almaz (var olan kural)
+    table["turn"] = 0
+    table["public"]["turn_phase"] = "draw"
+    left = o.left_seat(table, 0)
+    table["public"]["discards"][str(left)] = [T("M", 7)]
+    _set_hand(games, table, me, [T("S", 2), T("L", 4), T("K", 9)])
+    err = games.handle(me, {}, {"action": "move", "table_id": "okey101", "step": "draw_discard"})
+    assert err["error"] == "Yandan taşı ancak el açabilecekken alabilirsiniz."
+    # Açmış oyuncu: işlenemeyen yan taşı alamaz
+    table["secret"]["open_mode"][me] = "points"
+    table["secret"]["opened"][me] = [{"tiles": [T("M", 10), T("M", 11), T("M", 12)], "kind": "run", "score": 33}]
+    games.okey101._sync(table)
+    err = games.handle(me, {}, {"action": "move", "table_id": "okey101", "step": "draw_discard"})
+    assert "yandan almayın" in err["error"]
+    # İşlenebilen taş alınır; kullanılmadan atılamaz
+    table["public"]["discards"][str(left)] = [T("M", 9)]
+    _set_hand(games, table, me, [T("S", 2), T("L", 4)])
+    ev = games.handle(me, {}, {"action": "move", "table_id": "okey101", "step": "draw_discard"})
+    assert ev.get("error") is None
+    held = games.handle(me, {}, {"action": "move", "table_id": "okey101", "step": "discard", "tile_id": "S2-0"})
+    assert held["error"] == "Yandan aldığınız taşı açmalı ya da işlemelisiniz."
+    games.handle(me, {}, {"action": "move", "table_id": "okey101", "step": "attach", "tile_id": "M9-0", "target": {"player": me, "index": 0}})
+    done = games.handle(me, {}, {"action": "move", "table_id": "okey101", "step": "discard", "tile_id": "S2-0"})
+    assert done.get("error") is None
+    # Açmış oyuncu işlek taşı cezasız bırakır
+    table["turn"] = 0
+    table["public"]["turn_phase"] = "discard"
+    _set_hand(games, table, me, [T("M", 13), T("S", 5)])
+    before = table["scores"][me]
+    games.handle(me, {}, {"action": "move", "table_id": "okey101", "step": "discard", "tile_id": "M13-0"})
+    assert table["scores"][me] == before

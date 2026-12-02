@@ -8,13 +8,16 @@ Kurallar
 - Gerçek okey (okey yüzlü taş) JOKER'dir. Sahte okey, okeyin yüzünü taşıyan sıradan bir taştır.
 - Dağıtım: herkese 21 taş, başlayana 22. Sıra saat yönünün tersinedir; taş sağdaki oyuncunun önüne atılır,
   soldan atılan taş alınabilir.
-- Per: aynı renkten ≥3 ardışık seri (12-13-1 geçerli, 13-1-2 geçersiz) ya da farklı renkten 3-4 aynı sayı.
+- Per: aynı renkten ≥3 ardışık seri (1-2-3 ve 11-12-13 geçerli; 12-13-1 / 13-1-2 HİÇBİR modda geçersiz) ya da farklı
+  renkten 3-4 aynı sayı (aynı renkten iki taş aynı grupta olamaz).
 - Açılış: perlerin toplamı ≥101 ya da ≥5 çift. Açtıktan sonra ıstakadaki başka perler de açılabilir, işlek
   taşlar (çift dışındaki) masadaki perlere eklenebilir.
 - El bitişi: eli boşaltan kazanır. Puan: kazanan -101 (çiftle açıp bitirme ya da okey atarak bitirme -202),
   açamayan +202, açanlar elde kalan taş toplamı (okey ve sahte okey 101).
-- Cezalı atış (el bitirme dışı): gerçek okey atmak veya masadaki bir pere işlenebilecek (işlek) taşı
-  atmak +101. Elini açmamış oyuncu da işlek/okey cezasını yer.
+- Atış kuralları (el bitirme dışı): gerçek okey atmak +101. Elini açmamış oyuncu masadaki bir pere işlenebilecek
+  (işlek) taş atamaz (elinde başka taş varken hata verir); elini açmış oyuncu işlek taşı cezasız bırakabilir.
+- Yandan taş: 101'de ancak o taşla el açılabiliyorsa (açmış oyuncu için taş işlenebiliyorsa) alınır ve o tur taş
+  açılana / işlenene kadar atış yapılamaz (süre dolarsa serbest).
 """
 
 from __future__ import annotations
@@ -103,7 +106,8 @@ def run_fit(group: list[dict[str, Any]], okey: dict[str, Any], wrap: bool = Fals
     """Seri ise (puan, başlangıç konumu, bitiş konumu); değilse None.
 
     Okey 101'de "1" yalnız serinin başında kullanılır (1-2-3); 12-13-1 ve 13-1-2 geçersizdir.
-    wrap=True (klasik okey kuralı): konum 14, "1" taşının 13'ten sonraki yeridir (12-13-1).
+    wrap=True: konum 14, "1" taşının 13'ten sonraki yeridir (12-13-1). Oyun hiçbir modda kullanmaz (12-13-1 geçersiz);
+    parametre yalnız geriye dönük testler içindir.
     Jokerler boşlukları doldurur ya da uçlara eklenir; en yüksek puanlı yerleşim seçilir.
     """
     n = len(group)
@@ -604,7 +608,7 @@ class Okey101:
             melds = secret["opened"].get(seat["id"]) or []
             if melds:
                 opens.append({"player": seat["id"], "seat": s, "name": seat["name"], "mode": secret["open_mode"].get(seat["id"]),
-                              "melds": [self._meld_view(m, secret["okey"], is_classic(table)) for m in melds]})
+                              "melds": [self._meld_view(m, secret["okey"]) for m in melds]})
         pub["opens"] = opens
         pub["server_now"] = time.time()
 
@@ -702,8 +706,22 @@ class Okey101:
             hand = table["hands"][pid] + [top]
             if not self._can_open(hand, secret["okey"]):
                 raise RuleError("Yandan taşı ancak el açabilecekken alabilirsiniz.")
+        if not is_classic(table) and secret["open_mode"].get(pid) == "points" and not self._can_use_side(table, pid, top):
+            raise RuleError("Bu taşı açamaz ya da işleyemezsiniz; yandan almayın.")
         pile.pop()
         self._take(table, pid, top, "soldan aldı")
+        # Yandan alınan taş bu tur mutlaka açılır / işlenir (botlar zaten yalnız işine yarayınca alır).
+        if not is_classic(table) and not _player(table, seat).get("bot"):
+            secret["side_take"] = {"player": pid, "tile": top["id"]}
+
+    def _can_use_side(self, table: dict[str, Any], pid: str, tile: dict[str, Any]) -> bool:
+        """Elini açmış oyuncu yandan taşı alırsa: bir pere işlenebilmeli ya da yeni bir perin parçası olabilmeli."""
+        if self.attach_targets(table, tile):
+            return True
+        hand = table["hands"][pid]
+        okey = table["secret"]["okey"]
+        plan = best_melds(hand + [tile], okey, "cover")
+        return any(any(t["id"] == tile["id"] for t in group) for group in plan["groups"])
 
     def _can_open(self, hand: list[dict[str, Any]], okey: dict[str, Any]) -> bool:
         return best_melds(hand, okey, "score")["score"] >= OPEN_GOAL or best_pairs(hand, okey)["count"] >= PAIR_GOAL
@@ -720,12 +738,23 @@ class Okey101:
         table["bot_at"] = None
         self._sync(table)
 
-    def discard(self, table: dict[str, Any], pid: str, tile_id: str) -> None:
+    def discard(self, table: dict[str, Any], pid: str, tile_id: str, force: bool = False) -> None:
         self._require_turn(table, pid, "discard")
         hand = table["hands"][pid]
         tile = next((t for t in hand if t["id"] == tile_id), None)
         if tile is None:
             raise RuleError("Taş elde yok.")
+        secret = table["secret"]
+        taken = secret.get("side_take")
+        if taken and taken.get("player") == pid and not force and not is_classic(table):
+            if any(t["id"] == taken["tile"] for t in hand):
+                raise RuleError("Yandan aldığınız taşı açmalı ya da işlemelisiniz.")
+        secret.pop("side_take", None)
+        if (not force and not is_classic(table) and not secret["open_mode"].get(pid) and not is_wild(tile, table["secret"]["okey"])
+                and self.attach_targets(table, tile)):
+            free = [t for t in hand if t["id"] != tile["id"] and not is_wild(t, table["secret"]["okey"]) and not self.attach_targets(table, t)]
+            if free:
+                raise RuleError("El açmadan işlek taş atamazsınız.")
         hand.remove(tile)
         rack = self._rack(table, pid)
         for i, tid in enumerate(rack):
@@ -746,12 +775,12 @@ class Okey101:
             special = bool(is_wild(tile, okey)) or table["secret"]["open_mode"].get(pid) == "pairs"
             self._finish(table, pid, special, "okey atarak" if is_wild(tile, okey) else "")
             return
-        # Cezalı atış: gerçek okey veya masadaki bir pere işlenebilir (işlek) taş → +101.
+        # Cezalı atış: gerçek okey → +101; eli kapalı oyuncunun zorunlu işlek atışı → +101. Açanlar işlek bırakabilir.
         reason = ""
         if is_wild(tile, okey):
             reason = "okey"
-        elif self.attach_targets(table, tile):
-            reason = "islek"
+        elif not table["secret"]["open_mode"].get(pid) and self.attach_targets(table, tile):
+            reason = "islek"  # yalnız atacak başka taşı kalmayan, eli kapalı oyuncu (açanlar işlek bırakabilir)
         if reason:
             table["scores"][pid] = int(table["scores"].get(pid, 0)) + DISCARD_PENALTY
             name = _player(table, seat)["name"]
@@ -772,7 +801,7 @@ class Okey101:
         """14 taşın tamamı perlere (12-13-1 serisi dahil, her gerçek okey bağımsız joker) ya da 7 çifte bölünüyor mu?"""
         if len(hand) != HAND_CLASSIC:
             return False
-        if best_melds(hand, okey, "cover", wrap=True)["covered"] == len(hand):
+        if best_melds(hand, okey, "cover", wrap=False)["covered"] == len(hand):
             return True
         return best_pairs(hand, okey)["count"] == HAND_CLASSIC // 2
 
@@ -798,15 +827,15 @@ class Okey101:
         secret = table["secret"]
         okey = secret["okey"]
         hand = table["hands"][winner]
-        pairs = best_melds(hand, okey, "cover", wrap=True)["covered"] != len(hand)
+        pairs = best_melds(hand, okey, "cover", wrap=False)["covered"] != len(hand)
         okey_discard = is_wild(last_tile, okey)
         penalty = 8 if (pairs and okey_discard) else (4 if (pairs or okey_discard) else 2)
         if pairs:
             groups = best_pairs(hand, okey)["groups"]
         else:
-            groups = best_melds(hand, okey, "cover", wrap=True)["groups"]
+            groups = best_melds(hand, okey, "cover", wrap=False)["groups"]
         secret["opened"][winner] = [
-            {"tiles": [dict(t) for t in group], "kind": ("pair" if pairs else (classify(group, okey, wrap=True) or {"kind": "run"})["kind"]),
+            {"tiles": [dict(t) for t in group], "kind": ("pair" if pairs else (classify(group, okey, wrap=False) or {"kind": "run"})["kind"]),
              "score": 0}
             for group in groups
         ]
@@ -838,6 +867,7 @@ class Okey101:
         self._sync(table)
 
     def _advance(self, table: dict[str, Any]) -> None:
+        table["secret"].pop("side_take", None)
         table["turn"] = _next_seat(table, current_seat(table))
         table["public"]["turn_phase"] = "draw"
         self._arm_deadline(table)
@@ -1054,7 +1084,7 @@ class Okey101:
                     if self.classic_can_finish([t for t in hand if t["id"] != tile["id"]], okey):
                         self.discard(table, pid, tile["id"])
                         return
-            self.discard(table, pid, self.worst_tile(hand, okey, is_classic(table))["id"])
+            self.discard(table, pid, self.worst_tile(hand, okey, is_classic(table))["id"], force=True)
 
     def _fallback(self, table: dict[str, Any], pid: str) -> None:
         try:
@@ -1062,14 +1092,14 @@ class Okey101:
                 self.draw_stock(table, pid)
             hand = table["hands"].get(pid) or []
             if hand and table["phase"] == "play":
-                self.discard(table, pid, hand[-1]["id"])
+                self.discard(table, pid, hand[-1]["id"], force=True)
         except RuleError:
             if table["phase"] == "play":
                 self._finish(table, "", False, "")
 
     def worst_tile(self, hand: list[dict[str, Any]], okey: dict[str, Any], classic: bool = False) -> dict[str, Any]:
         """Perde olmayan, komşusuz ve en yüksek puanlı taş; jokerler korunur."""
-        plan = best_melds(hand, okey, "cover", wrap=True) if classic else best_melds(hand, okey, "score")
+        plan = best_melds(hand, okey, "cover", wrap=False) if classic else best_melds(hand, okey, "score")
         rest = [t for t in plan["rest"]] or list(hand)
         keep = [t for t in rest if not is_wild(t, okey)] or rest
 
@@ -1153,8 +1183,8 @@ class Okey101:
             seat = seat_of(table, pid)
             pile = pub["discards"].get(str(left_seat(table, seat))) or []
             if pile:
-                before = best_melds(hand, okey, "cover", wrap=True)["covered"]
-                after = best_melds(hand + [pile[-1]], okey, "cover", wrap=True)["covered"]
+                before = best_melds(hand, okey, "cover", wrap=False)["covered"]
+                after = best_melds(hand + [pile[-1]], okey, "cover", wrap=False)["covered"]
                 if after > before:
                     self.draw_discard(table, pid)
                     return

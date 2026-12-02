@@ -479,6 +479,17 @@
     return kind === "okey101" || kind === "duzokey";
   }
 
+  // Masa kimliği: "duzokey@masa2" = odadaki fiziksel masaya özel bağımsız oyun (eski "duzokey" tek masadır).
+  const tableBase = (id) => String(id || "").split("@")[0];
+
+  /** Bu fiziksel masada gerçek oyuncusu olan bir oyun varsa ona katılır; yoksa seçilen tür için masaya özel yeni kimlik. */
+  function tableIdFor(slot, kind) {
+    const live = Object.values(states).find((st) => st && st.slot === slot && String(st.id || "").includes("@")
+      && (st.players || []).some((p) => p && !p.bot));
+    if (live) return live.id;
+    return kind + "@" + slot;
+  }
+
   function isOkeyKind(state) {
     return state && state.kind === "okey"; // Okey 101 api/okey101.py + static/okey101.js
   }
@@ -1523,7 +1534,7 @@
     setupBusy = true;
     setTimeout(() => { setupBusy = false; }, 1500);
     const opt = GAME_OPTS.find((item) => item.id === setupKind) || GAME_OPTS[0];
-    const tableId = opt.id;
+    const tableId = tableIdFor(activeSlot || offered || "masa1", opt.id);
     activeTable = tableId;
     rackDealSeq = -1;
     hideJoinBar();
@@ -1732,7 +1743,8 @@
   window.bcdOnGameEvent = (payload) => {
     if (!payload) return;
     if (maybeReplayPisti(payload)) return;
-    if (payload.state && payload.state.kind && (payload.table_id === activeTable || is101Kind(payload.state.kind))) updateTurnIndicator(payload.state);
+    // Başka masaların durumu (state izolasyonu): yalnız oturulan masa göstergeyi günceller.
+    if (payload.state && payload.state.kind && payload.table_id === activeTable) updateTurnIndicator(payload.state);
     // Okey 101: kişiye özel durum static/okey101.js tam ekran masasına gider; eski 3D/HUD yolu işlemez.
     if (payload.state && is101Kind(payload.state.kind)) {
       states[payload.table_id] = payload.state;
@@ -1740,7 +1752,9 @@
       if (window.bcdOkey101) window.bcdOkey101.onState(payload.state);
       return;
     }
-    if (is101Kind(payload.table_id) && window.bcdOkey101) {
+    if (is101Kind(tableBase(payload.table_id)) && window.bcdOkey101) {
+      // Başka masadan gelen hata / ıstaka olayı oturulan masayı etkilemez.
+      if (payload.table_id && activeTable && payload.table_id !== activeTable) return;
       if (payload.action === "rack") window.bcdOkey101.onRack(payload.slots);
       else if (payload.error) window.bcdOkey101.onError(payload.error);
       return;

@@ -257,6 +257,17 @@
     return fitsMeld(tile, owner, index);
   }
 
+  function toggleOpensFocus() {
+    if (isClassic()) return;
+    S.opensFocus = !S.opensFocus;
+    if (S.opensFocus) S.opensHudCollapsed = false;
+    // Kamera yumuşakça masa ortasındaki açılan perlerin üstüne kuşbakışı geçer; tekrar basınca ıstaka arkasına döner.
+    if (window.bcdOkey101Rack && window.bcdOkey101Rack.focusOpens) window.bcdOkey101Rack.focusOpens(S.opensFocus);
+    renderToolbar();
+    renderOpens();
+    syncPublic3d();
+  }
+
   function syncPublic3d() {
     if (S.mode !== "3d" || !rack3d() || !rack3d().setPublic || !S.state) return;
     const targets = (S.selectedId && canDiscard() && openedMode() === "points")
@@ -526,8 +537,9 @@
     const opens = pub().opens || [];
     fillOpensInto($("o101-opens"), opens, false);
     const hud = $("o101-opens-hud");
+    $("o101-opens").hidden = isClassic(); // Düz Okey'de el açılmaz: açılan perler paneli yalnız 101'de
     if (!hud) return;
-    if (S.mode !== "3d" || !S.state || S.state.phase !== "play") {
+    if (isClassic() || S.mode !== "3d" || !S.state || S.state.phase !== "play") {
       hud.hidden = true;
       hud.replaceChildren();
       return;
@@ -980,12 +992,16 @@
   $("o101-open").addEventListener("click", openHand);
   $("o101-discard-btn").addEventListener("click", discardSelected);
   $("o101-focus-opens").addEventListener("click", () => {
-    S.opensFocus = !S.opensFocus;
-    if (S.opensFocus) S.opensHudCollapsed = false;
-    renderToolbar();
-    renderOpens();
-    syncPublic3d();
+    toggleOpensFocus();
   });
+  // Tab: 101 Okey'de açılan perlere kuşbakışı yaklaş / ıstakaya dön
+  window.addEventListener("keydown", (event) => {
+    if (!S.open || S.mode !== "3d" || event.key !== "Tab" || isClassic() || event.ctrlKey || event.altKey || event.metaKey) return;
+    const tag = event.target && event.target.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA") return;
+    event.preventDefault();
+    toggleOpensFocus();
+  }, true);
   // Açılan per paneline tıkla → seçili taşı işle
   root.addEventListener("click", (event) => {
     const meld = event.target.closest && event.target.closest("#o101-opens-hud .o101-meld, #o101-opens .o101-meld");
@@ -1010,11 +1026,13 @@
 
   function onState(state) {
     if (!state || (state.kind !== "okey101" && state.kind !== "duzokey")) return false;
-    S.tableId = state.id || (state.kind === "duzokey" ? "duzokey" : "okey101");
     if (state.you == null || (state.phase !== "play" && state.phase !== "ended")) {
-      if (S.open && state.you == null) hide();
+      // Başka bir masanın (ya da izleyici) durumu açık masayı kapatmaz / kimliğini değiştirmez.
+      if (S.open && state.you == null && state.id === S.tableId) hide();
       return true;
     }
+    if (S.open && S.tableId && state.id && state.id !== S.tableId) return true; // başka masa: yok say
+    S.tableId = state.id || (state.kind === "duzokey" ? "duzokey" : "okey101");
     S.state = state;
     if (state.server_now) S.skew = state.server_now * 1000 - Date.now();
     reconcile(state);

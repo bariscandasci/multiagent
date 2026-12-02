@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import itertools
 import random
+import re
 import time
 from typing import Any
 
@@ -46,10 +47,17 @@ def _card_deck() -> list[dict[str, Any]]:
     return deck
 
 
+MAX_SLOT_TABLES = 32  # "tür@masa" biçimindeki bağımsız masa sayısı üst sınırı
+_SLOT_ID = re.compile(r"^([a-z0-9]+)@([A-Za-z0-9_]{1,24})$")
+
+
 def _blank_table(table_id: str) -> dict[str, Any]:
-    meta = TABLE_DEFS[table_id]
+    """Masa kimliği ya "okey101" (eski, tek masa) ya da "okey101@masa2" (odadaki fiziksel masaya özel) olur."""
+    base, _, slot = table_id.partition("@")
+    meta = TABLE_DEFS[base]
     return {
         "id": table_id,
+        "slot": slot,
         "kind": meta["kind"],
         "label": meta["label"],
         "seats": meta["seats"],
@@ -295,8 +303,43 @@ class TableGames:
                 }
         return None
 
+    @staticmethod
+    def _is_empty(table: dict[str, Any]) -> bool:
+        return table["phase"] == "lobby" and not any(table["players"])
+
+    def ensure_table(self, table_id: str) -> dict[str, Any] | None:
+        """Masaya özel kimlik (tür@masa) ilk kullanımda oluşur: her fiziksel masanın oyunu birbirinden bağımsızdır."""
+        table = self.tables.get(table_id)
+        if table is not None:
+            return table
+        match = _SLOT_ID.match(table_id)
+        if not match or match.group(1) not in TABLE_DEFS:
+            return None
+        dynamic = [key for key in self.tables if "@" in key]
+        if len(dynamic) >= MAX_SLOT_TABLES:
+            for key in dynamic:  # boş masalar önce atılır
+                if self._is_empty(self.tables[key]):
+                    del self.tables[key]
+                    break
+            if sum(1 for key in self.tables if "@" in key) >= MAX_SLOT_TABLES:
+                return None
+        self.tables[table_id] = _blank_table(table_id)
+        return self.tables[table_id]
+
+    def _clear_if_deserted(self, table: dict[str, Any]) -> None:
+        """Masada gerçek oyuncu kalmadıysa: taşlar, deste, atılanlar ve botlar tamamen temizlenir (resetTableGame)."""
+        if any(seat and not seat.get("bot") for seat in table["players"]):
+            return
+        self._reset_lobby(table)
+        table["players"] = [None] * table["seats"]
+        table["scores"] = {}
+        table["round"] = 0
+        table["deal_seq"] = int(table.get("deal_seq") or 0) + 1
+        table["updated_at"] = _now()
+
     def snapshot(self) -> dict[str, Any]:
-        return {key: self.public_state(key) for key in self.tables}
+        # Boş "tür@masa" kayıtları listelenmez; eski tek masalar (okey101 vb.) geriye dönük olarak hep gelir.
+        return {key: self.public_state(key) for key, table in self.tables.items() if "@" not in key or not self._is_empty(table)}
 
     def public_state(self, table_id: str, peer_id: str = "") -> dict[str, Any]:
         table = self.tables[table_id]
@@ -333,10 +376,10 @@ class TableGames:
 
     def handle(self, peer_id: str, peer: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any] | None:
         table_id = str(payload.get("table_id") or "")
-        if table_id not in self.tables:
+        table = self.ensure_table(table_id)
+        if table is None:
             return {"type": "game", "error": "Masa bulunamadı.", "_direct": True}
         action = str(payload.get("action") or "")
-        table = self.tables[table_id]
         if table["kind"] in ENGINE_KINDS:
             return self._handle101(table, peer_id, peer, action, payload)
         # Her istekte süresi dolmuş turu otomatik oynat — 0 sn'de kilitlenmesin
@@ -408,7 +451,7 @@ class TableGames:
         tid = table["id"]
         engine = self.okey101
         slot = str(payload.get("slot") or "")
-        if slot and action in {"join", "start"} and len(slot) <= 24 and slot.replace("_", "").isalnum():
+        if "@" not in tid and slot and action in {"join", "start"} and len(slot) <= 24 and slot.replace("_", "").isalnum():
             table["slot"] = slot  # odadaki hangi masa: izleyiciler 3D nesneleri doğru masada çizer
 
         def fail(message: str) -> dict[str, Any]:
@@ -548,6 +591,7 @@ class TableGames:
         table["players"][seat] = None
         if table["phase"] == "play":
             self._reset_lobby(table)
+        self._clear_if_deserted(table)
         table["updated_at"] = _now()
         return {"type": "game", "action": "left", "table_id": table["id"], "state": self.public_state(table["id"], peer_id)}
 
