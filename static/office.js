@@ -4715,6 +4715,7 @@ function moveFreeCam(dt) {
 }
 
 function updateCameraRig(dt, reduced) {
+  consumeLook(dt);
   if (camMode === "free") moveFreeCam(reduced ? 0.05 : dt);
   if (camMode === "first" && founder) {
     if (travel) camYaw = dampAngle(camYaw, founder.rotation.y, 0.12);
@@ -4870,10 +4871,42 @@ function saveControlSettings() {
 
 loadControlSettings();
 
+// Fare kilidinde bazı tarayıcı/sürücülerde tek olayda devasa movementX/Y sıçramaları gelir; bunlar
+// elenir, kalanlar kare başına birikip yumuşatılarak uygulanır (hızlı çevirmede kontrolsüz fırlama yok).
+const LOOK_SPIKE_PX = 400; // tek olayda bundan büyük hareket = sensör sıçraması, yok sayılır
+const LOOK_EVENT_CLAMP = 120; // tek olayda en fazla bu kadar piksel
+const LOOK_FRAME_MAX_RAD = 0.2; // bir karede en fazla ~11° dönüş
+let lookAccX = 0;
+let lookAccY = 0;
+
+function queueLook(dx, dy) {
+  if (Math.abs(dx) > LOOK_SPIKE_PX || Math.abs(dy) > LOOK_SPIKE_PX) return;
+  lookAccX += THREE.MathUtils.clamp(dx, -LOOK_EVENT_CLAMP, LOOK_EVENT_CLAMP);
+  lookAccY += THREE.MathUtils.clamp(dy, -LOOK_EVENT_CLAMP, LOOK_EVENT_CLAMP);
+}
+
+function consumeLook(dt) {
+  if (!lookAccX && !lookAccY) return;
+  if (camMode === "table" || !pointerLocked()) { lookAccX = lookAccY = 0; return; }
+  const blend = 1 - Math.exp(-Math.max(dt, 0.001) / 0.035);
+  let ax = lookAccX * blend;
+  let ay = lookAccY * blend;
+  const maxPx = LOOK_FRAME_MAX_RAD / Math.max(0.0001, controlSettings.sensitivity * 0.0024);
+  ax = THREE.MathUtils.clamp(ax, -maxPx, maxPx);
+  ay = THREE.MathUtils.clamp(ay, -maxPx, maxPx);
+  lookAccX -= ax;
+  lookAccY -= ay;
+  if (Math.abs(lookAccX) < 0.05) lookAccX = 0;
+  if (Math.abs(lookAccY) < 0.05) lookAccY = 0;
+  applyLook(ax, ay, 0.0024);
+}
+
 function applyLook(dx, dy, scale) {
   if (camMode === "table") return;
   const sens = controlSettings.sensitivity * scale;
-  const vertical = (controlSettings.invertY ? -dy : dy) * 0.86;
+  // Takip kamerasında dikey eksen varsayılan olarak ters (fareyi yukarı = kamera aşağı); ayardaki "Y ters" bunu geri çevirir.
+  const flipY = camMode === "third" ? !controlSettings.invertY : controlSettings.invertY;
+  const vertical = (flipY ? -dy : dy) * 0.86;
   // Ortak serbest bakış: Takip / 1. Şahıs / Serbest
   camYaw -= dx * sens;
   const [pitchMin, pitchMax] = PITCH_LIMITS[camMode] || PITCH_LIMITS.third;
@@ -4991,7 +5024,7 @@ function bindCameraInput(canvas) {
     }
   });
   document.addEventListener("mousemove", (event) => {
-    if (pointerLocked() && lookModeActive()) applyLook(event.movementX || 0, event.movementY || 0, 0.0024);
+    if (pointerLocked() && lookModeActive()) queueLook(event.movementX || 0, event.movementY || 0);
   });
   document.addEventListener("pointerlockchange", () => {
     canvas.classList.toggle("is-look-locked", pointerLocked());
@@ -5025,7 +5058,7 @@ function bindCameraInput(canvas) {
     if (!lookGestureActive && Math.hypot(dx, dy) < 4) return;
     lookGestureActive = true;
     look = { x: event.clientX, y: event.clientY, follow: true, button: look.button };
-    applyLook(dx, dy, 0.0048);
+    applyLook(THREE.MathUtils.clamp(dx, -LOOK_EVENT_CLAMP, LOOK_EVENT_CLAMP), THREE.MathUtils.clamp(dy, -LOOK_EVENT_CLAMP, LOOK_EVENT_CLAMP), 0.0048);
   });
   window.addEventListener("pointerup", () => {
     look = null;
