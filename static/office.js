@@ -610,6 +610,7 @@ function hideHead(root, hidden) {
   root.userData.firstPerson = hidden;
   if (a.glb) {
     if (a.head && a.head.scale) a.head.scale.setScalar(hidden ? 0.0001 : 1);
+    if (a.headHolder) a.headHolder.visible = !hidden;
     return;
   }
   a.head.visible = !hidden;
@@ -680,6 +681,116 @@ function glbPalette(look) {
   };
 }
 
+
+// ---- GLB karakter süsleri: şapka, gözlük, kulaklık, saç stili, yüz işareti, kıyafet, sırt çantası, pelerin ----
+// Modelde bu seçenekler yok; kafa ve gövde kemiğini izleyen taşıyıcı gruplara prosedürel parçalar eklenir.
+const EXTRA_HEAD_SCALE = 1.08;
+const EXTRA_BODY_SCALE = 1.0;
+const EXTRA_V = new THREE.Vector3();
+
+function buildGlbExtras(a, figure, look, palette) {
+  const mats = {
+    skin: standard(palette.Skin, { roughness: 0.6 }),
+    hair: standard(palette.Hair, { roughness: 0.68 }),
+    top: standard(palette.Green, { roughness: 0.72 }),
+    trim: standard(shade(look.top, -0.12), { roughness: 0.74 }),
+    inner: standard(0xece8df, { roughness: 0.7 }),
+    dark: standard(0x1b1d22, { roughness: 0.55, metalness: 0.1 }),
+    accent: standard(0xd9dee7, { roughness: 0.6 }),
+  };
+  const headHolder = new THREE.Group();
+  headHolder.scale.setScalar(EXTRA_HEAD_SCALE);
+  const bodyHolder = new THREE.Group();
+  bodyHolder.scale.setScalar(EXTRA_BODY_SCALE);
+  figure.add(headHolder, bodyHolder);
+  const head = headHolder;
+  const spine = bodyHolder;
+  const hairStyle = look.hairStyle || "short";
+  if (hairStyle === "long") {
+    blob(head, 0.13, mats.hair, 0, -0.04, -0.08, 1.15, 1.35, 0.9, 20);
+    [-1, 1].forEach((side) => blob(head, 0.06, mats.hair, side * 0.11, -0.08, -0.02, 0.7, 1.5, 0.8, 14));
+  } else if (hairStyle === "bun") {
+    blob(head, 0.055, mats.hair, 0, 0.18, -0.02, 1.1, 1, 1, 14);
+  } else if (hairStyle === "spikes") {
+    for (let i = 0; i < 7; i += 1) {
+      const angle = -0.9 + (i / 6) * 1.8;
+      const spike = addMesh(head, new THREE.ConeGeometry(0.03, 0.1, 8), mats.hair, Math.sin(angle) * 0.08, 0.14, Math.cos(angle) * 0.04 - 0.02, false);
+      spike.rotation.z = -angle * 0.4;
+      spike.rotation.x = -0.5;
+    }
+  }
+  if (look.faceMark === "blush") {
+    const blush = standard(0xf0a0a0, { roughness: 0.9, transparent: true, opacity: 0.45 });
+    [-1, 1].forEach((side) => blob(head, 0.03, blush, side * 0.08, -0.03, 0.12, 1.2, 0.7, 0.5, 10));
+  } else if (look.faceMark === "freckles") {
+    const freckle = standard(0xb46b5e, { roughness: 0.9 });
+    [[-0.06, -0.02], [-0.04, -0.04], [0.05, -0.02], [0.07, -0.045]].forEach(([x, y]) => blob(head, 0.006, freckle, x, y, 0.138, 1, 1, 1, 6));
+  } else if (look.faceMark === "scar") {
+    addMesh(head, centeredBox(0.004, 0.05, 0.004, 0.001, 1), standard(0xb46b5e, { roughness: 0.8 }), 0.07, 0.02, 0.135, false).rotation.z = -0.5;
+  }
+  if (look.accessory === "headphones" || look.accessory === "headphones-neon") {
+    const neon = look.accessory === "headphones-neon";
+    const band = neon ? standard(0x7c5cff, { roughness: 0.35, metalness: 0.35, emissive: 0x7c5cff, emissiveIntensity: 0.35 }) : mats.dark;
+    const ring = neon ? standard(0xa78bfa, { roughness: 0.3, metalness: 0.4, emissive: 0xa78bfa, emissiveIntensity: 0.4 }) : mats.accent;
+    addMesh(head, new THREE.TorusGeometry(0.158, 0.013, 10, 40, Math.PI), band, 0, 0.02, -0.005, false);
+    [-1, 1].forEach((side) => {
+      addMesh(head, new THREE.CylinderGeometry(0.048, 0.048, 0.036, 24), mats.dark, side * 0.158, 0.0, 0, false).rotation.z = Math.PI / 2;
+      addMesh(head, new THREE.TorusGeometry(0.04, 0.006, 8, 24), ring, side * 0.178, 0.0, 0, false).rotation.y = Math.PI / 2;
+    });
+  }
+  ["hat", "glasses"].forEach((kind) => {
+    if (look[kind] && look[kind] !== "none") head.add(buildAccessory(kind, look[kind]));
+  });
+  // Kıyafet tarzı: gövde önüne yaka / iç tişört / yelek parçaları (waist = taşıyıcı orijini).
+  const outfit = look.outfit;
+  if (outfit === "hoodie") {
+    const hood = addMesh(spine, new THREE.TorusGeometry(0.098, 0.048, 14, 30), mats.trim, 0, 0.5, -0.045);
+    hood.rotation.x = Math.PI / 2.4;
+    hood.scale.set(1, 1.15, 0.9);
+    addMesh(spine, centeredBox(0.2, 0.1, 0.03, 0.02, 2), mats.trim, 0, 0.13, 0.112);
+  } else if (outfit === "jacket" || outfit === "suit") {
+    const shirt = addMesh(spine, centeredBox(0.1, 0.34, 0.028, 0.02, 2), mats.inner, 0, 0.3, 0.118);
+    shirt.rotation.x = -0.06;
+    [-1, 1].forEach((side) => {
+      const lapel = addMesh(spine, centeredBox(0.055, 0.24, 0.016, 0.01, 2), mats.trim, side * 0.065, 0.38, 0.132);
+      lapel.rotation.set(-0.1, 0, side * 0.38);
+    });
+    if (outfit === "suit") addMesh(spine, centeredBox(0.03, 0.18, 0.012, 0.004, 1), mats.accent, 0, 0.28, 0.14, false);
+  } else if (outfit === "vest") {
+    addMesh(spine, centeredBox(0.16, 0.34, 0.04, 0.02, 2), mats.inner, 0, 0.28, 0.05).rotation.x = -0.04;
+    [-1, 1].forEach((side) => addMesh(spine, centeredBox(0.07, 0.28, 0.03, 0.015, 2), mats.trim, side * 0.07, 0.3, 0.1));
+  }
+  if (look.cape && look.cape !== "none") {
+    const capeMat = standard(shade(look.top, -0.18), { roughness: 0.85, transparent: true, opacity: 0.92 });
+    const capeLen = look.cape === "long" ? 0.75 : 0.45;
+    const cape = addMesh(spine, centeredBox(0.3, capeLen, 0.02, 0.04, 2), capeMat, 0, 0.3 - capeLen * 0.35, -0.16);
+    cape.rotation.x = 0.18;
+  }
+  if (look.backpack && look.backpack !== "none") {
+    if (look.backpack === "pack") {
+      addMesh(spine, centeredBox(0.16, 0.22, 0.1, 0.03, 2), mats.dark, 0, 0.28, -0.16);
+      addMesh(spine, centeredBox(0.12, 0.08, 0.04, 0.02, 2), mats.trim, 0, 0.34, -0.2);
+    } else {
+      addMesh(spine, centeredBox(0.12, 0.16, 0.08, 0.03, 2), mats.dark, 0.12, 0.22, -0.08);
+      addMesh(spine, new THREE.CapsuleGeometry(0.012, 0.28, 4, 8), mats.dark, 0.02, 0.34, 0.02, false).rotation.z = -0.7;
+    }
+  }
+  a.headHolder = headHolder;
+  a.bodyHolder = bodyHolder;
+  a.extraMaterials = Object.values(mats);
+}
+
+function updateExtras(a) {
+  if (!a.headHolder) return;
+  const figure = a.headHolder.parent;
+  a.headBone.getWorldPosition(EXTRA_V);
+  figure.worldToLocal(EXTRA_V);
+  a.headHolder.position.set(EXTRA_V.x, EXTRA_V.y + 0.07, EXTRA_V.z);
+  a.waistBone.getWorldPosition(EXTRA_V);
+  figure.worldToLocal(EXTRA_V);
+  a.bodyHolder.position.copy(EXTRA_V);
+}
+
 function buildGlbFigure(root, figure, look) {
   const model = avatarModel.clone(avatarModel.scene);
   model.scale.setScalar(avatarModel.scale);
@@ -717,6 +828,11 @@ function buildGlbFigure(root, figure, look) {
     lastPos: null, speed: 0, back: false, head: bones.Head || model, neck: new THREE.Group(), state: null,
     materials: [...owned.values()],
   };
+  a.headBone = bones.Head || model;
+  a.waistBone = bones.Hips || model;
+  figure.updateMatrixWorld(true);
+  buildGlbExtras(a, figure, look, palette);
+  a.waistOffset = 0;
   mixer.addEventListener("finished", (event) => {
     if (a.once && event.action === a.once) { a.once = null; a.current = null; }
   });
@@ -761,11 +877,15 @@ function turnBone(bone, axisWorld, angle) {
 
 const SIT_AXIS = new THREE.Vector3();
 const SIT_ROOT_Q = new THREE.Quaternion();
+const SIT_BONES = ["UpperLegL", "UpperLegR", "LowerLegL", "LowerLegR", "Abdomen"];
 function applySit(root, a, amount) {
   if (amount < 0.001) {
     a.model.position.y = avatarModel.footY;
+    a.sitSaved = null;
     return;
   }
+  // Klip bu kemikleri sürmüyorsa dönüş her karede birikir: önce animasyon sonrası değerleri sakla.
+  a.sitSaved = SIT_BONES.map((name) => (a.bones[name] ? a.bones[name].quaternion.clone() : null));
   a.model.position.y = avatarModel.footY - (avatarModel.hipRest - 0.55) * amount;
   root.updateWorldMatrix(true, false);
   a.model.updateMatrixWorld(true);
@@ -815,8 +935,10 @@ function animateGlb(root, mode, time) {
       else crossTo(a, A.Walk || A.Run, THREE.MathUtils.clamp(speed / 1.5, 0.6, 1.5));
     } else crossTo(a, A.Idle_Neutral || A.Idle);
   }
+  if (a.sitSaved) SIT_BONES.forEach((name, i) => { if (a.sitSaved[i]) a.bones[name].quaternion.copy(a.sitSaved[i]); });
   a.mixer.update(dt);
   applySit(root, a, a.sit);
+  updateExtras(a);
 }
 
 // ---- Animasyon: sinüzoidal hedef poz + sönümlü (damped) geçiş ----
