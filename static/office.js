@@ -1686,17 +1686,57 @@ function setGameRoomAgentsHidden(hidden) {
   obstacles.forEach((item) => { if (item.bot) item.off = Boolean(hidden); });
 }
 
+// Spawn çevresinde en az `radius` m engelsiz alan var mı? (halka örnekleme: 0.6 / 1.1 / radius)
+function hasOpenArea(x, z, radius) {
+  if (x < ROOM.minX + 0.6 || x > ROOM.maxX - 0.6 || z < ROOM.minZ + 0.6 || z > ROOM.maxZ - 0.6) return false;
+  if (hitsBlock(x, z)) return false;
+  const rings = [0.6, 1.1, radius];
+  for (const r of rings) {
+    for (let i = 0; i < 12; i += 1) {
+      const a = (i / 12) * Math.PI * 2;
+      if (hitsBlock(x + Math.sin(a) * r, z + Math.cos(a) * r)) return false;
+    }
+  }
+  return true;
+}
+
+/** Odanın tercih edilen spawn noktasına en yakın, çevresi (≥1.5 m) tamamen boş nokta. */
+function findOpenSpawn(preferred) {
+  const radii = [1.5, 1.1, 0.8];
+  for (const radius of radii) {
+    let best = null;
+    let bestDist = Infinity;
+    for (let gx = ROOM.minX + 1; gx <= ROOM.maxX - 1; gx += 0.5) {
+      for (let gz = ROOM.minZ + 1; gz <= ROOM.maxZ - 1; gz += 0.5) {
+        const d = Math.hypot(gx - preferred.x, gz - preferred.z);
+        if (d >= bestDist || !hasOpenArea(gx, gz, radius)) continue;
+        best = { x: gx, z: gz };
+        bestDist = d;
+      }
+    }
+    if (best) return best;
+  }
+  return freeSpawn(selfSpawnKey());
+}
+
+let spawnGraceUntil = 0;
+
 function enterRoomSpawn(roomId) {
   if (!founder) return;
-  const spot = ROOM_SPAWNS[roomId] || ROOM_SPAWNS.main;
-  if (pose === "sit") {
+  const preferred = ROOM_SPAWNS[roomId] || ROOM_SPAWNS.main;
+  // Oda geçişinde oturma / hareket / giriş durumu tamamen sıfırlanır.
+  if (pose === "sit" || ownSeatId) {
     try { standUp(); } catch (error) { /* oda geçişi */ }
   }
+  releaseOwnSeat();
   travel = null;
   pose = "stand";
+  resetHeldKeys();
+  const spot = hasOpenArea(preferred.x, preferred.z, 1.5) ? preferred : findOpenSpawn(preferred);
   founder.position.set(spot.x, 0, spot.z);
   founder.rotation.y = Math.PI;
   previousSafePosition = { x: spot.x, z: spot.z };
+  spawnGraceUntil = performance.now() + 500; // ilk 0.5 sn: çakışma toleransı
 }
 
 function clearForeignRemotes() {
@@ -1724,10 +1764,13 @@ function applyOfficeTheme(name) {
   else if (founder) {
     founder.position.y = 0;
     if (hitsBlock(founder.position.x, founder.position.z)) {
-      const spot = freeSpawn(selfSpawnKey());
+      const spot = findOpenSpawn(founder.position);
       founder.position.set(spot.x, 0, spot.z);
+      spawnGraceUntil = performance.now() + 500;
     }
     previousSafePosition = null;
+  }
+  if (founder) {
     // Kamera ve bakış açıları yeni konuma göre anında yeniden kurulur (eski odadan kalan
     // geçiş / odak / serbest kamera konumu taşınmaz).
     glide = null;
@@ -3788,6 +3831,8 @@ function tryStep(x, z, nx, nz) {
   // uzaklaştıran adımlara izin verilir; güvenli mesafeye çıkınca normal çarpışma geri gelir.
   const inside = overlapDepth(x, z);
   if (inside > 0 && overlapDepth(next.x, next.z) < inside) return next;
+  // Spawn sonrası ilk 0.5 sn: engelin içinde doğduysa tek tuşla serbestçe çıkılır.
+  if (inside > 0 && performance.now() < spawnGraceUntil) return next;
   return null;
 }
 
@@ -4258,7 +4303,8 @@ function moveFounder(dx, dz, dt) {
   const moved = Math.hypot(next.x - founder.position.x, next.z - founder.position.z);
   if (moved > 0.0001) {
     const face = Math.atan2(next.x - founder.position.x, next.z - founder.position.z);
-    founder.rotation.y = turnToward(founder.rotation.y, face, TURN_SPEED * dt);
+    // Doğrudan hareket yönüne akıcı dönüş (üstel yumuşatma, ~0.15 sn'de oturur); kameradan bağımsız.
+    founder.rotation.y = dampAngle(founder.rotation.y, face, 1 - Math.exp(-dt / 0.045));
     founder.position.x = next.x;
     founder.position.z = next.z;
   }
@@ -4355,7 +4401,12 @@ let thirdGoal = null;
 let followLookDragging = false;
 let lookGestureActive = false;
 const FOLLOW_LERP = 0.14;
-const ORBIT_DIST = 3.85;
+const ORBIT_DIST = 3.1;
+// Sağ omuz üstü takip kamerası: sağa kaydırma, baş/omuz yüksekliği, bakış noktasının öne ofseti.
+const SHOULDER_OFFSET = 0.52;
+const SHOULDER_HEIGHT = 1.72;
+const SHOULDER_LOOK_AHEAD = 2.2;
+const CAM_WALL_MARGIN = 0.3;
 // 3. şahıs yakınlaştırma (fare tekerleği) sınırları.
 const ORBIT_MIN = 1.8;
 const ORBIT_MAX = 7.5;
@@ -4389,21 +4440,35 @@ function eyePosition(out) {
 }
 
 function followCameraPose(outPos, outTarget) {
-  // Pivot: avatar başı üstü; camYaw/camPitch ile serbest orbit (snap-back yok)
+  // Sağ omuz üstü: pivot = baş/omuz hizası + kamera sağına ~0.52 m; kamera pivotun arkasında (camYaw orbit),
+  // bakış noktası gövdenin hafif sağında ve ilerisinde → karakter ekranın solunda kalır.
   const hipY = pose === "sit" ? 0.35 : 0;
-  outTarget.set(
-    founder.position.x,
-    founder.position.y + hipY + 1.5,
-    founder.position.z,
-  );
+  const sy = Math.sin(camYaw);
+  const cy = Math.cos(camYaw);
+  const rightX = cy;
+  const rightZ = -sy; // kameranın sağ vektörü (yatay)
+  const px = THREE.MathUtils.clamp(founder.position.x + rightX * SHOULDER_OFFSET, ROOM.minX + CAM_WALL_MARGIN, ROOM.maxX - CAM_WALL_MARGIN);
+  const pz = THREE.MathUtils.clamp(founder.position.z + rightZ * SHOULDER_OFFSET, ROOM.minZ + CAM_WALL_MARGIN, ROOM.maxZ - CAM_WALL_MARGIN);
+  const py = founder.position.y + hipY + SHOULDER_HEIGHT;
+  outTarget.set(px - sy * SHOULDER_LOOK_AHEAD, py - 0.25, pz - cy * SHOULDER_LOOK_AHEAD);
   const pitch = THREE.MathUtils.clamp(camPitch, PITCH_LIMITS.third[0], PITCH_LIMITS.third[1]);
   const cp = Math.cos(pitch);
   const sp = Math.sin(pitch);
-  outPos.set(
-    outTarget.x + Math.sin(camYaw) * cp * orbitDist,
-    outTarget.y + sp * orbitDist,
-    outTarget.z + Math.cos(camYaw) * cp * orbitDist,
-  );
+  let dx = sy * cp * orbitDist;
+  const dy = sp * orbitDist;
+  let dz = cy * cp * orbitDist;
+  // Duvar çarpışma sınırı: kamera ışını pivottan duvara çarparsa mesafe kısalır (duvarın arkasına geçmez).
+  let t = 1;
+  const limit = (delta, origin, min, max) => {
+    if (delta > 1e-6) t = Math.min(t, (max - CAM_WALL_MARGIN - origin) / delta);
+    else if (delta < -1e-6) t = Math.min(t, (min + CAM_WALL_MARGIN - origin) / delta);
+  };
+  limit(dx, px, ROOM.minX, ROOM.maxX);
+  limit(dz, pz, ROOM.minZ, ROOM.maxZ);
+  t = THREE.MathUtils.clamp(t, 0.18, 1);
+  dx *= t;
+  dz *= t;
+  outPos.set(px + dx, py + dy * t, pz + dz);
   return { position: outPos, target: outTarget };
 }
 
@@ -5103,9 +5168,9 @@ function clampCameraTarget() {
 
 function clampCameraInside() {
   if (!camera || camMode === "table") return;
-  camera.position.x = THREE.MathUtils.clamp(camera.position.x, -9.8, 9.8);
-  camera.position.y = THREE.MathUtils.clamp(camera.position.y, 1.2, 4.5);
-  camera.position.z = THREE.MathUtils.clamp(camera.position.z, -7.8, 7.8);
+  camera.position.x = THREE.MathUtils.clamp(camera.position.x, ROOM.minX + CAM_WALL_MARGIN, ROOM.maxX - CAM_WALL_MARGIN);
+  camera.position.y = THREE.MathUtils.clamp(camera.position.y, 1.0, 4.8);
+  camera.position.z = THREE.MathUtils.clamp(camera.position.z, ROOM.minZ + CAM_WALL_MARGIN, ROOM.maxZ - CAM_WALL_MARGIN);
 }
 
 function setOfficeFollow(on) {
