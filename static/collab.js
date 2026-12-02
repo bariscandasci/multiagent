@@ -4608,8 +4608,13 @@
         remoteVideoTracks.add(event.track);
         event.track.addEventListener("ended", () => remoteVideoTracks.delete(event.track));
         event.track.enabled = remoteMediaVisible();
-        // Sesle aynı akıştan gelen görüntü kameradır (katılımcı kartı); ayrı akış ekran paylaşımıdır.
-        if (stream.getAudioTracks().length) {
+        // Ekran/TV: displaySurface veya masaüstü etiketi → duvar. Ses+kamera aynı stream → kart.
+        const settings = event.track.getSettings ? event.track.getSettings() : {};
+        const surface = String(settings.displaySurface || "");
+        const label = String(event.track.label || "");
+        const isDisplayShare = surface === "monitor" || surface === "window" || surface === "browser"
+          || /screen|window|web.?contents|bcd\s*tv|desktop/i.test(label);
+        if (stream.getAudioTracks().length && !isDisplayShare) {
           remoteCams.set(id, stream);
           const repaint = () => paintRoster();
           event.track.addEventListener("ended", repaint);

@@ -5663,8 +5663,19 @@ function closeWallBrowserLayer() {
   }
 }
 
+let wallPopoutBusy = false;
+let lastWallPopoutUrl = "";
+let lastWallPopoutAt = 0;
+
+function resetWallPopoutGate() {
+  wallPopoutBusy = false;
+  lastWallPopoutUrl = "";
+  lastWallPopoutAt = 0;
+}
+
 function closeWallPopout() {
   wallPopoutOn = false;
+  resetWallPopoutGate();
   if (wallPopoutUnsub) {
     try { wallPopoutUnsub(); } catch (_) { /* yok */ }
     wallPopoutUnsub = null;
@@ -5684,10 +5695,23 @@ function watchWallPopoutClosed() {
   }
   wallPopoutUnsub = api.onWallPopoutClosed(() => {
     wallPopoutOn = false;
+    resetWallPopoutGate();
     if (screenMode === "share" && shareStream) {
       showBoard("TV penceresi kapandı. Durum panosu açık.");
     }
   });
+}
+
+/** TV/duvar paylaşımı: ses izini düş — uzak tarafta kamera sanılmasın. */
+function videoOnlyShareStream(stream) {
+  if (!stream) return stream;
+  try {
+    stream.getAudioTracks().forEach((track) => {
+      try { stream.removeTrack(track); } catch (_) { /* yok */ }
+      try { track.stop(); } catch (_) { /* yok */ }
+    });
+  } catch (_) { /* yok */ }
+  return stream;
 }
 
 async function captureDesktopSource(sourceId) {
@@ -5722,7 +5746,8 @@ async function applyShareStream(stream, opts) {
   stopShare({ keepPopout: Boolean(options.keepPopout) });
   clearYoutube();
   closeWallBrowserLayer();
-  shareStream = stream;
+  // TV / ekran: yalnız video — odadaki diğerleri duvarda görür (kamera klasmanına düşmesin).
+  shareStream = options.stripAudio === false ? stream : videoOnlyShareStream(stream);
   if (!shareVideo) {
     shareVideo = document.createElement("video");
     shareVideo.autoplay = true;
@@ -5752,8 +5777,20 @@ async function applyShareStream(stream, opts) {
   screenNote(options.successNote || "Ekran paylaşımı duvarda. Paylaşımı durdurunca pano geri gelir.");
   if (typeof window.paintStageMedia === "function") window.paintStageMedia({ mode: "share" });
   mediaOwner = true;
-  if (typeof window.onOfficeShare === "function") window.onOfficeShare(stream);
-  announceMedia({ mode: "share", youtubeId: "", isPlaying: true });
+  if (typeof window.onOfficeShare === "function") window.onOfficeShare(shareStream);
+  // Sesli kanal yoksa WebRTC ile kimseye gitmez — açıkça söyle.
+  const voiceOn = Boolean(window.bcdVoiceState && window.bcdVoiceState().on);
+  if (!voiceOn && !applyingRemote) {
+    screenNote((options.successNote || "Ekran duvarda.") + " Diğerlerinin görmesi için sesli kanala gir.");
+  }
+  announceMedia({
+    mode: "share",
+    youtubeId: "",
+    url: options.shareUrl || currentWebUrl || "",
+    title: options.shareTitle || "Ekran",
+    isPlaying: true,
+    playing: true,
+  });
   // Küçük/sinema ekranına stream'i hemen bağla (sonra theater tekrar sync eder).
   ensureScreenPip(document.getElementById("office-floor") || document.body);
   syncPipMedia();
@@ -6686,10 +6723,6 @@ function showWallSurface(resolved, state, paintNote) {
   return true;
 }
 
-let wallPopoutBusy = false;
-let lastWallPopoutUrl = "";
-let lastWallPopoutAt = 0;
-
 function wallNeedsDesktopApp() {
   const api = window.bcdDesktop || window.electronAPI;
   const hasShell = Boolean(api && (api.isDesktop || api.isElectron));
@@ -6705,17 +6738,23 @@ function wallNeedsDesktopApp() {
 
 async function openPopoutAndShare(url, state) {
   if (!screenMesh) return false;
-  const href = String(url || "");
+  const href = String(url || "").trim();
   const now = Date.now();
-  // Aynı link / eşzamanlı çağrı → tekrar pencere açma.
+  // Canlı aynı yayın kısa sürede tekrar tıklanınca yoksay; kapattıktan sonra her zaman yeniden aç.
+  const live = screenMode === "share" && shareStream
+    && shareStream.getVideoTracks().some((track) => track.readyState === "live");
   if (wallPopoutBusy) return false;
-  if (href && href === lastWallPopoutUrl && now - lastWallPopoutAt < 2500) return true;
+  if (live && href && href === lastWallPopoutUrl && now - lastWallPopoutAt < 2500) return true;
+
+  // Önceki TV/paylaşımı temizle — çıkınca tekrar açılmama bug'ını keser.
+  stopShare();
+  clearYoutube();
+  closeWallBrowserLayer();
+  currentWebUrl = href;
   wallPopoutBusy = true;
   lastWallPopoutUrl = href;
   lastWallPopoutAt = now;
   const api = window.bcdDesktop || window.electronAPI;
-  closeWallBrowserLayer();
-  // Duvar üzerinde kart: pop-out açılırken geri bildirim.
   const board = wallWebCard();
   if (board) {
     board.hidden = false;
@@ -6726,22 +6765,23 @@ async function openPopoutAndShare(url, state) {
   }
   screenNote("BCD TV penceresi açılıyor…");
   try {
-    // Sistem tarayıcısı (Brave/Edge) ASLA açılmaz — MicUp mantığı: yalnız uygulama penceresi.
     const openTv = api && (api.openTvWindow || api.wallPopoutOpen);
     if (!api || typeof openTv !== "function") {
-      // isDesktop true olsa bile eski kabukta TV API yoktur.
       return wallNeedsDesktopApp();
+    }
+    // Eski TV penceresi kaldıysa kapatıp taze yükle.
+    if (typeof api.wallPopoutClose === "function") {
+      try { await api.wallPopoutClose(); } catch (_) { /* yok */ }
+      await new Promise((resolve) => setTimeout(resolve, 200));
     }
     let opened = null;
     let openErr = "";
     try {
-      // openTvWindow: send+invoke ile URL'yi hemen main'e iletir ve loadURL tetikler.
-      opened = await openTv.call(api, url);
+      opened = await openTv.call(api, href);
     } catch (error) {
       openErr = String((error && error.message) || error || "ipc");
       opened = null;
     }
-    // IPC hata verse bile pencere openExternal yolundan açık kalmış olabilir.
     if (!(opened && opened.ok !== false)) {
       try {
         if (typeof api.wallPopoutSource === "function") {
@@ -6753,13 +6793,13 @@ async function openPopoutAndShare(url, state) {
       } catch (_) { /* yok */ }
     }
     if (!(opened && opened.ok !== false)) {
+      resetWallPopoutGate();
       screenNote(openErr ? ("TV penceresi açılamadı: " + openErr) : "TV penceresi açılamadı.");
       return false;
     }
     wallPopoutOn = true;
     watchWallPopoutClosed();
     if (opened.href) screenNote("BCD TV: " + String(opened.href).slice(0, 96));
-    // Ana süreç yüklemeyi bekledi; sourceId'yi bir kez daha tazele.
     let sourceId = String((opened && opened.sourceId) || "");
     try {
       if (typeof api.wallPopoutSource === "function") {
@@ -6770,12 +6810,12 @@ async function openPopoutAndShare(url, state) {
     if (applyingRemote) return true;
     let stream = null;
     if (sourceId) {
-      for (let attempt = 0; attempt < 3 && !stream; attempt += 1) {
+      for (let attempt = 0; attempt < 4 && !stream; attempt += 1) {
         try {
           stream = await captureDesktopSource(sourceId);
         } catch (_) {
           stream = null;
-          await new Promise((resolve) => setTimeout(resolve, 350));
+          await new Promise((resolve) => setTimeout(resolve, 400));
           try {
             if (typeof api.wallPopoutSource === "function") {
               const fresh = await api.wallPopoutSource();
@@ -6785,31 +6825,43 @@ async function openPopoutAndShare(url, state) {
         }
       }
     }
+    const shareOpts = {
+      keepPopout: true,
+      shareUrl: href,
+      shareTitle: (state && state.title) || "Web TV",
+      successNote: "TV penceresi duvarda yansıtılıyor.",
+    };
     if (!stream) {
-      // Handler «BCD TV» penceresini otomatik seçer.
+      // Ses kapalı: odadaki diğerleri kamera sanmasın; BCD TV penceresini seç.
+      currentWebUrl = href;
       const ok = await startScreenShare({
-        audio: true,
+        audio: false,
         preferWindow: true,
         keepPopout: true,
-        hint: "BCD TV penceresi duvara bağlanıyor…",
-        successNote: "TV penceresi duvarda yansıtılıyor.",
+        hint: "BCD TV penceresini seç — duvara bağlanıyor…",
+        successNote: shareOpts.successNote,
       });
       if (ok) {
+        // startScreenShare shareUrl bilmez; odaya URL'yi yeniden duyur.
+        announceMedia({
+          mode: "share",
+          url: href,
+          title: shareOpts.shareTitle,
+          isPlaying: true,
+          playing: true,
+        });
         openTheater();
         return true;
       }
-      // Pencere açık kalsın; siyah sinema açma.
       screenNote("BCD TV penceresi açık — duvara yansıtılamadı. Videoyu o pencereden izle.");
       if (window.bcdToast) window.bcdToast("TV penceresi açıldı. Duvar yansıtması bağlanamadı.", "error");
       return true;
     }
-    await applyShareStream(stream, {
-      keepPopout: true,
-      successNote: "TV penceresi duvarda yansıtılıyor. Videoyu uygulama penceresinde yönet.",
-    });
+    await applyShareStream(stream, shareOpts);
     openTheater();
     return true;
   } catch (error) {
+    resetWallPopoutGate();
     const reason = shareFailure(error);
     screenNote(reason);
     if (window.bcdToast) window.bcdToast(reason, "error");
@@ -6842,9 +6894,13 @@ function showWallWeb(input, state) {
   if (resolved.mode === "embed") {
     return showWallSurface(resolved, state, "Video gömmesi duvarda açıldı.");
   }
-  // Genel web: yalnız uygulama içi BCD TV + o pencereyi duvara yansıt.
+  // Genel web: uygulama içi BCD TV → duvar + sesli odadaki herkese WebRTC.
   if (!isElectronDesktop()) return wallNeedsDesktopApp();
-  openPopoutAndShare(resolved.url, state);
+  openPopoutAndShare(resolved.url, state || {
+    mode: "share",
+    url: resolved.url,
+    title: resolved.title || resolved.host || "Web TV",
+  });
   return true;
 }
 
