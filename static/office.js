@@ -750,9 +750,10 @@ function buildGlbExtras(a, figure, look, palette) {
   // Kıyafet tarzı: gövde önüne yaka / iç tişört / yelek parçaları (waist = taşıyıcı orijini).
   const outfit = look.outfit;
   if (outfit === "hoodie") {
-    const hood = addMesh(spine, new THREE.TorusGeometry(0.098, 0.048, 14, 30), mats.trim, 0, 0.5, -0.045);
-    hood.rotation.x = Math.PI / 2.4;
-    hood.scale.set(1, 1.15, 0.9);
+    // Kapüşon: boyun çevresinde, önü açık yarım halka (omuzlardan taşmaz) + karın cebi.
+    const hood = addMesh(spine, new THREE.TorusGeometry(0.075, 0.028, 10, 28, Math.PI * 1.5), mats.trim, 0, 0.5, 0.0, false);
+    hood.rotation.x = -Math.PI / 2;
+    hood.scale.set(1, 1, 0.75);
     addMesh(spine, centeredBox(0.2, 0.1, 0.03, 0.02, 2), mats.trim, 0, 0.13, 0.112);
   } else if (outfit === "jacket" || outfit === "suit") {
     const shirt = addMesh(spine, centeredBox(0.1, 0.34, 0.028, 0.02, 2), mats.inner, 0, 0.3, 0.118);
@@ -821,6 +822,15 @@ function buildGlbFigure(root, figure, look) {
     node.material = owned.get(source.name);
   });
   figure.add(model);
+  // Ayak kemikleri (FootL/R) IK tarzı: bacak zincirinin çocuğu değil. Bacak döndürülünce ayak yerinde kalıp
+  // ayakkabı mesh'ini uzatır; bu yüzden bind pozunda baldır→ayak ofseti saklanır ve oturunca ayak baldıra taşınır.
+  model.updateMatrixWorld(true);
+  const footOffsets = {};
+  ["L", "R"].forEach((side) => {
+    const calf = bones["LowerLeg" + side];
+    const foot = bones["Foot" + side];
+    if (calf && foot) footOffsets[side] = calf.worldToLocal(foot.getWorldPosition(new THREE.Vector3()));
+  });
   const mixer = new THREE.AnimationMixer(model);
   const actions = {};
   Object.keys(avatarModel.clips).forEach((name) => { actions[name] = mixer.clipAction(avatarModel.clips[name]); });
@@ -830,7 +840,7 @@ function buildGlbFigure(root, figure, look) {
     actions[name].clampWhenFinished = true;
   });
   const a = {
-    glb: true, model, mixer, actions, bones, current: null, once: null, sit: 0, lastTime: undefined,
+    glb: true, model, mixer, actions, bones, footOffsets, current: null, once: null, sit: 0, lastTime: undefined,
     lastPos: null, speed: 0, back: false, head: bones.Head || model, neck: new THREE.Group(), state: null,
     materials: [...owned.values()],
   };
@@ -857,9 +867,9 @@ function crossTo(a, action, speedScale = 1) {
 }
 
 // Tek seferlik animasyon (Interact / Wave): bitince Idle'a döner.
-function playAvatarOnce(root, name) {
+function playAvatarOnce(root, name, allowSeated = false) {
   const a = root && root.userData.avatar;
-  if (!a || !a.glb || !a.actions[name] || a.sit > 0.2) return;
+  if (!a || !a.glb || !a.actions[name] || (a.sit > 0.2 && !allowSeated)) return;
   const action = a.actions[name];
   action.reset().setEffectiveWeight(1).fadeIn(FADE).play();
   if (a.current && a.current !== action) a.current.fadeOut(FADE);
@@ -882,9 +892,10 @@ function turnBone(bone, axisWorld, angle) {
 }
 
 const SIT_AXIS = new THREE.Vector3();
+const SIT_FOOT = new THREE.Vector3();
 const SIT_ROOT_Q = new THREE.Quaternion();
-const SIT_BONES = ["UpperLegL", "UpperLegR", "LowerLegL", "LowerLegR", "Abdomen"];
-function applySit(root, a, amount) {
+const SIT_BONES = ["UpperLegL", "UpperLegR", "LowerLegL", "LowerLegR", "Abdomen", "UpperArmL", "UpperArmR", "LowerArmL", "LowerArmR"];
+function applySit(root, a, amount, typing) {
   if (amount < 0.001) {
     a.model.position.y = avatarModel.footY;
     a.sitSaved = null;
@@ -892,6 +903,7 @@ function applySit(root, a, amount) {
   }
   // Klip bu kemikleri sürmüyorsa dönüş her karede birikir: önce animasyon sonrası değerleri sakla.
   a.sitSaved = SIT_BONES.map((name) => (a.bones[name] ? a.bones[name].quaternion.clone() : null));
+  a.footSaved = [a.bones.FootL, a.bones.FootR].map((bone) => (bone ? bone.position.clone() : null));
   a.model.position.y = avatarModel.footY - (avatarModel.hipRest - 0.55) * amount;
   root.updateWorldMatrix(true, false);
   a.model.updateMatrixWorld(true);
@@ -903,9 +915,31 @@ function applySit(root, a, amount) {
   turnBone(b.LowerLegL, SIT_AXIS, 1.5 * amount);
   turnBone(b.LowerLegR, SIT_AXIS, 1.5 * amount);
   turnBone(b.Abdomen, SIT_AXIS, 0.06 * amount);
+  // Yazı yazarken kollar öne uzanır (eller masada).
+  // Ayaklar baldırın ucuna taşınır (animasyonlu konumdan oturma konumuna karışım).
+  ["L", "R"].forEach((side) => {
+    const calf = b["LowerLeg" + side];
+    const foot = b["Foot" + side];
+    const offset = a.footOffsets[side];
+    if (!calf || !foot || !offset) return;
+    calf.updateWorldMatrix(true, false);
+    const goal = calf.localToWorld(offset.clone());
+    const now = foot.getWorldPosition(new THREE.Vector3());
+    goal.lerp(now, 1 - amount).sub(now); // now → goal farkı
+    foot.getWorldPosition(SIT_FOOT).add(goal);
+    foot.parent.worldToLocal(SIT_FOOT);
+    foot.position.copy(SIT_FOOT);
+    foot.updateMatrixWorld(true);
+  });
+  if (typing > 0.001) {
+    turnBone(b.UpperArmL, SIT_AXIS, -0.75 * typing);
+    turnBone(b.UpperArmR, SIT_AXIS, -0.75 * typing);
+    turnBone(b.LowerArmL, SIT_AXIS, -0.85 * typing);
+    turnBone(b.LowerArmR, SIT_AXIS, -0.85 * typing);
+  }
 }
 
-function animateGlb(root, mode, time) {
+function animateGlb(root, mode, time, options = {}) {
   const a = root.userData.avatar;
   const dt = a.lastTime === undefined ? 0 : Math.max(0, Math.min(0.1, time - a.lastTime));
   a.lastTime = time;
@@ -924,12 +958,14 @@ function animateGlb(root, mode, time) {
     }
   }
   a.lastPos = here;
-  const sitting = mode === "sit" || mode === "type";
+  // Oturan ajan el sallarken (greet, from: type) ayağa kalkmaz.
+  const sitting = mode === "sit" || mode === "type" || (mode === "greet" && options.from === "type");
   a.sit += ((sitting ? 1 : 0) - a.sit) * (dt > 0 ? 1 - Math.exp(-dt * 7) : 1);
+  a.typing = (a.typing || 0) + ((mode === "type" ? 1 : 0) - (a.typing || 0)) * (dt > 0 ? 1 - Math.exp(-dt * 7) : 1);
   const A = a.actions;
   if (mode === "greet" && !a.greeted && A.Wave) {
     a.greeted = true;
-    playAvatarOnce(root, "Wave");
+    playAvatarOnce(root, "Wave", true);
   } else if (mode !== "greet") a.greeted = false;
   if (!a.once) {
     const moving = mode === "walk" || (a.speed > 0.35 && !sitting);
@@ -941,9 +977,12 @@ function animateGlb(root, mode, time) {
       else crossTo(a, A.Walk || A.Run, THREE.MathUtils.clamp(speed / 1.5, 0.6, 1.5));
     } else crossTo(a, A.Idle_Neutral || A.Idle);
   }
-  if (a.sitSaved) SIT_BONES.forEach((name, i) => { if (a.sitSaved[i]) a.bones[name].quaternion.copy(a.sitSaved[i]); });
+  if (a.sitSaved) {
+    SIT_BONES.forEach((name, i) => { if (a.sitSaved[i]) a.bones[name].quaternion.copy(a.sitSaved[i]); });
+    [a.bones.FootL, a.bones.FootR].forEach((bone, i) => { if (bone && a.footSaved[i]) bone.position.copy(a.footSaved[i]); });
+  }
   a.mixer.update(dt);
-  applySit(root, a, a.sit);
+  applySit(root, a, a.sit, a.typing);
   updateExtras(a);
 }
 
@@ -1118,7 +1157,7 @@ function animateAvatar(root, mode, time, options = {}) {
   const a = root && root.userData.avatar;
   if (!a) return;
   if (a.glb) {
-    animateGlb(root, mode, time);
+    animateGlb(root, mode, time, options);
     return;
   }
   const t = time + (options.phase || 0);
