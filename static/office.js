@@ -655,7 +655,6 @@ async function loadAvatarModel() {
     avatarModel.clone = clone;
     avatarModel.ready = true;
     avatarHeadOffset = CHAR_HEIGHT + 0.25;
-    SHOULDER_HEIGHT = CHAR_HEIGHT * 0.93;
     allAvatarRoots().forEach((root) => {
       root.userData.lookKey = "";
       restyleAvatar(root, root.userData.look);
@@ -954,7 +953,12 @@ function animateGlb(root, mode, time, options = {}) {
     if (instant > 0.25) {
       const fx = Math.sin(root.rotation.y);
       const fz = Math.cos(root.rotation.y);
-      a.back = (vx * fx + vz * fz) / (Math.hypot(vx, vz) || 1) < -0.35;
+      const len = Math.hypot(vx, vz) || 1;
+      const forwardDot = (vx * fx + vz * fz) / len;
+      // Karakterin sağı (yüz +z iken) = (-cos, sin); yana kayma ve geri yürüme ayrı animasyon alır.
+      const sideDot = (vx * -fz + vz * fx) / len;
+      a.side = Math.abs(sideDot) > 0.8 ? Math.sign(sideDot) : 0;
+      a.back = !a.side && forwardDot < -0.35;
     }
   }
   a.lastPos = here;
@@ -972,7 +976,8 @@ function animateGlb(root, mode, time, options = {}) {
     if (sitting) crossTo(a, A.Idle_Neutral || A.Idle);
     else if (moving) {
       const speed = a.speed > 0.2 ? a.speed : 1.4;
-      if (a.back) crossTo(a, A.Run_Back || A.Walk, THREE.MathUtils.clamp(speed / 1.8, 0.6, 1.3));
+      if (a.side) crossTo(a, (a.side > 0 ? A.Run_Right : A.Run_Left) || A.Walk, THREE.MathUtils.clamp(speed / 1.8, 0.6, 1.3));
+      else if (a.back) crossTo(a, A.Run_Back || A.Walk, THREE.MathUtils.clamp(speed / 1.8, 0.6, 1.3));
       else if (speed > 2.6) crossTo(a, A.Run || A.Walk, THREE.MathUtils.clamp(speed / 3.6, 0.8, 1.4));
       else crossTo(a, A.Walk || A.Run, THREE.MathUtils.clamp(speed / 1.5, 0.6, 1.5));
     } else crossTo(a, A.Idle_Neutral || A.Idle);
@@ -2079,11 +2084,13 @@ function applyOfficeTheme(name) {
     if (camMode === "first") {
       camYaw = founder.rotation.y;
       camPitch = 0;
+      snapView();
     } else {
       camMode = "third";
       followFounder = true;
       camYaw = founder.rotation.y + Math.PI;
       camPitch = 0.28;
+      snapView();
       thirdGoal = behindFounder();
     }
     finishCameraBlend();
@@ -4593,7 +4600,7 @@ function poseFounder(time, moving) {
   animateAvatar(founder, pose === "sit" ? "sit" : moving ? "walk" : "idle", time);
 }
 
-function moveFounder(dx, dz, dt) {
+function moveFounder(dx, dz, dt, steer = false) {
   const length = Math.hypot(dx, dz) || 1;
   const step = Math.min(1.85 * controlSettings.moveSpeed * dt, Math.hypot(dx, dz));
   const nx = founder.position.x + (dx / length) * step;
@@ -4604,11 +4611,19 @@ function moveFounder(dx, dz, dt) {
   if (moved > 0.0001) {
     const face = Math.atan2(next.x - founder.position.x, next.z - founder.position.z);
     // Doğrudan hareket yönüne akıcı dönüş (üstel yumuşatma, ~0.15 sn'de oturur); kameradan bağımsız.
-    founder.rotation.y = dampAngle(founder.rotation.y, face, 1 - Math.exp(-dt / 0.045));
+    if (!steer) founder.rotation.y = dampAngle(founder.rotation.y, face, 1 - Math.exp(-dt / 0.045));
     founder.position.x = next.x;
     founder.position.z = next.z;
   }
   return moved;
+}
+
+// Fare yönelimi: imleç kilitliyken (3. ve 1. şahıs) karakter yüzünü kameranın baktığı yöne çevirir.
+// İstisnalar: orta tuş / Alt ile serbest bakış, otururken, tıkla-yürü yolculuğu.
+function mouseSteering() {
+  if (!founder || orbitHold || pose === "sit" || travel) return false;
+  if (camMode === "first") return true;
+  return camMode === "third" && pointerLocked();
 }
 
 function officeVisible() {
@@ -4636,7 +4651,7 @@ function updateFounder(time, reduced, dt) {
     const stepDt = reduced ? 0.35 : dt;
     // Kameraya göre hareket: W ileri (kameranın baktığı yön), S geri, A sola, D sağa.
     // 3. şahısta kamera karakterin camYaw yönünde durur; bakış yönü bunun tersidir.
-    const yaw = camMode === "first" ? camYaw : camYaw + Math.PI;
+    const yaw = camMode === "first" ? viewYaw : viewYaw + Math.PI;
     const forward = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
     const right = new THREE.Vector3(-Math.cos(yaw), 0, Math.sin(yaw));
     const wish = new THREE.Vector3();
@@ -4647,9 +4662,8 @@ function updateFounder(time, reduced, dt) {
     if (wish.lengthSq() > 0) {
       // Çaprazda hız artmasın: yön vektörü birim uzunlukta.
       wish.normalize();
-      moving = moveFounder(wish.x, wish.z, stepDt) > 0.0001;
-      // 1. şahısta gövde bakış yönünde kalır (yana kayarken dönmez).
-      if (camMode === "first") founder.rotation.y = camYaw;
+      // Fare yönelimi açıkken gövde kameraya bakar (strafe / geri yürüme dönmez); orbit sırasında eski davranış.
+      moving = moveFounder(wish.x, wish.z, stepDt, mouseSteering()) > 0.0001;
     }
   } else if (travel) {
     const dx = travel.x - founder.position.x;
@@ -4693,6 +4707,18 @@ let charMode = "third";
 /** Tüm bakış modlarında ortak yaw/pitch (PointerLock + sürükleme). */
 let camYaw = 0;
 let camPitch = 0.28;
+// camYaw / camPitch = HEDEF açılar (fare girdisi); viewYaw / viewPitch = kare hızından bağımsız
+// üstel sönümle (damp) hedefe yaklaşan anlık açılar. Kamera, yön ve karakter dönüşü anlık açıları kullanır.
+let viewYaw = 0;
+let viewPitch = 0.28;
+const LOOK_DAMP = 16; // λ: 14–18 arası ipeksi, 60 ve 144 Hz'de aynı his
+const BODY_DAMP = 16; // gövde dönüşü λ
+const CAM_POS_DAMP = 20; // kamera konumu / bakış noktası λ
+let orbitHold = false; // orta tuş / Alt basılı: yalnız kamera döner, karakter sabit kalır
+function snapView() {
+  viewYaw = camYaw;
+  viewPitch = camPitch;
+}
 const freePos = new THREE.Vector3();
 const freeHeld = { up: false, down: false };
 let camBlend = null;
@@ -4701,10 +4727,10 @@ let thirdGoal = null;
 let followLookDragging = false;
 let lookGestureActive = false;
 const FOLLOW_LERP = 0.14;
-const ORBIT_DIST = 3.1;
+const ORBIT_DIST = 3.0;
 // Sağ omuz üstü takip kamerası: sağa kaydırma, baş/omuz yüksekliği, bakış noktasının öne ofseti.
-const SHOULDER_OFFSET = 0.52;
-let SHOULDER_HEIGHT = 1.62;
+const SHOULDER_OFFSET = 0.5;
+let SHOULDER_HEIGHT = 1.7;
 const SHOULDER_LOOK_AHEAD = 2.2;
 const CAM_WALL_MARGIN = 0.3;
 // 3. şahıs yakınlaştırma (fare tekerleği) sınırları.
@@ -4712,7 +4738,7 @@ const ORBIT_MIN = 1.8;
 const ORBIT_MAX = 7.5;
 let orbitDist = ORBIT_DIST;
 // Dikey bakış sınırları: kamera zemine girmesin, baş aşağı dönmesin.
-const PITCH_LIMITS = { third: [-0.35, 1.15], first: [-1.2, 1.2], free: [-1.45, 1.45] };
+const PITCH_LIMITS = { third: [-0.611, 1.134], first: [-1.2, 1.2], free: [-1.45, 1.45] };
 const followFocus = new THREE.Vector3();
 const followDesired = new THREE.Vector3();
 const rigPos = new THREE.Vector3();
@@ -4734,8 +4760,8 @@ function lookQuaternion(yaw, pitch, out) {
 function eyePosition(out) {
   founder.userData.avatar.head.getWorldPosition(out);
   out.y += founder.userData.avatar.glb ? 0.13 : 0.03;
-  out.x += Math.sin(camYaw) * 0.13;
-  out.z += Math.cos(camYaw) * 0.13;
+  out.x += Math.sin(viewYaw) * 0.13;
+  out.z += Math.cos(viewYaw) * 0.13;
   return out;
 }
 
@@ -4743,15 +4769,15 @@ function followCameraPose(outPos, outTarget) {
   // Sağ omuz üstü: pivot = baş/omuz hizası + kamera sağına ~0.52 m; kamera pivotun arkasında (camYaw orbit),
   // bakış noktası gövdenin hafif sağında ve ilerisinde → karakter ekranın solunda kalır.
   const hipY = pose === "sit" ? 0.35 : 0;
-  const sy = Math.sin(camYaw);
-  const cy = Math.cos(camYaw);
+  const sy = Math.sin(viewYaw);
+  const cy = Math.cos(viewYaw);
   const rightX = cy;
   const rightZ = -sy; // kameranın sağ vektörü (yatay)
   const px = THREE.MathUtils.clamp(founder.position.x + rightX * SHOULDER_OFFSET, ROOM.minX + CAM_WALL_MARGIN, ROOM.maxX - CAM_WALL_MARGIN);
   const pz = THREE.MathUtils.clamp(founder.position.z + rightZ * SHOULDER_OFFSET, ROOM.minZ + CAM_WALL_MARGIN, ROOM.maxZ - CAM_WALL_MARGIN);
   const py = founder.position.y + hipY + SHOULDER_HEIGHT;
   outTarget.set(px - sy * SHOULDER_LOOK_AHEAD, py - 0.25, pz - cy * SHOULDER_LOOK_AHEAD);
-  const pitch = THREE.MathUtils.clamp(camPitch, PITCH_LIMITS.third[0], PITCH_LIMITS.third[1]);
+  const pitch = THREE.MathUtils.clamp(viewPitch, PITCH_LIMITS.third[0], PITCH_LIMITS.third[1]);
   const cp = Math.cos(pitch);
   const sp = Math.sin(pitch);
   let dx = sy * cp * orbitDist;
@@ -4765,6 +4791,9 @@ function followCameraPose(outPos, outTarget) {
   };
   limit(dx, px, ROOM.minX, ROOM.maxX);
   limit(dz, pz, ROOM.minZ, ROOM.maxZ);
+  // Zemin / tavan: kamera yere veya tavana gömülmez.
+  if (dy < -1e-6) t = Math.min(t, (0.25 - py) / dy);
+  else if (dy > 1e-6) t = Math.min(t, (WALL_HEIGHT - 0.25 - py) / dy);
   t = THREE.MathUtils.clamp(t, 0.18, 1);
   dx *= t;
   dz *= t;
@@ -4797,6 +4826,7 @@ function setCameraMode(next, options = {}) {
     // Orbit azimutundan bakış yönüne: karakter yüzü
     camYaw = founder.rotation.y;
     camPitch = THREE.MathUtils.clamp(camPitch * 0.35, -0.35, 0.2);
+    snapView();
     charMode = "first";
   }
   if (next === "third") {
@@ -4810,6 +4840,7 @@ function setCameraMode(next, options = {}) {
       camYaw = founder.rotation.y + Math.PI;
       camPitch = 0.28;
     }
+    snapView();
     thirdGoal = behindFounder();
     followFounder = true;
   }
@@ -4818,6 +4849,7 @@ function setCameraMode(next, options = {}) {
     freePos.copy(camera.position);
     camYaw = Math.atan2(dir.x, dir.z);
     camPitch = Math.asin(THREE.MathUtils.clamp(dir.y, -1, 1));
+    snapView();
     freeHeld.up = false;
     freeHeld.down = false;
     followFounder = false;
@@ -4953,12 +4985,12 @@ function cameraGoal(outPos, outQuat) {
   }
   if (camMode === "first") {
     eyePosition(outPos);
-    lookQuaternion(camYaw, camPitch, outQuat);
+    lookQuaternion(viewYaw, viewPitch, outQuat);
     return;
   }
   if (camMode === "free") {
     outPos.copy(freePos);
-    lookQuaternion(camYaw, camPitch, outQuat);
+    lookQuaternion(viewYaw, viewPitch, outQuat);
     return;
   }
   followCameraPose(followDesired, followFocus);
@@ -5017,9 +5049,17 @@ function moveFreeCam(dt) {
 function updateCameraRig(dt, reduced) {
   consumeLook(dt);
   if (camMode === "free") moveFreeCam(reduced ? 0.05 : dt);
-  if (camMode === "first" && founder) {
-    if (travel) camYaw = dampAngle(camYaw, founder.rotation.y, 0.12);
-    else if (pose !== "sit") founder.rotation.y = camYaw;
+  // Hedef açılardan anlık açılara kare hızından bağımsız sönümleme.
+  const lookK = reduced ? 1 : 1 - Math.exp(-LOOK_DAMP * Math.min(dt, 0.1));
+  viewYaw += wrapAngle(camYaw - viewYaw) * lookK;
+  viewPitch += (camPitch - viewPitch) * lookK;
+  if (camMode === "first" && founder && travel) {
+    camYaw = dampAngle(camYaw, founder.rotation.y, 0.12);
+  }
+  if (founder && mouseSteering()) {
+    // Gövde, kameranın baktığı yöne akıcı döner (3. şahısta bakış = kamera azimutunun tersi).
+    const face = camMode === "first" ? viewYaw : viewYaw + Math.PI;
+    founder.rotation.y = dampAngle(founder.rotation.y, face, reduced ? 1 : 1 - Math.exp(-BODY_DAMP * Math.min(dt, 0.1)));
   }
   if (camBlend) {
     cameraGoal(rigPos, rigQuat);
@@ -5033,12 +5073,13 @@ function updateCameraRig(dt, reduced) {
   if (camMode === "third" && founder && !glide) {
     // Fare bırakılınca / yürürken zorla arkaya dönme yok — camYaw/camPitch kalır
     followCameraPose(followDesired, followFocus);
-    const blend = reduced ? 1 : FOLLOW_LERP;
+    // Konum ve bakış noktası delta tabanlı damp: yürürken / dönerken titreme yok.
+    const blend = reduced ? 1 : 1 - Math.exp(-CAM_POS_DAMP * Math.min(dt, 0.1));
     camera.position.lerp(followDesired, blend);
     controls.target.lerp(followFocus, blend);
     rigMatrix.lookAt(camera.position, controls.target, camera.up);
     rigQuat.setFromRotationMatrix(rigMatrix);
-    camera.quaternion.slerp(rigQuat, reduced ? 1 : 0.2);
+    camera.quaternion.copy(rigQuat);
     clampCameraInside();
     return;
   }
@@ -5188,9 +5229,8 @@ function queueLook(dx, dy) {
 function consumeLook(dt) {
   if (!lookAccX && !lookAccY) return;
   if (camMode === "table" || !pointerLocked()) { lookAccX = lookAccY = 0; return; }
-  const blend = 1 - Math.exp(-Math.max(dt, 0.001) / 0.035);
-  let ax = lookAccX * blend;
-  let ay = lookAccY * blend;
+  let ax = lookAccX;
+  let ay = lookAccY;
   const maxPx = LOOK_FRAME_MAX_RAD / Math.max(0.0001, controlSettings.sensitivity * 0.0024);
   ax = THREE.MathUtils.clamp(ax, -maxPx, maxPx);
   ay = THREE.MathUtils.clamp(ay, -maxPx, maxPx);
@@ -5308,8 +5348,9 @@ function bindCameraInput(canvas) {
   });
   canvas.addEventListener("pointerdown", (event) => {
     if (event.button === 1) {
+      // Orta tuş basılı: serbest bakış (karakter sabit, yalnız kamera döner); bırakınca fare yönelimi sürer.
       event.preventDefault();
-      if (officeVisible()) cycleCameraMode();
+      orbitHold = true;
       return;
     }
     const canLookDrag = !tableCamActive && lookModeActive();
@@ -5348,6 +5389,14 @@ function bindCameraInput(canvas) {
   canvas.addEventListener("mousedown", (event) => {
     if (event.button === 1 || event.button === 2) event.preventDefault();
   });
+  const releaseOrbit = () => { orbitHold = false; };
+  document.addEventListener("mouseup", (event) => { if (event.button === 1) releaseOrbit(); }, true);
+  document.addEventListener("pointerup", (event) => { if (event.button === 1) releaseOrbit(); }, true);
+  window.addEventListener("keydown", (event) => {
+    if (event.key === "Alt" && officeVisible() && !isTypingTarget(event.target)) { orbitHold = true; event.preventDefault(); }
+  });
+  window.addEventListener("keyup", (event) => { if (event.key === "Alt") releaseOrbit(); });
+  window.addEventListener("blur", releaseOrbit);
   canvas.addEventListener("auxclick", (event) => {
     if (event.button === 1) event.preventDefault();
   });
@@ -8345,6 +8394,7 @@ async function bootOffice() {
   if (founder) {
     camYaw = founder.rotation.y + Math.PI;
     camPitch = 0.28;
+    snapView();
     const start = behindFounder();
     camera.position.copy(start.position);
     controls.target.copy(start.target);
