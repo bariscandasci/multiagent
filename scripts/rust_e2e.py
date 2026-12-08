@@ -16,7 +16,7 @@ tmp = Path(tempfile.mkdtemp())
 (tmp / "data").mkdir()
 env = {**os.environ, "ADMIN_USERNAME": "boss", "ADMIN_PASSWORD": "founder-pass-1", "SESSION_SECRET": "e2e",
        "TEAM_INVITE_CODE": "INV-1", "DATABASE_URL": os.environ.get("E2E_DATABASE_URL", ""), "APP_ROOT": str(tmp), "PYTHON_UPSTREAM": "http://127.0.0.1:18000",
-       "RUST_BIND": "127.0.0.1:18080", "INTERNAL_TOKEN": "e2e-internal"}
+       "RUST_BIND": "127.0.0.1:18080", "INTERNAL_TOKEN": "e2e-internal", "HUB_LINK": os.environ.get("E2E_HUB_LINK", "")}
 launcher = tmp / "py_server.py"
 launcher.write_text(f"""
 import sys; sys.path.insert(0, {str(ROOT)!r})
@@ -691,6 +691,29 @@ try:
         except Exception as e:
             rejected = True
         check(f"ws without session rejected (port {port})", rejected, "")
+    # iki istemci arası yayın: A, B'nin geldiğini ve sohbetini alır
+    with ws_connect("ws://127.0.0.1:18080/ws/office", additional_headers={"Cookie": ca}, open_timeout=5) as wa, \
+         ws_connect("ws://127.0.0.1:18080/ws/office", additional_headers={"Cookie": cv}, open_timeout=5) as wb:
+        wa.send(json.dumps({"type": "hello", "name": "Ali A"})); json.loads(wa.recv(timeout=5))
+        wb.send(json.dumps({"type": "hello", "name": "Veli B"})); json.loads(wb.recv(timeout=5))
+        got = []
+        try:
+            for _ in range(4):
+                got.append(json.loads(wa.recv(timeout=1.5)))
+        except Exception:
+            pass
+        check("ws broadcast: A sees B join", any(m.get("type") == "peer" for m in got), [m.get("type") for m in got])
+        wb.send(json.dumps({"type": "chat", "channel": "genel", "text": "selam A"}))
+        got = []
+        try:
+            for _ in range(4):
+                got.append(json.loads(wa.recv(timeout=1.5)))
+        except Exception:
+            pass
+        check("ws broadcast: A receives B's chat", any(m.get("type") == "chat" and m.get("text") == "selam A" for m in got), [m.get("type") for m in got])
+    time.sleep(0.5)
+    health = call("GET", "/rust/health")[1]
+    check("hub_link flag matches mode", health.get("hub_link") is bool(env.get("HUB_LINK") == "1"), health)
     # Rust, istemci kapanınca yukarı akışı da kapatır (kişi çevrimdışı olur)
     time.sleep(0.5)
     st, b, _ = call("GET", "/api/social", cookie=ca)

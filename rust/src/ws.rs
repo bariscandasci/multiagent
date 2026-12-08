@@ -13,6 +13,7 @@ use tokio_tungstenite::tungstenite::{self, client::IntoClientRequest, protocol::
 const FORWARD: [&str; 6] = ["cookie", "authorization", "origin", "user-agent", "x-forwarded-for", "x-forwarded-proto"];
 
 pub async fn office(State(st): State<AppState>, uri: Uri, headers: HeaderMap, ws: WebSocketUpgrade) -> Response {
+    if let Some(link) = crate::link::get() { return via_link(link, headers, ws).await; }
     let base = st.cfg.upstream.replacen("http", "ws", 1);
     let url = format!("{}{}", base.trim_end_matches('/'), uri.path_and_query().map(|p| p.as_str()).unwrap_or("/ws/office"));
     let mut req = match url.into_client_request() {
@@ -75,4 +76,34 @@ async fn relay(client: WebSocket, upstream: Upstream) {
     };
     // Biri bitince diğeri de kapanır.
     tokio::select! { _ = up => {}, _ = down => {} }
+}
+
+/// Çoğullanmış hat: bağlantı Rust'ta sonlanır, kareler `gid` ile hub'a gider.
+async fn via_link(link: std::sync::Arc<crate::link::Link>, headers: HeaderMap, ws: WebSocketUpgrade) -> Response {
+    use crate::link::Out;
+    let mut fwd = std::collections::HashMap::new();
+    for name in FORWARD {
+        if let Some(v) = headers.get(name).and_then(|v| v.to_str().ok()) { fwd.insert(name.to_string(), v.to_string()); }
+    }
+    let gid = hex::encode(rand::random::<[u8; 8]>());
+    let Some(mut out) = link.open(&gid, fwd).await else { return StatusCode::FORBIDDEN.into_response() };
+    ws.on_upgrade(move |socket| async move {
+        let (mut tx, mut rx) = socket.split();
+        loop {
+            tokio::select! {
+                m = rx.next() => match m {
+                    Some(Ok(Message::Text(t))) => link.message(&gid, t.as_str()),
+                    Some(Ok(Message::Binary(b))) => if let Ok(t) = std::str::from_utf8(&b) { link.message(&gid, t) },
+                    Some(Ok(Message::Ping(_))) | Some(Ok(Message::Pong(_))) => {}
+                    _ => break,
+                },
+                o = out.recv() => match o {
+                    Some(Out::Text(t)) => { if tx.send(Message::Text(t.as_ref().into())).await.is_err() { break; } }
+                    Some(Out::Close(code)) => { let _ = tx.send(Message::Close(Some(CloseFrame { code, reason: "".into() }))).await; break; }
+                    None => break,
+                },
+            }
+        }
+        link.closed(&gid);
+    })
 }

@@ -5,6 +5,7 @@ pub mod channel_meta;
 pub mod config;
 pub mod db;
 pub mod hub;
+pub mod link;
 pub mod proxy;
 pub mod routes;
 pub mod session;
@@ -32,7 +33,7 @@ pub fn app(state: AppState) -> Router {
     let social = state.db.is_some() && state.hub.is_some();
     let writable = state.users.writable();
     let mut app = Router::new()
-        .route("/rust/health", get(move || async move { Json(serde_json::json!({"status": "ok", "backend": "rust", "social": social, "account_write": writable})) }))
+        .route("/rust/health", get(move || async move { Json(serde_json::json!({"status": "ok", "backend": "rust", "social": social, "account_write": writable, "hub_link": link::get().is_some()})) }))
         .merge(routes::account::router(state.users.writable()))
         .route("/ws/office", get(ws::office))
         .merge(routes::auth::router(state.users.writable()))

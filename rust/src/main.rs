@@ -22,6 +22,8 @@ async fn main() {
         let db = Db::connect(&cfg.database_url, &cfg.root).await.expect("ofis veritabanı açılamadı");
         (Some(Arc::new(db)), Some(Arc::new(Hub::new(http.clone(), &cfg.upstream, &cfg.internal_token))))
     };
+    // HUB_LINK=1: istemci WebSocket'leri tek çoğullanmış hat üzerinden hub'a taşınır (varsayılan: bağlantı başına aktarım).
+    if std::env::var("HUB_LINK").map(|v| v == "1").unwrap_or(false) { bcd_server::link::start(&cfg); }
     let state = AppState { cfg: Arc::new(cfg), store: Arc::new(store), users: Arc::new(users), http, db, hub };
     let listener = tokio::net::TcpListener::bind(&bind).await.expect("bind");
     tracing::info!("dinleniyor: {bind}");

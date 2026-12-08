@@ -9,7 +9,7 @@ from __future__ import annotations
 import hmac
 import os
 
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, Header, HTTPException, WebSocket
 from pydantic import BaseModel, Field
 
 router = APIRouter(prefix="/internal/hub", include_in_schema=False)
@@ -160,3 +160,16 @@ async def appearance(body: AppearanceBody, x_internal_token: str | None = Header
     _check(x_internal_token)
     await _hub().update_appearance(body.username, body.appearance)
     return {"ok": True}
+
+
+@router.websocket("/link")
+async def link(websocket: WebSocket) -> None:
+    """Rust ön sunucusunun çoğullanmış istemci hattı (bkz. api/hub_link.py)."""
+    expected = os.getenv("INTERNAL_TOKEN", "").strip()
+    token = websocket.headers.get("x-internal-token", "")
+    if not expected or not hmac.compare_digest(token, expected):
+        await websocket.close(code=1008)
+        return
+    from api.hub_link import serve_link
+
+    await serve_link(websocket)

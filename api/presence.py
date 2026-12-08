@@ -1208,15 +1208,26 @@ class PresenceHub:
 
     async def broadcast(self, event: dict[str, Any], skip: str = "", audience=None) -> None:
         failed: list[str] = []
+        batches: dict[Any, list[tuple[str, str]]] = {}
         for conn_id, socket in list(self.sockets.items()):
             if skip and self.conn_peer.get(conn_id) == skip:
                 continue
             if audience is not None and not audience(self.conn_peer.get(conn_id, "")):
                 continue
+            if getattr(socket, "is_link", False):
+                # Rust hattı: olay bir kez serileştirilir, dağıtımı Rust yapar.
+                if not socket.closed:
+                    batches.setdefault(socket.link, []).append((conn_id, socket.gid))
+                continue
             try:
                 await socket.send_json(event)
             except Exception:
                 failed.append(conn_id)
+        for link, members in batches.items():
+            try:
+                await link.send_many([gid for _, gid in members], event)
+            except Exception:
+                failed.extend(conn_id for conn_id, _ in members)
         if failed:
             await self._drop(failed)
 
