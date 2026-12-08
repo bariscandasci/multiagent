@@ -260,3 +260,124 @@ pub async fn save_prefs(State(st): State<AppState>, req: Request) -> Response {
     out(r)
 }
 
+
+// ---- Profil: süsler, oda karakteri, gizlilik (hub bildirimi köprüden) ----
+
+pub fn profile_router() -> axum::Router<AppState> {
+    use crate::proxy::forward as fb;
+    use axum::routing::patch;
+    axum::Router::new()
+        .route("/api/account/cosmetics", patch(update_cosmetics).fallback(fb))
+        .route("/api/account/appearance", patch(update_appearance).fallback(fb))
+        .route("/api/account/privacy", patch(update_privacy).fallback(fb))
+}
+
+fn hub(st: &AppState) -> &crate::hub::Hub { st.hub.as_ref().expect("hub") }
+fn username_of(a: &Value) -> String { s(a, "username").to_string() }
+
+async fn update_cosmetics(State(st): State<AppState>, req: Request) -> Response {
+    let (h, _, b) = match read_body(req).await { Ok(x) => x, Err(r) => return r };
+    let mut errs = vec![];
+    let mut want: Vec<(&'static str, Option<String>)> = vec![];
+    for slot in ["frame", "plate", "effect"] {
+        want.push((slot, crate::routes::communities::opt_str(&b, slot, 32, &mut errs)));
+    }
+    if !errs.is_empty() { return json_err(422, Value::Array(errs)); }
+    let account = match who(&st, &h).await { Ok(a) => a, Err(r) => return r };
+    let user = username_of(&account);
+    let r = st.users.edit(move |store| {
+        let valid = {
+            let Some(rec) = record_mut(store, &account) else { return fail(404, "Hesap bulunamadı.") };
+            rec.clone()
+        };
+        let cat = crate::routes::account::catalog();
+        let valid_refs = crate::routes::account::referral_rows(store, &valid).iter().filter(|r| s(r, "status") == "valid").count() as i64;
+        let Some(rec) = record_mut(store, &account) else { return fail(404, "Hesap bulunamadı.") };
+        let raw = rec.get("cosmetics").filter(|c| c.is_object()).cloned();
+        let mut equipped = serde_json::Map::new();
+        for slot in ["frame", "plate", "effect"] {
+            let pick = raw.as_ref().map(|r| s(r, slot)).unwrap_or("");
+            let ok = cat[slot].as_array().unwrap().iter().any(|i| s(i, "id") == pick);
+            equipped.insert(slot.into(), json!(if ok { pick } else { "none" }));
+        }
+        for (slot, wanted) in &want {
+            let Some(w) = wanted else { continue };
+            let Some(item) = cat[*slot].as_array().unwrap().iter().find(|i| s(i, "id") == w) else { return fail(422, "Geçersiz süs.") };
+            if valid_refs < item.get("referrals").and_then(Value::as_i64).unwrap_or(0) { return fail(403, "Bu süs henüz kilitli; Referans ödüllerinden açılır."); }
+            equipped.insert((*slot).into(), json!(w));
+        }
+        rec["cosmetics"] = Value::Object(equipped.clone());
+        Ok(Value::Object(equipped))
+    }).await;
+    match r {
+        Ok(eq) => { hub(&st).announce(&user).await; Json(json!({"equipped": eq})).into_response() }
+        Err(e) => auth_err(e),
+    }
+}
+
+async fn update_appearance(State(st): State<AppState>, req: Request) -> Response {
+    use crate::routes::account::{appearance, COLORS, MODELS};
+    let (h, _, b) = match read_body(req).await { Ok(x) => x, Err(r) => return r };
+    const KEYS: [&str; 13] = ["face", "hair", "top", "bottom", "shoes", "hat", "glasses", "outfit", "headphones", "hair_style", "backpack", "cape", "face_mark"];
+    let mut errs = vec![];
+    let mut wanted: Vec<(&str, String)> = vec![];
+    for k in KEYS {
+        match b.get(k) {
+            None | Some(Value::Null) => {}
+            Some(Value::String(t)) => wanted.push((k, t.clone())),
+            Some(v) => errs.push(json!({"type": "string_type", "loc": ["body", k], "msg": "Input should be a valid string", "input": v})),
+        }
+    }
+    if !errs.is_empty() { return json_err(422, Value::Array(errs)); }
+    let account = match who(&st, &h).await { Ok(a) => a, Err(r) => return r };
+    let is_hex = |t: &str| t.len() == 7 && t.starts_with('#') && t[1..].chars().all(|c| c.is_ascii_hexdigit());
+    for (k, v) in &wanted {
+        if COLORS.iter().any(|(c, _)| c == k) && !is_hex(v) { return json_err(422, json!("Renk #rrggbb biçiminde olmalı.")); }
+        if let Some((_, opts)) = MODELS.iter().find(|(m, _)| m == k) { if !opts.contains(&v.as_str()) { return json_err(422, json!("Geçersiz model.")); } }
+    }
+    let user = username_of(&account);
+    let r = st.users.edit(move |store| {
+        let Some(rec) = record_mut(store, &account) else { return fail(404, "Hesap bulunamadı.") };
+        let mut merged = appearance(rec);
+        for (k, v) in &wanted { merged[*k] = json!(v); }
+        rec["appearance"] = merged;
+        let cleaned = appearance(rec);
+        rec["appearance"] = cleaned.clone();
+        Ok(cleaned)
+    }).await;
+    match r {
+        Ok(a) => { hub(&st).appearance(&user, a.clone()).await; Json(json!({"appearance": a})).into_response() }
+        Err(e) => auth_err(e),
+    }
+}
+
+async fn update_privacy(State(st): State<AppState>, req: Request) -> Response {
+    use crate::routes::communities::{opt_bool, opt_str};
+    let (h, _, b) = match read_body(req).await { Ok(x) => x, Err(r) => return r };
+    let mut errs = vec![];
+    let vis = opt_str(&b, "visibility", usize::MAX, &mut errs);
+    let calls = opt_str(&b, "calls", usize::MAX, &mut errs);
+    let fr = opt_bool(&b, "friend_requests", &mut errs);
+    let dm = opt_bool(&b, "direct_messages", &mut errs);
+    let act = opt_bool(&b, "show_activity", &mut errs);
+    if !errs.is_empty() { return json_err(422, Value::Array(errs)); }
+    let account = match who(&st, &h).await { Ok(a) => a, Err(r) => return r };
+    if vis.as_deref().map(|v| !["public", "communities", "friends", "private"].contains(&v)).unwrap_or(false) { return json_err(422, json!("Geçersiz görünürlük.")); }
+    if calls.as_deref().map(|v| !["everyone", "friends", "nobody"].contains(&v)).unwrap_or(false) { return json_err(422, json!("Geçersiz arama tercihi.")); }
+    let user = username_of(&account);
+    let r = st.users.edit(move |store| {
+        let Some(rec) = record_mut(store, &account) else { return fail(404, "Hesap bulunamadı.") };
+        let mut merged = crate::routes::account::privacy(rec);
+        if let Some(v) = vis { merged["visibility"] = json!(v); }
+        if let Some(v) = calls { merged["calls"] = json!(v); }
+        if let Some(v) = fr { merged["friend_requests"] = json!(v); }
+        if let Some(v) = dm { merged["direct_messages"] = json!(v); }
+        if let Some(v) = act { merged["show_activity"] = json!(v); }
+        rec["privacy"] = merged.clone();
+        Ok(merged)
+    }).await;
+    match r {
+        Ok(p) => { hub(&st).announce(&user).await; Json(json!({"privacy": p})).into_response() }
+        Err(e) => auth_err(e),
+    }
+}

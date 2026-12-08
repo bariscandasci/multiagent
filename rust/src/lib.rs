@@ -34,6 +34,7 @@ pub fn app(state: AppState) -> Router {
         .route("/rust/health", get(move || async move { Json(serde_json::json!({"status": "ok", "backend": "rust", "social": social, "account_write": writable})) }))
         .merge(routes::account::router(state.users.writable()))
         .merge(routes::auth::router(state.users.writable()))
+        .merge(if state.users.writable() && state.hub.is_some() { routes::account_write::profile_router() } else { axum::Router::new() })
         .merge(routes::support::router());
     if social {
         app = app.merge(routes::social::router()).merge(routes::communities::router()).merge(routes::communities::write_router()).merge(routes::channel_meta::router()).merge(routes::bots::router());

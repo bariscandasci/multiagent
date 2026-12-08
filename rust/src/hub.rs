@@ -51,6 +51,14 @@ impl Hub {
         self.post("boost-say", json!({"community_id": community_id, "name": name, "level": level, "boost_count": count})).await;
     }
 
+    pub async fn announce(&self, username: &str) {
+        self.post("announce", json!({"username": username})).await;
+    }
+
+    pub async fn appearance(&self, username: &str, appearance: Value) {
+        self.post("appearance", json!({"username": username, "appearance": appearance})).await;
+    }
+
     async fn post(&self, path: &str, body: Value) {
         let r = self.http.post(format!("{}/internal/hub/{path}", self.base)).header("x-internal-token", &self.token).json(&body).send().await;
         if let Err(e) = r { tracing::warn!("hub köprüsü ({path}) başarısız: {e}"); }

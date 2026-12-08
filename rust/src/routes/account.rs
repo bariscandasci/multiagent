@@ -20,8 +20,8 @@ const PROVIDERS: [(&str, &str, &str); 7] = [
     ("kick", "Kick", "https://kick.com/{}"),
     ("spotify", "Spotify", "https://open.spotify.com/user/{}"),
 ];
-const COLORS: [(&str, &str); 5] = [("face", "#f0c2a0"), ("hair", "#1f1610"), ("top", "#2563eb"), ("bottom", "#262a36"), ("shoes", "#17120e")];
-const MODELS: [(&str, &[&str]); 8] = [
+pub const COLORS: [(&str, &str); 5] = [("face", "#f0c2a0"), ("hair", "#1f1610"), ("top", "#2563eb"), ("bottom", "#262a36"), ("shoes", "#17120e")];
+pub const MODELS: [(&str, &[&str]); 8] = [
     ("hat", &["none", "cap", "beanie", "crown", "halo", "horns"]),
     ("glasses", &["none", "round", "shades", "visor"]),
     ("outfit", &["hoodie", "jacket", "tee", "suit", "vest"]),
@@ -58,7 +58,7 @@ pub fn router(writable: bool) -> Router<AppState> {
     r
 }
 
-fn catalog() -> Value {
+pub fn catalog() -> Value {
     let label = |slot: &str, id: &str| -> &'static str {
         match (slot, id) {
             ("effect", "gece-taci") => "Yıldız Tozu", ("effect", "sakura") => "Sakura Yaprakları",
@@ -90,7 +90,7 @@ fn status_of(user: Option<&Value>) -> &'static str {
     }
 }
 
-fn referral_rows(store: &Value, record: &Value) -> Vec<Value> {
+pub fn referral_rows(store: &Value, record: &Value) -> Vec<Value> {
     let users: Vec<&Value> = store["users"].as_array().map(|a| a.iter().filter(|u| u.is_object()).collect()).unwrap_or_default();
     record.get("referrals").and_then(Value::as_array).into_iter().flatten()
         .filter(|i| i.is_object() && !s(i, "username").is_empty())
@@ -113,7 +113,7 @@ fn equipped(record: &Value, cat: &Value) -> Value {
     Value::Object(out)
 }
 
-fn appearance(record: &Value) -> Value {
+pub fn appearance(record: &Value) -> Value {
     let raw = record.get("appearance").filter(|a| a.is_object()).cloned().unwrap_or(Value::Null);
     let is_hex = |t: &str| t.len() == 7 && t.starts_with('#') && t[1..].chars().all(|c| c.is_ascii_hexdigit());
     let mut out = Map::new();

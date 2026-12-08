@@ -629,6 +629,38 @@ try:
     check("python sees deletion", st2 == 404, (st2, b2))
     st3, b3, _ = call("GET", "/api/communities", cookie=ca)
     check("deleted community gone from rust list", all(c["id"] != priv for c in b3["communities"]), [c["id"] for c in b3["communities"]])
+    # ---- hesap: süsler, oda karakteri, gizlilik (Rust yazar, hub bildirimi köprüden) ----
+    A = "/api/account"
+    st, b, _ = call("PATCH", f"{A}/privacy", {"visibility": "friends", "calls": "nobody", "friend_requests": False}, cookie=ca)
+    check("rust privacy patch", st == 200 and b["privacy"]["visibility"] == "friends" and b["privacy"]["calls"] == "nobody" and b["privacy"]["friend_requests"] is False, (st, b))
+    st2, b2, _ = call("GET", A, cookie=ca, port=18000)
+    check("python sees rust privacy", b2["privacy"] == b["privacy"], (b2.get("privacy"), b))
+    st, b, _ = call("PATCH", f"{A}/privacy", {"show_activity": False}, cookie=ca, port=18000)
+    st2, b2, _ = call("GET", A, cookie=ca)
+    check("rust sees python privacy (merge kept)", b2["privacy"] == b["privacy"] and b2["privacy"]["calls"] == "nobody" and b2["privacy"]["show_activity"] is False, (b2.get("privacy"), b))
+    for nm, bd in (("privacy bad visibility", {"visibility": "x"}), ("privacy bad calls", {"calls": "x"}), ("privacy bad bool", {"direct_messages": "maybe"}), ("privacy bad type", {"visibility": 5})):
+        st, b, _ = call("PATCH", f"{A}/privacy", bd, cookie=ca)
+        st2, b2, _ = call("PATCH", f"{A}/privacy", bd, cookie=ca, port=18000)
+        check(f"parity {nm}", st == st2 and b == b2 and st == 422, (st, b, st2, b2))
+    st, b, _ = call("PATCH", f"{A}/cosmetics", {"frame": "aurora", "effect": "none"}, cookie=ca)
+    check("rust equip cosmetics", st == 200 and b == {"equipped": {"frame": "aurora", "plate": "none", "effect": "none"}}, (st, b))
+    st2, b2, _ = call("GET", A, cookie=ca, port=18000)
+    check("python sees equipped", b2["cosmetics"]["equipped"] == b["equipped"], b2["cosmetics"]["equipped"])
+    for nm, bd in (("cosmetics locked", {"plate": "elci"}), ("cosmetics invalid", {"frame": "yok"}), ("cosmetics long", {"frame": "x" * 33}), ("cosmetics invalid wins before locked", {"frame": "yok", "plate": "elci"})):
+        st, b, _ = call("PATCH", f"{A}/cosmetics", bd, cookie=ca)
+        st2, b2, _ = call("PATCH", f"{A}/cosmetics", bd, cookie=ca, port=18000)
+        check(f"parity {nm}", st == st2 and b == b2 and st >= 400, (st, b, st2, b2))
+    st, b, _ = call("PATCH", f"{A}/appearance", {"face": "#AABBCC", "hat": "crown", "cape": "long"}, cookie=ca)
+    check("rust appearance", st == 200 and b["appearance"]["face"] == "#aabbcc" and b["appearance"]["hat"] == "crown" and b["appearance"]["outfit"] == "hoodie", (st, b))
+    st2, b2, _ = call("GET", A, cookie=ca, port=18000)
+    check("python sees appearance", b2["appearance"] == b["appearance"], (b2["appearance"], b["appearance"]))
+    for nm, bd in (("appearance bad color", {"face": "red"}), ("appearance bad model", {"hat": "zzz"}), ("appearance bad type", {"hat": 5}), ("appearance first error wins", {"hair": "x", "hat": "zzz"})):
+        st, b, _ = call("PATCH", f"{A}/appearance", bd, cookie=ca)
+        st2, b2, _ = call("PATCH", f"{A}/appearance", bd, cookie=ca, port=18000)
+        check(f"parity {nm}", st == st2 and b == b2 and st == 422, (st, b, st2, b2))
+    st, b, _ = call("PATCH", f"{A}/privacy", {"visibility": "public"}, cookie=ck(hf))
+    st2, b2, _ = call("PATCH", f"{A}/privacy", {"visibility": "public"}, cookie=ck(hf), port=18000)
+    check("founder privacy parity", st == st2 == 200 and b == b2, (st, b, st2, b2))
     # Python tarafında yönetici devre dışı bırakır -> Rust girişi reddeder.
     st, b, _ = call("POST", f"/api/auth/users/ali/disable", cookie=ck(hf), port=18000)
     st, b, _ = call("POST", "/api/auth/login", {"username": "ali", "password": "newpass-1234"})

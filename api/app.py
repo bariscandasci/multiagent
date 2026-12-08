@@ -113,6 +113,8 @@ PUBLIC_PATHS = {
     "/internal/hub/drop",
     "/internal/hub/after-join",
     "/internal/hub/boost-say",
+    "/internal/hub/announce",
+    "/internal/hub/appearance",
 }
 ROBOTS_TXT = "User-agent: *\nDisallow: /\n"
 from tools.analysis import build_market_section, build_rnd_section

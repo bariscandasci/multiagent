@@ -171,11 +171,11 @@ async fn body_or_proxy(st: &AppState, req: Request, keys: &[&str]) -> Result<(He
     read_body(rebuilt).await.map(|(h, _, b)| (h, b))
 }
 
-fn opt_str(b: &Value, n: &str, max: usize, errs: &mut Vec<Value>) -> Option<String> {
+pub fn opt_str(b: &Value, n: &str, max: usize, errs: &mut Vec<Value>) -> Option<String> {
     match b.get(n) { None | Some(Value::Null) => None, _ => field(b, n, 0, max, None).map_err(|e| errs.push(e)).ok() }
 }
 
-fn opt_bool(b: &Value, n: &str, errs: &mut Vec<Value>) -> Option<bool> {
+pub fn opt_bool(b: &Value, n: &str, errs: &mut Vec<Value>) -> Option<bool> {
     let mut bad = |t: &str, m: &str, v: &Value| { errs.push(json!({"type": t, "loc": ["body", n], "msg": m, "input": v})); None };
     match b.get(n) {
         None | Some(Value::Null) => None,

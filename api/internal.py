@@ -135,3 +135,28 @@ async def boost_say(body: BoostSayBody, x_internal_token: str | None = Header(de
     except Exception:
         pass
     return {"ok": True}
+
+
+class AnnounceBody(BaseModel):
+    username: str = Field(min_length=1, max_length=64)
+
+
+@router.post("/announce")
+async def announce(body: AnnounceBody, x_internal_token: str | None = Header(default=None)) -> dict:
+    """Profil kartı değişti: istemciler kart önbelleğini tazeler."""
+    _check(x_internal_token)
+    await _hub().announce_profile(body.username)
+    return {"ok": True}
+
+
+class AppearanceBody(BaseModel):
+    username: str = Field(min_length=1, max_length=64)
+    appearance: dict
+
+
+@router.post("/appearance")
+async def appearance(body: AppearanceBody, x_internal_token: str | None = Header(default=None)) -> dict:
+    """Oda karakteri değişti: 3D sahnedeki avatar güncellenir."""
+    _check(x_internal_token)
+    await _hub().update_appearance(body.username, body.appearance)
+    return {"ok": True}
