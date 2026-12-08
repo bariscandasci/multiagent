@@ -79,6 +79,19 @@ async def channel_event(body: ChannelEventBody, x_internal_token: str | None = H
     return {"ok": True}
 
 
+class CardLiveBody(BaseModel):
+    username: str
+
+
+@router.post("/card-live")
+async def card_live(body: CardLiveBody, x_internal_token: str | None = Header(default=None)) -> dict:
+    """Profil kartının canlı kısmı: durum ve "şu an oynuyor" (hub belleği)."""
+    _check(x_internal_token)
+    from api.account import _activity_of, _status_of
+
+    return {"status": _status_of(body.username), "activity": _activity_of(body.username)}
+
+
 class KickBody(BaseModel):
     username: str
 

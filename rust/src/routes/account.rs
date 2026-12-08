@@ -102,7 +102,7 @@ pub fn referral_rows(store: &Value, record: &Value) -> Vec<Value> {
         .collect()
 }
 
-fn equipped(record: &Value, cat: &Value) -> Value {
+pub fn equipped(record: &Value, cat: &Value) -> Value {
     let raw = record.get("cosmetics").filter(|c| c.is_object());
     let mut out = Map::new();
     for slot in SLOTS {

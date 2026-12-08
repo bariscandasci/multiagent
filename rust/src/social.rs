@@ -96,6 +96,19 @@ pub async fn block_state(db: &Db, user: &str, target: &str) -> R<&'static str> {
 
 async fn is_blocked(db: &Db, a: &str, b: &str) -> R<bool> { Ok(!block_state(db, a, b).await?.is_empty()) }
 
+/// Profil kartı: self / friend / incoming / outgoing / blocked / blocked_by / none.
+pub async fn relation(db: &Db, user: &str, target: &str) -> R<String> {
+    let (me, other) = (key(user), key(target));
+    if me.is_empty() || me == other { return Ok("self".into()); }
+    let state = block_state(db, &me, &other).await?;
+    if !state.is_empty() { return Ok(state.into()); }
+    Ok(match row(db, &me, &other).await? {
+        None => "none".into(),
+        Some(r) if r.status == "accepted" => "friend".into(),
+        Some(r) => if key(&r.requester) == me { "outgoing".into() } else { "incoming".into() },
+    })
+}
+
 // ---- genel bakış ----
 
 async fn last_messages(db: &Db, me: &str) -> R<HashMap<String, Value>> {

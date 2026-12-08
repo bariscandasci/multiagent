@@ -574,6 +574,25 @@ try:
         check(f"parity {nm}", st == st2 and b == b2 and st >= 400, (st, b, st2, b2))
     st, b, _ = call("DELETE", f"{R}/categories/{kid}", cookie=ca)
     check("rust delete category", st == 200 and b == {"deleted": True}, (st, b))
+    # ---- profil kartı (GET /api/account/card/{kullanıcı}) ----
+    orig_vis = call("GET", "/api/account", cookie=cv)[1]["privacy"]["visibility"]
+    def card_parity(nm, who, path_user):
+        st, b, _ = call("GET", f"/api/account/card/{path_user}", cookie=who)
+        st2, b2, _ = call("GET", f"/api/account/card/{path_user}", cookie=who, port=18000)
+        check(f"card parity {nm}", st == st2 and b == b2, (st, b, st2, b2))
+        return st, b
+    for nm, who, u in (("ali->veli", ca, "veli"), ("veli->ali", cv, "ali"), ("self", ca, "ali"), ("ali->founder", ca, "boss"), ("founder->ali", ck(hf), "ALI"),
+                       ("unknown", ca, "yok-kimse"), ("disabled", ca, "gecici"), ("blank", ca, "%20")):
+        card_parity(nm, who, u)
+    for vis in ("private", "friends", "communities", "public"):
+        call("PATCH", "/api/account/privacy", {"visibility": vis}, cookie=cv)
+        for nm, who in (("ali", ca), ("founder", ck(hf))):
+            st, b = card_parity(f"visibility {vis} viewer {nm}", who, "veli")
+            check(f"card limited flag ({vis}, {nm})", st == 200 and (b["limited"] is (vis in ("private", "friends")) or vis in ("communities", "public")), b)
+    call("PATCH", "/api/account/privacy", {"show_activity": False}, cookie=cv)
+    st, b = card_parity("show_activity off", ca, "veli")
+    check("card activity hidden", b.get("activity") is None and "title" in b, b)
+    call("PATCH", "/api/account/privacy", {"show_activity": True, "visibility": orig_vis}, cookie=cv)
     # kimlik kapısı: oturumsuz istek Python ara katmanıyla aynı yanıtı alır
     for m, path in (("GET", "/api/social"), ("GET", "/api/communities"), ("POST", f"{R}/categories"), ("PATCH", "/api/account/appearance"), ("GET", "/api/account/cosmetics")):
         st, b, h1 = call(m, path, {} if m != "GET" else None)

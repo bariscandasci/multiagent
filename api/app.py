@@ -112,6 +112,7 @@ PUBLIC_PATHS = {
     "/internal/hub/community",
     "/internal/hub/channel",
     "/internal/hub/kick",
+    "/internal/hub/card-live",
     "/internal/hub/drop",
     "/internal/hub/after-join",
     "/internal/hub/boost-say",

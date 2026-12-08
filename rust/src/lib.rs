@@ -42,7 +42,7 @@ pub fn app(state: AppState) -> Router {
         .merge(if state.users.writable() && state.hub.is_some() { routes::account_write::profile_router() } else { axum::Router::new() })
         .merge(routes::support::router());
     if social {
-        app = app.merge(routes::social::router()).merge(routes::communities::router()).merge(routes::communities::write_router()).merge(routes::channel_meta::router()).merge(routes::bots::router());
+        app = app.merge(routes::social::router()).merge(routes::communities::router()).merge(routes::communities::write_router()).merge(routes::channel_meta::router()).merge(routes::bots::router()).merge(routes::card::router());
     }
     app.route_layer(axum::middleware::from_fn_with_state(state.clone(), gate)).fallback(proxy::forward).with_state(state)
 }

@@ -1,3 +1,4 @@
+pub mod card;
 pub mod account;
 pub mod account_write;
 pub mod auth;

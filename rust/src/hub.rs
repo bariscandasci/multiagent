@@ -38,6 +38,13 @@ impl Hub {
         self.post("community", json!({"community_id": community_id})).await;
     }
 
+    /// Profil kartının canlı kısmı: (durum, etkinlik).
+    pub async fn card_live(&self, username: &str) -> (String, Value) {
+        let r = self.http.post(format!("{}/internal/hub/card-live", self.base)).header("x-internal-token", &self.token).json(&json!({"username": username})).send().await;
+        let v: Value = match r { Ok(resp) => resp.json().await.unwrap_or(Value::Null), Err(_) => Value::Null };
+        (v["status"].as_str().unwrap_or("offline").to_string(), v.get("activity").cloned().unwrap_or(Value::Null))
+    }
+
     /// Hesabı kapanan kişinin açık sekmelerini odadan düşürür.
     pub async fn kick(&self, username: &str) { self.post("kick", json!({"username": username})).await; }
 
