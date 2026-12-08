@@ -302,17 +302,27 @@ fn stored(doc: &Value) -> Value {
 }
 
 pub async fn edit<T: Send + 'static>(cfg: &Config, db: Option<&Db>, id: &str, f: impl FnOnce(&mut Value) -> Result<T, CErr> + Send + 'static) -> Result<T, CErr> {
+    edit_seeded(cfg, db, id, None, f).await
+}
+
+/// Yeni topluluk: belge yoksa `seed` ile başlar.
+pub async fn create_doc(cfg: &Config, db: Option<&Db>, seed: Value) -> Result<Value, CErr> {
+    let id = s(&seed, "id").to_string();
+    edit_seeded(cfg, db, &id, Some(seed), |d| Ok(d.clone())).await
+}
+
+async fn edit_seeded<T: Send + 'static>(cfg: &Config, db: Option<&Db>, id: &str, seed: Option<Value>, f: impl FnOnce(&mut Value) -> Result<T, CErr> + Send + 'static) -> Result<T, CErr> {
     if !id_ok(id) { return Err(CErr(404, "Topluluk bulunamadı.".into())); }
     match db {
-        Some(Db::Pg(pool)) => pg_edit(cfg, pool, id, f).await,
+        Some(Db::Pg(pool)) => pg_edit(cfg, pool, id, seed, f).await,
         _ => {
             let (cfg, id) = (cfg.clone(), id.to_string());
-            tokio::task::spawn_blocking(move || file_edit(&cfg, &id, f)).await.map_err(|e| CErr(500, e.to_string()))?
+            tokio::task::spawn_blocking(move || file_edit(&cfg, &id, seed, f)).await.map_err(|e| CErr(500, e.to_string()))?
         }
     }
 }
 
-fn file_edit<T>(cfg: &Config, id: &str, f: impl FnOnce(&mut Value) -> Result<T, CErr>) -> Result<T, CErr> {
+fn file_edit<T>(cfg: &Config, id: &str, seed: Option<Value>, f: impl FnOnce(&mut Value) -> Result<T, CErr>) -> Result<T, CErr> {
     use std::io::Write;
     let io = |e: std::io::Error| CErr(500, format!("Topluluk kaydı yazılamadı: {e}"));
     let dir = cfg.root.join("data").join("topluluklar");
@@ -327,7 +337,7 @@ fn file_edit<T>(cfg: &Config, id: &str, f: impl FnOnce(&mut Value) -> Result<T, 
     let mut doc = match raw {
         Some(mut v) => { v["id"] = json!(id); finish(cfg, v) }
         None if id == DEFAULT_ID => default_doc(cfg),
-        None => return Err(CErr(404, "Topluluk bulunamadı.".into())),
+        None => match seed { Some(v) => finish(cfg, v), None => return Err(CErr(404, "Topluluk bulunamadı.".into())) },
     };
     let out = f(&mut doc)?;
     let tmp = dir.join(format!(".{id}.json.rs.tmp"));
@@ -340,7 +350,7 @@ fn file_edit<T>(cfg: &Config, id: &str, f: impl FnOnce(&mut Value) -> Result<T, 
 
 type HeadRow = (String, String, String, String, String, i32, String, String, i32, String, String, String, i32, i32);
 
-async fn pg_edit<T>(cfg: &Config, pool: &sqlx::PgPool, id: &str, f: impl FnOnce(&mut Value) -> Result<T, CErr>) -> Result<T, CErr> {
+async fn pg_edit<T>(cfg: &Config, pool: &sqlx::PgPool, id: &str, seed: Option<Value>, f: impl FnOnce(&mut Value) -> Result<T, CErr>) -> Result<T, CErr> {
     let e = |e: sqlx::Error| CErr(500, e.to_string());
     let mut tx = pool.begin().await.map_err(e)?;
     sqlx::query("select pg_advisory_xact_lock(hashtext($1))").bind(format!("community:{id}")).execute(&mut *tx).await.map_err(e)?;
@@ -370,7 +380,7 @@ async fn pg_edit<T>(cfg: &Config, pool: &sqlx::PgPool, id: &str, f: impl FnOnce(
             finish(cfg, Value::Object(doc))
         }
         None if id == DEFAULT_ID => default_doc(cfg),
-        None => return Err(CErr(404, "Topluluk bulunamadı.".into())),
+        None => match seed { Some(v) => finish(cfg, v), None => return Err(CErr(404, "Topluluk bulunamadı.".into())) },
     };
     let out = f(&mut doc)?;
     pg_save(&mut tx, id, &stored(&doc)).await.map_err(e)?;
@@ -530,4 +540,115 @@ pub fn leave(doc: &mut Value, account: &Value) -> Result<(), CErr> {
     let me = cfold(s(account, "username"));
     doc["members"].as_array_mut().unwrap().retain(|m| cfold(s(m, "username")) != me);
     Ok(())
+}
+
+// ---- Yazma mantığı: ayarlar, davet, kategori, kişisel ayar, oluşturma ----
+
+pub const MAX_PER_USER: usize = 10;
+
+pub fn new_doc(account: &Value, name: &str) -> Result<Value, CErr> {
+    let lab = label(name, "Topluluk adı", 2, 40)?;
+    let user = s(account, "username");
+    Ok(json!({
+        "id": format!("c-{}", hex::encode(rand::random::<[u8; 5]>())), "name": lab, "icon": "",
+        "invite_code": format!("BCD-{}", hex::encode(rand::random::<[u8; 4]>()).to_uppercase()), "owner": user,
+        "agents_enabled": false, "created_at": now_iso(),
+        "members": [{"username": user, "role": "owner", "joined_at": now_iso()}],
+        "channels": [{"name": "genel", "label": "genel", "kind": "text"}, {"name": "sohbet", "label": "Sohbet", "kind": "voice"}],
+    }))
+}
+
+pub fn owned_count(docs: &[Value], account: &Value) -> usize {
+    docs.iter().filter(|d| s(d, "id") != DEFAULT_ID && cfold(s(d, "owner")) == cfold(s(account, "username"))).count()
+}
+
+pub struct Patch<'a> {
+    pub name: Option<&'a str>, pub icon: Option<&'a str>, pub is_public: Option<bool>,
+    pub category: Option<&'a str>, pub description: Option<&'a str>, pub banner_url: Option<&'a str>,
+}
+
+pub fn update(doc: &mut Value, account: &Value, p: &Patch) -> Result<(), CErr> {
+    require(doc, account, Some("manage_server"))?;
+    if let Some(n) = p.name {
+        if s(doc, "id") == DEFAULT_ID { return Err(CErr(403, "Ana topluluğun adı değiştirilemez.".into())); }
+        doc["name"] = json!(label(n, "Topluluk adı", 2, 40)?);
+    }
+    if let Some(i) = p.icon { doc["icon"] = json!(i.trim()); }
+    if let Some(c) = p.category {
+        if !CATEGORIES.contains(&c) { return Err(CErr(422, "Geçersiz kategori.".into())); }
+        doc["category"] = json!(c);
+    }
+    if let Some(d) = p.description { doc["description"] = json!(d.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(300).collect::<String>()); }
+    if let Some(b) = p.banner_url { doc["banner_url"] = json!(b.trim()); }
+    if let Some(pub_) = p.is_public {
+        if pub_ && s(doc, "description").chars().count() < 10 { return Err(CErr(422, "Keşfet'te yayınlamak için en az 10 karakterlik bir açıklama yazın.".into())); }
+        doc["is_public"] = json!(pub_);
+    }
+    Ok(())
+}
+
+pub fn regenerate_invite(doc: &mut Value, account: &Value) -> Result<String, CErr> {
+    require(doc, account, Some("manage_server"))?;
+    if s(doc, "id") == DEFAULT_ID { return Err(CErr(422, "Ana topluluğa katılım ekip davet koduyla yapılır.".into())); }
+    let code = format!("BCD-{}", hex::encode(rand::random::<[u8; 4]>()).to_uppercase());
+    doc["invite_code"] = json!(code);
+    Ok(code)
+}
+
+pub fn set_agents(doc: &mut Value, enabled: bool) {
+    doc["agents_enabled"] = json!(enabled || s(doc, "id") == DEFAULT_ID);
+}
+
+fn categories(doc: &mut Value) -> &mut Vec<Value> {
+    if !doc.get("categories").map(Value::is_array).unwrap_or(false) { doc["categories"] = json!([]); }
+    doc["categories"].as_array_mut().unwrap()
+}
+
+pub fn add_category(doc: &mut Value, account: &Value, name: &str) -> Result<Value, CErr> {
+    require(doc, account, Some("manage_channels"))?;
+    if s(doc, "id") == DEFAULT_ID { return Err(CErr(403, "Ana toplulukta kategori yönetilmez.".into())); }
+    let lab = label(name, "Kategori adı", 2, 40)?;
+    let cats = categories(doc);
+    if cats.len() >= 20 { return Err(CErr(403, "Kategori sınırına ulaşıldı.".into())); }
+    let row = json!({"id": format!("cat-{}", hex::encode(rand::random::<[u8; 4]>())), "name": lab, "collapsed": false});
+    cats.push(row.clone());
+    Ok(row)
+}
+
+pub fn patch_category(doc: &mut Value, account: &Value, cid: &str, name: Option<&str>, collapsed: Option<bool>) -> Result<Value, CErr> {
+    require(doc, account, Some("manage_channels"))?;
+    let cats = categories(doc);
+    let row = cats.iter_mut().find(|c| s(c, "id") == cid).ok_or_else(|| CErr(404, "Kategori bulunamadı.".into()))?;
+    if let Some(n) = name { row["name"] = json!(label(n, "Kategori adı", 2, 40)?); }
+    if let Some(c) = collapsed { row["collapsed"] = json!(c); }
+    Ok(row.clone())
+}
+
+pub fn remove_category(doc: &mut Value, account: &Value, cid: &str) -> Result<(), CErr> {
+    require(doc, account, Some("manage_channels"))?;
+    let cats = categories(doc);
+    let before = cats.len();
+    cats.retain(|c| s(c, "id") != cid);
+    if cats.len() == before { return Err(CErr(404, "Kategori bulunamadı.".into())); }
+    if let Some(chs) = doc.get_mut("channels").and_then(Value::as_array_mut) {
+        for c in chs { if s(c, "category_id") == cid { c["category_id"] = json!(""); } }
+    }
+    Ok(())
+}
+
+pub fn update_my_settings(doc: &mut Value, account: &Value, notify: Option<&str>, allow_dm: Option<bool>, show_activity: Option<bool>) -> Result<Value, CErr> {
+    require(doc, account, None)?;
+    let key = cfold(s(account, "username"));
+    let mut cur = doc.get("member_settings").and_then(|m| m.get(&key)).filter(|v| crate::auth::truthy(v)).cloned()
+        .unwrap_or_else(|| json!({"notify": "all", "allow_dm": true, "show_activity": true}));
+    if let Some(n) = notify {
+        let v = n.trim().to_lowercase();
+        if !["all", "mentions", "mute"].contains(&v.as_str()) { return Err(CErr(422, "Bildirim ayarı geçersiz.".into())); }
+        cur["notify"] = json!(v);
+    }
+    if let Some(a) = allow_dm { cur["allow_dm"] = json!(a); }
+    if let Some(a) = show_activity { cur["show_activity"] = json!(a); }
+    if !doc.get("member_settings").map(Value::is_object).unwrap_or(false) { doc["member_settings"] = json!({}); }
+    doc["member_settings"][&key] = cur.clone();
+    Ok(cur)
 }

@@ -5,7 +5,7 @@ use serde_json::{json, Value};
 
 pub fn router() -> Router<AppState> {
     Router::new()
-        .route("/api/communities", get(list).fallback(fb))
+        .route("/api/communities", get(list).post(create).fallback(fb))
         .route("/api/communities/discover", get(discover).fallback(fb))
 }
 
@@ -38,6 +38,12 @@ use axum::{extract::{Path, Request}, routing::{delete, patch, post}};
 
 pub fn write_router() -> Router<AppState> {
     Router::new()
+        .route("/api/communities/{cid}", patch(update).fallback(fb))
+        .route("/api/communities/{cid}/invite", post(invite).fallback(fb))
+        .route("/api/communities/{cid}/agents", patch(agents).fallback(fb))
+        .route("/api/communities/{cid}/categories", post(add_cat).fallback(fb))
+        .route("/api/communities/{cid}/categories/{kid}", patch(patch_cat).delete(del_cat).fallback(fb))
+        .route("/api/communities/{cid}/me/settings", patch(my_settings).fallback(fb))
         .route("/api/communities/{cid}/roles", post(add_role).fallback(fb))
         .route("/api/communities/{cid}/roles/{rid}", patch(patch_role).delete(del_role).fallback(fb))
         .route("/api/communities/{cid}/members/me", delete(leave).fallback(fb))
@@ -142,4 +148,139 @@ async fn leave(State(st): State<AppState>, Path(cid): Path<String>, h: HeaderMap
     cx::edit(&st.cfg, st.db.as_deref(), &cid, move |d| cx::leave(d, &a)).await.map_err(ce)?;
     hub(&st).community(&cid).await;
     Ok(Json(json!({"left": true})))
+}
+
+// ---- Ayarlar, davet, kategori, kişisel ayar, oluşturma ----
+
+/// Gövdeyi okur; `keys` alanlarından biri doluysa (ek/ikon kimliği: Python'daki ek deposu gerekir) isteği Python'a aktarır.
+async fn body_or_proxy(st: &AppState, req: Request, keys: &[&str]) -> Result<(HeaderMap, Value), Response> {
+    let (parts, body) = req.into_parts();
+    let bytes = axum::body::to_bytes(body, 1 << 20).await.map_err(|_| json_err(422, json!("Gövde okunamadı.")))?;
+    if let Ok(v) = serde_json::from_slice::<Value>(&bytes) {
+        if keys.iter().any(|k| v.get(*k).and_then(Value::as_str).map(|t| !t.trim().is_empty()).unwrap_or(false)) {
+            let fwd = Request::from_parts(parts, axum::body::Body::from(bytes));
+            return Err(crate::proxy::forward(State(st.clone()), fwd).await);
+        }
+    }
+    let rebuilt = Request::from_parts(parts, axum::body::Body::from(bytes));
+    read_body(rebuilt).await.map(|(h, _, b)| (h, b))
+}
+
+fn opt_str(b: &Value, n: &str, max: usize, errs: &mut Vec<Value>) -> Option<String> {
+    match b.get(n) { None | Some(Value::Null) => None, _ => field(b, n, 0, max, None).map_err(|e| errs.push(e)).ok() }
+}
+
+fn opt_bool(b: &Value, n: &str, errs: &mut Vec<Value>) -> Option<bool> {
+    let mut bad = |t: &str, m: &str, v: &Value| { errs.push(json!({"type": t, "loc": ["body", n], "msg": m, "input": v})); None };
+    match b.get(n) {
+        None | Some(Value::Null) => None,
+        Some(Value::Bool(x)) => Some(*x),
+        Some(v @ Value::Number(x)) => match x.as_i64() { Some(0) => Some(false), Some(1) => Some(true), _ => bad("bool_parsing", "Input should be a valid boolean, unable to interpret input", v) },
+        Some(v @ Value::String(t)) => match t.trim().to_lowercase().as_str() {
+            "1" | "true" | "t" | "yes" | "y" | "on" => Some(true),
+            "0" | "false" | "f" | "no" | "n" | "off" => Some(false),
+            _ => bad("bool_parsing", "Input should be a valid boolean, unable to interpret input", v),
+        },
+        Some(v) => bad("bool_type", "Input should be a valid boolean", v),
+    }
+}
+
+async fn create(State(st): State<AppState>, req: Request) -> Res {
+    let (h, b) = body_or_proxy(&st, req, &["icon"]).await?;
+    let mut errs = vec![];
+    let name = field(&b, "name", 1, 60, None).map_err(|e| errs.push(e)).unwrap_or_default();
+    field(&b, "icon", 0, 40, Some("")).map_err(|e| errs.push(e)).ok();
+    if !errs.is_empty() { return Err(json_err(422, Value::Array(errs))); }
+    let store = st.users.load().await.map_err(|e| json_err(500, json!(e)))?;
+    let a = auth::effective_account(&st.cfg, &store, &h).ok_or_else(|| json_err(401, json!("Oturum yok.")))?;
+    if s_(&a, "username").is_empty() { return Err(json_err(401, json!("Topluluklar için giriş yapın."))); }
+    let seed = cx::new_doc(&a, &name).map_err(ce)?;
+    let docs = cx::all(&st.cfg, st.db.as_deref()).await.map_err(|e| json_err(500, json!(e)))?;
+    if cx::owned_count(&docs, &a) >= cx::MAX_PER_USER { return Err(json_err(403, json!("En fazla 10 topluluk oluşturabilirsiniz."))); }
+    let doc = cx::create_doc(&st.cfg, st.db.as_deref(), seed).await.map_err(ce)?;
+    Ok(Json(cx::summary(&st.cfg, &store, &doc, Some(&a))))
+}
+
+fn s_<'a>(v: &'a Value, k: &str) -> &'a str { v.get(k).and_then(Value::as_str).unwrap_or("") }
+
+async fn update(State(st): State<AppState>, Path(cid): Path<String>, req: Request) -> Res {
+    let (h, b) = body_or_proxy(&st, req, &["icon", "banner_url"]).await?;
+    let mut errs = vec![];
+    let name = opt_str(&b, "name", 60, &mut errs);
+    let icon = opt_str(&b, "icon", 40, &mut errs);
+    let category = opt_str(&b, "category", 40, &mut errs);
+    let description = opt_str(&b, "description", 400, &mut errs);
+    let banner = opt_str(&b, "banner_url", 40, &mut errs);
+    let is_public = opt_bool(&b, "is_public", &mut errs);
+    if !errs.is_empty() { return Err(json_err(422, Value::Array(errs))); }
+    let store = st.users.load().await.map_err(|e| json_err(500, json!(e)))?;
+    let a = auth::effective_account(&st.cfg, &store, &h).ok_or_else(|| json_err(401, json!("Oturum yok.")))?;
+    let acct = a.clone();
+    let doc = cx::edit(&st.cfg, st.db.as_deref(), &cid, move |d| {
+        cx::update(d, &acct, &cx::Patch { name: name.as_deref(), icon: icon.as_deref(), is_public, category: category.as_deref(), description: description.as_deref(), banner_url: banner.as_deref() })?;
+        Ok(d.clone())
+    }).await.map_err(ce)?;
+    hub(&st).community(&cid).await;
+    Ok(Json(cx::summary(&st.cfg, &store, &doc, Some(&a))))
+}
+
+async fn invite(State(st): State<AppState>, Path(cid): Path<String>, h: HeaderMap) -> Res {
+    let a = me(&st, &h).await?;
+    let code = cx::edit(&st.cfg, st.db.as_deref(), &cid, move |d| cx::regenerate_invite(d, &a)).await.map_err(ce)?;
+    Ok(Json(json!({"invite_code": code})))
+}
+
+async fn agents(State(st): State<AppState>, Path(cid): Path<String>, req: Request) -> Res {
+    let (h, _, b) = read_body(req).await?;
+    let mut errs = vec![];
+    if b.get("enabled").is_none() { errs.push(json!({"type": "missing", "loc": ["body", "enabled"], "msg": "Field required", "input": b})); }
+    let enabled = opt_bool(&b, "enabled", &mut errs);
+    if !errs.is_empty() { return Err(json_err(422, Value::Array(errs))); }
+    let enabled = enabled.unwrap_or(false);
+    let store = st.users.load().await.map_err(|e| json_err(500, json!(e)))?;
+    let a = auth::effective_account(&st.cfg, &store, &h).ok_or_else(|| json_err(401, json!("Oturum yok.")))?;
+    if s_(&a, "role") != "founder" { return Err(json_err(403, json!("Ajanları yalnız BCD kurucusu açıp kapatabilir."))); }
+    let doc = cx::edit(&st.cfg, st.db.as_deref(), &cid, move |d| { cx::set_agents(d, enabled); Ok(d.clone()) }).await.map_err(ce)?;
+    hub(&st).community(&cid).await;
+    Ok(Json(cx::summary(&st.cfg, &store, &doc, Some(&a))))
+}
+
+async fn add_cat(State(st): State<AppState>, Path(cid): Path<String>, req: Request) -> Res {
+    let (h, _, b) = read_body(req).await?;
+    let name = field(&b, "name", 2, 40, None).map_err(|e| json_err(422, json!([e])))?;
+    let a = me(&st, &h).await?;
+    let row = cx::edit(&st.cfg, st.db.as_deref(), &cid, move |d| cx::add_category(d, &a, &name)).await.map_err(ce)?;
+    hub(&st).community(&cid).await;
+    Ok(Json(row))
+}
+
+async fn patch_cat(State(st): State<AppState>, Path((cid, kid)): Path<(String, String)>, req: Request) -> Res {
+    let (h, _, b) = read_body(req).await?;
+    let mut errs = vec![];
+    let name = opt_str(&b, "name", 40, &mut errs);
+    let collapsed = opt_bool(&b, "collapsed", &mut errs);
+    if !errs.is_empty() { return Err(json_err(422, Value::Array(errs))); }
+    let a = me(&st, &h).await?;
+    let row = cx::edit(&st.cfg, st.db.as_deref(), &cid, move |d| cx::patch_category(d, &a, &kid, name.as_deref(), collapsed)).await.map_err(ce)?;
+    hub(&st).community(&cid).await;
+    Ok(Json(row))
+}
+
+async fn del_cat(State(st): State<AppState>, Path((cid, kid)): Path<(String, String)>, h: HeaderMap) -> Res {
+    let a = me(&st, &h).await?;
+    cx::edit(&st.cfg, st.db.as_deref(), &cid, move |d| cx::remove_category(d, &a, &kid)).await.map_err(ce)?;
+    hub(&st).community(&cid).await;
+    Ok(Json(json!({"deleted": true})))
+}
+
+async fn my_settings(State(st): State<AppState>, Path(cid): Path<String>, req: Request) -> Res {
+    let (h, _, b) = read_body(req).await?;
+    let mut errs = vec![];
+    let notify = opt_str(&b, "notify", 16, &mut errs);
+    let allow_dm = opt_bool(&b, "allow_dm", &mut errs);
+    let show = opt_bool(&b, "show_activity", &mut errs);
+    if !errs.is_empty() { return Err(json_err(422, Value::Array(errs))); }
+    let a = me(&st, &h).await?;
+    if s_(&a, "username").is_empty() { return Err(json_err(401, json!("Topluluklar için giriş yapın."))); }
+    cx::edit(&st.cfg, st.db.as_deref(), &cid, move |d| cx::update_my_settings(d, &a, notify.as_deref(), allow_dm, show)).await.map(Json).map_err(ce)
 }

@@ -465,6 +465,77 @@ try:
     st, b, _ = call("POST", "/api/communities/join", {"invite_code": invite}, cookie=cv, port=18000)
     st, b, _ = call("PATCH", f"{C}/members/veli", {"role": "moderator"}, cookie=ca, port=18000)
     check("restore veli moderator via python", st == 200, (st, b))
+    # ---- topluluk yazmaları: oluştur / ayarlar / davet / kategori / kişisel ayar ----
+    st, b, _ = call("POST", "/api/communities", {"name": "Rust Topluluk"}, cookie=ca)
+    st2, b2, _ = call("POST", "/api/communities", {"name": "Rust Topluluk"}, cookie=ca, port=18000)
+    strip = lambda d: {k: v for k, v in d.items() if k != "id"}
+    check("rust create == python create (summary)", st == st2 == 200 and strip(b) == strip(b2) and b["id"].startswith("c-") and b["role"]["id"] == "owner", (st, b, st2, b2))
+    rc = b["id"]
+    time.sleep(0.6)
+    st, b, _ = call("GET", f"/api/communities/{rc}", cookie=ca, port=18000)
+    check("python reads rust-created community", st == 200 and [c["name"] for c in b["channels"]][:1] == ["genel"] and b["invite_code"].startswith("BCD-"), (st, str(b)[:200]))
+    old_invite = b["invite_code"]
+    for bad in ({}, {"name": ""}, {"name": "x"}, {"name": "x" * 61}, {"name": "ok isim", "icon": "x" * 41}, {"name": 5}):
+        st, b, _ = call("POST", "/api/communities", bad, cookie=ca)
+        st2, b2, _ = call("POST", "/api/communities", bad, cookie=ca, port=18000)
+        check(f"create validation parity {str(bad)[:25]}", st == st2 and b == b2 and st in (403, 422), (st, b, st2, b2))
+    st, b, _ = call("POST", "/api/communities", {"name": "Ikonlu", "icon": "att-000000000000000000000000"}, cookie=ca)
+    check("create with icon forwarded to python (422 bad image)", st == 422 and b["detail"] == "İkon bir görsel olmalı.", (st, b))
+    R = f"/api/communities/{rc}"
+    st, b, _ = call("PATCH", R, {"name": "Yeni Isim", "description": "  Yeterince   uzun bir açıklama  ", "category": "Gaming", "is_public": True}, cookie=ca)
+    check("rust patch community", st == 200 and b["name"] == "Yeni Isim" and b["is_public"] is True and b["description"] == "Yeterince uzun bir açıklama" and b["category"] == "Gaming", (st, b))
+    time.sleep(0.6)
+    st2, b2, _ = call("GET", R, cookie=ca, port=18000)
+    check("python sees patch", st2 == 200 and b2["name"] == "Yeni Isim", (st2, str(b2)[:150]))
+    for name, bd, c_ in (("short desc public", {"description": "kisa", "is_public": True}, ca), ("bad category", {"category": "Yok"}, ca),
+                         ("bad name", {"name": "a"}, ca), ("bad bool", {"is_public": "maybe"}, ca), ("too long desc", {"description": "x" * 401}, ca),
+                         ("moderator", {"name": "Moderator"}, cv), ("non-member", {"name": "Dis Kisi"}, ck(hf)), ("banner too long", {"banner_url": "x" * 41}, ca)):
+        st, b, _ = call("PATCH", R, bd, cookie=c_)
+        st2, b2, _ = call("PATCH", R, bd, cookie=c_, port=18000)
+        check(f"patch parity {name}", st == st2 and b == b2 and st >= 400, (st, b, st2, b2))
+    st, b, _ = call("PATCH", f"/api/communities/bcd", {"name": "Baska"}, cookie=ck(hf))
+    st2, b2, _ = call("PATCH", f"/api/communities/bcd", {"name": "Baska"}, cookie=ck(hf), port=18000)
+    check("patch default name parity", st == st2 == 403 and b == b2, (st, b, st2, b2))
+    st, b, _ = call("POST", f"{R}/invite", cookie=ca)
+    check("rust regenerate invite", st == 200 and b["invite_code"].startswith("BCD-") and b["invite_code"] != old_invite, (st, b))
+    time.sleep(0.6)
+    st2, b2, _ = call("GET", R, cookie=ca, port=18000)
+    check("python sees new invite", b2["invite_code"] == b["invite_code"], (b, str(b2)[:100]))
+    for nm, path, c_ in (("invite default", "/api/communities/bcd/invite", ck(hf)), ("invite non-member", f"{R}/invite", ck(hf)), ("invite unknown", "/api/communities/c-000000000000/invite", ca)):
+        st, b, _ = call("POST", path, cookie=c_)
+        st2, b2, _ = call("POST", path, cookie=c_, port=18000)
+        check(f"parity {nm}", st == st2 and b == b2 and st >= 400, (st, b, st2, b2))
+    st, b, _ = call("PATCH", f"{R}/agents", {"enabled": True}, cookie=ck(hf))
+    st2, b2, _ = call("PATCH", f"{R}/agents", {"enabled": True}, cookie=ck(hf), port=18000)
+    check("agents founder parity", st == st2 == 200 and b == b2 and b["agents_enabled"] is True, (st, b, st2, b2))
+    for nm, bd, c_ in (("agents non-founder", {"enabled": True}, ca), ("agents missing", {}, ck(hf)), ("agents bad", {"enabled": "x"}, ck(hf))):
+        st, b, _ = call("PATCH", f"{R}/agents", bd, cookie=c_)
+        st2, b2, _ = call("PATCH", f"{R}/agents", bd, cookie=c_, port=18000)
+        check(f"parity {nm}", st == st2 and b == b2 and st >= 400, (st, b, st2, b2))
+    st, b, _ = call("POST", f"{R}/categories", {"name": "Genel Kat"}, cookie=ca)
+    check("rust add category", st == 200 and b["id"].startswith("cat-") and b["collapsed"] is False, (st, b))
+    kid = b["id"]
+    st, b, _ = call("PATCH", f"{R}/categories/{kid}", {"name": "Yeni Kat", "collapsed": True}, cookie=ca)
+    check("rust patch category", st == 200 and b == {"id": kid, "name": "Yeni Kat", "collapsed": True}, (st, b))
+    time.sleep(0.6)
+    st2, b2, _ = call("GET", R, cookie=ca, port=18000)
+    check("python sees category", any(c["id"] == kid and c["name"] == "Yeni Kat" for c in b2.get("categories", [])), str(b2)[:200])
+    for nm, m, path, bd, c_ in (("cat short", "POST", f"{R}/categories", {"name": "a"}, ca), ("cat no perm", "POST", f"{R}/categories", {"name": "Moderator Kat"}, cv),
+                                ("cat default", "POST", "/api/communities/bcd/categories", {"name": "Varsayilan"}, ck(hf)),
+                                ("cat patch missing", "PATCH", f"{R}/categories/cat-yok", {"name": "xx"}, ca), ("cat patch bad name", "PATCH", f"{R}/categories/{kid}", {"name": "a"}, ca),
+                                ("cat patch bad bool", "PATCH", f"{R}/categories/{kid}", {"collapsed": "x"}, ca), ("cat delete missing", "DELETE", f"{R}/categories/cat-yok", None, ca)):
+        st, b, _ = call(m, path, bd, cookie=c_)
+        st2, b2, _ = call(m, path, bd, cookie=c_, port=18000)
+        check(f"parity {nm}", st == st2 and b == b2 and st >= 400, (st, b, st2, b2))
+    st, b, _ = call("DELETE", f"{R}/categories/{kid}", cookie=ca)
+    check("rust delete category", st == 200 and b == {"deleted": True}, (st, b))
+    for bd in ({"notify": "mentions", "allow_dm": False}, {"show_activity": False}, {"notify": "bogus"}, {"notify": "x" * 17}, {}):
+        st, b, _ = call("PATCH", f"{R}/me/settings", bd, cookie=ca)
+        st2, b2, _ = call("PATCH", f"{R}/me/settings", bd, cookie=ca, port=18000)
+        check(f"my settings parity {str(bd)[:30]}", st == st2 and b == b2, (st, b, st2, b2))
+    st, b, _ = call("PATCH", f"{R}/me/settings", {"notify": "mute"}, cookie=ck(hf))
+    st2, b2, _ = call("PATCH", f"{R}/me/settings", {"notify": "mute"}, cookie=ck(hf), port=18000)
+    check("my settings non-member parity", st == st2 == 403 and b == b2, (st, b, st2, b2))
     # Python tarafında yönetici devre dışı bırakır -> Rust girişi reddeder.
     st, b, _ = call("POST", f"/api/auth/users/ali/disable", cookie=ck(hf), port=18000)
     st, b, _ = call("POST", "/api/auth/login", {"username": "ali", "password": "newpass-1234"})
