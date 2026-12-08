@@ -400,10 +400,9 @@
     const toggle = $("row-email-toggle");
     if (!value || !view) return;
     const email = view.email;
-    value.replaceChildren(
-      document.createTextNode(email.set ? (emailShown && full ? full : email.masked) : "Tanımlı değil"),
-      email.set ? el("span", { class: "acc-pill is-pending", text: "doğrulanmamış" }) : null,
-    );
+    const nodes = [document.createTextNode(email.set ? (emailShown && full ? full : email.masked) : "Tanımlı değil")];
+    if (email.set) nodes.push(el("span", { class: "acc-pill is-pending", text: "doğrulanmamış" })); // null "null" yazıyordu
+    value.replaceChildren(...nodes);
     if (toggle) {
       toggle.disabled = !email.set;
       toggle.title = email.set ? "" : "Bu hesapta tanımlı e-posta yok.";
