@@ -260,3 +260,15 @@ async fn read_prefs(State(st): State<AppState>, h: HeaderMap) -> Resp {
         "app": clean_app_prefs(raw.get("app").unwrap_or(&Value::Null)),
     })))
 }
+
+/// `/api/auth/me` için süsler, karakter ve (izin verilmişse) bağlantılar (`public_extras`).
+pub fn public_extras(store: &Value, account: &Value) -> Value {
+    let empty = json!({});
+    let record = auth::record(store, account).unwrap_or(&empty);
+    let show = record.get("show_connections").and_then(Value::as_bool) != Some(false);
+    json!({
+        "cosmetics": equipped(record, &catalog()),
+        "appearance": appearance(record),
+        "connections": if show { connections(record) } else { vec![] },
+    })
+}

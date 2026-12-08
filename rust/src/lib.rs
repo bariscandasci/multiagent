@@ -2,6 +2,7 @@ pub mod auth;
 pub mod config;
 pub mod proxy;
 pub mod routes;
+pub mod session;
 pub mod store;
 pub mod users;
 
@@ -21,6 +22,7 @@ pub fn app(state: AppState) -> Router {
     Router::new()
         .route("/rust/health", get(|| async { Json(serde_json::json!({"status": "ok", "backend": "rust"})) }))
         .merge(routes::account::router())
+        .merge(routes::auth::router(state.users.writable()))
         .merge(routes::support::router())
         .fallback(proxy::forward)
         .with_state(state)

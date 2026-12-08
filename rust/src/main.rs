@@ -18,5 +18,5 @@ async fn main() {
     let state = AppState { cfg: Arc::new(cfg), store: Arc::new(store), users: Arc::new(users), http };
     let listener = tokio::net::TcpListener::bind(&bind).await.expect("bind");
     tracing::info!("dinleniyor: {bind}");
-    axum::serve(listener, app(state)).await.unwrap();
+    axum::serve(listener, app(state).into_make_service_with_connect_info::<std::net::SocketAddr>()).await.unwrap();
 }

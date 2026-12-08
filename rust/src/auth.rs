@@ -163,7 +163,7 @@ pub fn verify_password(password: &str, stored: &str) -> bool {
     hex::encode(out).as_bytes().ct_eq(parts[3].as_bytes()).into()
 }
 
-fn authenticate(cfg: &Config, store: &Value, username: &str, password: &str) -> Option<Value> {
+pub fn authenticate(cfg: &Config, store: &Value, username: &str, password: &str) -> Option<Value> {
     let given = username.trim();
     if let Some(c) = cfg.admin_credentials() {
         if same(given, c.0) && same(password, c.1) { return Some(founder_account(cfg, store, None)); }

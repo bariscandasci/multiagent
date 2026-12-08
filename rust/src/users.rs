@@ -14,23 +14,79 @@ pub enum Backend {
 
 pub struct Users {
     backend: Backend,
-    cache: Mutex<Option<(Instant, Value)>>,
+    cache: Mutex<Option<(Instant, Option<(std::time::SystemTime, u64)>, Value)>>,
 }
 
+/// Yazma hatası: HTTP durumu + ileti (`api.auth.AuthError`).
+#[derive(Debug)]
+pub struct AuthError(pub u16, pub String);
+
 impl Users {
+    pub fn file_path(&self) -> Option<&PathBuf> {
+        match &self.backend { Backend::File(p) => Some(p), _ => None }
+    }
+
+    /// Yazma yalnız dosya arka ucunda Rust'tadır; Postgres'te Python yazar (bkz. routes::auth).
+    pub fn writable(&self) -> bool {
+        self.file_path().is_some()
+    }
+
+    /// Kilit altında (Python ile ortak `flock`) taze okuma → değiştirme → atomik yazma.
+    pub async fn edit<T: Send + 'static>(
+        self: &std::sync::Arc<Self>,
+        f: impl FnOnce(&mut Value) -> Result<T, AuthError> + Send + 'static,
+    ) -> Result<T, AuthError> {
+        let me = self.clone();
+        tokio::task::spawn_blocking(move || me.edit_blocking(f))
+            .await
+            .map_err(|e| AuthError(500, e.to_string()))?
+    }
+
+    fn edit_blocking<T>(&self, f: impl FnOnce(&mut Value) -> Result<T, AuthError>) -> Result<T, AuthError> {
+        use std::io::Write;
+        let io = |e: std::io::Error| AuthError(500, format!("Kullanıcı kaydı yazılamadı: {e}"));
+        let path = self.file_path().ok_or_else(|| AuthError(500, "Dosya arka ucu yok.".into()))?;
+        let dir = path.parent().unwrap_or_else(|| std::path::Path::new("."));
+        std::fs::create_dir_all(dir).map_err(io)?;
+        let name = path.file_name().unwrap().to_string_lossy().to_string();
+        let lock = std::fs::OpenOptions::new().create(true).append(true).read(true).open(dir.join(format!(".{name}.lock"))).map_err(io)?;
+        lock.lock().map_err(io)?;
+        let current = match std::fs::read_to_string(path) {
+            Ok(t) => serde_json::from_str(&t).map_err(|_| AuthError(500, "Kullanıcı kaydı okunamadı.".into()))?,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Value::Null,
+            Err(_) => return Err(AuthError(500, "Kullanıcı kaydı okunamadı.".into())),
+        };
+        let mut store = normalize(current);
+        let out = f(&mut store)?;
+        let tmp = dir.join(format!(".{name}.rs.tmp"));
+        let mut file = std::fs::File::create(&tmp).map_err(io)?;
+        file.write_all((serde_json::to_string_pretty(&store).unwrap() + "\n").as_bytes()).map_err(io)?;
+        file.sync_all().map_err(io)?;
+        std::fs::rename(&tmp, path).map_err(io)?;
+        *self.cache.lock().unwrap() = None;
+        Ok(out)
+    }
+
     pub fn new(backend: Backend) -> Self {
         Users { backend, cache: Mutex::new(None) }
     }
 
     pub async fn load(&self) -> Result<Value, String> {
-        if let Some((at, v)) = &*self.cache.lock().unwrap() {
-            if at.elapsed() < TTL {
+        let stamp = self.stamp();
+        if let Some((at, st, v)) = &*self.cache.lock().unwrap() {
+            if at.elapsed() < TTL && *st == stamp {
                 return Ok(v.clone());
             }
         }
         let v = normalize(self.read().await?);
-        *self.cache.lock().unwrap() = Some((Instant::now(), v.clone()));
+        *self.cache.lock().unwrap() = Some((Instant::now(), stamp, v.clone()));
         Ok(v)
+    }
+
+    /// Dosya arka ucunda Python yazdıysa önbellek hemen geçersiz olsun.
+    fn stamp(&self) -> Option<(std::time::SystemTime, u64)> {
+        let m = std::fs::metadata(self.file_path()?).ok()?;
+        Some((m.modified().ok()?, m.len()))
     }
 
     async fn read(&self) -> Result<Value, String> {
@@ -70,7 +126,7 @@ impl Users {
     }
 }
 
-fn normalize(v: Value) -> Value {
+pub fn normalize(v: Value) -> Value {
     let mut m = match v { Value::Object(m) => m, _ => Map::new() };
     m.entry("invite_code").or_insert_with(|| json!(""));
     if !m.get("founder").map(Value::is_object).unwrap_or(false) {

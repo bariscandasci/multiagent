@@ -58,8 +58,19 @@ def reset_store_cache() -> None:
         _store_cache.update(key=None, at=0.0, value=None)
 
 
+def _file_stamp() -> tuple:
+    """Dosya arka ucunda başka süreç (Rust sunucusu) yazdıysa önbellek bunu görsün."""
+    if database_url():
+        return ()
+    try:
+        info = USERS_PATH.stat()
+        return (info.st_mtime_ns, info.st_size)
+    except OSError:
+        return ()
+
+
 def load_store() -> dict:
-    key = (database_url(), str(USERS_PATH))
+    key = (database_url(), str(USERS_PATH), _file_stamp())
     with _store_guard:
         if _store_cache["key"] == key and time.monotonic() - _store_cache["at"] < STORE_TTL:
             return copy.deepcopy(_store_cache["value"])

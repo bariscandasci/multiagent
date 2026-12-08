@@ -12,6 +12,7 @@ pub struct Config {
     pub admin_username: String,
     pub admin_password: String,
     pub session_secret: String,
+    pub team_invite_code: String,
 }
 
 impl Config {
@@ -25,6 +26,7 @@ impl Config {
             admin_username: get("ADMIN_USERNAME", ""),
             admin_password: get("ADMIN_PASSWORD", ""),
             session_secret: get("SESSION_SECRET", ""),
+            team_invite_code: get("TEAM_INVITE_CODE", "BCD-2026"),
         }
     }
 

@@ -32,12 +32,62 @@ def using_database() -> bool:
     return bool(database_url())
 
 
-def json_lock(path: Path | str) -> threading.RLock:
-    key = str(scoped(path).resolve())
+class _SharedFileLock:
+    """Süreç içi RLock + süreçler arası `flock`. Kullanıcı kaydına Rust sunucusu da yazar;
+    kilit alınırken kullanıcı önbelleği atılır, böylece okuma-değiştirme-yazma güncel veriyle yapılır."""
+
+    def __init__(self, path: Path) -> None:
+        self._rlock = threading.RLock()
+        self._depth = 0
+        self._fd = None
+        self._lock_path = path.parent / f".{path.name}.lock"
+
+    def __enter__(self):
+        self._rlock.acquire()
+        self._depth += 1
+        if self._depth == 1:
+            try:
+                import fcntl
+
+                self._lock_path.parent.mkdir(parents=True, exist_ok=True)
+                self._fd = open(self._lock_path, "a+")
+                fcntl.flock(self._fd, fcntl.LOCK_EX)
+            except ImportError:  # Windows: yalnız süreç içi kilit
+                self._fd = None
+            try:
+                from api.auth import reset_store_cache
+
+                reset_store_cache()
+            except ImportError:
+                pass
+        return self
+
+    def __exit__(self, *exc):
+        self._depth -= 1
+        if self._depth == 0 and self._fd is not None:
+            self._fd.close()  # kapatmak flock'u bırakır
+            self._fd = None
+        self._rlock.release()
+        return False
+
+    def acquire(self, *args, **kwargs):
+        self.__enter__()
+        return True
+
+    def release(self):
+        self.__exit__()
+
+
+def json_lock(path: Path | str):
+    target = scoped(path)
+    key = str(target.resolve())
     with _guard:
         lock = _locks.get(key)
         if lock is None:
-            lock = threading.RLock()
+            if target.name == "kullanicilar.json" and not database_url():
+                lock = _SharedFileLock(target.resolve())
+            else:
+                lock = threading.RLock()
             _locks[key] = lock
         return lock
 
