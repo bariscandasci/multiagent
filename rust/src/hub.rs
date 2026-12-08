@@ -43,6 +43,14 @@ impl Hub {
         self.post("drop", json!({"community_id": community_id, "username": username})).await;
     }
 
+    pub async fn after_join(&self, community_id: &str, display: &str) {
+        self.post("after-join", json!({"community_id": community_id, "display": display})).await;
+    }
+
+    pub async fn boost_say(&self, community_id: &str, name: &str, level: i64, count: i64) {
+        self.post("boost-say", json!({"community_id": community_id, "name": name, "level": level, "boost_count": count})).await;
+    }
+
     async fn post(&self, path: &str, body: Value) {
         let r = self.http.post(format!("{}/internal/hub/{path}", self.base)).header("x-internal-token", &self.token).json(&body).send().await;
         if let Err(e) = r { tracing::warn!("hub köprüsü ({path}) başarısız: {e}"); }

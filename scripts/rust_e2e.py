@@ -536,6 +536,64 @@ try:
     st, b, _ = call("PATCH", f"{R}/me/settings", {"notify": "mute"}, cookie=ck(hf))
     st2, b2, _ = call("PATCH", f"{R}/me/settings", {"notify": "mute"}, cookie=ck(hf), port=18000)
     check("my settings non-member parity", st == st2 == 403 and b == b2, (st, b, st2, b2))
+    # ---- topluluk yazmaları: katılım, takviye, botlar ----
+    st, b, _ = call("GET", R, cookie=ca, port=18000)
+    inv = b["invite_code"]
+    st, b, _ = call("POST", "/api/communities/join", {"invite_code": inv.lower()}, cookie=cv)
+    check("rust join by invite", st == 200 and b["id"] == rc and b["role"]["id"] == "member", (st, b))
+    time.sleep(0.6)
+    st2, b2, _ = call("GET", R, cookie=cv, port=18000)
+    check("python sees rust join", st2 == 200 and any(m["username"] == "veli" for m in b2["members"]), (st2, str(b2)[:150]))
+    st, b, _ = call("POST", "/api/communities/join", {"invite_code": inv}, cookie=cv)
+    st2, b2, _ = call("POST", "/api/communities/join", {"invite_code": inv}, cookie=cv, port=18000)
+    check("rejoin idempotent parity", st == st2 == 200 and b == b2, (b, b2))
+    for nm, bd, c_ in (("join bad code", {"invite_code": "BCD-YOKYOK00"}, cv), ("join short code", {"invite_code": "ab"}, cv), ("join missing", {}, cv), ("join long", {"invite_code": "x" * 41}, cv)):
+        st, b, _ = call("POST", "/api/communities/join", bd, cookie=c_)
+        st2, b2, _ = call("POST", "/api/communities/join", bd, cookie=c_, port=18000)
+        check(f"parity {nm}", st == st2 and b == b2 and st >= 400, (st, b, st2, b2))
+    st, b, _ = call("POST", f"{R}/join-public", cookie=ck(hf))
+    st2, b2, _ = call("POST", f"{R}/join-public", cookie=ck(hf), port=18000)
+    check("rust join-public == python (idempotent)", st == st2 == 200 and b == b2 and b["id"] == rc, (st, b, st2, b2))
+    import hashlib
+    fid = "c-" + hashlib.sha1(b"featured:yazilim-ai").hexdigest()[:10]
+    st, b, _ = call("POST", f"/api/communities/{fid}/join-public", cookie=cv)
+    check("rust join-public seeds featured community", st == 200 and b["id"] == fid and b["is_public"] is True and b["role"]["id"] == "member", (st, b))
+    time.sleep(0.6)
+    st2, b2, _ = call("GET", f"/api/communities/{fid}", cookie=cv, port=18000)
+    check("python reads seeded featured", st2 == 200 and b2["name"] == "Yazılım & AI Geliştiricileri", (st2, str(b2)[:150]))
+    st, b, _ = call("POST", "/api/communities", {"name": "Ozel Alan"}, cookie=ca)
+    priv = b["id"]
+    for nm, path, c_ in (("public private", f"/api/communities/{priv}/join-public", cv), ("public unknown", "/api/communities/c-000000000000/join-public", cv)):
+        st, b, _ = call("POST", path, cookie=c_)
+        st2, b2, _ = call("POST", path, cookie=c_, port=18000)
+        check(f"parity {nm}", st == st2 and b == b2 and st >= 400, (st, b, st2, b2))
+    st, b, _ = call("POST", f"{R}/boost", {"amount": 2}, cookie=cv)
+    check("rust boost levels up", st == 200 and b["boost_count"] == 2 and b["boost_level"] == 1 and b["leveled_up"] is True and b["previous_level"] == 0, (st, b))
+    st, b, _ = call("POST", f"{R}/boost", {"amount": 1}, cookie=ca, port=18000)
+    check("python boost sees rust boost", st == 200 and b["boost_count"] == 3 and b["leveled_up"] is False, (st, b))
+    st, b, _ = call("POST", f"{R}/boost", {"amount": 1}, cookie=ca)
+    check("rust boost sees python boost", st == 200 and b["boost_count"] == 4 and len(b["boosters"]) == 3, (st, str(b)[:200]))
+    for nm, bd, c_ in (("boost zero", {"amount": 0}, ca), ("boost big", {"amount": 15}, ca), ("boost str", {"amount": "x"}, ca), ("boost non-member", {}, ck(hf))):
+        bp = f"/api/communities/{priv}/boost" if "non-member" in nm else f"{R}/boost"
+        st, b, _ = call("POST", bp, bd, cookie=c_)
+        st2, b2, _ = call("POST", bp, bd, cookie=c_, port=18000)
+        check(f"parity {nm}", st == st2 and b == b2 and st >= 400, (st, b, st2, b2))
+    st, b, _ = call("POST", f"{R}/bots", {"name": "Asistan", "role": "Destek", "prompt": "Yardim et"}, cookie=ca)
+    check("rust add bot", st == 200 and b["id"].startswith("bot-") and b["name"] == "Asistan" and b["prompt"] == "Yardim et" and b["color"] == "#7dd3fc", (st, b))
+    bid = b["id"]
+    st, b, _ = call("POST", f"{R}/bots", {"name": "Ikinci"}, cookie=ca, port=18000)
+    check("python add bot after rust", st == 200 and b["color"] == "#c4b5fd", (st, b))
+    time.sleep(0.6)
+    st2, b2, _ = call("GET", R, cookie=ca, port=18000)
+    check("python sees both bots", [x["name"] for x in b2["bots"]] == ["Asistan", "Ikinci"], str(b2.get("bots")))
+    for nm, m, path, bd, c_ in (("bot short", "POST", f"{R}/bots", {"name": "a"}, ca), ("bot dup", "POST", f"{R}/bots", {"name": "asistan"}, ca),
+                                ("bot no perm", "POST", f"{R}/bots", {"name": "Yetkisiz"}, cv), ("bot long role", "POST", f"{R}/bots", {"name": "Uzun", "role": "x" * 49}, ca),
+                                ("bot remove missing", "DELETE", f"{R}/bots/bot-yok", None, ca), ("bot remove no perm", "DELETE", f"{R}/bots/{bid}", None, cv)):
+        st, b, _ = call(m, path, bd, cookie=c_)
+        st2, b2, _ = call(m, path, bd, cookie=c_, port=18000)
+        check(f"parity {nm}", st == st2 and b == b2 and st >= 400, (st, b, st2, b2))
+    st, b, _ = call("DELETE", f"{R}/bots/{bid}", cookie=ca)
+    check("rust remove bot", st == 200 and b == {"ok": True}, (st, b))
     # Python tarafında yönetici devre dışı bırakır -> Rust girişi reddeder.
     st, b, _ = call("POST", f"/api/auth/users/ali/disable", cookie=ck(hf), port=18000)
     st, b, _ = call("POST", "/api/auth/login", {"username": "ali", "password": "newpass-1234"})

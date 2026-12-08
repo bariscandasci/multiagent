@@ -44,6 +44,11 @@ pub fn write_router() -> Router<AppState> {
         .route("/api/communities/{cid}/categories", post(add_cat).fallback(fb))
         .route("/api/communities/{cid}/categories/{kid}", patch(patch_cat).delete(del_cat).fallback(fb))
         .route("/api/communities/{cid}/me/settings", patch(my_settings).fallback(fb))
+        .route("/api/communities/join", post(join).fallback(fb))
+        .route("/api/communities/{cid}/join-public", post(join_public).fallback(fb))
+        .route("/api/communities/{cid}/boost", post(boost).fallback(fb))
+        .route("/api/communities/{cid}/bots", post(add_bot).fallback(fb))
+        .route("/api/communities/{cid}/bots/{bid}", delete(del_bot).fallback(fb))
         .route("/api/communities/{cid}/roles", post(add_role).fallback(fb))
         .route("/api/communities/{cid}/roles/{rid}", patch(patch_role).delete(del_role).fallback(fb))
         .route("/api/communities/{cid}/members/me", delete(leave).fallback(fb))
@@ -283,4 +288,103 @@ async fn my_settings(State(st): State<AppState>, Path(cid): Path<String>, req: R
     let a = me(&st, &h).await?;
     if s_(&a, "username").is_empty() { return Err(json_err(401, json!("Topluluklar için giriş yapın."))); }
     cx::edit(&st.cfg, st.db.as_deref(), &cid, move |d| cx::update_my_settings(d, &a, notify.as_deref(), allow_dm, show)).await.map(Json).map_err(ce)
+}
+
+// ---- Katılım, takviye, botlar ----
+
+fn display(a: &Value) -> String {
+    let n = s_(a, "name");
+    if !n.is_empty() { n.into() } else if !s_(a, "username").is_empty() { s_(a, "username").into() } else { "Üye".into() }
+}
+
+async fn need_user(st: &AppState, h: &HeaderMap) -> Result<(Value, Value), Response> {
+    let store = st.users.load().await.map_err(|e| json_err(500, json!(e)))?;
+    let a = auth::effective_account(&st.cfg, &store, h).ok_or_else(|| json_err(401, json!("Oturum yok.")))?;
+    if s_(&a, "username").is_empty() { return Err(json_err(401, json!("Topluluklar için giriş yapın."))); }
+    Ok((store, a))
+}
+
+async fn join(State(st): State<AppState>, req: Request) -> Res {
+    let (h, _, b) = read_body(req).await?;
+    let code = field(&b, "invite_code", 1, 40, None).map_err(|e| json_err(422, json!([e])))?;
+    let (store, a) = need_user(&st, &h).await?;
+    let docs = cx::all(&st.cfg, st.db.as_deref()).await.map_err(|e| json_err(500, json!(e)))?;
+    let id = cx::find_by_invite(&docs, &code).map_err(ce)?;
+    let acct = a.clone();
+    let (doc, joined) = cx::edit(&st.cfg, st.db.as_deref(), &id, move |d| { let j = cx::join_member(d, &acct); Ok((d.clone(), j)) }).await.map_err(ce)?;
+    let _ = joined;
+    hub(&st).community(&id).await;
+    hub(&st).after_join(&id, &display(&a)).await;
+    Ok(Json(cx::summary(&st.cfg, &store, &doc, Some(&a))))
+}
+
+async fn join_public(State(st): State<AppState>, Path(cid): Path<String>, h: HeaderMap) -> Res {
+    let (store, a) = need_user(&st, &h).await?;
+    let docs = cx::all(&st.cfg, st.db.as_deref()).await.map_err(|e| json_err(500, json!(e)))?;
+    let existing = docs.iter().find(|d| d["id"].as_str() == Some(&cid));
+    let (seed, member) = match existing {
+        None => (Some(cx::featured_seed(&st.cfg, &a, &cid).ok_or_else(|| json_err(404, json!("Topluluk bulunamadı.")))?), false),
+        Some(d) => {
+            let member = cx::member_role(d, Some(&a)).is_some();
+            if cid != cx::DEFAULT_ID && !d.get("is_public").map(auth::truthy).unwrap_or(false) && !member {
+                return Err(json_err(403, json!("Bu topluluk Keşfet'te yayınlanmıyor; davet koduyla katılın.")));
+            }
+            (None, member)
+        }
+    };
+    let doc = if cid == cx::DEFAULT_ID || (member && seed.is_none()) {
+        existing.cloned().unwrap()
+    } else {
+        let acct = a.clone();
+        let f = move |d: &mut Value| { cx::join_member(d, &acct); Ok(d.clone()) };
+        match seed {
+            Some(sd) => cx::edit_with_seed(&st.cfg, st.db.as_deref(), &cid, sd, f).await.map_err(ce)?,
+            None => cx::edit(&st.cfg, st.db.as_deref(), &cid, f).await.map_err(ce)?,
+        }
+    };
+    hub(&st).community(&cid).await;
+    hub(&st).after_join(&cid, &display(&a)).await;
+    Ok(Json(cx::summary(&st.cfg, &store, &doc, Some(&a))))
+}
+
+async fn boost(State(st): State<AppState>, Path(cid): Path<String>, req: Request) -> Res {
+    let (h, _, b) = read_body(req).await?;
+    let amount = match opt_int(&b, "amount")? {
+        None => 1,
+        Some(n) if n < 1 => return Err(json_err(422, json!([{"type": "greater_than_equal", "loc": ["body", "amount"], "msg": "Input should be greater than or equal to 1", "input": b["amount"], "ctx": {"ge": 1}}]))),
+        Some(n) if n > 14 => return Err(json_err(422, json!([{"type": "less_than_equal", "loc": ["body", "amount"], "msg": "Input should be less than or equal to 14", "input": b["amount"], "ctx": {"le": 14}}]))),
+        Some(n) => n,
+    };
+    let (store, a) = need_user(&st, &h).await?;
+    let acct = a.clone();
+    let (doc, before) = cx::edit(&st.cfg, st.db.as_deref(), &cid, move |d| { let bf = cx::apply_boost(d, &acct, amount)?; Ok((d.clone(), bf)) }).await.map_err(ce)?;
+    let mut view = cx::summary(&st.cfg, &store, &doc, Some(&a));
+    let level = doc["boost_level"].as_i64().unwrap_or(0);
+    view["leveled_up"] = json!(level > before);
+    view["previous_level"] = json!(before);
+    hub(&st).community(&cid).await;
+    if level > before {
+        hub(&st).boost_say(&cid, doc["name"].as_str().unwrap_or("Topluluk"), level, doc["boost_count"].as_i64().unwrap_or(0)).await;
+    }
+    Ok(Json(view))
+}
+
+async fn add_bot(State(st): State<AppState>, Path(cid): Path<String>, req: Request) -> Res {
+    let (h, _, b) = read_body(req).await?;
+    let mut errs = vec![];
+    let name = field(&b, "name", 1, 32, None).map_err(|e| errs.push(e)).unwrap_or_default();
+    let role = field(&b, "role", 0, 48, Some("")).map_err(|e| errs.push(e)).unwrap_or_default();
+    let prompt = field(&b, "prompt", 0, 2000, Some("")).map_err(|e| errs.push(e)).unwrap_or_default();
+    if !errs.is_empty() { return Err(json_err(422, Value::Array(errs))); }
+    let a = me(&st, &h).await?;
+    let bot = cx::edit(&st.cfg, st.db.as_deref(), &cid, move |d| cx::add_bot(d, &a, &name, &role, &prompt)).await.map_err(ce)?;
+    hub(&st).community(&cid).await;
+    Ok(Json(bot))
+}
+
+async fn del_bot(State(st): State<AppState>, Path((cid, bid)): Path<(String, String)>, h: HeaderMap) -> Res {
+    let a = me(&st, &h).await?;
+    cx::edit(&st.cfg, st.db.as_deref(), &cid, move |d| cx::remove_bot(d, &a, &bid)).await.map_err(ce)?;
+    hub(&st).community(&cid).await;
+    Ok(Json(json!({"ok": true})))
 }

@@ -83,3 +83,55 @@ async def drop(body: DropBody, x_internal_token: str | None = Header(default=Non
     _check(x_internal_token)
     await _hub().drop_from_community(body.community_id, body.username)
     return {"ok": True}
+
+
+class JoinedBody(BaseModel):
+    community_id: str = Field(min_length=1, max_length=40)
+    display: str = Field(default="Üye", max_length=120)
+
+
+@router.post("/after-join")
+async def after_join(body: JoinedBody, x_internal_token: str | None = Header(default=None)) -> dict:
+    """Yeni üye için BCD Bot / Mod karşılama kartı (Python bot motoru)."""
+    _check(x_internal_token)
+    try:
+        from api.bot_system import maybe_welcome_member, spawn as bot_spawn
+
+        bot_spawn(maybe_welcome_member(_hub(), body.community_id, body.display))
+    except Exception:
+        pass
+    return {"ok": True}
+
+
+class BoostSayBody(BaseModel):
+    community_id: str = Field(min_length=1, max_length=40)
+    name: str = Field(default="Topluluk", max_length=120)
+    level: int = 0
+    boost_count: int = 0
+
+
+@router.post("/boost-say")
+async def boost_say(body: BoostSayBody, x_internal_token: str | None = Header(default=None)) -> dict:
+    """Seviye atlayan topluluk için takviye botu duyurusu."""
+    _check(x_internal_token)
+    try:
+        from api.bot_system import bot_say
+        from tools.bot_system import first_text_channel
+
+        channel = first_text_channel(body.community_id)
+        if channel and body.level:
+            await bot_say(
+                _hub(),
+                channel,
+                "BCD Takviye",
+                "bcd-boost",
+                f"🎉 {body.name} Seviye {body.level}'e yükseldi! Takviyeler için teşekkürler.",
+                {
+                    "kind": "boost",
+                    "title": f"Seviye {body.level} açıldı",
+                    "description": f"{body.boost_count} takviye ile yeni avantajlar aktif.",
+                },
+            )
+    except Exception:
+        pass
+    return {"ok": True}

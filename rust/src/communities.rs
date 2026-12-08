@@ -305,6 +305,11 @@ pub async fn edit<T: Send + 'static>(cfg: &Config, db: Option<&Db>, id: &str, f:
     edit_seeded(cfg, db, id, None, f).await
 }
 
+/// Belge yoksa `seed` ile başlayan düzenleme (Keşfet örnek toplulukları).
+pub async fn edit_with_seed<T: Send + 'static>(cfg: &Config, db: Option<&Db>, id: &str, seed: Value, f: impl FnOnce(&mut Value) -> Result<T, CErr> + Send + 'static) -> Result<T, CErr> {
+    edit_seeded(cfg, db, id, Some(seed), f).await
+}
+
 /// Yeni topluluk: belge yoksa `seed` ile başlar.
 pub async fn create_doc(cfg: &Config, db: Option<&Db>, seed: Value) -> Result<Value, CErr> {
     let id = s(&seed, "id").to_string();
@@ -651,4 +656,101 @@ pub fn update_my_settings(doc: &mut Value, account: &Value, notify: Option<&str>
     if !doc.get("member_settings").map(Value::is_object).unwrap_or(false) { doc["member_settings"] = json!({}); }
     doc["member_settings"][&key] = cur.clone();
     Ok(cur)
+}
+
+// ---- Katılım, takviye, botlar ----
+
+const BOT_COLORS: [&str; 8] = ["#7dd3fc", "#c4b5fd", "#86efac", "#fca5a5", "#fcd34d", "#f9a8d4", "#a5b4fc", "#5eead4"];
+const MAX_BOTS: usize = 8;
+
+/// Davet koduyla eşleşen topluluk kimliği (`join` döngüsü).
+pub fn find_by_invite(docs: &[Value], code: &str) -> Result<String, CErr> {
+    let wanted = code.trim().to_uppercase();
+    if wanted.chars().count() < 4 { return Err(CErr(422, "Davet kodu geçersiz.".into())); }
+    use subtle::ConstantTimeEq;
+    docs.iter().find(|d| s(d, "id") != DEFAULT_ID && !s(d, "invite_code").is_empty()
+        && bool::from(s(d, "invite_code").to_uppercase().as_bytes().ct_eq(wanted.as_bytes())))
+        .map(|d| s(d, "id").to_string())
+        .ok_or_else(|| CErr(404, "Bu davet koduyla bir topluluk bulunamadı.".into()))
+}
+
+fn apply_join_role(doc: &mut Value, username: &str) {
+    let role_id = doc.get("role_rules").and_then(|r| r.get("join_role")).and_then(Value::as_str).unwrap_or("").trim().to_string();
+    if role_id.is_empty() || role_id == "owner" || role_id == "member" { return; }
+    if !doc["roles"].as_array().unwrap().iter().any(|r| s(r, "id") == role_id) { return; }
+    for m in doc["members"].as_array_mut().unwrap() {
+        if cfold(s(m, "username")) == cfold(username) && s(m, "role") != "owner" { m["role"] = json!(role_id); return; }
+    }
+}
+
+/// Üye değilse ekler (join_role uygulanır); eklendiyse true.
+pub fn join_member(doc: &mut Value, account: &Value) -> bool {
+    if member_role(doc, Some(account)).is_some() { return false; }
+    let u = s(account, "username").to_string();
+    doc["members"].as_array_mut().unwrap().push(json!({"username": u, "role": "member", "joined_at": now_iso()}));
+    apply_join_role(doc, &u);
+    true
+}
+
+/// `FEATURED` şablonundan kurulan, herkese açık örnek topluluk (ilk katılımda).
+pub fn featured_seed(cfg: &Config, account: &Value, id: &str) -> Option<Value> {
+    let t = FEATURED.iter().find(|t| featured_id(t.0) == id)?;
+    let owner = cfg.admin_credentials().map(|c| c.0.to_string()).unwrap_or_else(|| s(account, "username").to_string());
+    Some(json!({"id": id, "name": t.1, "icon": "", "invite_code": format!("BCD-{}", hex::encode(rand::random::<[u8; 4]>()).to_uppercase()),
+        "owner": owner, "agents_enabled": false, "created_at": now_iso(), "members": [], "is_public": true, "featured": true,
+        "category": t.2, "description": t.3, "banner_url": "",
+        "channels": [{"name": "genel", "label": "genel", "kind": "text"}, {"name": "sohbet", "label": "Sohbet", "kind": "voice"}]}))
+}
+
+/// Boost: (önceki seviye) döner; doc güncellenir.
+pub fn apply_boost(doc: &mut Value, account: &Value, amount: i64) -> Result<i64, CErr> {
+    require(doc, account, None)?;
+    let add = amount.clamp(1, 14);
+    let before = int(doc.get("boost_level"));
+    let count = int(doc.get("boost_count")).max(0) + add;
+    doc["boost_count"] = json!(count);
+    doc["boost_level"] = json!(boost_level_for(count));
+    let name = if s(account, "name").is_empty() { s(account, "username") } else { s(account, "name") };
+    let mut boosters = doc.get("boosters").and_then(Value::as_array).cloned().unwrap_or_default();
+    boosters.push(json!({"username": s(account, "username"), "name": name, "at": chrono::Utc::now().format("%Y-%m-%dT%H:%M:%S%.6f+00:00").to_string(), "amount": add}));
+    let tail = boosters.len().saturating_sub(80);
+    doc["boosters"] = Value::Array(boosters.split_off(tail));
+    Ok(before)
+}
+
+fn bots_of(doc: &mut Value) -> &mut Vec<Value> {
+    let clean: Vec<Value> = doc.get("bots").and_then(Value::as_array).into_iter().flatten().filter(|b| b.is_object() && !s(b, "id").is_empty()).cloned().collect();
+    doc["bots"] = Value::Array(clean);
+    doc["bots"].as_array_mut().unwrap()
+}
+
+fn bot_view(b: &Value, prompt: bool) -> Value {
+    let mut v = json!({"id": s(b, "id"), "name": s(b, "name"), "role": s(b, "role"), "color": s(b, "color")});
+    if prompt { v["prompt"] = json!(s(b, "prompt")); }
+    v
+}
+
+pub fn add_bot(doc: &mut Value, account: &Value, name: &str, role: &str, prompt: &str) -> Result<Value, CErr> {
+    if s(account, "username").is_empty() { return Err(CErr(401, "Topluluklar için giriş yapın.".into())); }
+    require(doc, account, Some("manage_server"))?;
+    let lab = label(name, "Bot adı", 2, 32)?;
+    let job: String = role.trim().chars().take(48).collect();
+    let directive: String = prompt.trim().chars().take(2000).collect();
+    let bots = bots_of(doc);
+    if bots.len() >= MAX_BOTS { return Err(CErr(422, format!("Bir toplulukta en fazla {MAX_BOTS} bot olabilir."))); }
+    if bots.iter().any(|b| cfold(s(b, "name")) == cfold(&lab)) { return Err(CErr(409, "Bu adla bir bot zaten var.".into())); }
+    let color = BOT_COLORS.iter().find(|c| !bots.iter().any(|b| s(b, "color") == **c)).copied().unwrap_or(BOT_COLORS[bots.len() % BOT_COLORS.len()]);
+    let bot = json!({"id": format!("bot-{}", hex::encode(rand::random::<[u8; 5]>())), "name": lab, "role": job, "prompt": directive, "color": color, "created_at": now_iso()});
+    bots.push(bot.clone());
+    Ok(bot_view(&bot, true))
+}
+
+pub fn remove_bot(doc: &mut Value, account: &Value, bot_id: &str) -> Result<(), CErr> {
+    if s(account, "username").is_empty() { return Err(CErr(401, "Topluluklar için giriş yapın.".into())); }
+    require(doc, account, Some("manage_server"))?;
+    let bots = bots_of(doc);
+    let before = bots.len();
+    bots.retain(|b| s(b, "id") != bot_id);
+    if bots.len() == before { return Err(CErr(404, "Bot bulunamadı.".into())); }
+    Ok(())
 }
