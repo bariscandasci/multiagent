@@ -54,12 +54,13 @@ class _SharedFileLock:
                 fcntl.flock(self._fd, fcntl.LOCK_EX)
             except ImportError:  # Windows: yalnız süreç içi kilit
                 self._fd = None
-            try:
-                from api.auth import reset_store_cache
+            if self._lock_path.name == ".kullanicilar.json.lock":
+                try:
+                    from api.auth import reset_store_cache
 
-                reset_store_cache()
-            except ImportError:
-                pass
+                    reset_store_cache()
+                except ImportError:
+                    pass
         return self
 
     def __exit__(self, *exc):
@@ -84,7 +85,7 @@ def json_lock(path: Path | str):
     with _guard:
         lock = _locks.get(key)
         if lock is None:
-            if target.name == "kullanicilar.json" and not database_url():
+            if (target.name == "kullanicilar.json" or target.parent.name == "topluluklar") and not database_url():
                 lock = _SharedFileLock(target.resolve())
             else:
                 lock = threading.RLock()

@@ -482,7 +482,26 @@ def _load_communities(conn, ids: list[str] | None = None) -> list[tuple[str, dic
     return found
 
 
+COMMUNITIES_STAMP = "communities:stamp"
+
+
+def bump_communities_stamp(conn) -> None:
+    """Topluluk belgeleri değişti: diğer süreçler (Rust sunucusu) önbelleğini atsın."""
+    conn.execute(
+        "insert into app_settings (key, value, updated_at) values (%s, '{}'::jsonb, clock_timestamp()) "
+        "on conflict (key) do update set updated_at = clock_timestamp()",
+        (COMMUNITIES_STAMP,),
+    )
+
+
+def communities_stamp(url: str) -> str:
+    with get_pool(url).connection() as conn:
+        row = conn.execute("select updated_at::text as at from app_settings where key = %s", (COMMUNITIES_STAMP,)).fetchone()
+    return row["at"] if row else ""
+
+
 def _save_community(conn, community_id: str, doc: dict) -> None:
+    conn.execute("select pg_advisory_xact_lock(hashtext(%s))", ("community:" + community_id,))
     known = {
         "id", "name", "icon", "invite_code", "owner", "agents_enabled", "created_at", "roles", "members", "channels",
         "is_public", "category", "banner_url", "description", "boost_count", "boost_level",
@@ -590,6 +609,7 @@ def save(url: str, path: Path, payload: Any) -> None:
                 _save_project(conn, target, payload)
             elif kind == "community":
                 _save_community(conn, target, payload)
+                bump_communities_stamp(conn)
             else:
                 conn.execute(
                     """

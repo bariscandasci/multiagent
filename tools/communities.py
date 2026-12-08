@@ -17,6 +17,7 @@ import hashlib
 import re
 import secrets
 import threading
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -166,6 +167,7 @@ def reset_cache() -> None:
     global _known_ids
     with _guard:
         _cache.clear()
+        _stamps.clear()
         _known_ids = None
 
 
@@ -316,11 +318,39 @@ def _default_doc() -> dict:
     })
 
 
+_stamps: dict[str, object] = {}
+_dir_stamp: object = None
+_pg_stamp_cache: tuple[float, str] = (0.0, "")
+PG_STAMP_TTL = 0.5
+
+
+def _store_stamp(community_id: str | None = None, fresh: bool = False) -> object:
+    """Belgenin (ya da klasörün) dış değişimini sezer: Rust sunucusu da topluluk yazar."""
+    global _pg_stamp_cache
+    from tools.json_store import database_url
+
+    url = database_url()
+    if url:
+        now = time.monotonic()
+        if fresh or now - _pg_stamp_cache[0] > PG_STAMP_TTL:
+            from storage import postgres
+
+            _pg_stamp_cache = (now, postgres.communities_stamp(url))
+        return _pg_stamp_cache[1]
+    target = _path(community_id) if community_id else DIR
+    try:
+        info = target.stat()
+    except OSError:
+        return None
+    return (info.st_mtime_ns, info.st_size) if community_id else info.st_mtime_ns
+
+
 def load(community_id: str) -> dict | None:
     if not ID_RE.fullmatch(str(community_id or "")):
         return None
     with _guard:
-        if community_id in _cache:
+        stamp = _store_stamp(community_id)
+        if community_id in _cache and _stamps.get(community_id) == stamp:
             return _cache[community_id]
         doc = read_json(_path(community_id))
         if not isinstance(doc, dict):
@@ -331,6 +361,9 @@ def load(community_id: str) -> dict | None:
                 creds = admin_credentials()
                 doc["owner"] = creds[0] if creds else doc.get("owner", "")
             _cache[community_id] = doc
+            _stamps[community_id] = stamp
+        else:
+            _cache.pop(community_id, None)
         return doc
 
 
@@ -340,6 +373,7 @@ def _save(doc: dict) -> None:
         stored["roles"] = [role for role in doc["roles"] if not role.get("builtin")]
         save_json_safe(_path(doc["id"]), stored)
         _cache[doc["id"]] = doc
+        _stamps[doc["id"]] = _store_stamp(doc["id"], fresh=True)
         if _known_ids is not None:
             _known_ids.add(doc["id"])
 
@@ -348,7 +382,12 @@ def all_communities() -> list[dict]:
     global _known_ids
     with _guard:
         # Topluluk listesi bir kez okunur; yeni topluluklar _save ile eklenir.
+        global _dir_stamp
+        stamp = _store_stamp()
+        if _known_ids is not None and stamp != _dir_stamp:
+            _known_ids = None
         if _known_ids is None:
+            _dir_stamp = stamp
             found = {DEFAULT_ID}
             for name, payload in list_json(DIR):
                 if isinstance(payload, dict) and ID_RE.fullmatch(str(payload.get("id") or name)):
