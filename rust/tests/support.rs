@@ -1,31 +1,31 @@
-use axum::{body::Body, http::Request, routing::get, Json, Router};
-use bcd_server::{app, config::Config, store::Store, AppState};
+use axum::{body::Body, http::Request, routing::get, Router};
+use bcd_server::{app, config::Config, store::Store, users::{Backend, Users}, AppState};
 use http_body_util::BodyExt;
 use std::sync::Arc;
 use tower::ServiceExt;
 
+async fn state(dir: &std::path::Path) -> AppState {
+    let cfg = Config {
+        upstream: fake_python().await,
+        root: dir.into(),
+        admin_username: "boss".into(),
+        admin_password: "pw".into(),
+        ..Default::default()
+    };
+    AppState {
+        cfg: Arc::new(cfg),
+        store: Arc::new(Store::file(dir.join("data"))),
+        users: Arc::new(Users::new(Backend::File(dir.join("kullanicilar.json")))),
+        http: reqwest::Client::new(),
+    }
+}
+
 async fn fake_python() -> String {
-    let r = Router::new()
-        .route(
-            "/api/account",
-            get(|h: axum::http::HeaderMap| async move {
-                if h.get("cookie").is_some() {
-                    Ok(Json(serde_json::json!({"username": "ali"})))
-                } else {
-                    Err(axum::http::StatusCode::UNAUTHORIZED)
-                }
-            }),
-        )
-        .route("/api/ping", get(|| async { "pong" }));
+    let r = Router::new().route("/api/ping", get(|| async { "pong" }));
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = l.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(l, r).await.unwrap() });
     format!("http://{addr}")
-}
-
-async fn state(dir: &std::path::Path) -> AppState {
-    let cfg = Config { bind: String::new(), upstream: fake_python().await, root: dir.into(), database_url: String::new() };
-    AppState { cfg: Arc::new(cfg), store: Arc::new(Store::file(dir.join("data"))), http: reqwest::Client::new() }
 }
 
 async fn json_of(r: axum::response::Response) -> serde_json::Value {
@@ -39,7 +39,7 @@ async fn ticket_flow_and_proxy() {
     let post = |body: &str, cookie: bool| {
         let mut r = Request::post("/api/support/tickets").header("content-type", "application/json");
         if cookie {
-            r = r.header("cookie", "bcd_session=x");
+            r = r.header("authorization", "Basic Ym9zczpwdw==");
         }
         r.body(Body::from(body.to_string())).unwrap()
     };
@@ -51,8 +51,13 @@ async fn ticket_flow_and_proxy() {
     assert_eq!(v["kind"], "bug");
     assert_eq!(v["status"], "open");
     assert!(v["id"].as_str().unwrap().starts_with("t-"));
-    let r = a.clone().oneshot(Request::get("/api/support/tickets").header("cookie", "x=1").body(Body::empty()).unwrap()).await.unwrap();
+    let r = a.clone().oneshot(Request::get("/api/support/tickets").header("authorization", "Basic Ym9zczpwdw==").body(Body::empty()).unwrap()).await.unwrap();
     assert_eq!(json_of(r).await["tickets"].as_array().unwrap().len(), 1);
-    let r = a.oneshot(Request::get("/api/ping").body(Body::empty()).unwrap()).await.unwrap();
+    let r = a.clone().oneshot(Request::get("/api/ping").body(Body::empty()).unwrap()).await.unwrap();
     assert_eq!(&r.into_body().collect().await.unwrap().to_bytes()[..], b"pong");
+
+    // Rust'ta yalnız GET olan uçlarda diğer yöntemler 405 değil Python'a gider.
+    let a2 = app(state(dir.path()).await);
+    let r = a2.oneshot(Request::put("/api/account/prefs").body(Body::empty()).unwrap()).await.unwrap();
+    assert_eq!(r.status(), 404);
 }

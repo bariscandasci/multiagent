@@ -28,8 +28,10 @@ fn clip(s: &str, max: usize) -> String {
 }
 
 async fn who(st: &AppState, h: &HeaderMap) -> Result<String, (StatusCode, Json<Value>)> {
-    auth::username(&st.http, &st.cfg.upstream, h)
-        .await
+    let store = st.users.load().await.map_err(|e| err(StatusCode::INTERNAL_SERVER_ERROR, &e))?;
+    auth::effective_account(&st.cfg, &store, h)
+        .and_then(|a| a["username"].as_str().map(|u| u.trim().to_string()))
+        .filter(|u| !u.is_empty())
         .ok_or_else(|| err(StatusCode::UNAUTHORIZED, "Giriş gerekli."))
 }
 

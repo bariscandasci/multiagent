@@ -1,0 +1,1594 @@
+{
+ "users": {
+  "invite_code": "x",
+  "founder": {
+   "name": "Barış",
+   "title": "Kurucu",
+   "style": {
+    "accent": "#ff0000",
+    "bio": "  selam   dünya "
+   },
+   "cosmetics": {
+    "frame": "sakura",
+    "plate": "bogus"
+   },
+   "email": "baris@example.com",
+   "email_verified": true,
+   "privacy": {
+    "visibility": "public",
+    "calls": "nobody",
+    "show_activity": false
+   },
+   "app_prefs": {
+    "theme": "synthwave-80",
+    "custom_css": "a{}",
+    "app": {
+     "zoom": 500,
+     "wallpaper": true,
+     "spoilers": "always",
+     "chatFont": "x"
+    }
+   },
+   "connections": [
+    {
+     "provider": "github",
+     "handle": "bcd",
+     "verified": true,
+     "at": "2026-01-01"
+    },
+    {
+     "provider": "nope",
+     "handle": "x"
+    }
+   ],
+   "referrals": [
+    {
+     "username": "ayse",
+     "at": "2026-02-01"
+    },
+    {
+     "username": "mehmet",
+     "at": "2026-02-02"
+    },
+    {
+     "username": "yok",
+     "at": "2026-02-03"
+    }
+   ],
+   "sessions": [
+    {
+     "id": "f1",
+     "created_at": "2026-03-01T00:00:00+00:00",
+     "agent": "x",
+     "ip": "1.1.1.1"
+    }
+   ]
+  },
+  "users": [
+   {
+    "username": "ayse",
+    "name": "Ayse",
+    "title": "Dev",
+    "password_hash": "pbkdf2_sha256$1000$88d60a7cca80977e1b45c266df574213$fddd13d6920a47764456f51cafed5bde023e23222bc1783ed6989783260c5688",
+    "role": "employee",
+    "disabled": false,
+    "created_at": "2026-01-01T00:00:00+00:00",
+    "last_login": "2026-03-01"
+   },
+   {
+    "username": "mehmet",
+    "name": "Mehmet",
+    "title": "Dev",
+    "password_hash": "pbkdf2_sha256$1000$314bba197a2e15a0ad6fea729fa0b474$5eac5b988e492f76d338eb3e7463fec7eece0c941282c7c74a7f001856ac3d2c",
+    "role": "employee",
+    "disabled": true,
+    "created_at": "2026-01-01T00:00:00+00:00"
+   },
+   {
+    "username": "ali",
+    "name": "Ali",
+    "title": "Dev",
+    "password_hash": "pbkdf2_sha256$1000$37d61dbf9582aa1f263cb75a67bd8641$4f8e90e71832be087e4a1f890d9b27c86988544494cf26bad952b8534942da24",
+    "role": "employee",
+    "disabled": false,
+    "created_at": "2026-01-01T00:00:00+00:00",
+    "email": "ali.veli@mail.example.org",
+    "username_changed_at": "2099-01-01T00:00:00+00:00",
+    "sessions": [
+     {
+      "id": "a1",
+      "created_at": "2026-03-01T00:00:00+00:00",
+      "agent": "UA",
+      "ip": "2.2.2.2"
+     },
+     {
+      "id": "a2"
+     }
+    ],
+    "appearance": {
+     "face": "#ABCDEF",
+     "hat": "crown",
+     "glasses": "zzz"
+    },
+    "show_connections": false,
+    "connections": [
+     {
+      "provider": "steam",
+      "handle": "al",
+      "at": "x"
+     }
+    ],
+    "totp": {
+     "enabled": false
+    },
+    "cosmetics": {
+     "effect": "elci"
+    },
+    "referrals": []
+   },
+   {
+    "username": "otp",
+    "name": "Otp",
+    "title": "",
+    "password_hash": "pbkdf2_sha256$1000$9dbe3960dbb35b5f26df83fd9eaf9621$9e61155fd5201a6952e0a613eb440707d96b06622d2cf166c7d1627e73df11b8",
+    "role": "employee",
+    "totp": {
+     "enabled": true,
+     "secret": "JBSWY3DPEHPK3PXP"
+    }
+   }
+  ]
+ },
+ "cases": {
+  "founder_cookie": {
+   "headers": {
+    "Cookie": "bcd_session=eyJ1IjoiYm9zcyIsInIiOiJmb3VuZGVyIiwiZXhwIjo0MTAyNDQ0ODAwLCJzIjoiZjEifQ.ef572bc7d7c436a277a0eb1eb4608e5a666ed171266632b8313bc8ee3ca6120e"
+   },
+   "/api/account": {
+    "status": 200,
+    "body": {
+     "username": "boss",
+     "role": "founder",
+     "managed_by_env": true,
+     "cosmetics": {
+      "equipped": {
+       "frame": "sakura",
+       "plate": "none",
+       "effect": "none"
+      },
+      "catalog": {
+       "frame": [
+        {
+         "id": "none",
+         "name": "Yok",
+         "unlocked": true
+        },
+        {
+         "id": "gece-taci",
+         "name": "Gece Tacı",
+         "unlocked": true
+        },
+        {
+         "id": "sakura",
+         "name": "Sakura",
+         "unlocked": true
+        },
+        {
+         "id": "neon-altin",
+         "name": "Neon Altın",
+         "unlocked": true
+        },
+        {
+         "id": "aurora",
+         "name": "Kuzey Işıkları",
+         "unlocked": true
+        },
+        {
+         "id": "obsidyen",
+         "name": "Obsidyen",
+         "unlocked": true
+        },
+        {
+         "id": "ember",
+         "name": "Köz Alevi",
+         "unlocked": true
+        },
+        {
+         "id": "elci",
+         "name": "Elçi Çerçevesi",
+         "referrals": 1,
+         "unlocked": true
+        }
+       ],
+       "plate": [
+        {
+         "id": "none",
+         "name": "Yok",
+         "unlocked": true
+        },
+        {
+         "id": "gece-taci",
+         "name": "Gece Tacı",
+         "unlocked": true
+        },
+        {
+         "id": "sakura",
+         "name": "Sakura",
+         "unlocked": true
+        },
+        {
+         "id": "neon-altin",
+         "name": "Neon Altın",
+         "unlocked": true
+        },
+        {
+         "id": "aurora",
+         "name": "Kuzey Işıkları",
+         "unlocked": true
+        },
+        {
+         "id": "obsidyen",
+         "name": "Obsidyen",
+         "unlocked": true
+        },
+        {
+         "id": "ember",
+         "name": "Köz Alevi",
+         "unlocked": true
+        },
+        {
+         "id": "elci",
+         "name": "Elçi Plakası",
+         "referrals": 5,
+         "unlocked": false
+        }
+       ],
+       "effect": [
+        {
+         "id": "none",
+         "name": "Yok",
+         "unlocked": true
+        },
+        {
+         "id": "gece-taci",
+         "name": "Yıldız Tozu",
+         "unlocked": true
+        },
+        {
+         "id": "sakura",
+         "name": "Sakura Yaprakları",
+         "unlocked": true
+        },
+        {
+         "id": "neon-altin",
+         "name": "Neon Parıltı",
+         "unlocked": true
+        },
+        {
+         "id": "aurora",
+         "name": "Aurora Dalgası",
+         "unlocked": true
+        },
+        {
+         "id": "obsidyen",
+         "name": "Karanlık Kıvılcım",
+         "unlocked": true
+        },
+        {
+         "id": "ember",
+         "name": "Köz Yağmuru",
+         "unlocked": true
+        },
+        {
+         "id": "elci",
+         "name": "Elçi Aurası",
+         "referrals": 10,
+         "unlocked": false
+        }
+       ]
+      }
+     },
+     "appearance": {
+      "face": "#f0c2a0",
+      "hair": "#1f1610",
+      "top": "#2563eb",
+      "bottom": "#262a36",
+      "shoes": "#17120e",
+      "hat": "none",
+      "glasses": "none",
+      "outfit": "hoodie",
+      "headphones": "none",
+      "hair_style": "short",
+      "backpack": "none",
+      "cape": "none",
+      "face_mark": "none"
+     },
+     "appearance_options": {
+      "models": {
+       "hat": [
+        "none",
+        "cap",
+        "beanie",
+        "crown",
+        "halo",
+        "horns"
+       ],
+       "glasses": [
+        "none",
+        "round",
+        "shades",
+        "visor"
+       ],
+       "outfit": [
+        "hoodie",
+        "jacket",
+        "tee",
+        "suit",
+        "vest"
+       ],
+       "headphones": [
+        "none",
+        "on",
+        "neon"
+       ],
+       "hair_style": [
+        "short",
+        "long",
+        "bun",
+        "fade",
+        "spikes"
+       ],
+       "backpack": [
+        "none",
+        "pack",
+        "sling"
+       ],
+       "cape": [
+        "none",
+        "short",
+        "long"
+       ],
+       "face_mark": [
+        "none",
+        "blush",
+        "freckles",
+        "scar"
+       ]
+      }
+     },
+     "referral": {
+      "code": "boss",
+      "counts": {
+       "pending": 0,
+       "valid": 1,
+       "rejected": 2
+      },
+      "tiers": [
+       {
+        "goal": 1,
+        "slot": "frame",
+        "reward": "Elçi Çerçevesi",
+        "progress": 1,
+        "done": true
+       },
+       {
+        "goal": 5,
+        "slot": "plate",
+        "reward": "Elçi Plakası",
+        "progress": 1,
+        "done": false
+       },
+       {
+        "goal": 10,
+        "slot": "effect",
+        "reward": "Elçi Aurası",
+        "progress": 1,
+        "done": false
+       }
+      ],
+      "people": [
+       {
+        "username": "ayse",
+        "name": "Ayse",
+        "at": "2026-02-01",
+        "status": "valid"
+       },
+       {
+        "username": "mehmet",
+        "name": "Mehmet",
+        "at": "2026-02-02",
+        "status": "rejected"
+       },
+       {
+        "username": "yok",
+        "name": "yok",
+        "at": "2026-02-03",
+        "status": "rejected"
+       }
+      ]
+     },
+     "email": {
+      "masked": "b••••@e••••••.com",
+      "set": true,
+      "verified": true
+     },
+     "security": {
+      "totp_enabled": false,
+      "sessions": [
+       {
+        "id": "f1",
+        "created_at": "2026-03-01T00:00:00+00:00",
+        "agent": "x",
+        "ip": "1.1.1.1",
+        "current": true
+       }
+      ],
+      "username_next_change": ""
+     },
+     "privacy": {
+      "visibility": "public",
+      "friend_requests": true,
+      "direct_messages": true,
+      "calls": "nobody",
+      "show_activity": false
+     },
+     "connections": [
+      {
+       "provider": "github",
+       "name": "GitHub",
+       "handle": "bcd",
+       "url": "https://github.com/bcd",
+       "verified": true,
+       "at": "2026-01-01"
+      }
+     ],
+     "show_connections": true,
+     "providers": [
+      {
+       "id": "steam",
+       "name": "Steam"
+      },
+      {
+       "id": "github",
+       "name": "GitHub"
+      },
+      {
+       "id": "epic",
+       "name": "Epic Games"
+      },
+      {
+       "id": "riot",
+       "name": "Riot Games"
+      },
+      {
+       "id": "twitch",
+       "name": "Twitch"
+      },
+      {
+       "id": "kick",
+       "name": "Kick"
+      },
+      {
+       "id": "spotify",
+       "name": "Spotify"
+      }
+     ]
+    }
+   },
+   "/api/account/prefs": {
+    "status": 200,
+    "body": {
+     "theme": "synthwave-80",
+     "custom_css": "a{}",
+     "app": {
+      "zoom": 200,
+      "wallpaper": true,
+      "spoilers": "always"
+     }
+    }
+   }
+  },
+  "founder_dead_sid": {
+   "headers": {
+    "Cookie": "bcd_session=eyJ1IjoiYm9zcyIsInIiOiJmb3VuZGVyIiwiZXhwIjo0MTAyNDQ0ODAwLCJzIjoienp6In0.0fe74860bb0c85166b2827b7e0d0aec3882320983e67d3419c17f919c0965ef0"
+   },
+   "/api/account": {
+    "status": 401,
+    "body": {
+     "detail": "Oturum yok."
+    }
+   },
+   "/api/account/prefs": {
+    "status": 401,
+    "body": {
+     "detail": "Oturum yok."
+    }
+   }
+  },
+  "employee_cookie": {
+   "headers": {
+    "Cookie": "bcd_session=eyJ1IjoiYWxpIiwiciI6ImVtcGxveWVlIiwiZXhwIjo0MTAyNDQ0ODAwLCJzIjoiYTEifQ.086e814c7b1082396dea61a810685daa03c835ca7d701c644f4ff19f0ca91363"
+   },
+   "/api/account": {
+    "status": 200,
+    "body": {
+     "username": "ali",
+     "role": "employee",
+     "managed_by_env": false,
+     "cosmetics": {
+      "equipped": {
+       "frame": "none",
+       "plate": "none",
+       "effect": "elci"
+      },
+      "catalog": {
+       "frame": [
+        {
+         "id": "none",
+         "name": "Yok",
+         "unlocked": true
+        },
+        {
+         "id": "gece-taci",
+         "name": "Gece Tacı",
+         "unlocked": true
+        },
+        {
+         "id": "sakura",
+         "name": "Sakura",
+         "unlocked": true
+        },
+        {
+         "id": "neon-altin",
+         "name": "Neon Altın",
+         "unlocked": true
+        },
+        {
+         "id": "aurora",
+         "name": "Kuzey Işıkları",
+         "unlocked": true
+        },
+        {
+         "id": "obsidyen",
+         "name": "Obsidyen",
+         "unlocked": true
+        },
+        {
+         "id": "ember",
+         "name": "Köz Alevi",
+         "unlocked": true
+        },
+        {
+         "id": "elci",
+         "name": "Elçi Çerçevesi",
+         "referrals": 1,
+         "unlocked": false
+        }
+       ],
+       "plate": [
+        {
+         "id": "none",
+         "name": "Yok",
+         "unlocked": true
+        },
+        {
+         "id": "gece-taci",
+         "name": "Gece Tacı",
+         "unlocked": true
+        },
+        {
+         "id": "sakura",
+         "name": "Sakura",
+         "unlocked": true
+        },
+        {
+         "id": "neon-altin",
+         "name": "Neon Altın",
+         "unlocked": true
+        },
+        {
+         "id": "aurora",
+         "name": "Kuzey Işıkları",
+         "unlocked": true
+        },
+        {
+         "id": "obsidyen",
+         "name": "Obsidyen",
+         "unlocked": true
+        },
+        {
+         "id": "ember",
+         "name": "Köz Alevi",
+         "unlocked": true
+        },
+        {
+         "id": "elci",
+         "name": "Elçi Plakası",
+         "referrals": 5,
+         "unlocked": false
+        }
+       ],
+       "effect": [
+        {
+         "id": "none",
+         "name": "Yok",
+         "unlocked": true
+        },
+        {
+         "id": "gece-taci",
+         "name": "Yıldız Tozu",
+         "unlocked": true
+        },
+        {
+         "id": "sakura",
+         "name": "Sakura Yaprakları",
+         "unlocked": true
+        },
+        {
+         "id": "neon-altin",
+         "name": "Neon Parıltı",
+         "unlocked": true
+        },
+        {
+         "id": "aurora",
+         "name": "Aurora Dalgası",
+         "unlocked": true
+        },
+        {
+         "id": "obsidyen",
+         "name": "Karanlık Kıvılcım",
+         "unlocked": true
+        },
+        {
+         "id": "ember",
+         "name": "Köz Yağmuru",
+         "unlocked": true
+        },
+        {
+         "id": "elci",
+         "name": "Elçi Aurası",
+         "referrals": 10,
+         "unlocked": false
+        }
+       ]
+      }
+     },
+     "appearance": {
+      "face": "#abcdef",
+      "hair": "#1f1610",
+      "top": "#2563eb",
+      "bottom": "#262a36",
+      "shoes": "#17120e",
+      "hat": "crown",
+      "glasses": "none",
+      "outfit": "hoodie",
+      "headphones": "none",
+      "hair_style": "short",
+      "backpack": "none",
+      "cape": "none",
+      "face_mark": "none"
+     },
+     "appearance_options": {
+      "models": {
+       "hat": [
+        "none",
+        "cap",
+        "beanie",
+        "crown",
+        "halo",
+        "horns"
+       ],
+       "glasses": [
+        "none",
+        "round",
+        "shades",
+        "visor"
+       ],
+       "outfit": [
+        "hoodie",
+        "jacket",
+        "tee",
+        "suit",
+        "vest"
+       ],
+       "headphones": [
+        "none",
+        "on",
+        "neon"
+       ],
+       "hair_style": [
+        "short",
+        "long",
+        "bun",
+        "fade",
+        "spikes"
+       ],
+       "backpack": [
+        "none",
+        "pack",
+        "sling"
+       ],
+       "cape": [
+        "none",
+        "short",
+        "long"
+       ],
+       "face_mark": [
+        "none",
+        "blush",
+        "freckles",
+        "scar"
+       ]
+      }
+     },
+     "referral": {
+      "code": "ali",
+      "counts": {
+       "pending": 0,
+       "valid": 0,
+       "rejected": 0
+      },
+      "tiers": [
+       {
+        "goal": 1,
+        "slot": "frame",
+        "reward": "Elçi Çerçevesi",
+        "progress": 0,
+        "done": false
+       },
+       {
+        "goal": 5,
+        "slot": "plate",
+        "reward": "Elçi Plakası",
+        "progress": 0,
+        "done": false
+       },
+       {
+        "goal": 10,
+        "slot": "effect",
+        "reward": "Elçi Aurası",
+        "progress": 0,
+        "done": false
+       }
+      ],
+      "people": []
+     },
+     "email": {
+      "masked": "a•••••••@m•••••••••••.org",
+      "set": true,
+      "verified": false
+     },
+     "security": {
+      "totp_enabled": false,
+      "sessions": [
+       {
+        "id": "a2",
+        "current": false
+       },
+       {
+        "id": "a1",
+        "created_at": "2026-03-01T00:00:00+00:00",
+        "agent": "UA",
+        "ip": "2.2.2.2",
+        "current": true
+       }
+      ],
+      "username_next_change": "2099-01-31T00:00:00+00:00"
+     },
+     "privacy": {
+      "visibility": "communities",
+      "friend_requests": true,
+      "direct_messages": true,
+      "calls": "friends",
+      "show_activity": true
+     },
+     "connections": [
+      {
+       "provider": "steam",
+       "name": "Steam",
+       "handle": "al",
+       "url": "https://steamcommunity.com/id/al",
+       "verified": false,
+       "at": "x"
+      }
+     ],
+     "show_connections": false,
+     "providers": [
+      {
+       "id": "steam",
+       "name": "Steam"
+      },
+      {
+       "id": "github",
+       "name": "GitHub"
+      },
+      {
+       "id": "epic",
+       "name": "Epic Games"
+      },
+      {
+       "id": "riot",
+       "name": "Riot Games"
+      },
+      {
+       "id": "twitch",
+       "name": "Twitch"
+      },
+      {
+       "id": "kick",
+       "name": "Kick"
+      },
+      {
+       "id": "spotify",
+       "name": "Spotify"
+      }
+     ]
+    }
+   },
+   "/api/account/prefs": {
+    "status": 200,
+    "body": {
+     "theme": "koyu-gece",
+     "custom_css": "",
+     "app": {}
+    }
+   }
+  },
+  "employee_revoked": {
+   "headers": {
+    "Cookie": "bcd_session=eyJ1IjoiYWxpIiwiciI6ImVtcGxveWVlIiwiZXhwIjo0MTAyNDQ0ODAwLCJzIjoiZ29uZSJ9.648b093d05ec9e6c067edbdf39c4745a3236b49a070ab1588d57de6123a4b972"
+   },
+   "/api/account": {
+    "status": 401,
+    "body": {
+     "detail": "Oturum yok."
+    }
+   },
+   "/api/account/prefs": {
+    "status": 401,
+    "body": {
+     "detail": "Oturum yok."
+    }
+   }
+  },
+  "disabled_cookie": {
+   "headers": {
+    "Cookie": "bcd_session=eyJ1IjoibWVobWV0IiwiciI6ImVtcGxveWVlIiwiZXhwIjo0MTAyNDQ0ODAwfQ.52746c574dabd93581271ae96a48d2bacefafacda458fb9dca26f1ba930b919d"
+   },
+   "/api/account": {
+    "status": 401,
+    "body": {
+     "detail": "Oturum yok."
+    }
+   },
+   "/api/account/prefs": {
+    "status": 401,
+    "body": {
+     "detail": "Oturum yok."
+    }
+   }
+  },
+  "bad_signature": {
+   "headers": {
+    "Cookie": "bcd_session=abc.def"
+   },
+   "/api/account": {
+    "status": 401,
+    "body": {
+     "detail": "Oturum yok."
+    }
+   },
+   "/api/account/prefs": {
+    "status": 401,
+    "body": {
+     "detail": "Oturum yok."
+    }
+   }
+  },
+  "basic_employee": {
+   "headers": {
+    "Authorization": "Basic QXlzZTpwdy1heXNl"
+   },
+   "/api/account": {
+    "status": 200,
+    "body": {
+     "username": "ayse",
+     "role": "employee",
+     "managed_by_env": false,
+     "cosmetics": {
+      "equipped": {
+       "frame": "none",
+       "plate": "none",
+       "effect": "none"
+      },
+      "catalog": {
+       "frame": [
+        {
+         "id": "none",
+         "name": "Yok",
+         "unlocked": true
+        },
+        {
+         "id": "gece-taci",
+         "name": "Gece Tacı",
+         "unlocked": true
+        },
+        {
+         "id": "sakura",
+         "name": "Sakura",
+         "unlocked": true
+        },
+        {
+         "id": "neon-altin",
+         "name": "Neon Altın",
+         "unlocked": true
+        },
+        {
+         "id": "aurora",
+         "name": "Kuzey Işıkları",
+         "unlocked": true
+        },
+        {
+         "id": "obsidyen",
+         "name": "Obsidyen",
+         "unlocked": true
+        },
+        {
+         "id": "ember",
+         "name": "Köz Alevi",
+         "unlocked": true
+        },
+        {
+         "id": "elci",
+         "name": "Elçi Çerçevesi",
+         "referrals": 1,
+         "unlocked": false
+        }
+       ],
+       "plate": [
+        {
+         "id": "none",
+         "name": "Yok",
+         "unlocked": true
+        },
+        {
+         "id": "gece-taci",
+         "name": "Gece Tacı",
+         "unlocked": true
+        },
+        {
+         "id": "sakura",
+         "name": "Sakura",
+         "unlocked": true
+        },
+        {
+         "id": "neon-altin",
+         "name": "Neon Altın",
+         "unlocked": true
+        },
+        {
+         "id": "aurora",
+         "name": "Kuzey Işıkları",
+         "unlocked": true
+        },
+        {
+         "id": "obsidyen",
+         "name": "Obsidyen",
+         "unlocked": true
+        },
+        {
+         "id": "ember",
+         "name": "Köz Alevi",
+         "unlocked": true
+        },
+        {
+         "id": "elci",
+         "name": "Elçi Plakası",
+         "referrals": 5,
+         "unlocked": false
+        }
+       ],
+       "effect": [
+        {
+         "id": "none",
+         "name": "Yok",
+         "unlocked": true
+        },
+        {
+         "id": "gece-taci",
+         "name": "Yıldız Tozu",
+         "unlocked": true
+        },
+        {
+         "id": "sakura",
+         "name": "Sakura Yaprakları",
+         "unlocked": true
+        },
+        {
+         "id": "neon-altin",
+         "name": "Neon Parıltı",
+         "unlocked": true
+        },
+        {
+         "id": "aurora",
+         "name": "Aurora Dalgası",
+         "unlocked": true
+        },
+        {
+         "id": "obsidyen",
+         "name": "Karanlık Kıvılcım",
+         "unlocked": true
+        },
+        {
+         "id": "ember",
+         "name": "Köz Yağmuru",
+         "unlocked": true
+        },
+        {
+         "id": "elci",
+         "name": "Elçi Aurası",
+         "referrals": 10,
+         "unlocked": false
+        }
+       ]
+      }
+     },
+     "appearance": {
+      "face": "#f0c2a0",
+      "hair": "#1f1610",
+      "top": "#2563eb",
+      "bottom": "#262a36",
+      "shoes": "#17120e",
+      "hat": "none",
+      "glasses": "none",
+      "outfit": "hoodie",
+      "headphones": "none",
+      "hair_style": "short",
+      "backpack": "none",
+      "cape": "none",
+      "face_mark": "none"
+     },
+     "appearance_options": {
+      "models": {
+       "hat": [
+        "none",
+        "cap",
+        "beanie",
+        "crown",
+        "halo",
+        "horns"
+       ],
+       "glasses": [
+        "none",
+        "round",
+        "shades",
+        "visor"
+       ],
+       "outfit": [
+        "hoodie",
+        "jacket",
+        "tee",
+        "suit",
+        "vest"
+       ],
+       "headphones": [
+        "none",
+        "on",
+        "neon"
+       ],
+       "hair_style": [
+        "short",
+        "long",
+        "bun",
+        "fade",
+        "spikes"
+       ],
+       "backpack": [
+        "none",
+        "pack",
+        "sling"
+       ],
+       "cape": [
+        "none",
+        "short",
+        "long"
+       ],
+       "face_mark": [
+        "none",
+        "blush",
+        "freckles",
+        "scar"
+       ]
+      }
+     },
+     "referral": {
+      "code": "ayse",
+      "counts": {
+       "pending": 0,
+       "valid": 0,
+       "rejected": 0
+      },
+      "tiers": [
+       {
+        "goal": 1,
+        "slot": "frame",
+        "reward": "Elçi Çerçevesi",
+        "progress": 0,
+        "done": false
+       },
+       {
+        "goal": 5,
+        "slot": "plate",
+        "reward": "Elçi Plakası",
+        "progress": 0,
+        "done": false
+       },
+       {
+        "goal": 10,
+        "slot": "effect",
+        "reward": "Elçi Aurası",
+        "progress": 0,
+        "done": false
+       }
+      ],
+      "people": []
+     },
+     "email": {
+      "masked": "",
+      "set": false,
+      "verified": false
+     },
+     "security": {
+      "totp_enabled": false,
+      "sessions": [],
+      "username_next_change": ""
+     },
+     "privacy": {
+      "visibility": "communities",
+      "friend_requests": true,
+      "direct_messages": true,
+      "calls": "friends",
+      "show_activity": true
+     },
+     "connections": [],
+     "show_connections": true,
+     "providers": [
+      {
+       "id": "steam",
+       "name": "Steam"
+      },
+      {
+       "id": "github",
+       "name": "GitHub"
+      },
+      {
+       "id": "epic",
+       "name": "Epic Games"
+      },
+      {
+       "id": "riot",
+       "name": "Riot Games"
+      },
+      {
+       "id": "twitch",
+       "name": "Twitch"
+      },
+      {
+       "id": "kick",
+       "name": "Kick"
+      },
+      {
+       "id": "spotify",
+       "name": "Spotify"
+      }
+     ]
+    }
+   },
+   "/api/account/prefs": {
+    "status": 200,
+    "body": {
+     "theme": "koyu-gece",
+     "custom_css": "",
+     "app": {}
+    }
+   }
+  },
+  "basic_bad": {
+   "headers": {
+    "Authorization": "Basic YXlzZTpub3Bl"
+   },
+   "/api/account": {
+    "status": 401,
+    "body": {
+     "detail": "Oturum yok."
+    }
+   },
+   "/api/account/prefs": {
+    "status": 401,
+    "body": {
+     "detail": "Oturum yok."
+    }
+   }
+  },
+  "basic_founder": {
+   "headers": {
+    "Authorization": "Basic Ym9zczpmb3VuZGVyLXBhc3MtMQ=="
+   },
+   "/api/account": {
+    "status": 200,
+    "body": {
+     "username": "boss",
+     "role": "founder",
+     "managed_by_env": true,
+     "cosmetics": {
+      "equipped": {
+       "frame": "sakura",
+       "plate": "none",
+       "effect": "none"
+      },
+      "catalog": {
+       "frame": [
+        {
+         "id": "none",
+         "name": "Yok",
+         "unlocked": true
+        },
+        {
+         "id": "gece-taci",
+         "name": "Gece Tacı",
+         "unlocked": true
+        },
+        {
+         "id": "sakura",
+         "name": "Sakura",
+         "unlocked": true
+        },
+        {
+         "id": "neon-altin",
+         "name": "Neon Altın",
+         "unlocked": true
+        },
+        {
+         "id": "aurora",
+         "name": "Kuzey Işıkları",
+         "unlocked": true
+        },
+        {
+         "id": "obsidyen",
+         "name": "Obsidyen",
+         "unlocked": true
+        },
+        {
+         "id": "ember",
+         "name": "Köz Alevi",
+         "unlocked": true
+        },
+        {
+         "id": "elci",
+         "name": "Elçi Çerçevesi",
+         "referrals": 1,
+         "unlocked": true
+        }
+       ],
+       "plate": [
+        {
+         "id": "none",
+         "name": "Yok",
+         "unlocked": true
+        },
+        {
+         "id": "gece-taci",
+         "name": "Gece Tacı",
+         "unlocked": true
+        },
+        {
+         "id": "sakura",
+         "name": "Sakura",
+         "unlocked": true
+        },
+        {
+         "id": "neon-altin",
+         "name": "Neon Altın",
+         "unlocked": true
+        },
+        {
+         "id": "aurora",
+         "name": "Kuzey Işıkları",
+         "unlocked": true
+        },
+        {
+         "id": "obsidyen",
+         "name": "Obsidyen",
+         "unlocked": true
+        },
+        {
+         "id": "ember",
+         "name": "Köz Alevi",
+         "unlocked": true
+        },
+        {
+         "id": "elci",
+         "name": "Elçi Plakası",
+         "referrals": 5,
+         "unlocked": false
+        }
+       ],
+       "effect": [
+        {
+         "id": "none",
+         "name": "Yok",
+         "unlocked": true
+        },
+        {
+         "id": "gece-taci",
+         "name": "Yıldız Tozu",
+         "unlocked": true
+        },
+        {
+         "id": "sakura",
+         "name": "Sakura Yaprakları",
+         "unlocked": true
+        },
+        {
+         "id": "neon-altin",
+         "name": "Neon Parıltı",
+         "unlocked": true
+        },
+        {
+         "id": "aurora",
+         "name": "Aurora Dalgası",
+         "unlocked": true
+        },
+        {
+         "id": "obsidyen",
+         "name": "Karanlık Kıvılcım",
+         "unlocked": true
+        },
+        {
+         "id": "ember",
+         "name": "Köz Yağmuru",
+         "unlocked": true
+        },
+        {
+         "id": "elci",
+         "name": "Elçi Aurası",
+         "referrals": 10,
+         "unlocked": false
+        }
+       ]
+      }
+     },
+     "appearance": {
+      "face": "#f0c2a0",
+      "hair": "#1f1610",
+      "top": "#2563eb",
+      "bottom": "#262a36",
+      "shoes": "#17120e",
+      "hat": "none",
+      "glasses": "none",
+      "outfit": "hoodie",
+      "headphones": "none",
+      "hair_style": "short",
+      "backpack": "none",
+      "cape": "none",
+      "face_mark": "none"
+     },
+     "appearance_options": {
+      "models": {
+       "hat": [
+        "none",
+        "cap",
+        "beanie",
+        "crown",
+        "halo",
+        "horns"
+       ],
+       "glasses": [
+        "none",
+        "round",
+        "shades",
+        "visor"
+       ],
+       "outfit": [
+        "hoodie",
+        "jacket",
+        "tee",
+        "suit",
+        "vest"
+       ],
+       "headphones": [
+        "none",
+        "on",
+        "neon"
+       ],
+       "hair_style": [
+        "short",
+        "long",
+        "bun",
+        "fade",
+        "spikes"
+       ],
+       "backpack": [
+        "none",
+        "pack",
+        "sling"
+       ],
+       "cape": [
+        "none",
+        "short",
+        "long"
+       ],
+       "face_mark": [
+        "none",
+        "blush",
+        "freckles",
+        "scar"
+       ]
+      }
+     },
+     "referral": {
+      "code": "boss",
+      "counts": {
+       "pending": 0,
+       "valid": 1,
+       "rejected": 2
+      },
+      "tiers": [
+       {
+        "goal": 1,
+        "slot": "frame",
+        "reward": "Elçi Çerçevesi",
+        "progress": 1,
+        "done": true
+       },
+       {
+        "goal": 5,
+        "slot": "plate",
+        "reward": "Elçi Plakası",
+        "progress": 1,
+        "done": false
+       },
+       {
+        "goal": 10,
+        "slot": "effect",
+        "reward": "Elçi Aurası",
+        "progress": 1,
+        "done": false
+       }
+      ],
+      "people": [
+       {
+        "username": "ayse",
+        "name": "Ayse",
+        "at": "2026-02-01",
+        "status": "valid"
+       },
+       {
+        "username": "mehmet",
+        "name": "Mehmet",
+        "at": "2026-02-02",
+        "status": "rejected"
+       },
+       {
+        "username": "yok",
+        "name": "yok",
+        "at": "2026-02-03",
+        "status": "rejected"
+       }
+      ]
+     },
+     "email": {
+      "masked": "b••••@e••••••.com",
+      "set": true,
+      "verified": true
+     },
+     "security": {
+      "totp_enabled": false,
+      "sessions": [
+       {
+        "id": "f1",
+        "created_at": "2026-03-01T00:00:00+00:00",
+        "agent": "x",
+        "ip": "1.1.1.1",
+        "current": false
+       }
+      ],
+      "username_next_change": ""
+     },
+     "privacy": {
+      "visibility": "public",
+      "friend_requests": true,
+      "direct_messages": true,
+      "calls": "nobody",
+      "show_activity": false
+     },
+     "connections": [
+      {
+       "provider": "github",
+       "name": "GitHub",
+       "handle": "bcd",
+       "url": "https://github.com/bcd",
+       "verified": true,
+       "at": "2026-01-01"
+      }
+     ],
+     "show_connections": true,
+     "providers": [
+      {
+       "id": "steam",
+       "name": "Steam"
+      },
+      {
+       "id": "github",
+       "name": "GitHub"
+      },
+      {
+       "id": "epic",
+       "name": "Epic Games"
+      },
+      {
+       "id": "riot",
+       "name": "Riot Games"
+      },
+      {
+       "id": "twitch",
+       "name": "Twitch"
+      },
+      {
+       "id": "kick",
+       "name": "Kick"
+      },
+      {
+       "id": "spotify",
+       "name": "Spotify"
+      }
+     ]
+    }
+   },
+   "/api/account/prefs": {
+    "status": 200,
+    "body": {
+     "theme": "synthwave-80",
+     "custom_css": "a{}",
+     "app": {
+      "zoom": 200,
+      "wallpaper": true,
+      "spoilers": "always"
+     }
+    }
+   }
+  },
+  "basic_totp": {
+   "headers": {
+    "Authorization": "Basic b3RwOnB3LW90cA=="
+   },
+   "/api/account": {
+    "status": 401,
+    "body": {
+     "detail": "Oturum yok."
+    }
+   },
+   "/api/account/prefs": {
+    "status": 401,
+    "body": {
+     "detail": "Oturum yok."
+    }
+   }
+  },
+  "anonymous": {
+   "headers": {},
+   "/api/account": {
+    "status": 401,
+    "body": {
+     "detail": "Oturum yok."
+    }
+   },
+   "/api/account/prefs": {
+    "status": 401,
+    "body": {
+     "detail": "Oturum yok."
+    }
+   }
+  }
+ }
+}

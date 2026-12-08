@@ -1,19 +1,21 @@
-use bcd_server::{app, config::Config, store::Store, AppState};
+use bcd_server::{app, config::Config, store::Store, users::{Backend, Users}, AppState};
 use std::sync::Arc;
 
 #[tokio::main]
 async fn main() {
-    let _ = dotenvy::from_path("../.env");
+    let _ = dotenvy::from_path(std::env::var("APP_ROOT").unwrap_or_else(|_| "..".into()) + "/.env");
     tracing_subscriber::fmt::init();
     let cfg = Config::from_env();
-    let store = if cfg.database_url.is_empty() {
-        Store::file(cfg.root.join("data"))
+    let (store, users) = if cfg.database_url.is_empty() {
+        (Store::file(cfg.root.join("data")), Users::new(Backend::File(cfg.root.join("data").join("kullanicilar.json"))))
     } else {
-        Store::pg(&cfg.database_url).await.expect("PostgreSQL bağlantısı kurulamadı")
+        let s = Store::pg(&cfg.database_url).await.expect("PostgreSQL bağlantısı kurulamadı");
+        let pool = match &s { Store::Pg { pool, .. } => pool.clone(), _ => unreachable!() };
+        (s, Users::new(Backend::Pg(pool)))
     };
     let http = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build().unwrap();
     let bind = cfg.bind.clone();
-    let state = AppState { cfg: Arc::new(cfg), store: Arc::new(store), http };
+    let state = AppState { cfg: Arc::new(cfg), store: Arc::new(store), users: Arc::new(users), http };
     let listener = tokio::net::TcpListener::bind(&bind).await.expect("bind");
     tracing::info!("dinleniyor: {bind}");
     axum::serve(listener, app(state)).await.unwrap();

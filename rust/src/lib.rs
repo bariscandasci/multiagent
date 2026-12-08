@@ -3,6 +3,7 @@ pub mod config;
 pub mod proxy;
 pub mod routes;
 pub mod store;
+pub mod users;
 
 use axum::{routing::get, Json, Router};
 use std::sync::Arc;
@@ -11,6 +12,7 @@ use std::sync::Arc;
 pub struct AppState {
     pub cfg: Arc<config::Config>,
     pub store: Arc<store::Store>,
+    pub users: Arc<users::Users>,
     pub http: reqwest::Client,
 }
 
@@ -18,6 +20,7 @@ pub struct AppState {
 pub fn app(state: AppState) -> Router {
     Router::new()
         .route("/rust/health", get(|| async { Json(serde_json::json!({"status": "ok", "backend": "rust"})) }))
+        .merge(routes::account::router())
         .merge(routes::support::router())
         .fallback(proxy::forward)
         .with_state(state)
