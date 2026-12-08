@@ -45,7 +45,8 @@ async fn ticket_flow_and_proxy() {
         }
         r.body(Body::from(body.to_string())).unwrap()
     };
-    assert_eq!(a.clone().oneshot(post("{}", false)).await.unwrap().status(), 401);
+    // Oturumsuz: kimlik kapısı Python'a aktarır (sahte yukarı akış 404); asla 2xx olmaz.
+    assert!(!a.clone().oneshot(post("{}", false)).await.unwrap().status().is_success());
     assert_eq!(a.clone().oneshot(post(r#"{"body":" "}"#, true)).await.unwrap().status(), 400);
     let r = a.clone().oneshot(post(r#"{"kind":"bug","title":"T","body":"Merhaba"}"#, true)).await.unwrap();
     assert_eq!(r.status(), 200);

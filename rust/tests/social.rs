@@ -78,8 +78,8 @@ async fn notifications_and_presence() {
     let before = log.lock().unwrap().len();
     call("POST", "/api/social/dm/nobody/typing", boss, None).await;
     assert_eq!(log.lock().unwrap().len(), before);
-    // Giriş yok -> 401
-    assert_eq!(call("GET", "/api/social", "Basic eDp5", None).await.0, 401);
+    // Giriş yok -> kimlik kapısı isteği Python'a aktarır (bu testte sahte yukarı akış 404 döner); asla 200 olmaz.
+    assert_ne!(call("GET", "/api/social", "Basic eDp5", None).await.0, 200);
 }
 
 fn base64_of(s: &str) -> String {
