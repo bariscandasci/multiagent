@@ -110,6 +110,7 @@ PUBLIC_PATHS = {
     "/internal/hub/presence",
     "/internal/hub/broadcast",
     "/internal/hub/community",
+    "/internal/hub/channel",
     "/internal/hub/drop",
     "/internal/hub/after-join",
     "/internal/hub/boost-say",

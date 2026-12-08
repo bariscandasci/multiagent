@@ -529,6 +529,80 @@ try:
         check(f"parity {nm}", st == st2 and b == b2 and st >= 400, (st, b, st2, b2))
     st, b, _ = call("DELETE", f"{R}/categories/{kid}", cookie=ca)
     check("rust delete category", st == 200 and b == {"deleted": True}, (st, b))
+    # ---- topluluk kanalları (ekle / düzenle / geçici oda / sil) ----
+    from websockets.sync.client import connect as ws_connect
+    def _drain(w, want, n=8, t=1.5):
+        out = []
+        try:
+            for _ in range(n):
+                m = json.loads(w.recv(timeout=t)); out.append(m)
+                if want(m): break
+        except Exception:
+            pass
+        return out
+    rid = R.rsplit("/", 1)[1]
+    st, b, _ = call("POST", f"{R}/channels", {"name": "Genel Sohbet", "kind": "text"}, cookie=ca)
+    check("rust add channel", st == 200 and b["key"] == f"{rid}:genel-sohbet" and b["label"] == "Genel Sohbet" and b["kind"] == "text" and b["max_users"] == 0 and b["bitrate"] == 64 and b["chat_enabled"] is True, (st, b))
+    st, b, _ = call("POST", f"{R}/channels", {"name": "Toplanti", "kind": "voice", "max_users": 5, "bitrate": 128, "is_locked": True, "allowed_roles": ["admin"]}, cookie=ca)
+    check("rust add voice channel", st == 200 and b["kind"] == "voice" and b["is_locked"] and b["max_users"] == 5 and b["bitrate"] == 128 and b["allowed_roles"] == ["admin"], (st, b))
+    st, b, _ = call("POST", f"{R}/channels", {"name": "Oda Olusturucu", "kind": "generator", "max_users": 3}, cookie=ca)
+    check("rust add generator", st == 200 and b["is_temp_generator"] is True and b["kind"] == "voice", (st, b))
+    gen = b["name"]
+    inv = call("GET", R, cookie=ca)[1]["invite_code"]
+    st, b, _ = call("POST", "/api/communities/join", {"invite_code": inv}, cookie=cv)
+    check("veli joins as plain member", st == 200, (st, b))
+    time.sleep(0.6)
+    st2, b2, _ = call("GET", R, cookie=ca, port=18000)
+    names = {c["name"]: c for c in b2.get("channels", [])}
+    check("python sees rust channels", {"genel-sohbet", "toplanti", gen} <= set(names) and (pg or names["toplanti"]["max_users"] == 5), list(names))
+    for nm, m, path, bd, c_ in (("ch dup", "POST", f"{R}/channels", {"name": "Genel Sohbet"}, ca), ("ch bad kind", "POST", f"{R}/channels", {"name": "abcd", "kind": "robot"}, ca),
+                                ("ch short", "POST", f"{R}/channels", {"name": "a"}, ca), ("ch symbols", "POST", f"{R}/channels", {"name": "!!!"}, ca),
+                                ("ch no perm", "POST", f"{R}/channels", {"name": "yetkisiz"}, cv), ("ch bad category", "POST", f"{R}/channels", {"name": "kategorili", "category_id": "cat-yok"}, ca),
+                                ("ch limit range", "POST", f"{R}/channels", {"name": "limitli", "max_users": 100}, ca), ("ch bad bool", "POST", f"{R}/channels", {"name": "boolx", "is_locked": "x"}, ca),
+                                ("ch missing name", "POST", f"{R}/channels", {}, ca), ("ch no session", "POST", f"{R}/channels", {"name": "oturumsuz"}, None),
+                                ("ch patch empty", "PATCH", f"/api/channels/{rid}:genel-sohbet", {}, ca), ("ch patch bad rate", "PATCH", f"/api/channels/{rid}:toplanti", {"bitrate": 5}, ca),
+                                ("ch patch bad role", "PATCH", f"/api/channels/{rid}:toplanti", {"allowed_roles": ["yok-rol"]}, ca), ("ch patch no perm", "PATCH", f"/api/channels/{rid}:toplanti", {"label": "Hack"}, cv),
+                                ("ch patch missing", "PATCH", f"/api/channels/{rid}:yok-kanal", {"label": "Yeni"}, ca), ("ch patch short label", "PATCH", f"/api/channels/{rid}:toplanti", {"label": "a"}, ca),
+                                ("ch patch range", "PATCH", f"/api/channels/{rid}:toplanti", {"user_limit": -1}, ca), ("ch patch bad cat", "PATCH", f"/api/channels/{rid}:toplanti", {"category_id": "cat-yok"}, ca),
+                                ("ch spawn plain", "POST", f"/api/channels/{rid}:genel-sohbet/spawn-temp", None, cv), ("ch spawn missing", "POST", f"{R}/channels/yok-kanal/spawn-temp", None, cv),
+                                ("ch spawn outsider", "POST", f"{R}/channels/{gen}/spawn-temp", None, None), ("ch delete missing", "DELETE", f"{R}/channels/yok-kanal", None, ca),
+                                ("ch delete no perm", "DELETE", f"{R}/channels/toplanti", None, cv)):
+        st, b, _ = call(m, path, bd, cookie=c_)
+        st2, b2, _ = call(m, path, bd, cookie=c_, port=18000)
+        # oturumsuz istek: Python ara katmanı düz metin 401 döner (Rust yönlendirme katmanı henüz yok)
+        check(f"parity {nm}", st == st2 and (b == b2 or c_ is None) and st >= 400, (st, b, st2, b2))
+    # düzenleme + hub olayı (kanal yeniden adlandırma istemciye yayınlanır)
+    with ws_connect("ws://127.0.0.1:18080/ws/office", additional_headers={"Cookie": cv}, open_timeout=5) as wv:
+        wv.send(json.dumps({"type": "hello", "name": "Veli B"})); wv.recv(timeout=5)
+        st, b, _ = call("PATCH", f"/api/channels/{rid}:genel-sohbet", {"label": "# Yeni Ad", "max_users": 9, "category_id": ""}, cookie=ca)
+        check("rust patch channel", st == 200 and b["label"] == "Yeni Ad" and b["max_users"] == 9 and b["key"] == f"{rid}:genel-sohbet", (st, b))
+        evs = _drain(wv, lambda m: m.get("type") == "channel_updated", 8)
+        kinds = [m.get("type") for m in evs]
+        check("hub broadcast channel_renamed + channel_updated", "channel_renamed" in kinds and "channel_updated" in kinds, kinds)
+    st, b, _ = call("PATCH", f"/api/channels/{rid}:toplanti", {"is_locked": False, "allowed_roles": [], "bitrate": 256}, cookie=ca)
+    check("rust patch access", st == 200 and b["is_locked"] is False and b["allowed_roles"] == [] and b["bitrate"] == 256, (st, b))
+    if not pg:  # Postgres'te Python kanal erişim alanlarını (oluşturucu bayrağı) kalıcı tutmaz
+        # geçici oda: oluşturucudan, üye (veli) için
+        st, b, _ = call("POST", f"{R}/channels/{gen}/spawn-temp", None, cookie=cv)
+        check("rust spawn temp", st == 200 and b["is_temporary"] is True and b["owner_id"] == "veli" and b["max_users"] == 3 and b["kind"] == "voice", (st, b))
+        tkey = b["key"]
+        st, b, _ = call("POST", f"/api/channels/{rid}:{gen}/spawn-temp", None, cookie=cv)
+        check("spawn temp is idempotent", st == 200 and b["key"] == tkey, (st, b))
+        st, b, _ = call("PATCH", f"/api/channels/{tkey}", {"label": "Veli Odasi"}, cookie=cv)
+        check("temp owner may patch own room", st == 200 and b["label"] == "Veli Odasi", (st, b))
+        st, b, _ = call("DELETE", f"/api/channels/{tkey}", cookie=cv)
+        check("temp owner may delete own room", st == 200 and b == {"deleted": True, "key": tkey}, (st, b))
+    st, b, _ = call("DELETE", f"{R}/channels/toplanti", cookie=ca)
+    check("rust delete channel", st == 200 and b == {"deleted": True}, (st, b))
+    st, b, _ = call("DELETE", f"/api/channels/{rid}:{gen}", cookie=ca)
+    check("rust delete channel via key", st == 200 and b == {"deleted": True, "key": f"{rid}:{gen}"}, (st, b))
+    st, b, _ = call("DELETE", f"{R}/channels/genel-sohbet", cookie=ca)
+    st2, b2, _ = call("GET", R, cookie=ca, port=18000)
+    call("DELETE", f"{R}/members/me", cookie=cv)
+    check("python sees removals", st == 200 and "toplanti" not in [c["name"] for c in b2["channels"]], [c["name"] for c in b2["channels"]])
+    st, b, _ = call("POST", f"/api/channels/bcd:x/spawn-temp", None, cookie=ca)
+    st2, b2, _ = call("POST", f"/api/channels/bcd:x/spawn-temp", None, cookie=ca, port=18000)
+    check("default-community channel ops still python", st == st2 and b == b2, (st, b, st2, b2))
     for bd in ({"notify": "mentions", "allow_dm": False}, {"show_activity": False}, {"notify": "bogus"}, {"notify": "x" * 17}, {}):
         st, b, _ = call("PATCH", f"{R}/me/settings", bd, cookie=ca)
         st2, b2, _ = call("PATCH", f"{R}/me/settings", bd, cookie=ca, port=18000)
@@ -712,15 +786,6 @@ try:
             pass
         check("ws broadcast: A receives B's chat", any(m.get("type") == "chat" and m.get("text") == "selam A" for m in got), [m.get("type") for m in got])
     # sesli oda sinyali: yalnız aynı sesli odadakiler arasında iletilir (link modunda Rust hızlı yolu)
-    def _drain(w, want, n=8, t=1.5):
-        out = []
-        try:
-            for _ in range(n):
-                m = json.loads(w.recv(timeout=t)); out.append(m)
-                if want(m): break
-        except Exception:
-            pass
-        return out
     sig0 = call("GET", "/rust/metrics")[1]["signals_fast"]
     with ws_connect("ws://127.0.0.1:18080/ws/office", additional_headers={"Cookie": ca}, open_timeout=5) as wa, \
          ws_connect("ws://127.0.0.1:18080/ws/office", additional_headers={"Cookie": cv}, open_timeout=5) as wb:

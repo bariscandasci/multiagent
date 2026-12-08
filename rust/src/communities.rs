@@ -937,3 +937,190 @@ pub fn detail(cfg: &Config, store: &Value, doc: &Value, account: &Value, office:
     if managing { o.insert("invite_code".into(), json!(s(doc, "invite_code"))); }
     Ok(view)
 }
+
+// ---- Topluluk kanalları (ana topluluk ofis veritabanında kalır; Python'a aktarılır) ----
+
+pub const MAX_CHANNELS: usize = 40;
+pub const PUBLIC_KEYS: [&str; 16] = ["key", "name", "label", "kind", "is_locked", "is_private", "allowed_roles", "max_users", "user_limit", "bitrate", "is_stage", "is_temp_generator", "is_temporary", "owner_id", "chat_enabled", "category_id"];
+
+pub fn channel_key(cid: &str, name: &str) -> String { if cid == DEFAULT_ID { name.to_string() } else { format!("{cid}:{name}") } }
+
+/// `channel_public(row)` + `key`.
+pub fn channel_public(row: &Value, key: &str) -> Value {
+    let view = access_view(row);
+    let mut out = Map::new();
+    for k in PUBLIC_KEYS {
+        if k == "key" { out.insert("key".into(), json!(key)); }
+        else if let Some(v) = view.get(k) { out.insert(k.into(), v.clone()); }
+        else if ["name", "label", "kind"].contains(&k) { out.insert(k.into(), Value::Null); }
+    }
+    Value::Object(out)
+}
+
+pub fn slug(v: &str) -> String {
+    let words = v.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mapped: String = words.chars().map(|c| match c { 'ı' | 'İ' => 'i', 'ş' | 'Ş' => 's', 'ğ' | 'Ğ' => 'g', 'ü' | 'Ü' => 'u', 'ö' | 'Ö' => 'o', 'ç' | 'Ç' => 'c', c => c }).collect();
+    let mut out = String::new();
+    let mut dash = false;
+    for c in fold(&mapped).chars() {
+        if c.is_ascii_lowercase() || c.is_ascii_digit() { if dash && !out.is_empty() { out.push('-'); } dash = false; out.push(c); } else { dash = true; }
+    }
+    out.chars().take(32).collect()
+}
+
+fn channel_re(slug: &str) -> bool {
+    let mut it = slug.chars();
+    matches!(it.next(), Some(c) if c.is_ascii_lowercase() || c.is_ascii_digit()) && slug.len() <= 32 && it.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+}
+
+fn category_id(doc: &Value, wanted: Option<&str>) -> Result<String, CErr> {
+    let w = wanted.unwrap_or("").trim();
+    if w.is_empty() { return Ok(String::new()); }
+    if doc["categories"].as_array().map(|a| a.iter().any(|c| s(c, "id") == w)).unwrap_or(false) { Ok(w.to_string()) } else { Err(CErr(422, "Kategori bulunamadı.".into())) }
+}
+
+fn parse_kind(kind: &str) -> Result<(&'static str, bool, bool, bool), CErr> {
+    // (kind, locked, temp_generator, stage)
+    let f = fold(&kind.split_whitespace().collect::<Vec<_>>().join(" "));
+    Ok(match f.as_str() {
+        "text" | "metin" | "metin kanalı" => ("text", false, false, false),
+        "locked-voice" | "kilitli sesli" | "kilitli sesli oda" => ("voice", true, false, false),
+        "generator" | "temp-generator" | "özel oda oluşturucu" | "ozel oda olusturucu" => ("voice", false, true, false),
+        "stage" | "sahne" | "yayın" | "yayin" => ("voice", false, false, true),
+        "voice" | "sesli" | "sesli kanal" | "sesli oda" => ("voice", false, false, false),
+        _ => return Err(CErr(422, "Kanal türü metin veya sesli olmalı.".into())),
+    })
+}
+
+#[derive(Default, Clone)]
+pub struct NewChannel {
+    pub name: String, pub kind: String, pub category_id: Option<String>, pub max_users: Option<i64>,
+    pub is_locked: Option<bool>, pub allowed_roles: Option<Vec<Value>>, pub bitrate: Option<i64>,
+    pub is_stage: Option<bool>, pub is_temp_generator: Option<bool>, pub chat_enabled: Option<bool>,
+    pub is_temporary: bool, pub owner_id: String,
+}
+
+fn push_channel(doc: &mut Value, a: &NewChannel) -> Result<Value, CErr> {
+    let (stored_kind, k_locked, k_gen, k_stage) = parse_kind(&a.kind)?;
+    let lab = label(&a.name, "Kanal adı", 2, 40)?;
+    let sl = slug(&lab);
+    if !channel_re(&sl) { return Err(CErr(422, "Kanal adı en az 2 harf veya rakam içermeli.".into())); }
+    let cat = category_id(doc, a.category_id.as_deref())?;
+    let limit = a.max_users.unwrap_or(0).clamp(0, 99);
+    let bitrate = match a.bitrate { Some(b) if b != 0 => b, _ => 64 };
+    let bitrate = if [64, 128, 256, 384].contains(&bitrate) { bitrate } else { 64 };
+    let locked = a.is_locked.unwrap_or(k_locked) || k_locked;
+    let roles: Vec<Value> = a.allowed_roles.iter().flatten().filter_map(Value::as_str).filter(|t| !t.trim().is_empty()).map(|t| json!(t)).collect();
+    let chs = doc.get_mut("channels").and_then(Value::as_array_mut).ok_or_else(|| CErr(404, "Topluluk bulunamadı.".into()))?;
+    if chs.iter().any(|c| s(c, "name") == sl) { return Err(CErr(409, "Bu kanal zaten var.".into())); }
+    if chs.len() >= MAX_CHANNELS { return Err(CErr(403, "Kanal sınırına ulaşıldı.".into())); }
+    let row = json!({"name": sl, "label": lab, "kind": stored_kind, "is_locked": locked, "allowed_roles": roles, "max_users": limit, "bitrate": bitrate,
+        "is_stage": a.is_stage.unwrap_or(k_stage), "is_temp_generator": a.is_temp_generator.unwrap_or(k_gen),
+        "is_temporary": a.is_temporary, "owner_id": a.owner_id.chars().take(64).collect::<String>(),
+        "chat_enabled": a.chat_enabled.unwrap_or(true), "category_id": cat});
+    chs.push(row.clone());
+    Ok(row)
+}
+
+pub fn add_channel(doc: &mut Value, account: &Value, a: &NewChannel) -> Result<Value, CErr> {
+    require(doc, account, Some("manage_channels"))?;
+    let row = push_channel(doc, a)?;
+    Ok(channel_public(&row, &channel_key(s(doc, "id"), s(&row, "name"))))
+}
+
+pub fn spawn_temp(doc: &mut Value, account: &Value, generator: &str) -> Result<Value, CErr> {
+    if member_role(doc, Some(account)).is_none() && s(account, "role") != "founder" { return Err(CErr(403, "Bu sunucuya üye değilsiniz.".into())); }
+    let username = s(account, "username").trim().to_string();
+    if username.is_empty() { return Err(CErr(401, "Oturum gerekli.".into())); }
+    let cid = s(doc, "id").to_string();
+    let gen = doc["channels"].as_array().and_then(|a| a.iter().find(|c| s(c, "name") == generator)).map(access_view);
+    let Some(gen) = gen.filter(|g| truthy(g.get("is_temp_generator"))) else { return Err(CErr(404, "Özel oda oluşturucu bulunamadı.".into())) };
+    if let Some(item) = doc["channels"].as_array().into_iter().flatten().find(|c| { let v = access_view(c); truthy(v.get("is_temporary")) && fold(s(&v, "owner_id")) == fold(&username) }) {
+        return Ok(channel_public(item, &channel_key(&cid, s(item, "name"))));
+    }
+    let display = { let n = s(account, "name").trim(); if n.is_empty() { username.clone() } else { n.to_string() } };
+    let base: String = format!("{display}'nın Odası").chars().take(40).collect();
+    let cat = Some(s(&gen, "category_id").to_string()).filter(|c| !c.is_empty());
+    let chat = gen.get("chat_enabled").map(crate::auth::truthy).unwrap_or(true);
+    for attempt in 1..48 {
+        let lab: String = if attempt == 1 { base.clone() } else { format!("Özel Oda #{attempt}").chars().take(40).collect() };
+        let a = NewChannel { name: lab, kind: "voice".into(), category_id: cat.clone(), max_users: Some(gen["max_users"].as_i64().unwrap_or(0)), bitrate: gen["bitrate"].as_i64(),
+            chat_enabled: Some(chat), is_temporary: true, owner_id: username.clone(), ..Default::default() };
+        match push_channel(doc, &a) {
+            Ok(row) => return Ok(channel_public(&row, &channel_key(&cid, s(&row, "name")))),
+            Err(CErr(409, _)) => continue,
+            Err(e) => return Err(e),
+        }
+    }
+    Err(CErr(403, "Geçici oda oluşturulamadı.".into()))
+}
+
+fn may_patch(doc: &Value, account: &Value, row: &Value) -> bool {
+    if can(doc, Some(account), "manage_channels") { return true; }
+    let owner = fold(s(row, "owner_id"));
+    truthy(row.get("is_temporary")) && !owner.is_empty() && owner == fold(s(account, "username"))
+}
+
+#[derive(Default, Clone)]
+pub struct ChPatch {
+    pub label: Option<String>, pub is_locked: Option<bool>, pub allowed_roles: Option<Vec<Value>>, pub max_users: Option<i64>,
+    pub category_id: Option<String>, pub bitrate: Option<i64>, pub is_stage: Option<bool>, pub is_temp_generator: Option<bool>, pub chat_enabled: Option<bool>,
+}
+
+pub fn patch_channel(doc: &mut Value, account: &Value, name: &str, p: &ChPatch) -> Result<Value, CErr> {
+    let existing = doc["channels"].as_array().and_then(|a| a.iter().find(|c| s(c, "name") == name)).cloned().ok_or_else(|| CErr(404, "Kanal bulunamadı.".into()))?;
+    if !may_patch(doc, account, &existing) { return Err(CErr(403, "Bu kanalı düzenleme yetkiniz yok.".into())); }
+    let text = match &p.label { None => None, Some(l) => Some(label(l.trim().trim_start_matches('#').trim(), "Kanal adı", 2, 40)?) };
+    let roles = match &p.allowed_roles {
+        None => None,
+        Some(list) => {
+            let known: Vec<&str> = doc["roles"].as_array().into_iter().flatten().map(|r| s(r, "id")).collect();
+            let mut out: Vec<Value> = vec![];
+            for item in list {
+                let id = item.as_str().unwrap_or("").trim();
+                if id.is_empty() { continue; }
+                if !known.contains(&id) { return Err(CErr(422, format!("Bilinmeyen rol: {id}"))); }
+                if !out.iter().any(|x| x.as_str() == Some(id)) { out.push(json!(id)); }
+            }
+            Some(out)
+        }
+    };
+    let cat = match &p.category_id { None => None, Some(c) => Some(category_id(doc, Some(c))?) };
+    if let Some(l) = p.max_users { if !(0..=99).contains(&l) { return Err(CErr(422, "Kullanıcı limiti 0–99 arasında olmalı (0 = sınırsız).".into())); } }
+    if let Some(r) = p.bitrate { if ![64, 128, 256, 384].contains(&r) { return Err(CErr(422, "Bitrate 64, 128, 256 veya 384 olmalı.".into())); } }
+    let touch = p.is_locked.is_some() || roles.is_some() || p.max_users.is_some() || p.bitrate.is_some() || p.is_stage.is_some() || p.is_temp_generator.is_some() || p.chat_enabled.is_some();
+    if text.is_none() && !touch && cat.is_none() { return Err(CErr(422, "Güncellenecek alan yok.".into())); }
+    let cid = s(doc, "id").to_string();
+    let row = doc["channels"].as_array_mut().and_then(|a| a.iter_mut().find(|c| s(c, "name") == name)).ok_or_else(|| CErr(404, "Kanal bulunamadı.".into()))?;
+    if let Some(t) = text { row["label"] = json!(t); }
+    if let Some(v) = p.is_locked { row["is_locked"] = json!(v); }
+    if let Some(r) = roles { row["allowed_roles"] = Value::Array(r); }
+    if let Some(v) = p.max_users { row["max_users"] = json!(v); }
+    if let Some(v) = p.bitrate { row["bitrate"] = json!(v); }
+    if let Some(v) = p.is_stage { row["is_stage"] = json!(v); }
+    if let Some(v) = p.is_temp_generator { row["is_temp_generator"] = json!(v); }
+    if let Some(v) = p.chat_enabled { row["chat_enabled"] = json!(v); }
+    if let Some(c) = cat { row["category_id"] = json!(c); }
+    let row = row.clone();
+    Ok(channel_public(&row, &channel_key(&cid, name)))
+}
+
+/// Silinen satır (anahtarlı) döner; mesaj geçmişini çağıran siler.
+pub fn remove_channel(doc: &mut Value, account: &Value, name: &str) -> Result<Value, CErr> {
+    let existing = doc["channels"].as_array().and_then(|a| a.iter().find(|c| s(c, "name") == name)).cloned().ok_or_else(|| CErr(404, "Kanal bulunamadı.".into()))?;
+    if !may_patch(doc, account, &existing) && !can(doc, Some(account), "manage_channels") { return Err(CErr(403, "Bu kanalı silme yetkiniz yok.".into())); }
+    let chs = doc["channels"].as_array_mut().unwrap();
+    if !chs.iter().any(|c| s(c, "kind") == "text" && s(c, "name") != name) { return Err(CErr(422, "En az bir metin kanalı kalmalı.".into())); }
+    chs.retain(|c| s(c, "name") != name);
+    let key = channel_key(s(doc, "id"), name);
+    let mut row = existing;
+    row["key"] = json!(key);
+    Ok(row)
+}
+
+pub async fn delete_channel_messages(db: Option<&Db>, key: &str) {
+    let Some(db) = db else { return };
+    let table = if db.is_pg() { "office_messages" } else { "messages" };
+    let ph = if db.is_pg() { "$1" } else { "?" };
+    let _ = db.exec(&format!("delete from {table} where channel = {ph}"), vec![crate::db::Arg::S(key.to_string())]).await;
+}

@@ -38,6 +38,11 @@ impl Hub {
         self.post("community", json!({"community_id": community_id})).await;
     }
 
+    /// Kanal olayı: `created` | `spawned` | `patched` (+`renamed`, `access`) | `removed`; hub durumu ve topluluk yenilemesi.
+    pub async fn channel(&self, event: &str, community_id: &str, row: &Value, renamed: bool, access: bool) {
+        self.post("channel", json!({"event": event, "community_id": community_id, "row": row, "renamed": renamed, "access": access})).await;
+    }
+
     /// Topluluktan çıkarılan kullanıcının ofis/oturum durumu.
     pub async fn drop_member(&self, community_id: &str, username: &str) {
         self.post("drop", json!({"community_id": community_id, "username": username})).await;
@@ -61,7 +66,11 @@ impl Hub {
 
     async fn post(&self, path: &str, body: Value) {
         let r = self.http.post(format!("{}/internal/hub/{path}", self.base)).header("x-internal-token", &self.token).json(&body).send().await;
-        if let Err(e) = r { tracing::warn!("hub köprüsü ({path}) başarısız: {e}"); }
+        match r {
+            Err(e) => tracing::warn!("hub köprüsü ({path}) başarısız: {e}"),
+            Ok(resp) if !resp.status().is_success() => tracing::warn!("hub köprüsü ({path}) durum {}", resp.status()),
+            _ => {}
+        }
     }
 
     pub async fn presence(&self) -> Presence {

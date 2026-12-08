@@ -43,6 +43,11 @@ pub fn write_router() -> Router<AppState> {
         .route("/api/communities/{cid}/agents", patch(agents).fallback(fb))
         .route("/api/communities/{cid}/categories", post(add_cat).fallback(fb))
         .route("/api/communities/{cid}/categories/{kid}", patch(patch_cat).delete(del_cat).fallback(fb))
+        .route("/api/communities/{cid}/channels", post(add_ch).fallback(fb))
+        .route("/api/communities/{cid}/channels/{name}", delete(del_ch).fallback(fb))
+        .route("/api/communities/{cid}/channels/{name}/spawn-temp", post(spawn_ch).fallback(fb))
+        .route("/api/channels/{channel}", patch(patch_ch).delete(del_ch_key).fallback(fb))
+        .route("/api/channels/{channel}/spawn-temp", post(spawn_ch_key).fallback(fb))
         .route("/api/communities/{cid}/me/settings", patch(my_settings).fallback(fb))
         .route("/api/communities/join", post(join).fallback(fb))
         .route("/api/communities/{cid}/join-public", post(join_public).fallback(fb))
@@ -405,4 +410,114 @@ async fn read(State(st): State<AppState>, Path(cid): Path<String>, h: HeaderMap)
     let office = if cid == cx::DEFAULT_ID { cx::office_channels(st.db.as_deref().expect("db")).await.map_err(|e| json_err(500, json!(e)))? } else { vec![] };
     let installed = crate::bots::installed_view(&st.store, doc).await.unwrap_or_default();
     cx::detail(&st.cfg, &store, doc, &a, office, installed).map(Json).map_err(ce)
+}
+
+// ---- Kanallar (yalnız topluluk kanalları; ana topluluk ofis veritabanında → Python) ----
+
+fn ranged(b: &Value, n: &str, lo: i64, hi: i64) -> Result<Option<i64>, Response> {
+    let v = opt_int(b, n)?;
+    if let Some(x) = v {
+        if x < lo { return Err(json_err(422, json!([{"type": "greater_than_equal", "loc": ["body", n], "msg": format!("Input should be greater than or equal to {lo}"), "input": b[n], "ctx": {"ge": lo}}]))); }
+        if x > hi { return Err(json_err(422, json!([{"type": "less_than_equal", "loc": ["body", n], "msg": format!("Input should be less than or equal to {hi}"), "input": b[n], "ctx": {"le": hi}}]))); }
+    }
+    Ok(v)
+}
+
+fn flag(b: &Value, n: &str) -> Result<Option<bool>, Response> {
+    let mut errs = vec![];
+    let v = opt_bool(b, n, &mut errs);
+    if errs.is_empty() { Ok(v) } else { Err(json_err(422, Value::Array(errs))) }
+}
+
+fn new_channel(b: &Value) -> Result<cx::NewChannel, Response> {
+    let mut errs = vec![];
+    let name = field(b, "name", 1, 40, None).map_err(|e| errs.push(e)).unwrap_or_default();
+    let kind = field(b, "kind", 0, usize::MAX, Some("text")).map_err(|e| errs.push(e)).unwrap_or_default();
+    let cat = field(b, "category_id", 0, 24, Some("")).map_err(|e| errs.push(e)).unwrap_or_default();
+    if !errs.is_empty() { return Err(json_err(422, Value::Array(errs))); }
+    let max_users = ranged(b, "max_users", 0, 99)?;
+    let user_limit = ranged(b, "user_limit", 0, 99)?;
+    let locked = flag(b, "is_locked")?;
+    let private = flag(b, "is_private")?;
+    Ok(cx::NewChannel {
+        name, kind, category_id: Some(cat).filter(|c| !c.is_empty()), max_users: max_users.or(user_limit), is_locked: locked.or(private),
+        allowed_roles: str_list(b, "allowed_roles")?, bitrate: opt_int(b, "bitrate")?, is_stage: flag(b, "is_stage")?,
+        is_temp_generator: flag(b, "is_temp_generator")?, chat_enabled: flag(b, "chat_enabled")?, ..Default::default()
+    })
+}
+
+fn is_default(cid: &str) -> bool { cid == cx::DEFAULT_ID }
+
+async fn add_ch(State(st): State<AppState>, Path(cid): Path<String>, req: Request) -> Res {
+    if is_default(&cid) { return Err(crate::proxy::forward(State(st), req).await); }
+    let (h, _, b) = read_body(req).await?;
+    let a = new_channel(&b)?;
+    let acc = me(&st, &h).await?;
+    let row = cx::edit(&st.cfg, st.db.as_deref(), &cid, move |d| cx::add_channel(d, &acc, &a)).await.map_err(ce)?;
+    hub(&st).channel("created", &cid, &row, false, false).await;
+    Ok(Json(row))
+}
+
+async fn spawn(st: AppState, cid: String, name: String, h: HeaderMap) -> Res {
+    let acc = me(&st, &h).await?;
+    let row = cx::edit(&st.cfg, st.db.as_deref(), &cid, move |d| cx::spawn_temp(d, &acc, &name)).await.map_err(ce)?;
+    hub(&st).channel("spawned", &cid, &row, false, false).await;
+    Ok(Json(row))
+}
+
+async fn spawn_ch(State(st): State<AppState>, Path((cid, name)): Path<(String, String)>, req: Request) -> Res {
+    if is_default(&cid) { return Err(crate::proxy::forward(State(st), req).await); }
+    spawn(st, cid, name, req.headers().clone()).await
+}
+
+async fn spawn_ch_key(State(st): State<AppState>, Path(key): Path<String>, req: Request) -> Res {
+    let (cid, name) = cx::split_channel_key(&key);
+    if is_default(&cid) { return Err(crate::proxy::forward(State(st), req).await); }
+    spawn(st, cid, name, req.headers().clone()).await
+}
+
+async fn remove(st: AppState, cid: String, name: String, h: HeaderMap) -> Result<Value, Response> {
+    let acc = me(&st, &h).await?;
+    let row = cx::edit(&st.cfg, st.db.as_deref(), &cid, move |d| cx::remove_channel(d, &acc, &name)).await.map_err(ce)?;
+    cx::delete_channel_messages(st.db.as_deref(), s_(&row, "key")).await;
+    hub(&st).channel("removed", &cid, &row, false, false).await;
+    Ok(row)
+}
+
+async fn del_ch(State(st): State<AppState>, Path((cid, name)): Path<(String, String)>, req: Request) -> Res {
+    if is_default(&cid) { return Err(crate::proxy::forward(State(st), req).await); }
+    let h = req.headers().clone();
+    remove(st, cid, name, h).await?;
+    Ok(Json(json!({"deleted": true})))
+}
+
+async fn del_ch_key(State(st): State<AppState>, Path(key): Path<String>, req: Request) -> Res {
+    let (cid, name) = cx::split_channel_key(&key);
+    if is_default(&cid) { return Err(crate::proxy::forward(State(st), req).await); }
+    let h = req.headers().clone();
+    let row = remove(st, cid, name, h).await?;
+    Ok(Json(json!({"deleted": true, "key": row["key"]})))
+}
+
+async fn patch_ch(State(st): State<AppState>, Path(key): Path<String>, req: Request) -> Res {
+    let (cid, name) = cx::split_channel_key(&key);
+    if is_default(&cid) { return Err(crate::proxy::forward(State(st), req).await); }
+    let (h, _, b) = read_body(req).await?;
+    let label = match b.get("label") { None | Some(Value::Null) => None, _ => Some(field(&b, "label", 1, 64, None).map_err(|e| json_err(422, json!([e])))?) };
+    let max_users = ranged(&b, "max_users", 0, 99)?;
+    let user_limit = ranged(&b, "user_limit", 0, 99)?;
+    let mut errs = vec![];
+    let category = opt_str(&b, "category_id", 24, &mut errs);
+    if !errs.is_empty() { return Err(json_err(422, Value::Array(errs))); }
+    let p = cx::ChPatch {
+        label, is_locked: flag(&b, "is_locked")?, allowed_roles: str_list(&b, "allowed_roles")?, max_users: max_users.or(user_limit), category_id: category,
+        bitrate: opt_int(&b, "bitrate")?, is_stage: flag(&b, "is_stage")?, is_temp_generator: flag(&b, "is_temp_generator")?, chat_enabled: flag(&b, "chat_enabled")?,
+    };
+    let access = p.is_locked.is_some() || p.allowed_roles.is_some() || max_users.is_some() || user_limit.is_some() || p.bitrate.is_some()
+        || p.is_stage.is_some() || p.is_temp_generator.is_some() || p.chat_enabled.is_some() || p.category_id.is_some();
+    let renamed = p.label.is_some();
+    let acc = me(&st, &h).await?;
+    let row = cx::edit(&st.cfg, st.db.as_deref(), &cid, move |d| cx::patch_channel(d, &acc, &name, &p)).await.map_err(ce)?;
+    hub(&st).channel("patched", &cid, &row, renamed, access).await;
+    Ok(Json(row))
 }

@@ -48,6 +48,37 @@ async def presence(x_internal_token: str | None = Header(default=None)) -> dict:
     return {"online": sorted(hub.online_usernames()), "statuses": hub.user_statuses()}
 
 
+class ChannelEventBody(BaseModel):
+    event: str
+    community_id: str
+    row: dict
+    renamed: bool = False
+    access: bool = False
+
+
+@router.post("/channel")
+async def channel_event(body: ChannelEventBody, x_internal_token: str | None = Header(default=None)) -> dict:
+    """Topluluk kanalı yazmalarının (Rust) hub yan etkileri; Python `api/app.py` / `api/communities.py` ile aynı sıra."""
+    _check(x_internal_token)
+    hub = _hub()
+    row = body.row
+    key = str(row.get("key") or "")
+    if body.event == "created":
+        if row.get("kind") == "text":
+            hub.ensure_text_channel(key)
+    elif body.event == "spawned":
+        await hub.broadcast({"type": "channel", "channel": row}, audience=hub._channel_audience(key))
+    elif body.event == "patched":
+        if body.renamed:
+            await hub.channel_renamed(row)
+        if body.access:
+            await hub.channel_updated(row)
+    elif body.event == "removed":
+        await hub.channel_removed(row, body.community_id)
+    await hub.broadcast_community(body.community_id)
+    return {"ok": True}
+
+
 class BroadcastBody(BaseModel):
     payload: dict
 
