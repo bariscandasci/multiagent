@@ -44,5 +44,17 @@ pub fn app(state: AppState) -> Router {
     if social {
         app = app.merge(routes::social::router()).merge(routes::communities::router()).merge(routes::communities::write_router()).merge(routes::channel_meta::router()).merge(routes::bots::router());
     }
-    app.fallback(proxy::forward).with_state(state)
+    app.route_layer(axum::middleware::from_fn_with_state(state.clone(), gate)).fallback(proxy::forward).with_state(state)
+}
+
+/// Python `AdminAuthMiddleware` eşleniği: oturumsuz istek yanıtı (giriş sayfası / düz metin 401) Python'dan gelsin diye ona aktarılır.
+const PUBLIC: [&str; 6] = ["/api/auth/login", "/api/auth/register", "/api/auth/me", "/rust/health", "/rust/metrics", "/ws/office"];
+
+async fn gate(axum::extract::State(st): axum::extract::State<AppState>, req: axum::extract::Request, next: axum::middleware::Next) -> axum::response::Response {
+    if PUBLIC.contains(&req.uri().path()) || st.cfg.admin_credentials().is_none() { return next.run(req).await; }
+    let known = match st.users.load().await {
+        Ok(store) => auth::identity(&st.cfg, &store, req.headers()).is_some(),
+        Err(_) => true, // depo okunamadı: asıl uç kendi hatasını döner
+    };
+    if known { next.run(req).await } else { proxy::forward(axum::extract::State(st), req).await }
 }

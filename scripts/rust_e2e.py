@@ -529,6 +529,13 @@ try:
         check(f"parity {nm}", st == st2 and b == b2 and st >= 400, (st, b, st2, b2))
     st, b, _ = call("DELETE", f"{R}/categories/{kid}", cookie=ca)
     check("rust delete category", st == 200 and b == {"deleted": True}, (st, b))
+    # kimlik kapısı: oturumsuz istek Python ara katmanıyla aynı yanıtı alır
+    for m, path in (("GET", "/api/social"), ("GET", "/api/communities"), ("POST", f"{R}/categories"), ("PATCH", "/api/account/appearance"), ("GET", "/api/account/cosmetics")):
+        st, b, h1 = call(m, path, {} if m != "GET" else None)
+        st2, b2, h2 = call(m, path, {} if m != "GET" else None, port=18000)
+        check(f"gate parity {m} {path}", st == st2 == 401 and b == b2 and h1.get("www-authenticate") == h2.get("www-authenticate"), (st, b, st2, b2))
+    st, b, _ = call("GET", "/api/auth/me")
+    check("auth/me stays public", st == 200, (st, b))
     # ---- topluluk kanalları (ekle / düzenle / geçici oda / sil) ----
     from websockets.sync.client import connect as ws_connect
     def _drain(w, want, n=8, t=1.5):
@@ -569,8 +576,7 @@ try:
                                 ("ch delete no perm", "DELETE", f"{R}/channels/toplanti", None, cv)):
         st, b, _ = call(m, path, bd, cookie=c_)
         st2, b2, _ = call(m, path, bd, cookie=c_, port=18000)
-        # oturumsuz istek: Python ara katmanı düz metin 401 döner (Rust yönlendirme katmanı henüz yok)
-        check(f"parity {nm}", st == st2 and (b == b2 or c_ is None) and st >= 400, (st, b, st2, b2))
+        check(f"parity {nm}", st == st2 and b == b2 and st >= 400, (st, b, st2, b2))
     # düzenleme + hub olayı (kanal yeniden adlandırma istemciye yayınlanır)
     with ws_connect("ws://127.0.0.1:18080/ws/office", additional_headers={"Cookie": cv}, open_timeout=5) as wv:
         wv.send(json.dumps({"type": "hello", "name": "Veli B"})); wv.recv(timeout=5)
