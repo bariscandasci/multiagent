@@ -38,7 +38,7 @@ use axum::{extract::{Path, Request}, routing::{delete, patch, post}};
 
 pub fn write_router() -> Router<AppState> {
     Router::new()
-        .route("/api/communities/{cid}", patch(update).fallback(fb))
+        .route("/api/communities/{cid}", patch(update).delete(delete_community).fallback(fb))
         .route("/api/communities/{cid}/invite", post(invite).fallback(fb))
         .route("/api/communities/{cid}/agents", patch(agents).fallback(fb))
         .route("/api/communities/{cid}/categories", post(add_cat).fallback(fb))
@@ -387,4 +387,11 @@ async fn del_bot(State(st): State<AppState>, Path((cid, bid)): Path<(String, Str
     cx::edit(&st.cfg, st.db.as_deref(), &cid, move |d| cx::remove_bot(d, &a, &bid)).await.map_err(ce)?;
     hub(&st).community(&cid).await;
     Ok(Json(json!({"ok": true})))
+}
+
+async fn delete_community(State(st): State<AppState>, Path(cid): Path<String>, h: HeaderMap) -> Res {
+    let a = me(&st, &h).await?;
+    cx::edit(&st.cfg, st.db.as_deref(), &cid, move |d| cx::delete(d, &a)).await.map_err(ce)?;
+    hub(&st).community(&cid).await;
+    Ok(Json(json!({"deleted": true})))
 }

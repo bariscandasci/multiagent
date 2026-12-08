@@ -594,6 +594,19 @@ try:
         check(f"parity {nm}", st == st2 and b == b2 and st >= 400, (st, b, st2, b2))
     st, b, _ = call("DELETE", f"{R}/bots/{bid}", cookie=ca)
     check("rust remove bot", st == 200 and b == {"ok": True}, (st, b))
+    # ---- topluluk silme ----
+    for nm, path, c_ in (("delete default", "/api/communities/bcd", ck(hf)), ("delete non-member", f"/api/communities/{priv}", cv),
+                         ("delete non-owner member", f"/api/communities/{rc}", cv), ("delete unknown", "/api/communities/c-000000000000", ca)):
+        st, b, _ = call("DELETE", path, cookie=c_)
+        st2, b2, _ = call("DELETE", path, cookie=c_, port=18000)
+        check(f"parity {nm}", st == st2 and b == b2 and st >= 400, (st, b, st2, b2))
+    st, b, _ = call("DELETE", f"/api/communities/{priv}", cookie=ca)
+    check("rust delete community", st == 200 and b == {"deleted": True}, (st, b))
+    time.sleep(0.6)
+    st2, b2, _ = call("GET", f"/api/communities/{priv}", cookie=ca, port=18000)
+    check("python sees deletion", st2 == 404, (st2, b2))
+    st3, b3, _ = call("GET", "/api/communities", cookie=ca)
+    check("deleted community gone from rust list", all(c["id"] != priv for c in b3["communities"]), [c["id"] for c in b3["communities"]])
     # Python tarafında yönetici devre dışı bırakır -> Rust girişi reddeder.
     st, b, _ = call("POST", f"/api/auth/users/ali/disable", cookie=ck(hf), port=18000)
     st, b, _ = call("POST", "/api/auth/login", {"username": "ali", "password": "newpass-1234"})

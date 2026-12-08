@@ -345,6 +345,10 @@ fn file_edit<T>(cfg: &Config, id: &str, seed: Option<Value>, f: impl FnOnce(&mut
         None => match seed { Some(v) => finish(cfg, v), None => return Err(CErr(404, "Topluluk bulunamadı.".into())) },
     };
     let out = f(&mut doc)?;
+    if doc.get(DELETE_MARK).is_some() {
+        std::fs::remove_file(&path).or_else(|e| if e.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(e) }).map_err(io)?;
+        return Ok(out);
+    }
     let tmp = dir.join(format!(".{id}.json.rs.tmp"));
     let mut file = std::fs::File::create(&tmp).map_err(io)?;
     file.write_all((serde_json::to_string_pretty(&stored(&doc)).unwrap() + "\n").as_bytes()).map_err(io)?;
@@ -388,6 +392,13 @@ async fn pg_edit<T>(cfg: &Config, pool: &sqlx::PgPool, id: &str, seed: Option<Va
         None => match seed { Some(v) => finish(cfg, v), None => return Err(CErr(404, "Topluluk bulunamadı.".into())) },
     };
     let out = f(&mut doc)?;
+    if doc.get(DELETE_MARK).is_some() {
+        sqlx::query("delete from communities where id = $1").bind(id).execute(&mut *tx).await.map_err(e)?;
+        sqlx::query("insert into app_settings (key, value, updated_at) values ('communities:stamp', '{}'::jsonb, clock_timestamp()) on conflict (key) do update set updated_at = clock_timestamp()")
+            .execute(&mut *tx).await.map_err(e)?;
+        tx.commit().await.map_err(e)?;
+        return Ok(out);
+    }
     pg_save(&mut tx, id, &stored(&doc)).await.map_err(e)?;
     tx.commit().await.map_err(e)?;
     Ok(out)
@@ -752,5 +763,17 @@ pub fn remove_bot(doc: &mut Value, account: &Value, bot_id: &str) -> Result<(), 
     let before = bots.len();
     bots.retain(|b| s(b, "id") != bot_id);
     if bots.len() == before { return Err(CErr(404, "Bot bulunamadı.".into())); }
+    Ok(())
+}
+
+const DELETE_MARK: &str = "__delete";
+
+/// Yalnız kurucu; ana topluluk silinemez. Belge, `edit` bitişinde silinir.
+pub fn delete(doc: &mut Value, account: &Value) -> Result<(), CErr> {
+    if s(account, "username").is_empty() { return Err(CErr(401, "Topluluklar için giriş yapın.".into())); }
+    let role = require(doc, account, None)?;
+    if s(doc, "id") == DEFAULT_ID { return Err(CErr(403, "Ana topluluk silinemez.".into())); }
+    if s(&role, "id") != "owner" { return Err(CErr(403, "Topluluğu yalnız kurucu silebilir.".into())); }
+    doc[DELETE_MARK] = json!(true);
     Ok(())
 }
