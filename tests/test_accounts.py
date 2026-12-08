@@ -307,3 +307,44 @@ def test_profile_photo_is_saved_validated_and_shared(monkeypatch):
             ws.send_json({"type": "profile", "status": "invisible", "avatar": upload["url"]})
             peer = ws.receive_json()["peer"]
             assert peer["status"] == "invisible" and peer["avatar"] == upload["url"]
+
+
+def _signup(client, username, code):
+    return client.post(
+        "/api/auth/register",
+        json={"invite_code": code, "name": username.title(), "title": "Üye", "username": username, "password": "calisan-sifre"},
+    )
+
+
+def test_signup_without_invite_joins_no_community_and_code_picks_the_matching_one(monkeypatch):
+    _lock(monkeypatch)
+    with _client() as client:
+        # Kodsuz kayıt serbest; hiçbir topluluğa (ana topluluk dahil) girmez.
+        plain = _signup(client, "kodsuz", "")
+        assert plain.status_code == 200
+        assert client.get("/api/communities").json()["communities"] == []
+        assert client.get("/api/communities/bcd").status_code == 403
+        # Ekip kodu ile sonradan ana topluluğa girilebilir.
+        joined = client.post("/api/communities/join", json={"invite_code": "BCD-2026"})
+        assert joined.status_code == 200 and joined.json()["id"] == "bcd"
+        assert [c["id"] for c in client.get("/api/communities").json()["communities"]] == ["bcd"]
+        # Ekip koduyla kayıt: ana topluluk (eski davranış).
+        client.cookies.clear()
+        assert _signup(client, "ekipli", "BCD-2026").status_code == 200
+        assert [c["id"] for c in client.get("/api/communities").json()["communities"]] == ["bcd"]
+        # Topluluk koduyla kayıt: yalnız o topluluk.
+        client.cookies.clear()
+        client.post("/api/auth/login", json={"username": "kurucu", "password": "gizli-sifre"})
+        made = client.post("/api/communities", json={"name": "Okey Kulübü"})
+        assert made.status_code == 200
+        cid = made.json()["id"]
+        code = client.get(f"/api/communities/{cid}").json()["invite_code"]
+        client.cookies.clear()
+        assert _signup(client, "klupcu", code).status_code == 200
+        ids = [c["id"] for c in client.get("/api/communities").json()["communities"]]
+        assert ids == [cid]
+        assert client.get("/api/communities/bcd").status_code == 403
+        # Yanlış kod hâlâ reddedilir ve hesap açılmaz.
+        client.cookies.clear()
+        assert _signup(client, "yanlis", "BOYLE-YOK").status_code == 403
+        assert client.post("/api/auth/login", json={"username": "yanlis", "password": "calisan-sifre"}).status_code == 401

@@ -274,6 +274,12 @@ class PresenceHub:
             return "Bu sesli kanala katılamazsınız."
         if _community_key(channel) and not self.may_use(peer_id, channel):
             return "Bu sesli kanala katılamazsınız."
+        if not _community_key(channel):
+            from tools.communities import default_blocked
+
+            viewer, viewer_role = self._viewer(peer_id)
+            if default_blocked(viewer, viewer_role):
+                return "Bu sesli kanala katılamazsınız."
         peer = self.peers.get(peer_id) or {}
         already = bool(peer.get("voice") and str(peer.get("voice_channel") or "room") == channel)
         if already:
@@ -318,13 +324,13 @@ class PresenceHub:
 
     def visible_channels(self, username: str = "", role: str = "", peer_id: str = "") -> dict[str, list[dict[str, Any]]]:
         """Kişinin görebileceği kanallar: ana topluluk + üyesi olduğu toplulukların kanalları."""
-        from tools.communities import may_use_channel
+        from tools.communities import default_blocked, may_use_channel
 
         if peer_id:
             username, role = self._viewer(peer_id)
         visible = {}
         for name, rows in self.channels.items():
-            if not _community_key(name) or (username and may_use_channel(name, username, role)):
+            if (not _community_key(name) and not (username and default_blocked(username, role))) or (_community_key(name) and username and may_use_channel(name, username, role)):
                 # İlk açılışta kanal başına son mesajlar; eskileri istenince (channel_page) gelir.
                 visible[name] = list(rows[-WELCOME_MESSAGES:])
         return visible
@@ -911,7 +917,7 @@ class PresenceHub:
         if _community_key(channel):
             if not username or not may_use_channel(channel, username, role):
                 return None
-        elif channel not in self.channels:
+        elif channel not in self.channels or not may_use_channel(channel, username, role):
             return None
         rows = self.channels.get(channel) or []
         if before:
