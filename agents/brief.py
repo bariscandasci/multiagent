@@ -8,7 +8,7 @@ import time
 from langchain_core.messages import AIMessage
 
 from agents.context import agent_temperature, compose_prompt
-from agents.dialogue import consistency_note, effort_appendix, market_reference, quote_from_effort
+from agents.dialogue import consistency_note, effort_appendix, market_reference, parse_effort, quote_from_effort
 from agents.finance_agent import SYSTEM_PROMPT as FINANCE_PROMPT
 from agents.finance_agent import plan_finance_calls
 from agents.market_agent import SYSTEM_PROMPT as MARKET_PROMPT
@@ -88,10 +88,16 @@ def brief_node(state: AgentState) -> dict:
     carried.append(rnd_text)
     finance_started = time.perf_counter()
     announce("finance", "Muhasebe")
+    # Ar-Ge'nin eforu ve altyapı maliyeti finansın bütçe simülasyonuna yapılı bağlam olarak gider.
+    effort_days, effort_weeks, infra_cost = parse_effort(rnd_text)
     finance_focus = (
-        "Ar-Ge çıktısındaki adam-gün ve altyapı kalemlerini kullan. "
+        f"[AR-GE BAĞLAMI] Toplam efor: {effort_days} adam-gün; teslim süresi: {effort_weeks} hafta; "
+        f"aylık altyapı maliyeti: {round(infra_cost)} TL. "
+        f"simulate_project_budget çağrısında effort_days={effort_days} ve extra_monthly_cost={round(infra_cost)} "
+        "değerlerini aynen kullan; adam-gün iç maliyeti kurumsal referansta varsa day_rate olarak ver. "
         "Canlı defterdeki sabit gideri ayrıca yaz. Minimum brüt kâr marjı %35. "
-        "KDV hariç net fiyat ile %20 KDV dahil tutarı aynı tabloda göster. Peşinat %40, teslimat %60. "
+        "KDV hariç net fiyat, %20 KDV ve KDV dahil toplamı aynı tabloda göster. "
+        "Ödeme planı %40 başlangıç, %30 ara teslim, %30 final teslim. "
         "KDV'yi maliyete ekleme. "
         "Kurumsal referansta bu işe uyan paket tarifesi ve sözleşme şartı varsa fiyat ve şartlar oradan gelir; "
         "defter simülasyonundaki 0 TL paket fiyatının yerine yazılmaz."

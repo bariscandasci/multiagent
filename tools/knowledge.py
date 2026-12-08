@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from io import BytesIO
 from pathlib import Path
 
+from tools import workspace
 from tools.common import fold
 from tools.json_store import json_lock, read_json, save_json_safe
 
@@ -28,6 +29,18 @@ DEPARTMENT_LABELS = {
     "rnd": "Teknik & Ar-Ge",
     "finance": "Muhasebe & Finans",
 }
+# Kurumsal dokümanların departmanı dosya adıyla sabittir: aynı adla yüklenen dosya da bu
+# departmana gider (ör. maliyet tablosu yalnız Finans'ta; Ar-Ge görmez).
+KNOWN_DEPARTMENTS = {
+    "teklif-sablonlari-ve-ornek-ciktilar.md": "market",
+    "musteri-itirazlari-ve-satis-senaryolari.md": "market",
+    "altyapi-ve-api-maliyet-referans-tablosu.md": "finance",
+    "sla-bakim-ve-teslimat-kriterleri.md": "all",
+    "sektorel-cozum-ve-kullanim-senaryolari.md": "market",
+}
+# Depoyla gelen kurumsal dokümanlar (docs/kurumsal): indekse yazılmadan okunur.
+BUILTIN_DIR = ROOT / "docs" / "kurumsal"
+REMOVED = "removed"
 ALLOWED_EXTENSIONS = {".md", ".txt", ".pdf"}
 MAX_UPLOAD_BYTES = 8 * 1024 * 1024
 MAX_TEXT_CHARS = 200_000
@@ -51,6 +64,48 @@ def _read_index() -> dict:
         return {"documents": []}
     documents = [item for item in payload.get("documents") or [] if isinstance(item, dict)]
     return {"documents": documents}
+
+
+_builtin_cache: dict[str, object] = {"key": None, "documents": []}
+
+
+def _builtin_documents() -> list[dict]:
+    """docs/kurumsal altındaki bilinen dokümanlar; dosyalar değişmedikçe önbellekten."""
+    files = sorted(path for path in BUILTIN_DIR.glob("*.md") if path.name in KNOWN_DEPARTMENTS) if BUILTIN_DIR.is_dir() else []
+    key = tuple((path.name, path.stat().st_mtime_ns) for path in files)
+    if _builtin_cache["key"] == key:
+        return list(_builtin_cache["documents"])  # type: ignore[arg-type]
+    documents = []
+    for path in files:
+        text = path.read_text(encoding="utf-8")
+        chunks = chunk_text(text)
+        if not chunks:
+            continue
+        documents.append(
+            {
+                "id": "kurumsal-" + path.stem,
+                "title": _title_from(path.name),
+                "filename": path.name,
+                "department": KNOWN_DEPARTMENTS[path.name],
+                "summary": _summary(text),
+                "chunks": chunks,
+                "created_at": "",
+                "builtin": True,
+            }
+        )
+    _builtin_cache.update(key=key, documents=documents)
+    return list(documents)
+
+
+def _documents() -> list[dict]:
+    """Yüklenen dokümanlar + silinmemiş ve aynı adla yeniden yüklenmemiş kurumsal dokümanlar."""
+    stored = _read_index()["documents"]
+    if workspace.current() != workspace.DEFAULT_ID:
+        return [item for item in stored if item.get("department") != REMOVED]
+    removed = {str(item.get("id") or "") for item in stored if item.get("department") == REMOVED}
+    uploaded = {str(item.get("filename") or "").lower() for item in stored if item.get("department") != REMOVED}
+    builtins = [doc for doc in _builtin_documents() if doc["id"] not in removed and doc["filename"].lower() not in uploaded]
+    return builtins + [item for item in stored if item.get("department") != REMOVED]
 
 
 def _write_index(payload: dict) -> None:
@@ -154,7 +209,7 @@ def _public(document: dict) -> dict:
 
 
 def list_documents() -> list[dict]:
-    return [_public(item) for item in _read_index()["documents"]]
+    return [_public(item) for item in _documents()]
 
 
 def add_document(filename: str, department: str, payload: bytes) -> dict:
@@ -162,6 +217,7 @@ def add_document(filename: str, department: str, payload: bytes) -> dict:
     if target not in DEPARTMENTS:
         raise KnowledgeError("Departman geçersiz.")
     safe_name = Path(filename or "dokuman.txt").name
+    target = KNOWN_DEPARTMENTS.get(safe_name.lower(), target)
     text = extract_text(safe_name, payload)
     chunks = chunk_text(text)
     if not chunks:
@@ -183,6 +239,26 @@ def add_document(filename: str, department: str, payload: bytes) -> dict:
 
 
 def delete_document(doc_id: str) -> bool:
+    builtin = next((doc for doc in _builtin_documents() if doc["id"] == doc_id), None)
+    if builtin is not None:
+        # Depoyla gelen doküman silinmez; silindi işareti yazılır, bir daha okunmaz.
+        with json_lock(INDEX_PATH):
+            index = _read_index()
+            if any(item.get("id") == doc_id for item in index["documents"]):
+                return False
+            index["documents"].append(
+                {
+                    "id": doc_id,
+                    "title": builtin["title"],
+                    "filename": builtin["filename"],
+                    "department": REMOVED,
+                    "summary": "",
+                    "chunks": [],
+                    "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                }
+            )
+            _write_index(index)
+        return True
     with json_lock(INDEX_PATH):
         index = _read_index()
         kept = [item for item in index["documents"] if item.get("id") != doc_id]
@@ -202,8 +278,9 @@ def search_chunks(agent_id: str, query: str, limit: int = TOP_K) -> list[dict]:
     if not department or not query.strip():
         return []
     rows: list[tuple[dict, str, list[str]]] = []
-    for document in _read_index()["documents"]:
+    for document in _documents():
         scope = str(document.get("department") or "")
+        # Her ajan yalnız kendi departmanının ve "Tüm Şirket" etiketli dokümanları görür.
         if scope not in {department, "all"}:
             continue
         for chunk in document.get("chunks") or []:
@@ -245,6 +322,7 @@ def search_chunks(agent_id: str, query: str, limit: int = TOP_K) -> list[dict]:
         picked.append(
             {
                 "title": document.get("title") or "Doküman",
+                "filename": document.get("filename") or document.get("title") or "Doküman",
                 "department": document.get("department") or "all",
                 "text": chunk,
             }
@@ -259,14 +337,15 @@ def reference_block(agent_id: str, query: str) -> str:
     if not matches:
         return ""
     lines = [
-        "KURUMSAL REFERANS DOKÜMANLARI",
+        "[KURUMSAL DOKÜMAN REFERANSI]",
         "Bu dokümanlardaki şablonlar, fiyatlandırma kuralları ve teknik standartlar önceliklidir. "
-        "Dokümanda olmayan fiyat, müşteri veya standart uydurma.",
+        "Dokümanda olmayan fiyat, müşteri veya standart uydurma; bu blokta olmayan bir veriyi kullanman "
+        "gerekirse başına [Varsayım] etiketi koy.",
     ]
     used = len("\n".join(lines))
     for match in matches:
         label = DEPARTMENT_LABELS.get(match["department"], match["department"])
-        block = f"Kaynak: {match['title']} ({label})\n{match['text']}"
+        block = f"Kaynak: {match['filename']} ({label})\n{match['text']}"
         if used + len(block) > MAX_REFERENCE_CHARS:
             remaining = MAX_REFERENCE_CHARS - used
             if remaining < 80:

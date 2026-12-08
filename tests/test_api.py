@@ -303,7 +303,7 @@ def test_agent_directives_and_memory_are_saved():
 
         prompt = compose_prompt("market", "varsayilan")
         routed = routing_prompt()
-        note_id = noted.json()["notes"][0]["id"]
+        note_id = next(note["id"] for note in noted.json()["notes"] if "pytest" in note["text"])
         cleared = client.delete(f"/api/memory/{note_id}")
         missing = client.delete("/api/memory/yok")
         too_hot = client.post(
@@ -320,7 +320,7 @@ def test_agent_directives_and_memory_are_saved():
     assert "varsayilan" not in prompt
     assert "pytest zorunlu" in routed
     assert cleared.status_code == 200
-    assert cleared.json()["notes"] == []
+    assert [note["id"] for note in cleared.json()["notes"]] == ["seed-stack", "seed-capacity", "seed-payment", "seed-privacy"]
     assert missing.status_code == 404
     assert too_hot.status_code == 422
 
