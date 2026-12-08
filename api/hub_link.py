@@ -47,6 +47,19 @@ class LinkSocket:
         self.scope = scope
         self.queue: asyncio.Queue[str | None] = asyncio.Queue()
         self.closed = False
+        self.voice_tag: tuple[str, str] | None = None
+        self.conn_id = ""
+
+    def publish_voice(self, conn_id: str, peer_id: str, room: str) -> None:
+        """Rust'un `signal` karelerini hubsız iletebilmesi için (peer, sesli oda) etiketi."""
+        self.conn_id = conn_id
+        tag = (peer_id, room)
+        if tag == self.voice_tag or self.closed:
+            return
+        self.voice_tag = tag
+        asyncio.get_running_loop().create_task(
+            self.link.send_op({"op": "voice", "gid": self.gid, "peer": peer_id, "room": room})
+        )
 
     async def accept(self) -> None:
         await self.link.send_op({"op": "accept", "gid": self.gid})
@@ -118,6 +131,13 @@ async def serve_link(websocket: WebSocket) -> None:
                 sock = link.sockets.get(gid)
                 if sock is not None:
                     sock.queue.put_nowait(str(message.get("data") or ""))
+            elif op == "touch":
+                sock = link.sockets.get(gid)
+                conn_id = getattr(sock, "conn_id", "")
+                if conn_id:
+                    from api.presence import get_hub
+
+                    get_hub().touch(conn_id)
             elif op == "close":
                 sock = link.sockets.get(gid)
                 if sock is not None:

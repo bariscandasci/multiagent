@@ -14,7 +14,7 @@ use tokio_tungstenite::tungstenite::{self, client::IntoClientRequest};
 
 pub enum Out { Text(Arc<str>), Close(u16) }
 
-struct Conn { out: mpsc::UnboundedSender<Out>, pending: Option<oneshot::Sender<bool>> }
+struct Conn { out: mpsc::UnboundedSender<Out>, pending: Option<oneshot::Sender<bool>>, peer: String, room: String }
 
 pub struct Link {
     tx: Mutex<Option<mpsc::UnboundedSender<String>>>,
@@ -87,6 +87,7 @@ impl Link {
                     if let Some(c) = conns.get(g) { let _ = c.out.send(Out::Text(frame.clone())); }
                 }
             }
+            Some("voice") => { if let Some(c) = conns.get_mut(gid) { c.peer = m["peer"].as_str().unwrap_or("").to_string(); c.room = m["room"].as_str().unwrap_or("").to_string(); } }
             Some("close") => { if let Some(c) = conns.remove(gid) { let _ = c.out.send(Out::Close(m["code"].as_u64().unwrap_or(1000) as u16)); } }
             _ => {}
         }
@@ -100,12 +101,31 @@ impl Link {
     pub async fn open(&self, gid: &str, headers: HashMap<String, String>) -> Option<mpsc::UnboundedReceiver<Out>> {
         let (out, rx) = mpsc::unbounded_channel();
         let (ptx, prx) = oneshot::channel();
-        self.conns.lock().unwrap().insert(gid.to_string(), Conn { out, pending: Some(ptx) });
+        self.conns.lock().unwrap().insert(gid.to_string(), Conn { out, pending: Some(ptx), peer: String::new(), room: String::new() });
         if !self.post(json!({"op": "open", "gid": gid, "headers": headers})) { self.conns.lock().unwrap().remove(gid); return None; }
         match tokio::time::timeout(Duration::from_secs(5), prx).await {
             Ok(Ok(true)) => Some(rx),
             _ => { self.conns.lock().unwrap().remove(gid); None }
         }
+    }
+
+    /// Sinyal hızlı yolu: gönderen ve hedef aynı sesli odadaysa kare hub'a uğramadan iletilir
+    /// (hub yalnız canlılık için `touch` alır). Karar verilemezse `false` → hub'a normal akış.
+    pub fn signal(&self, gid: &str, text: &str) -> bool {
+        if !text.contains("\"signal\"") { return false; }
+        let Ok(m) = serde_json::from_str::<Value>(text) else { return false };
+        if m["type"].as_str() != Some("signal") || !m["data"].is_object() { return false; }
+        let Some(to) = m["to"].as_str() else { return false };
+        let conns = self.conns.lock().unwrap();
+        let Some(me) = conns.get(gid).filter(|c| !c.room.is_empty() && !c.peer.is_empty() && c.peer != to) else { return false };
+        let targets: Vec<&Conn> = conns.values().filter(|c| c.peer == to && c.room == me.room).collect();
+        if targets.is_empty() { return false; }
+        let frame: Arc<str> = json!({"type": "signal", "from": me.peer, "data": m["data"]}).to_string().into();
+        for c in targets { let _ = c.out.send(Out::Text(frame.clone())); }
+        drop(conns);
+        self.post(json!({"op": "touch", "gid": gid}));
+        crate::metrics::SIGNALS_FAST.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        true
     }
 
     pub fn message(&self, gid: &str, data: &str) { self.post(json!({"op": "msg", "gid": gid, "data": data})); }

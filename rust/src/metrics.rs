@@ -6,6 +6,7 @@ pub static FRAMES_IN: AtomicU64 = AtomicU64::new(0);
 pub static FRAMES_OUT: AtomicU64 = AtomicU64::new(0);
 pub static DROPPED: AtomicU64 = AtomicU64::new(0);
 pub static OVERSIZE: AtomicU64 = AtomicU64::new(0);
+pub static SIGNALS_FAST: AtomicU64 = AtomicU64::new(0);
 pub static RATE_CLOSED: AtomicU64 = AtomicU64::new(0);
 
 fn env_f(name: &str, default: f64) -> f64 { std::env::var(name).ok().and_then(|v| v.parse().ok()).filter(|v: &f64| *v > 0.0).unwrap_or(default) }
@@ -39,6 +40,6 @@ pub fn snapshot() -> serde_json::Value {
     serde_json::json!({
         "open": OPEN.load(Relaxed), "frames_in": FRAMES_IN.load(Relaxed), "frames_out": FRAMES_OUT.load(Relaxed),
         "dropped": DROPPED.load(Relaxed), "oversize": OVERSIZE.load(Relaxed), "rate_closed": RATE_CLOSED.load(Relaxed),
-        "max_frame": max_frame(),
+        "signals_fast": SIGNALS_FAST.load(Relaxed), "max_frame": max_frame(),
     })
 }

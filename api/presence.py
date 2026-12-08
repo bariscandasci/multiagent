@@ -599,6 +599,19 @@ class PresenceHub:
         if conn_id not in conns:
             conns.append(conn_id)
 
+    def voice_room(self, peer_id: str) -> str:
+        peer = self.peers.get(peer_id) or {}
+        return str(peer.get("voice_channel") or "room") if peer.get("voice") else ""
+
+    def sync_link_voice(self, peer_ids: list[str] | None = None) -> None:
+        """Rust kenarına sesli oda etiketini bildirir (sinyal hızlı yolu); değişmediyse göndermez."""
+        for peer_id in list(peer_ids if peer_ids is not None else self.peer_conns):
+            room = self.voice_room(peer_id)
+            for conn_id in list(self.peer_conns.get(peer_id) or []):
+                sock = self.sockets.get(conn_id)
+                if getattr(sock, "is_link", False):
+                    sock.publish_voice(conn_id, peer_id, room)
+
     def detach_conn(self, conn_id: str) -> tuple[str, bool, bool]:
         """Soketi bırakır. Son soket kopunca kişi de odadan çıkar."""
         peer_id = self.conn_peer.pop(conn_id, "")
@@ -1388,6 +1401,7 @@ class PresenceHub:
                 changed = True
             if changed:
                 moved.append({"type": "peer", "peer": self.peer_view(peer_id)})
+        self.sync_link_voice()
         self.screens.pop(key, None)
         if key in self.music:
             from api.music_bot import broadcast_state, stop_channel
@@ -1525,6 +1539,7 @@ async def serve_office(websocket: WebSocket) -> None:
             from api.auth import effective_account
 
             hub.peers[peer_id]["appearance"] = appearance_of(effective_account(websocket.scope))
+        hub.sync_link_voice([peer_id])
         await websocket.send_json(hub.welcome(peer_id))
         if created:
             await hub.broadcast({"type": "peer", "peer": hub.peer_view(peer_id)}, skip=peer_id)
@@ -1543,6 +1558,7 @@ async def serve_office(websocket: WebSocket) -> None:
                 bot_spawn(handle_bot_action(hub, peer_id, message))
                 continue
             outcome = hub.apply(peer_id, message)
+            hub.sync_link_voice([peer_id])
             if not outcome:
                 continue
             fan = outcome.pop("_fanout", None)

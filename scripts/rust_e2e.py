@@ -711,6 +711,41 @@ try:
         except Exception:
             pass
         check("ws broadcast: A receives B's chat", any(m.get("type") == "chat" and m.get("text") == "selam A" for m in got), [m.get("type") for m in got])
+    # sesli oda sinyali: yalnız aynı sesli odadakiler arasında iletilir (link modunda Rust hızlı yolu)
+    def _drain(w, want, n=8, t=1.5):
+        out = []
+        try:
+            for _ in range(n):
+                m = json.loads(w.recv(timeout=t)); out.append(m)
+                if want(m): break
+        except Exception:
+            pass
+        return out
+    sig0 = call("GET", "/rust/metrics")[1]["signals_fast"]
+    with ws_connect("ws://127.0.0.1:18080/ws/office", additional_headers={"Cookie": ca}, open_timeout=5) as wa, \
+         ws_connect("ws://127.0.0.1:18080/ws/office", additional_headers={"Cookie": cv}, open_timeout=5) as wb:
+        wa.send(json.dumps({"type": "hello", "name": "Ali A"})); ida = json.loads(wa.recv(timeout=5))["self"]["id"]
+        wb.send(json.dumps({"type": "hello", "name": "Veli B"})); idb = json.loads(wb.recv(timeout=5))["self"]["id"]
+        _drain(wa, lambda m: False, 3, 0.8)
+        # B sesli odada değil: sinyal düşer
+        wa.send(json.dumps({"type": "voice", "voice": True, "channel": "room"})); _drain(wa, lambda m: m.get("type") == "peer", 4)
+        wa.send(json.dumps({"type": "signal", "to": idb, "data": {"sdp": "x"}}))
+        got = _drain(wb, lambda m: m.get("type") == "signal", 6, 1.0)
+        check("signal not delivered to non-voice peer", not any(m.get("type") == "signal" for m in got), [m.get("type") for m in got])
+        wb.send(json.dumps({"type": "voice", "voice": True, "channel": "room"})); _drain(wb, lambda m: m.get("type") == "peer", 4)
+        time.sleep(0.3)
+        wa.send(json.dumps({"type": "signal", "to": idb, "data": {"sdp": "offer"}}))
+        got = _drain(wb, lambda m: m.get("type") == "signal", 8)
+        sg = [m for m in got if m.get("type") == "signal"]
+        check("signal delivered within voice room", len(sg) == 1 and sg[0]["from"] == ida and sg[0]["data"] == {"sdp": "offer"}, got)
+        # B odadan çıkınca yeniden düşer
+        wb.send(json.dumps({"type": "voice", "voice": False})); _drain(wb, lambda m: m.get("type") == "peer", 4)
+        time.sleep(0.3)
+        wa.send(json.dumps({"type": "signal", "to": idb, "data": {"sdp": "late"}}))
+        got = _drain(wb, lambda m: m.get("type") == "signal", 6, 1.0)
+        check("signal dropped after leaving voice", not any(m.get("type") == "signal" for m in got), got)
+    if env.get("HUB_LINK") == "1":
+        check("signal fast path counted", call("GET", "/rust/metrics")[1]["signals_fast"] > sig0, "")
     time.sleep(0.5)
     health = call("GET", "/rust/health")[1]
     check("hub_link flag matches mode", health.get("hub_link") is bool(env.get("HUB_LINK") == "1"), health)

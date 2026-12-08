@@ -98,7 +98,7 @@ async fn via_link(link: std::sync::Arc<crate::link::Link>, headers: HeaderMap, w
             tokio::select! {
                 m = rx.next() => match m {
                     Some(Ok(Message::Text(t))) => match bucket.take() {
-                        Verdict::Pass => { mx::FRAMES_IN.fetch_add(1, Relaxed); link.message(&gid, t.as_str()) }
+                        Verdict::Pass => { mx::FRAMES_IN.fetch_add(1, Relaxed); if !link.signal(&gid, t.as_str()) { link.message(&gid, t.as_str()) } }
                         Verdict::Drop => { mx::DROPPED.fetch_add(1, Relaxed); }
                         Verdict::Close => { mx::RATE_CLOSED.fetch_add(1, Relaxed); let _ = tx.send(Message::Close(Some(CloseFrame { code: 1008, reason: "hız sınırı".into() }))).await; let _ = tokio::time::timeout(std::time::Duration::from_secs(1), async { while let Some(Ok(_)) = rx.next().await {} }).await; break; }
                     },
