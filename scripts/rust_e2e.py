@@ -392,6 +392,79 @@ try:
         st, b, _ = call("GET", f"{B}/manageable", cookie=c_)
         st2, b2, _ = call("GET", f"{B}/manageable", cookie=c_, port=18000)
         check(f"manageable parity ({who})", st == 200 and b == b2, (b, b2))
+    # ---- topluluk yazmaları: roller ve üyeler (Rust yazar, Python önbelleği damgayla yenilenir) ----
+    C = f"/api/communities/{cid}"
+    def pyget(c_):
+        time.sleep(0.6)  # Postgres'te Python damga denetimi en çok 0,5 sn gecikir (yazmalar hep tazedir)
+        return call("GET", C, cookie=c_, port=18000)
+    def pyroles():
+        return {r["id"]: r for r in pyget(ca)[1].get("roles", [])}
+    st, b, _ = call("GET", C, cookie=ca, port=18000)
+    check("python detail shape", st == 200 and "roles" in b and "members" in b, (st, str(b)[:150]))
+    st, b, _ = call("POST", f"{C}/roles", {"name": "Rust Rol", "color": "#123456", "permissions": ["kick_members", "bogus"], "rank": 30}, cookie=ca)
+    check("rust add role", st == 200 and b["permissions"] == ["kick_members"] and b["id"].startswith("r-") and b["color"] == "#123456" and b["builtin"] is False, (st, b))
+    rid = b["id"]
+    check("python sees rust-written role", pyroles().get(rid, {}).get("name") == "Rust Rol", pyroles().keys())
+    st, b, _ = call("POST", f"{C}/roles", {"name": "Py Rol", "permissions": ["view_members"], "rank": 40}, cookie=ca, port=18000)
+    pid = b["id"]
+    st, b, _ = call("PATCH", f"{C}/roles/{rid}", {"name": "Yeni Ad", "color": "zzz", "permissions": ["view_members", "pin_channels"], "rank": 35}, cookie=ca)
+    check("rust patch role (after python write)", st == 200 and b["name"] == "Yeni Ad" and b["color"] == "#123456" and b["rank"] == 35 and b["permissions"] == ["view_members", "pin_channels"], (st, b))
+    roles = pyroles()
+    check("both roles present in python after interleaved writes", roles[rid]["name"] == "Yeni Ad" and pid in roles, list(roles))
+    cases = [
+        ("add: short name", "POST", f"{C}/roles", {"name": "a"}, ca),
+        ("add: rank too high", "POST", f"{C}/roles", {"name": "Yuksek", "rank": 100}, ca),
+        ("add: rank too low", "POST", f"{C}/roles", {"name": "Dusuk", "rank": 5}, ca),
+        ("add: bad rank type", "POST", f"{C}/roles", {"name": "Tip", "rank": "x"}, ca),
+        ("add: name too long", "POST", f"{C}/roles", {"name": "x" * 25}, ca),
+        ("add: missing name", "POST", f"{C}/roles", {}, ca),
+        ("add: moderator no perm", "POST", f"{C}/roles", {"name": "Mod Rol"}, cv),
+        ("add: non-member", "POST", f"{C}/roles", {"name": "Dis Rol"}, ck(hf)),
+        ("add: unknown community", "POST", "/api/communities/c-000000000000/roles", {"name": "Hayalet"}, ca),
+        ("patch: missing role", "PATCH", f"{C}/roles/r-yok", {"name": "Yok"}, ca),
+        ("patch: owner role", "PATCH", f"{C}/roles/owner", {"name": "Kurucu2"}, ca),
+        ("patch: bad rank", "PATCH", f"{C}/roles/{rid}", {"rank": 200}, ca),
+        ("patch: bad name", "PATCH", f"{C}/roles/{rid}", {"name": "a"}, ca),
+        ("patch: bad perms type", "PATCH", f"{C}/roles/{rid}", {"permissions": "x"}, ca),
+        ("patch: non-member", "PATCH", f"{C}/roles/{rid}", {"name": "Xyz"}, ck(hf)),
+        ("delete: builtin", "DELETE", f"{C}/roles/admin", None, ca),
+        ("delete: missing", "DELETE", f"{C}/roles/r-yok", None, ca),
+        ("member: self role", "PATCH", f"{C}/members/ali", {"role": "admin"}, ca),
+        ("member: owner role", "PATCH", f"{C}/members/veli", {"role": "owner"}, ca),
+        ("member: unknown role", "PATCH", f"{C}/members/veli", {"role": "r-yok"}, ca),
+        ("member: unknown user", "PATCH", f"{C}/members/hayalet", {"role": "admin"}, ca),
+        ("member: empty role", "PATCH", f"{C}/members/veli", {"role": ""}, ca),
+        ("member: veli no perm", "PATCH", f"{C}/members/ali", {"role": "member"}, cv),
+        ("kick: veli no perm on owner", "DELETE", f"{C}/members/ali", None, cv),
+        ("kick: unknown", "DELETE", f"{C}/members/hayalet", None, ca),
+        ("leave: owner", "DELETE", f"{C}/members/me", None, ca),
+        ("leave: non-member", "DELETE", f"{C}/members/me", None, ck(hf)),
+    ]
+    for name, m, path, body, c_ in cases:
+        st, b, _ = call(m, path, body, cookie=c_)
+        st2, b2, _ = call(m, path, body, cookie=c_, port=18000)
+        check(f"parity {name}", st == st2 and b == b2 and st >= 400, (st, b, st2, b2))
+    st, b, _ = call("PATCH", f"{C}/members/veli", {"role": rid}, cookie=ca)
+    check("rust set member role", st == 200 and b == {"username": "veli", "role": rid}, (st, b))
+    mem = {m["username"]: m for m in pyget(ca)[1].get("members", [])}
+    check("python sees member role", mem.get("veli", {}).get("role") == rid, mem.get("veli"))
+    st, b, _ = call("DELETE", f"{C}/roles/{rid}", cookie=ca)
+    check("rust delete role", st == 200 and b == {"deleted": True}, (st, b))
+    mem = {m["username"]: m for m in pyget(ca)[1].get("members", [])}
+    check("member demoted to member after role delete", rid not in pyroles() and mem["veli"]["role"] == "member", mem.get("veli"))
+    st, b, _ = call("DELETE", f"{C}/members/veli", cookie=ca)
+    check("rust kick", st == 200 and b == {"kicked": True}, (st, b))
+    st, b, _ = pyget(cv)
+    check("kicked user loses access in python", st == 403, (st, b))
+    st, b, _ = call("POST", "/api/communities/join", {"invite_code": invite}, cookie=cv, port=18000)
+    check("rejoin via python", st == 200, (st, b))
+    st, b, _ = call("DELETE", f"{C}/members/me", cookie=cv)
+    check("rust leave", st == 200 and b == {"left": True}, (st, b))
+    st, b, _ = pyget(cv)
+    check("left user loses access in python", st == 403, (st, b))
+    st, b, _ = call("POST", "/api/communities/join", {"invite_code": invite}, cookie=cv, port=18000)
+    st, b, _ = call("PATCH", f"{C}/members/veli", {"role": "moderator"}, cookie=ca, port=18000)
+    check("restore veli moderator via python", st == 200, (st, b))
     # Python tarafında yönetici devre dışı bırakır -> Rust girişi reddeder.
     st, b, _ = call("POST", f"/api/auth/users/ali/disable", cookie=ck(hf), port=18000)
     st, b, _ = call("POST", "/api/auth/login", {"username": "ali", "password": "newpass-1234"})

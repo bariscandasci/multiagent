@@ -38,6 +38,11 @@ impl Hub {
         self.post("community", json!({"community_id": community_id})).await;
     }
 
+    /// Topluluktan çıkarılan kullanıcının ofis/oturum durumu.
+    pub async fn drop_member(&self, community_id: &str, username: &str) {
+        self.post("drop", json!({"community_id": community_id, "username": username})).await;
+    }
+
     async fn post(&self, path: &str, body: Value) {
         let r = self.http.post(format!("{}/internal/hub/{path}", self.base)).header("x-internal-token", &self.token).json(&body).send().await;
         if let Err(e) = r { tracing::warn!("hub köprüsü ({path}) başarısız: {e}"); }

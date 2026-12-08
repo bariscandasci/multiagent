@@ -36,7 +36,7 @@ pub fn app(state: AppState) -> Router {
         .merge(routes::auth::router(state.users.writable()))
         .merge(routes::support::router());
     if social {
-        app = app.merge(routes::social::router()).merge(routes::communities::router()).merge(routes::channel_meta::router()).merge(routes::bots::router());
+        app = app.merge(routes::social::router()).merge(routes::communities::router()).merge(routes::communities::write_router()).merge(routes::channel_meta::router()).merge(routes::bots::router());
     }
     app.fallback(proxy::forward).with_state(state)
 }

@@ -345,11 +345,11 @@ def _store_stamp(community_id: str | None = None, fresh: bool = False) -> object
     return (info.st_mtime_ns, info.st_size) if community_id else info.st_mtime_ns
 
 
-def load(community_id: str) -> dict | None:
+def load(community_id: str, fresh: bool = False) -> dict | None:
     if not ID_RE.fullmatch(str(community_id or "")):
         return None
     with _guard:
-        stamp = _store_stamp(community_id)
+        stamp = _store_stamp(community_id, fresh=fresh)
         if community_id in _cache and _stamps.get(community_id) == stamp:
             return _cache[community_id]
         doc = read_json(_path(community_id))
@@ -431,6 +431,7 @@ def can(doc: dict, account: dict | None, permission: str) -> bool:
 def _require(doc: dict | None, account: dict | None, permission: str | None = None) -> tuple[dict, dict]:
     if doc is None:
         raise CommunityError(404, "Topluluk bulunamadı.")
+    doc = load(doc["id"], fresh=True) or doc  # yazma öncesi: başka süreçte (Rust) değişmiş olabilir
     role = member_role(doc, account)
     if role is None:
         raise CommunityError(403, "Bu topluluğun üyesi değilsiniz.")

@@ -284,3 +284,250 @@ pub fn discover(cfg: &Config, store: &Value, docs: &[Value], account: Option<&Va
 pub fn split_channel_key(key: &str) -> (String, String) {
     match key.split_once(':') { Some((c, n)) => (c.to_string(), n.to_string()), None => (DEFAULT_ID.to_string(), key.to_string()) }
 }
+
+// ---------------------------------------------------------------------------
+// Yazma çekirdeği: dosyada Python ile ortak `flock` (`.<id>.json.lock`), Postgres'te
+// advisory kilidi + tek işlem. Yazım sonrası Python süreci önbelleğini damgadan yeniler.
+// ---------------------------------------------------------------------------
+use crate::users::AuthError as CErr;
+
+pub fn now_iso() -> String { chrono::Utc::now().format("%Y-%m-%dT%H:%M:%S+00:00").to_string() }
+
+/// Kayıt biçimi: yerleşik roller yazılmaz.
+fn stored(doc: &Value) -> Value {
+    let mut d = doc.clone();
+    let roles: Vec<Value> = doc["roles"].as_array().into_iter().flatten().filter(|r| !truthy(r.get("builtin"))).cloned().collect();
+    d["roles"] = Value::Array(roles);
+    d
+}
+
+pub async fn edit<T: Send + 'static>(cfg: &Config, db: Option<&Db>, id: &str, f: impl FnOnce(&mut Value) -> Result<T, CErr> + Send + 'static) -> Result<T, CErr> {
+    if !id_ok(id) { return Err(CErr(404, "Topluluk bulunamadı.".into())); }
+    match db {
+        Some(Db::Pg(pool)) => pg_edit(cfg, pool, id, f).await,
+        _ => {
+            let (cfg, id) = (cfg.clone(), id.to_string());
+            tokio::task::spawn_blocking(move || file_edit(&cfg, &id, f)).await.map_err(|e| CErr(500, e.to_string()))?
+        }
+    }
+}
+
+fn file_edit<T>(cfg: &Config, id: &str, f: impl FnOnce(&mut Value) -> Result<T, CErr>) -> Result<T, CErr> {
+    use std::io::Write;
+    let io = |e: std::io::Error| CErr(500, format!("Topluluk kaydı yazılamadı: {e}"));
+    let dir = cfg.root.join("data").join("topluluklar");
+    std::fs::create_dir_all(&dir).map_err(io)?;
+    let lock = std::fs::OpenOptions::new().create(true).append(true).read(true).open(dir.join(format!(".{id}.json.lock"))).map_err(io)?;
+    lock.lock().map_err(io)?;
+    let path = dir.join(format!("{id}.json"));
+    let raw: Option<Value> = match std::fs::read_to_string(&path) {
+        Ok(t) => serde_json::from_str(&t).ok().filter(Value::is_object),
+        Err(_) => None,
+    };
+    let mut doc = match raw {
+        Some(mut v) => { v["id"] = json!(id); finish(cfg, v) }
+        None if id == DEFAULT_ID => default_doc(cfg),
+        None => return Err(CErr(404, "Topluluk bulunamadı.".into())),
+    };
+    let out = f(&mut doc)?;
+    let tmp = dir.join(format!(".{id}.json.rs.tmp"));
+    let mut file = std::fs::File::create(&tmp).map_err(io)?;
+    file.write_all((serde_json::to_string_pretty(&stored(&doc)).unwrap() + "\n").as_bytes()).map_err(io)?;
+    file.sync_all().map_err(io)?;
+    std::fs::rename(&tmp, &path).map_err(io)?;
+    Ok(out)
+}
+
+type HeadRow = (String, String, String, String, String, i32, String, String, i32, String, String, String, i32, i32);
+
+async fn pg_edit<T>(cfg: &Config, pool: &sqlx::PgPool, id: &str, f: impl FnOnce(&mut Value) -> Result<T, CErr>) -> Result<T, CErr> {
+    let e = |e: sqlx::Error| CErr(500, e.to_string());
+    let mut tx = pool.begin().await.map_err(e)?;
+    sqlx::query("select pg_advisory_xact_lock(hashtext($1))").bind(format!("community:{id}")).execute(&mut *tx).await.map_err(e)?;
+    let head: Option<HeadRow> = sqlx::query_as(
+        "select id, name, coalesce(icon,''), coalesce(invite_code,''), coalesce(owner,''), agents_enabled::int, \
+         coalesce(to_char(created_at at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"+00:00\"'),''), extra::text, is_public::int, \
+         coalesce(category,'Other'), coalesce(banner_url,''), coalesce(description,''), coalesce(boost_count,0)::int, coalesce(boost_level,0)::int \
+         from communities where id = $1").bind(id).fetch_optional(&mut *tx).await.map_err(e)?;
+    let mut doc = match head {
+        Some(h) => {
+            let mut doc: Map<String, Value> = serde_json::from_str::<Value>(&h.7).ok().and_then(|v| v.as_object().cloned()).unwrap_or_default();
+            for (k, v) in [("id", json!(h.0)), ("name", json!(h.1)), ("icon", json!(h.2)), ("invite_code", json!(h.3)), ("owner", json!(h.4)),
+                ("agents_enabled", json!(h.5 == 1)), ("created_at", json!(h.6)), ("is_public", json!(h.8 == 1)), ("category", json!(h.9)),
+                ("banner_url", json!(h.10)), ("description", json!(h.11)), ("boost_count", json!(h.12)), ("boost_level", json!(h.13))] { doc.insert(k.into(), v); }
+            let roles: Vec<(String, String, String, i32, String)> = sqlx::query_as(
+                "select id, name, color, rank::int, permissions::text from community_roles where community_id = $1 order by rank desc, id")
+                .bind(id).fetch_all(&mut *tx).await.map_err(e)?;
+            doc.insert("roles".into(), Value::Array(roles.into_iter().map(|r| json!({"id": r.0, "name": r.1, "color": r.2, "rank": r.3,
+                "permissions": serde_json::from_str::<Value>(&r.4).unwrap_or(json!([])), "builtin": false})).collect()));
+            let members: Vec<(String, String, String)> = sqlx::query_as(
+                "select username, role_id, coalesce(to_char(joined_at at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"+00:00\"'),'') \
+                 from community_members where community_id = $1 order by joined_at nulls first, username").bind(id).fetch_all(&mut *tx).await.map_err(e)?;
+            doc.insert("members".into(), Value::Array(members.into_iter().map(|m| json!({"username": m.0, "role": m.1, "joined_at": m.2})).collect()));
+            let channels: Vec<(String, String, String)> = sqlx::query_as(
+                "select name, label, kind from community_channels where community_id = $1 order by position").bind(id).fetch_all(&mut *tx).await.map_err(e)?;
+            doc.insert("channels".into(), Value::Array(channels.into_iter().map(|c| json!({"name": c.0, "label": c.1, "kind": c.2})).collect()));
+            finish(cfg, Value::Object(doc))
+        }
+        None if id == DEFAULT_ID => default_doc(cfg),
+        None => return Err(CErr(404, "Topluluk bulunamadı.".into())),
+    };
+    let out = f(&mut doc)?;
+    pg_save(&mut tx, id, &stored(&doc)).await.map_err(e)?;
+    tx.commit().await.map_err(e)?;
+    Ok(out)
+}
+
+async fn pg_save(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>, id: &str, doc: &Value) -> Result<(), sqlx::Error> {
+    const KNOWN: [&str; 16] = ["id", "name", "icon", "invite_code", "owner", "agents_enabled", "created_at", "roles", "members", "channels", "is_public", "category", "banner_url", "description", "boost_count", "boost_level"];
+    let extra: Map<String, Value> = doc.as_object().unwrap().iter().filter(|(k, _)| !KNOWN.contains(&k.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect();
+    let text = |k: &str, d: &str| { let t = s(doc, k); if t.is_empty() { d.to_string() } else { t.to_string() } };
+    sqlx::query("insert into communities (id, name, icon, invite_code, owner, agents_enabled, created_at, extra, is_public, category, banner_url, description, boost_count, boost_level) \
+        values ($1, $2, $3, nullif($4, ''), $5, $6, nullif($7, '')::timestamptz, $8::text::jsonb, $9, $10, $11, $12, $13, $14) \
+        on conflict (id) do update set name = excluded.name, icon = excluded.icon, invite_code = excluded.invite_code, owner = excluded.owner, \
+        agents_enabled = excluded.agents_enabled, created_at = excluded.created_at, extra = excluded.extra, is_public = excluded.is_public, \
+        category = excluded.category, banner_url = excluded.banner_url, description = excluded.description, boost_count = excluded.boost_count, boost_level = excluded.boost_level")
+        .bind(id).bind(text("name", "")).bind(text("icon", "")).bind(text("invite_code", "")).bind(text("owner", ""))
+        .bind(truthy(doc.get("agents_enabled"))).bind(text("created_at", "")).bind(Value::Object(extra).to_string())
+        .bind(truthy(doc.get("is_public"))).bind(text("category", "Other")).bind(text("banner_url", "")).bind(text("description", ""))
+        .bind(int(doc.get("boost_count")).max(0) as i32).bind(int(doc.get("boost_level")).max(0) as i32)
+        .execute(&mut **tx).await?;
+    for t in ["community_roles", "community_members", "community_channels"] {
+        sqlx::query(&format!("delete from {t} where community_id = $1")).bind(id).execute(&mut **tx).await?;
+    }
+    for r in doc["roles"].as_array().into_iter().flatten().filter(|r| r.is_object() && !s(r, "id").is_empty() && !truthy(r.get("builtin"))) {
+        sqlx::query("insert into community_roles (community_id, id, name, color, rank, permissions) values ($1, $2, $3, $4, $5, $6::text::jsonb)")
+            .bind(id).bind(s(r, "id")).bind(s(r, "name")).bind(s(r, "color")).bind(int(r.get("rank")) as i32).bind(r["permissions"].to_string())
+            .execute(&mut **tx).await?;
+    }
+    for m in doc["members"].as_array().into_iter().flatten().filter(|m| m.is_object() && !s(m, "username").is_empty()) {
+        let role = if s(m, "role").is_empty() { "member" } else { s(m, "role") };
+        sqlx::query("insert into community_members (community_id, username, role_id, joined_at) values ($1, $2, $3, nullif($4, '')::timestamptz)")
+            .bind(id).bind(s(m, "username")).bind(role).bind(s(m, "joined_at")).execute(&mut **tx).await?;
+    }
+    for (pos, c) in doc["channels"].as_array().into_iter().flatten().enumerate().filter(|(_, c)| c.is_object() && !s(c, "name").is_empty()) {
+        let label = if s(c, "label").is_empty() { s(c, "name") } else { s(c, "label") };
+        let kind = if s(c, "kind").is_empty() { "text" } else { s(c, "kind") };
+        sqlx::query("insert into community_channels (community_id, name, label, kind, position) values ($1, $2, $3, $4, $5)")
+            .bind(id).bind(s(c, "name")).bind(label).bind(kind).bind(pos as i32).execute(&mut **tx).await?;
+    }
+    sqlx::query("insert into app_settings (key, value, updated_at) values ('communities:stamp', '{}'::jsonb, clock_timestamp()) on conflict (key) do update set updated_at = clock_timestamp()")
+        .execute(&mut **tx).await?;
+    Ok(())
+}
+
+// ---- Yazma mantığı (tools/communities.py ile birebir) ----
+
+fn cfold(t: &str) -> String { fold(t.trim()) }
+
+/// `_require`: (rol sırası, rol kimliği, rol izinleri).
+pub fn require(doc: &Value, account: &Value, perm: Option<&str>) -> Result<Value, CErr> {
+    let role = member_role(doc, Some(account)).ok_or_else(|| CErr(403, "Bu topluluğun üyesi değilsiniz.".into()))?.clone();
+    if let Some(p) = perm {
+        if !can(doc, Some(account), p) { return Err(CErr(403, "Bu işlem için yetkiniz yok.".into())); }
+    }
+    Ok(role)
+}
+
+fn label(v: &str, field: &str, low: usize, high: usize) -> Result<String, CErr> {
+    let text = v.split_whitespace().collect::<Vec<_>>().join(" ");
+    let n = text.chars().count();
+    if n < low || n > high || text.chars().any(|c| (c as u32) < 32) { return Err(CErr(422, format!("{field} {low} ile {high} karakter arasında olmalı."))); }
+    Ok(text)
+}
+
+fn clean_permissions(v: &[Value]) -> Vec<Value> { PERMISSIONS.iter().filter(|p| v.iter().any(|x| x.as_str() == Some(p))).map(|p| json!(p)).collect() }
+fn valid_color(c: &str) -> bool { c.len() == 7 && c.starts_with('#') && c[1..].chars().all(|x| x.is_ascii_hexdigit()) }
+fn perms_subset(actor: &Value, perms: &[Value]) -> bool {
+    s(actor, "id") == "owner" || perms.iter().all(|p| actor["permissions"].as_array().map(|a| a.contains(p)).unwrap_or(false))
+}
+fn role_view_pub(r: &Value) -> Value { let mut m = Map::new(); for k in ["id", "name", "color", "rank", "permissions", "builtin"] { m.insert(k.into(), r.get(k).cloned().unwrap_or(Value::Null)); } Value::Object(m) }
+
+pub fn add_role(doc: &mut Value, account: &Value, name: &str, color: &str, permissions: &[Value], rank: Option<i64>) -> Result<Value, CErr> {
+    let actor = require(doc, account, Some("manage_roles"))?;
+    let lab = label(name, "Rol adı", 2, 24)?;
+    let wanted = rank.unwrap_or(30);
+    if wanted < 11 || wanted >= int(actor.get("rank")) { return Err(CErr(403, "Kendi rolünüzden yüksek ya da ona eşit bir rol oluşturamazsınız.".into())); }
+    let perms = clean_permissions(permissions);
+    if !perms_subset(&actor, &perms) { return Err(CErr(403, "Sahip olmadığınız bir yetkiyi veremezsiniz.".into())); }
+    let col = if valid_color(color.trim()) { color.trim().to_string() } else { "#9b84ee".to_string() };
+    if doc["roles"].as_array().unwrap().iter().filter(|r| !truthy(r.get("builtin"))).count() >= 20 { return Err(CErr(403, "Rol sınırına ulaşıldı.".into())); }
+    let role = json!({"id": format!("r-{}", hex::encode(rand::random::<[u8; 4]>())), "name": lab, "color": col, "rank": wanted, "permissions": perms, "builtin": false});
+    doc["roles"].as_array_mut().unwrap().push(role.clone());
+    Ok(role_view_pub(&role))
+}
+
+pub fn remove_role(doc: &mut Value, account: &Value, role_id: &str) -> Result<(), CErr> {
+    let actor = require(doc, account, Some("manage_roles"))?;
+    let role = doc["roles"].as_array().unwrap().iter().find(|r| s(r, "id") == role_id).cloned().ok_or_else(|| CErr(404, "Rol bulunamadı.".into()))?;
+    if truthy(role.get("builtin")) { return Err(CErr(422, "Hazır roller silinemez.".into())); }
+    if int(role.get("rank")) >= int(actor.get("rank")) { return Err(CErr(403, "Kendi rolünüzden yüksek ya da ona eşit bir rolü silemezsiniz.".into())); }
+    doc["roles"].as_array_mut().unwrap().retain(|r| s(r, "id") != role_id);
+    for m in doc["members"].as_array_mut().unwrap() { if s(m, "role") == role_id { m["role"] = json!("member"); } }
+    Ok(())
+}
+
+pub fn update_role(doc: &mut Value, account: &Value, role_id: &str, name: Option<&str>, color: Option<&str>, permissions: Option<&[Value]>, rank: Option<i64>) -> Result<Value, CErr> {
+    if s(account, "username").is_empty() { return Err(CErr(401, "Topluluklar için giriş yapın.".into())); }
+    let actor = require(doc, account, Some("manage_roles"))?;
+    let idx = doc["roles"].as_array().unwrap().iter().position(|r| s(r, "id") == role_id).ok_or_else(|| CErr(404, "Rol bulunamadı.".into()))?;
+    if role_id == "owner" { return Err(CErr(403, "Kurucu rolü düzenlenemez.".into())); }
+    let role = doc["roles"][idx].clone();
+    if int(role.get("rank")) >= int(actor.get("rank")) { return Err(CErr(403, "Kendi rütbenizden yüksek veya eşit rolleri düzenleyemezsiniz.".into())); }
+    let mut role = role;
+    if let Some(n) = name { role["name"] = json!(label(n, "Rol adı", 2, 24)?); }
+    if let Some(c) = color { if valid_color(c.trim()) { role["color"] = json!(c.trim()); } }
+    if let Some(p) = permissions {
+        let perms = clean_permissions(p);
+        if !perms_subset(&actor, &perms) { return Err(CErr(403, "Sahip olmadığınız bir yetkiyi veremezsiniz.".into())); }
+        role["permissions"] = Value::Array(perms);
+    }
+    if let Some(r) = rank {
+        if !truthy(role.get("builtin")) {
+            if r < 11 || r >= int(actor.get("rank")) { return Err(CErr(403, "Geçersiz rol sırası.".into())); }
+            role["rank"] = json!(r);
+        }
+    }
+    doc["roles"][idx] = role.clone();
+    Ok(role_view_pub(&role))
+}
+
+fn target(doc: &Value, username: &str) -> Result<(Value, Option<usize>), CErr> {
+    let entry = doc["members"].as_array().unwrap().iter().position(|m| cfold(s(m, "username")) == cfold(username));
+    let role = member_role(doc, Some(&json!({"username": username}))).ok_or_else(|| CErr(404, "Üye bulunamadı.".into()))?.clone();
+    Ok((role, entry))
+}
+
+pub fn set_member_role(doc: &mut Value, account: &Value, username: &str, role_id: &str) -> Result<Value, CErr> {
+    let actor = require(doc, account, Some("manage_roles"))?;
+    let (current, entry) = target(doc, username)?;
+    let wanted = doc["roles"].as_array().unwrap().iter().find(|r| s(r, "id") == role_id).cloned();
+    let wanted = match wanted { Some(w) if s(&w, "id") != "owner" => w, _ => return Err(CErr(422, "Bu rol atanamaz.".into())) };
+    if cfold(username) == cfold(s(account, "username")) { return Err(CErr(403, "Kendi rolünüzü değiştiremezsiniz.".into())); }
+    if int(current.get("rank")) >= int(actor.get("rank")) || int(wanted.get("rank")) >= int(actor.get("rank")) {
+        return Err(CErr(403, "Kendi rolünüze eşit ya da üstündeki rollere dokunamazsınız.".into()));
+    }
+    let members = doc["members"].as_array_mut().unwrap();
+    let i = match entry { Some(i) => i, None => { members.push(json!({"username": username, "role": "member", "joined_at": now_iso()})); members.len() - 1 } };
+    members[i]["role"] = wanted["id"].clone();
+    Ok(json!({"username": username, "role": wanted["id"]}))
+}
+
+pub fn kick(doc: &mut Value, account: &Value, username: &str) -> Result<(), CErr> {
+    let actor = require(doc, account, Some("kick_members"))?;
+    if s(doc, "id") == DEFAULT_ID { return Err(CErr(422, "Ana topluluktan çıkarma Ekip ayarlarından hesabı kapatarak yapılır.".into())); }
+    let (current, _) = target(doc, username)?;
+    if int(current.get("rank")) >= int(actor.get("rank")) { return Err(CErr(403, "Kendi rolünüze eşit ya da üstündeki birini atamazsınız.".into())); }
+    doc["members"].as_array_mut().unwrap().retain(|m| cfold(s(m, "username")) != cfold(username));
+    Ok(())
+}
+
+pub fn leave(doc: &mut Value, account: &Value) -> Result<(), CErr> {
+    if s(account, "username").is_empty() { return Err(CErr(401, "Topluluklar için giriş yapın.".into())); }
+    let role = require(doc, account, None)?;
+    if s(doc, "id") == DEFAULT_ID { return Err(CErr(422, "Ana topluluktan ayrılamazsınız.".into())); }
+    if s(&role, "id") == "owner" { return Err(CErr(422, "Kurucu topluluktan ayrılamaz.".into())); }
+    let me = cfold(s(account, "username"));
+    doc["members"].as_array_mut().unwrap().retain(|m| cfold(s(m, "username")) != me);
+    Ok(())
+}

@@ -70,3 +70,16 @@ async def community(body: CommunityBody, x_internal_token: str | None = Header(d
     _check(x_internal_token)
     await _hub().broadcast_community(body.community_id)
     return {"ok": True}
+
+
+class DropBody(BaseModel):
+    community_id: str = Field(min_length=1, max_length=40)
+    username: str = Field(min_length=1, max_length=64)
+
+
+@router.post("/drop")
+async def drop(body: DropBody, x_internal_token: str | None = Header(default=None)) -> dict:
+    """Topluluktan çıkarılan kişinin ofis/oturum durumunu düzeltir."""
+    _check(x_internal_token)
+    await _hub().drop_from_community(body.community_id, body.username)
+    return {"ok": True}
