@@ -777,3 +777,163 @@ pub fn delete(doc: &mut Value, account: &Value) -> Result<(), CErr> {
     doc[DELETE_MARK] = json!(true);
     Ok(())
 }
+
+// ---- Ayrıntı görünümü (GET /{id}) ----
+
+const PERMISSION_LABELS: [(&str, &str); 7] = [
+    ("manage_server", "Sunucu ayarları"), ("manage_channels", "Kanal oluşturma / silme"), ("manage_roles", "Rol atama ve rol yönetimi"),
+    ("kick_members", "Üye atma"), ("delete_messages", "Mesaj silme"), ("view_members", "Üye listesini görüntüleme"),
+    ("pin_channels", "Kanal sabitleme (herkese görünür)"),
+];
+
+fn pyint(v: Option<&Value>) -> i64 {
+    match v {
+        Some(Value::Number(n)) => n.as_i64().or_else(|| n.as_f64().map(|f| f as i64)).unwrap_or(0),
+        Some(Value::String(t)) => t.trim().parse().unwrap_or(0),
+        Some(Value::Bool(b)) => *b as i64,
+        _ => 0,
+    }
+}
+
+fn pystr(v: Option<&Value>) -> String {
+    match v { None | Some(Value::Null) => String::new(), Some(Value::String(t)) => t.clone(), Some(Value::Bool(b)) => if *b { "True".into() } else { "False".into() }, Some(o) => o.to_string() }
+}
+
+/// `_access_view`: kilit / roller / limit / ses meta alanları.
+pub fn access_view(row: &Value) -> Value {
+    let roles: Vec<Value> = match row.get("allowed_roles") {
+        Some(Value::Array(a)) => a.clone(),
+        Some(Value::String(t)) => serde_json::from_str::<Value>(if t.is_empty() { "[]" } else { t }).ok().and_then(|v| v.as_array().cloned()).unwrap_or_default(),
+        _ => vec![],
+    };
+    let roles: Vec<Value> = roles.iter().map(|r| pystr(Some(r))).filter(|t| !t.trim().is_empty()).map(Value::String).collect();
+    let limit = match row.get("max_users") { Some(v) if !v.is_null() => pyint(Some(v)), _ => pyint(row.get("user_limit")) };
+    let mut bitrate = match pyint(row.get("bitrate")) { 0 => 64, b => b };
+    if ![64, 128, 256, 384].contains(&bitrate) { bitrate = 64; }
+    let locked = truthy(row.get("is_locked")) || truthy(row.get("is_private"));
+    let mut out = row.clone();
+    let o = out.as_object_mut().unwrap();
+    let limit = limit.clamp(0, 99);
+    o.insert("is_locked".into(), json!(locked));
+    o.insert("is_private".into(), json!(locked));
+    o.insert("allowed_roles".into(), Value::Array(roles));
+    o.insert("max_users".into(), json!(limit));
+    o.insert("user_limit".into(), json!(limit));
+    o.insert("bitrate".into(), json!(bitrate));
+    for k in ["is_stage", "is_temp_generator", "is_temporary"] { let b = truthy(row.get(k)); o.insert(k.into(), json!(b)); }
+    o.insert("owner_id".into(), json!(pystr(row.get("owner_id")).chars().take(64).collect::<String>()));
+    let chat = match row.get("chat_enabled") { None | Some(Value::Null) => true, v => truthy(v) };
+    o.insert("chat_enabled".into(), json!(chat));
+    o.insert("category_id".into(), json!(pystr(row.get("category_id")).trim().chars().take(24).collect::<String>()));
+    out
+}
+
+/// Ana topluluğun kanalları: ofis veritabanı (`channels` / `office_channels`).
+pub async fn office_channels(db: &Db) -> Result<Vec<Value>, String> {
+    use crate::db::Kind;
+    let cols = format!("name, label, kind, is_locked, {}, max_users, bitrate, is_stage, is_temp_generator, is_temporary, owner_id, chat_enabled", db.jsonout("allowed_roles"));
+    let table = if db.is_pg() { "office_channels" } else { "channels" };
+    let cast = |c: &str| if db.is_pg() { format!("{c}::int") } else { c.to_string() };
+    let cols = cols.replace("is_locked,", &format!("{},", cast("is_locked"))).replace("is_stage,", &format!("{},", cast("is_stage")))
+        .replace("is_temp_generator,", &format!("{},", cast("is_temp_generator"))).replace("is_temporary,", &format!("{},", cast("is_temporary")))
+        .replace("chat_enabled", &cast("chat_enabled")).replace("max_users,", &format!("{},", cast("max_users"))).replace("bitrate,", &format!("{},", cast("bitrate")));
+    let rows = db.fetch(&format!("select {cols} from {table} order by name"), vec![], &[Kind::S, Kind::S, Kind::S, Kind::I, Kind::S, Kind::I, Kind::I, Kind::I, Kind::I, Kind::I, Kind::S, Kind::I]).await?;
+    Ok(rows.into_iter().map(|r| {
+        let mut row = json!({"name": r[0], "label": r[1], "kind": r[2], "is_locked": r[3] != json!(0), "allowed_roles": r[4].as_str().unwrap_or("[]"),
+            "max_users": r[5], "bitrate": r[6], "is_stage": r[7] != json!(0), "is_temp_generator": r[8] != json!(0), "is_temporary": r[9] != json!(0),
+            "owner_id": r[10], "chat_enabled": r[11] != json!(0)});
+        row = access_view(&row);
+        row["key"] = row["name"].clone();
+        row
+    }).collect())
+}
+
+fn clean_categories(doc: &Value) -> Vec<Value> {
+    doc.get("categories").and_then(Value::as_array).into_iter().flatten().filter(|c| c.is_object() && truthy(c.get("id")) && truthy(c.get("name")))
+        .map(|c| json!({"id": pystr(c.get("id")).chars().take(24).collect::<String>(), "name": pystr(c.get("name")).trim().chars().take(40).collect::<String>(), "collapsed": truthy(c.get("collapsed"))})).collect()
+}
+
+fn clean_role_rules(doc: &Value) -> Value {
+    let rules = doc.get("role_rules").filter(|r| r.is_object()).cloned().unwrap_or(json!({}));
+    let reactions: Vec<Value> = rules.get("reactions").and_then(Value::as_array).into_iter().flatten()
+        .filter(|r| r.is_object() && truthy(r.get("emoji")) && truthy(r.get("role_id")))
+        .map(|r| json!({"mid": pystr(r.get("mid")).chars().take(40).collect::<String>(), "emoji": pystr(r.get("emoji")).chars().take(16).collect::<String>(),
+            "role_id": pystr(r.get("role_id")).chars().take(20).collect::<String>(), "channel": pystr(r.get("channel")).chars().take(80).collect::<String>()})).take(40).collect();
+    json!({"join_role": pystr(rules.get("join_role")).trim().chars().take(20).collect::<String>(), "reactions": reactions})
+}
+
+fn my_settings_of(doc: &Value, key: &str) -> Value {
+    match doc.get("member_settings").and_then(|m| m.get(key)).filter(|v| v.is_object()) {
+        Some(v) => {
+            let n = pystr(v.get("notify")); let n = if n.is_empty() { "all".to_string() } else { n };
+            json!({"notify": if ["all", "mentions", "mute"].contains(&n.as_str()) { n } else { "all".into() },
+                   "allow_dm": v.get("allow_dm").map(|x| truthy(Some(x))).unwrap_or(true), "show_activity": v.get("show_activity").map(|x| truthy(Some(x))).unwrap_or(true)})
+        }
+        None => json!({"notify": "all", "allow_dm": true, "show_activity": true}),
+    }
+}
+
+/// `_people`: hesap kaydından üye listesi.
+fn people(cfg: &Config, store: &Value, doc: &Value) -> Vec<Value> {
+    let mut accounts: Vec<(String, Value)> = vec![];
+    let mut put = |k: String, v: Value| match accounts.iter_mut().find(|(n, _)| *n == k) { Some(slot) => slot.1 = v, None => accounts.push((k, v)) };
+    if let Some((n, _)) = cfg.admin_credentials() {
+        let p = crate::auth::founder_profile(store);
+        put(cfold(n), json!({"username": n, "name": p["name"], "title": p["title"], "role": "founder", "avatar": crate::auth::clean_avatar(s(&p, "avatar"))}));
+    }
+    for u in store["users"].as_array().into_iter().flatten() {
+        if u.is_object() && !s(u, "username").is_empty() && !truthy(u.get("disabled")) {
+            let name = if s(u, "name").is_empty() { s(u, "username") } else { s(u, "name") };
+            put(cfold(s(u, "username")), json!({"username": s(u, "username"), "name": name, "title": s(u, "title"), "role": "employee", "avatar": crate::auth::clean_avatar(s(u, "avatar"))}));
+        }
+    }
+    let candidates: Vec<Value> = if s(doc, "id") == DEFAULT_ID { accounts.iter().map(|(_, v)| v.clone()).collect() } else {
+        let mut names = vec![s(doc, "owner").to_string()];
+        names.extend(doc["members"].as_array().unwrap().iter().map(|m| s(m, "username").to_string()));
+        names.iter().filter_map(|n| accounts.iter().find(|(k, _)| *k == cfold(n)).map(|(_, v)| v.clone())).collect()
+    };
+    let mut seen = HashSet::new();
+    let mut out = vec![];
+    for a in candidates {
+        if !seen.insert(cfold(s(&a, "username"))) { continue; }
+        if let Some(role) = member_role(doc, Some(&a)) {
+            out.push(json!({"username": a["username"], "name": a["name"], "title": a["title"], "avatar": a["avatar"], "role": role["id"], "rank": role["rank"]}));
+        }
+    }
+    out.sort_by(|x, y| (-int(x.get("rank"))).cmp(&(-int(y.get("rank")))).then_with(|| fold(s(x, "name")).cmp(&fold(s(y, "name")))));
+    out
+}
+
+pub fn detail(cfg: &Config, store: &Value, doc: &Value, account: &Value, office: Vec<Value>, installed: Vec<Value>) -> Result<Value, CErr> {
+    if s(doc, "id") != DEFAULT_ID && s(account, "username").is_empty() { return Err(CErr(401, "Topluluklar için giriş yapın.".into())); }
+    require(doc, account, None)?;
+    let mut view = summary(cfg, store, doc, Some(account));
+    let ppl = people(cfg, store, doc);
+    let can_view = ["view_members", "manage_roles", "kick_members"].iter().any(|p| can(doc, Some(account), p));
+    let members: Vec<Value> = if can_view { ppl } else {
+        let me = cfold(s(account, "username"));
+        if me.is_empty() { vec![] } else { ppl.into_iter().filter(|r| cfold(s(r, "username")) == me).collect() }
+    };
+    let channels: Vec<Value> = if s(doc, "id") == DEFAULT_ID { office } else {
+        doc["channels"].as_array().unwrap().iter().filter(|c| c.is_object() && !s(c, "name").is_empty())
+            .map(|c| { let mut v = access_view(c); v["key"] = json!(format!("{}:{}", s(doc, "id"), s(c, "name"))); v }).collect()
+    };
+    let mut roles = doc["roles"].as_array().unwrap().clone();
+    roles.sort_by_key(|r| -int(r.get("rank")));
+    let managing = can(doc, Some(account), "manage_server");
+    let bots: Vec<Value> = doc.get("bots").and_then(Value::as_array).into_iter().flatten().filter(|b| b.is_object() && !s(b, "id").is_empty()).map(|b| bot_view(b, managing)).collect();
+    let labels: Map<String, Value> = PERMISSION_LABELS.iter().map(|(k, v)| (k.to_string(), json!(v))).collect();
+    let o = view.as_object_mut().unwrap();
+    o.insert("channels".into(), Value::Array(channels));
+    o.insert("categories".into(), Value::Array(clean_categories(doc)));
+    o.insert("roles".into(), Value::Array(roles.iter().map(role_view).collect()));
+    o.insert("members".into(), Value::Array(members));
+    o.insert("members_hidden".into(), json!(!can_view));
+    o.insert("permission_labels".into(), Value::Object(labels));
+    o.insert("my_settings".into(), my_settings_of(doc, &cfold(s(account, "username"))));
+    o.insert("role_rules".into(), clean_role_rules(doc));
+    o.insert("bots".into(), Value::Array(bots));
+    o.insert("installed_bots".into(), Value::Array(installed));
+    if managing { o.insert("invite_code".into(), json!(s(doc, "invite_code"))); }
+    Ok(view)
+}

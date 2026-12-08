@@ -594,6 +594,28 @@ try:
         check(f"parity {nm}", st == st2 and b == b2 and st >= 400, (st, b, st2, b2))
     st, b, _ = call("DELETE", f"{R}/bots/{bid}", cookie=ca)
     check("rust remove bot", st == 200 and b == {"ok": True}, (st, b))
+    # ---- topluluk ayrıntısı (GET /{id}) ----
+    st, b, _ = call("POST", "/api/communities", {"name": "Gizli Detay"}, cookie=ca)
+    priv_keep = b["id"]
+    time.sleep(0.6)
+    # kategori + kanal erişimi + rol kuralı içeren zengin bir topluluk
+    st, b, _ = call("POST", f"{R}/categories", {"name": "Kat Bir"}, cookie=ca)
+    st, b, _ = call("POST", f"{R}/channels", {"name": "duyurular", "kind": "text", "category_id": b["id"], "is_locked": True, "allowed_roles": ["admin"]}, cookie=ca, port=18000)
+    check("python add channel (rich detail)", st == 200, (st, b))
+    st, b, _ = call("PATCH", f"{R}/me/settings", {"notify": "mentions"}, cookie=cv)
+    time.sleep(0.6)
+    for who, c_ in (("ali", ca), ("veli", cv), ("founder", ck(hf))):
+        for nm, path in (("rust-created", R), ("default", "/api/communities/bcd"), ("featured", f"/api/communities/{fid}")):
+            st, b, _ = call("GET", path, cookie=c_)
+            st2, b2, _ = call("GET", path, cookie=c_, port=18000)
+            check(f"detail parity {nm} ({who})", st == st2 and b == b2 and st in (200, 403), (st, st2, str(b)[:300], str(b2)[:300]))
+    check("detail has channels with access fields", pg or any(c["name"] == "duyurular" and c["is_locked"] and c["allowed_roles"] == ["admin"] for c in call("GET", R, cookie=ca)[1]["channels"]), "")
+    for nm, path, c_ in (("detail unknown", "/api/communities/c-000000000000", ca), ("detail non-member", R, None)):
+        if c_ is None:
+            st, b, _ = call("GET", f"/api/communities/{priv_keep}", cookie=cv); st2, b2, _ = call("GET", f"/api/communities/{priv_keep}", cookie=cv, port=18000)
+        else:
+            st, b, _ = call("GET", path, cookie=c_); st2, b2, _ = call("GET", path, cookie=c_, port=18000)
+        check(f"parity {nm}", st == st2 and b == b2 and st >= 400, (st, b, st2, b2))
     # ---- topluluk silme ----
     for nm, path, c_ in (("delete default", "/api/communities/bcd", ck(hf)), ("delete non-member", f"/api/communities/{priv}", cv),
                          ("delete non-owner member", f"/api/communities/{rc}", cv), ("delete unknown", "/api/communities/c-000000000000", ca)):

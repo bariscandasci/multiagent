@@ -38,7 +38,7 @@ use axum::{extract::{Path, Request}, routing::{delete, patch, post}};
 
 pub fn write_router() -> Router<AppState> {
     Router::new()
-        .route("/api/communities/{cid}", patch(update).delete(delete_community).fallback(fb))
+        .route("/api/communities/{cid}", get(read).patch(update).delete(delete_community).fallback(fb))
         .route("/api/communities/{cid}/invite", post(invite).fallback(fb))
         .route("/api/communities/{cid}/agents", patch(agents).fallback(fb))
         .route("/api/communities/{cid}/categories", post(add_cat).fallback(fb))
@@ -394,4 +394,15 @@ async fn delete_community(State(st): State<AppState>, Path(cid): Path<String>, h
     cx::edit(&st.cfg, st.db.as_deref(), &cid, move |d| cx::delete(d, &a)).await.map_err(ce)?;
     hub(&st).community(&cid).await;
     Ok(Json(json!({"deleted": true})))
+}
+
+async fn read(State(st): State<AppState>, Path(cid): Path<String>, h: HeaderMap) -> Res {
+    let (store, a) = (st.users.load().await.map_err(|e| json_err(500, json!(e)))?, ());
+    let _ = a;
+    let a = auth::effective_account(&st.cfg, &store, &h).ok_or_else(|| json_err(401, json!("Oturum yok.")))?;
+    let docs = cx::all(&st.cfg, st.db.as_deref()).await.map_err(|e| json_err(500, json!(e)))?;
+    let doc = docs.iter().find(|d| d["id"].as_str() == Some(&cid)).ok_or_else(|| json_err(404, json!("Topluluk bulunamadı.")))?;
+    let office = if cid == cx::DEFAULT_ID { cx::office_channels(st.db.as_deref().expect("db")).await.map_err(|e| json_err(500, json!(e)))? } else { vec![] };
+    let installed = crate::bots::installed_view(&st.store, doc).await.unwrap_or_default();
+    cx::detail(&st.cfg, &store, doc, &a, office, installed).map(Json).map_err(ce)
 }

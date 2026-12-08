@@ -32,6 +32,12 @@ CREATE TABLE IF NOT EXISTS direct_messages (
     text TEXT NOT NULL, mid TEXT NOT NULL UNIQUE, at TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS direct_messages_pair ON direct_messages (pair, id);
+CREATE TABLE IF NOT EXISTS channels (
+    name TEXT PRIMARY KEY, label TEXT NOT NULL, kind TEXT NOT NULL, is_locked INTEGER NOT NULL DEFAULT 0,
+    allowed_roles TEXT NOT NULL DEFAULT '[]', max_users INTEGER NOT NULL DEFAULT 0, bitrate INTEGER NOT NULL DEFAULT 64,
+    is_stage INTEGER NOT NULL DEFAULT 0, is_temp_generator INTEGER NOT NULL DEFAULT 0, is_temporary INTEGER NOT NULL DEFAULT 0,
+    owner_id TEXT NOT NULL DEFAULT '', chat_enabled INTEGER NOT NULL DEFAULT 1
+);
 CREATE TABLE IF NOT EXISTS user_blocks (
     blocker TEXT NOT NULL, blocked TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (blocker, blocked)
