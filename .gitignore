@@ -26,3 +26,4 @@ logs/
 
 # Kullanıcı yüklemeleri (sohbet ekleri, profil fotoğrafları) depoya girmez.
 data/ekler/
+.*.lock
