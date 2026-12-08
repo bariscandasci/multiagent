@@ -1,11 +1,11 @@
 //! Kullanıcı kaydı okuyucusu (`api/auth.load_store`). Yazma Python'da kalır; bu yüzden
-//! önbellek kısa tutulur (iptal edilen oturum en geç `TTL` sonra Rust'ta da kapanır).
+//! önbellek damga (`stamp`) ile doğrulanır; TTL yalnız üst sınırdır.
 use serde_json::{json, Map, Value};
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-const TTL: Duration = Duration::from_secs(2);
+const TTL: Duration = Duration::from_secs(30);
 
 pub enum Backend {
     File(PathBuf),
@@ -14,7 +14,7 @@ pub enum Backend {
 
 pub struct Users {
     backend: Backend,
-    cache: Mutex<Option<(Instant, Option<(std::time::SystemTime, u64)>, Value)>>,
+    cache: Mutex<Option<(Instant, String, Value)>>,
 }
 
 /// Yazma hatası: HTTP durumu + ileti (`api.auth.AuthError`).
@@ -72,7 +72,7 @@ impl Users {
     }
 
     pub async fn load(&self) -> Result<Value, String> {
-        let stamp = self.stamp();
+        let stamp = self.stamp().await;
         if let Some((at, st, v)) = &*self.cache.lock().unwrap() {
             if at.elapsed() < TTL && *st == stamp {
                 return Ok(v.clone());
@@ -83,10 +83,16 @@ impl Users {
         Ok(v)
     }
 
-    /// Dosya arka ucunda Python yazdıysa önbellek hemen geçersiz olsun.
-    fn stamp(&self) -> Option<(std::time::SystemTime, u64)> {
-        let m = std::fs::metadata(self.file_path()?).ok()?;
-        Some((m.modified().ok()?, m.len()))
+    /// Başka süreç (Python) yazdıysa önbellek hemen geçersiz olsun: dosyada mtime+boyut,
+    /// Postgres'te `app_settings` içindeki `doc:users` satırının `updated_at` değeri (her kayıtta yenilenir).
+    async fn stamp(&self) -> String {
+        match &self.backend {
+            Backend::File(p) => std::fs::metadata(p).ok()
+                .and_then(|m| Some(format!("{:?}/{}", m.modified().ok()?, m.len()))).unwrap_or_default(),
+            Backend::Pg(pool) => sqlx::query_as::<_, (String,)>(
+                "select to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS.US') from app_settings where key = 'doc:users'")
+                .fetch_optional(pool).await.ok().flatten().map(|r| r.0).unwrap_or_default(),
+        }
     }
 
     async fn read(&self) -> Result<Value, String> {

@@ -1,0 +1,43 @@
+//! Python WebSocket hub köprüsü (`api/internal.py`).
+use serde_json::{json, Value};
+use std::collections::{HashMap, HashSet};
+
+#[derive(Clone)]
+pub struct Hub {
+    http: reqwest::Client,
+    base: String,
+    token: String,
+}
+
+#[derive(Default)]
+pub struct Presence {
+    pub online: HashSet<String>,
+    pub statuses: HashMap<String, String>,
+}
+
+impl Hub {
+    pub fn new(http: reqwest::Client, upstream: &str, token: &str) -> Self {
+        Hub { http, base: upstream.to_string(), token: token.to_string() }
+    }
+
+    /// Yalnız verilen hesapların açık sekmelerine iletir. Hata ana işlemi bozmaz.
+    pub async fn notify(&self, users: &[&str], payload: Value) {
+        let r = self.http.post(format!("{}/internal/hub/notify", self.base))
+            .header("x-internal-token", &self.token)
+            .json(&json!({"users": users, "payload": payload}))
+            .send().await;
+        if let Err(e) = r { tracing::warn!("hub bildirimi gönderilemedi: {e}"); }
+    }
+
+    pub async fn presence(&self) -> Presence {
+        let get = async {
+            let v: Value = self.http.get(format!("{}/internal/hub/presence", self.base))
+                .header("x-internal-token", &self.token).send().await.ok()?.json().await.ok()?;
+            Some(Presence {
+                online: v["online"].as_array()?.iter().filter_map(|x| x.as_str().map(String::from)).collect(),
+                statuses: v["statuses"].as_object()?.iter().filter_map(|(k, x)| x.as_str().map(|s| (k.clone(), s.to_string()))).collect(),
+            })
+        };
+        get.await.unwrap_or_default()
+    }
+}

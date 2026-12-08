@@ -1,0 +1,30 @@
+# bcd-server (Rust ön sunucu)
+
+Axum sunucusu önde çalışır; Rust'a taşınmamış her istek Python (FastAPI) sunucusuna aktarılır.
+
+```bash
+cd rust && cargo run          # PYTHON_UPSTREAM (varsayılan http://127.0.0.1:8000) arkada çalışmalı
+```
+
+| Değişken | Anlamı |
+|---|---|
+| `RUST_BIND` | dinleme adresi (varsayılan `0.0.0.0:8080`) |
+| `PYTHON_UPSTREAM` | Python sunucusunun adresi |
+| `APP_ROOT` | depo kökü (`data/`, `.env` buradan okunur; varsayılan `..`) |
+| `DATABASE_URL` | boşsa dosya/SQLite, doluysa PostgreSQL |
+| `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `SESSION_SECRET`, `TEAM_INVITE_CODE` | Python ile **aynı** değerler olmalı |
+| `INTERNAL_TOKEN` | Python hub köprüsü için ortak sır; **iki süreçte de aynı** olmalı. Boşsa `social` Python'da kalır |
+
+## Rust'ta olanlar
+- `support`, `account` (okuma + e-posta/parola/2FA/oturum/tercih yazma), `auth` (me; dosya arka ucunda login/register/logout), `social`.
+- Postgres'te kullanıcı kaydına (login/register/logout/account yazma) yalnız Python yazar; bu uçlar Python'a aktarılır.
+- Presence/WebSocket Python'da; Rust `social` bildirimlerini `/internal/hub/*` köprüsüyle iletir
+  (bu yollar Rust üzerinden dışarıya **açılmaz**).
+
+## Sınama
+```bash
+cargo test
+python scripts/gen_rust_parity_fixture.py > rust/tests/fixtures/parity.json   # Python çıktısını yeniden üret
+python scripts/rust_e2e.py                                                     # Rust + Python birlikte, dosya arka ucu
+E2E_DATABASE_URL=postgresql://... python scripts/rust_e2e.py                   # aynısı PostgreSQL ile (şema yüklü olmalı)
+```

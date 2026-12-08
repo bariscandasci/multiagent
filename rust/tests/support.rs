@@ -17,6 +17,8 @@ async fn state(dir: &std::path::Path) -> AppState {
         store: Arc::new(Store::file(dir.join("data"))),
         users: Arc::new(Users::new(Backend::File(dir.join("kullanicilar.json")))),
         http: reqwest::Client::new(),
+        db: None,
+        hub: None,
     }
 }
 

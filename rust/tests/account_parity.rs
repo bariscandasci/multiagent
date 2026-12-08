@@ -25,6 +25,8 @@ async fn matches_python() {
         store: Arc::new(Store::file(dir.path().into())),
         users: Arc::new(Users::new(Backend::File(dir.path().join("kullanicilar.json")))),
         http: reqwest::Client::new(),
+        db: None,
+        hub: None,
     };
     let a = app(st);
     for (name, case) in fx["cases"].as_object().unwrap() {

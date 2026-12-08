@@ -8,6 +8,10 @@ use axum::{
 use futures_util::TryStreamExt;
 
 pub async fn forward(State(st): State<AppState>, req: Request<Body>) -> Response<Body> {
+    // İç köprü yalnız Rust → Python arasındadır; dışarıdan iletilmez.
+    if req.uri().path().starts_with("/internal/") {
+        return Response::builder().status(StatusCode::NOT_FOUND).body(Body::from("Not Found")).unwrap();
+    }
     let (parts, body) = req.into_parts();
     let pq = parts.uri.path_and_query().map(|p| p.as_str()).unwrap_or("/");
     let mut out = st.http.request(parts.method.clone(), format!("{}{}", st.cfg.upstream, pq));

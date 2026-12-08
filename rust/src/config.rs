@@ -13,6 +13,8 @@ pub struct Config {
     pub admin_password: String,
     pub session_secret: String,
     pub team_invite_code: String,
+    /// Python hub köprüsü için ortak sır. Boşsa hub'a bağlı uçlar (social) Python'da kalır.
+    pub internal_token: String,
 }
 
 impl Config {
@@ -27,6 +29,7 @@ impl Config {
             admin_password: get("ADMIN_PASSWORD", ""),
             session_secret: get("SESSION_SECRET", ""),
             team_invite_code: get("TEAM_INVITE_CODE", "BCD-2026"),
+            internal_token: get("INTERNAL_TOKEN", ""),
         }
     }
 

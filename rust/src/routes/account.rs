@@ -130,7 +130,7 @@ fn appearance(record: &Value) -> Value {
     Value::Object(out)
 }
 
-fn privacy(record: &Value) -> Value {
+pub fn privacy(record: &Value) -> Value {
     let raw = record.get("privacy").filter(|p| p.is_object()).cloned().unwrap_or(Value::Null);
     let vis = s(&raw, "visibility");
     let calls = s(&raw, "calls");

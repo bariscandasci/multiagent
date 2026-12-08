@@ -1,4 +1,4 @@
-use bcd_server::{app, config::Config, store::Store, users::{Backend, Users}, AppState};
+use bcd_server::{db::Db, hub::Hub, app, config::Config, store::Store, users::{Backend, Users}, AppState};
 use std::sync::Arc;
 
 #[tokio::main]
@@ -15,7 +15,14 @@ async fn main() {
     };
     let http = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build().unwrap();
     let bind = cfg.bind.clone();
-    let state = AppState { cfg: Arc::new(cfg), store: Arc::new(store), users: Arc::new(users), http };
+    // Hub köprüsü (INTERNAL_TOKEN) yoksa social Python'da kalır.
+    let (db, hub) = if cfg.internal_token.is_empty() {
+        (None, None)
+    } else {
+        let db = Db::connect(&cfg.database_url, &cfg.root).await.expect("ofis veritabanı açılamadı");
+        (Some(Arc::new(db)), Some(Arc::new(Hub::new(http.clone(), &cfg.upstream, &cfg.internal_token))))
+    };
+    let state = AppState { cfg: Arc::new(cfg), store: Arc::new(store), users: Arc::new(users), http, db, hub };
     let listener = tokio::net::TcpListener::bind(&bind).await.expect("bind");
     tracing::info!("dinleniyor: {bind}");
     axum::serve(listener, app(state).into_make_service_with_connect_info::<std::net::SocketAddr>()).await.unwrap();

@@ -1,0 +1,134 @@
+//! Ofis veritabanı: `DATABASE_URL` boşsa SQLite (`data/bcd_ofis.db`), doluysa PostgreSQL.
+//! SQL tek kez `$1` yer tutucularıyla yazılır; SQLite için `?1`'e çevrilir.
+use serde_json::{json, Value};
+use sqlx::{sqlite::{SqliteConnectOptions, SqlitePoolOptions}, postgres::{PgConnectOptions, PgPoolOptions}, Row};
+use std::{path::Path, str::FromStr, time::Duration};
+
+pub enum Arg {
+    S(String),
+    I(i64),
+}
+impl From<&str> for Arg { fn from(v: &str) -> Self { Arg::S(v.into()) } }
+impl From<String> for Arg { fn from(v: String) -> Self { Arg::S(v) } }
+impl From<i64> for Arg { fn from(v: i64) -> Self { Arg::I(v) } }
+
+#[derive(Clone, Copy)]
+pub enum Kind { S, I }
+
+#[derive(Clone)]
+pub enum Db {
+    Pg(sqlx::PgPool),
+    Lite(sqlx::SqlitePool),
+}
+
+const SQLITE_SCHEMA: &str = "
+CREATE TABLE IF NOT EXISTS friendships (
+    user_a TEXT NOT NULL, user_b TEXT NOT NULL, requester TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending', created_at TEXT NOT NULL DEFAULT '', accepted_at TEXT,
+    PRIMARY KEY (user_a, user_b)
+);
+CREATE TABLE IF NOT EXISTS direct_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, pair TEXT NOT NULL, sender TEXT NOT NULL, recipient TEXT NOT NULL,
+    text TEXT NOT NULL, mid TEXT NOT NULL UNIQUE, at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS direct_messages_pair ON direct_messages (pair, id);
+CREATE TABLE IF NOT EXISTS user_blocks (
+    blocker TEXT NOT NULL, blocked TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (blocker, blocked)
+);";
+
+impl Db {
+    pub async fn connect(database_url: &str, root: &Path) -> Result<Db, String> {
+        let e = |e: sqlx::Error| e.to_string();
+        if !database_url.is_empty() {
+            // Supabase işlem havuzu (6543) hazırlanmış ifadeyi taşımaz.
+            let opts = PgConnectOptions::from_str(database_url).map_err(e)?
+                .statement_cache_capacity(0).options([("timezone", "UTC")]);
+            let pool = PgPoolOptions::new().max_connections(5).acquire_timeout(Duration::from_secs(10))
+                .connect_with(opts).await.map_err(e)?;
+            return Ok(Db::Pg(pool));
+        }
+        let path = root.join("data").join("bcd_ofis.db");
+        std::fs::create_dir_all(path.parent().unwrap()).map_err(|x| x.to_string())?;
+        let opts = SqliteConnectOptions::new().filename(&path).create_if_missing(true).busy_timeout(Duration::from_secs(5));
+        let pool = SqlitePoolOptions::new().max_connections(4).connect_with(opts).await.map_err(e)?;
+        for stmt in SQLITE_SCHEMA.split(';').map(str::trim).filter(|s| !s.is_empty()) {
+            sqlx::query(stmt).execute(&pool).await.map_err(e)?;
+        }
+        let cols: Vec<String> = sqlx::query("PRAGMA table_info(direct_messages)").fetch_all(&pool).await.map_err(e)?
+            .iter().map(|r| r.get::<String, _>(1)).collect();
+        for (name, ddl) in [
+            ("reactions", "ALTER TABLE direct_messages ADD COLUMN reactions TEXT NOT NULL DEFAULT '{}'"),
+            ("edited_at", "ALTER TABLE direct_messages ADD COLUMN edited_at TEXT NOT NULL DEFAULT ''"),
+            ("reply_to", "ALTER TABLE direct_messages ADD COLUMN reply_to TEXT NOT NULL DEFAULT ''"),
+        ] {
+            if !cols.iter().any(|c| c == name) {
+                // Python aynı anda eklediyse "duplicate column" hatası zararsızdır.
+                let _ = sqlx::query(ddl).execute(&pool).await;
+            }
+        }
+        Ok(Db::Lite(pool))
+    }
+
+    pub fn is_pg(&self) -> bool { matches!(self, Db::Pg(_)) }
+
+    /// `$n` → SQLite için `?n`.
+    fn sql(&self, s: &str) -> String {
+        if self.is_pg() { return s.to_string(); }
+        let mut out = String::with_capacity(s.len());
+        let mut it = s.chars().peekable();
+        while let Some(c) = it.next() {
+            if c == '$' && it.peek().map(|d| d.is_ascii_digit()).unwrap_or(false) { out.push('?'); } else { out.push(c); }
+        }
+        out
+    }
+
+    /// Zaman damgası sütununu ISO metin olarak seç (`...+00:00`).
+    pub fn ts(&self, col: &str) -> String {
+        if self.is_pg() { format!("to_char({col} at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"+00:00\"')") } else { col.to_string() }
+    }
+    /// ISO metin parametresini zaman damgası sütununa yaz.
+    pub fn tsin(&self, n: usize) -> String {
+        if self.is_pg() { format!("${n}::text::timestamptz") } else { format!("${n}") }
+    }
+    pub fn jsonin(&self, n: usize) -> String {
+        if self.is_pg() { format!("${n}::text::jsonb") } else { format!("${n}") }
+    }
+    pub fn jsonout(&self, col: &str) -> String {
+        if self.is_pg() { format!("{col}::text") } else { col.to_string() }
+    }
+
+    pub async fn exec(&self, sql: &str, args: Vec<Arg>) -> Result<u64, String> {
+        let q = self.sql(sql);
+        match self {
+            Db::Pg(p) => {
+                let mut query = sqlx::query(&q);
+                for a in args { query = match a { Arg::S(s) => query.bind(s), Arg::I(i) => query.bind(i) }; }
+                query.execute(p).await.map(|r| r.rows_affected()).map_err(|e| e.to_string())
+            }
+            Db::Lite(p) => {
+                let mut query = sqlx::query(&q);
+                for a in args { query = match a { Arg::S(s) => query.bind(s), Arg::I(i) => query.bind(i) }; }
+                query.execute(p).await.map(|r| r.rows_affected()).map_err(|e| e.to_string())
+            }
+        }
+    }
+
+    pub async fn fetch(&self, sql: &str, args: Vec<Arg>, kinds: &[Kind]) -> Result<Vec<Vec<Value>>, String> {
+        let q = self.sql(sql);
+        macro_rules! run {
+            ($pool:expr) => {{
+                let mut query = sqlx::query(&q);
+                for a in args { query = match a { Arg::S(s) => query.bind(s), Arg::I(i) => query.bind(i) }; }
+                let rows = query.fetch_all($pool).await.map_err(|e| e.to_string())?;
+                rows.iter().map(|r| {
+                    kinds.iter().enumerate().map(|(i, k)| match k {
+                        Kind::S => json!(r.try_get::<Option<String>, _>(i).ok().flatten().unwrap_or_default()),
+                        Kind::I => json!(r.try_get::<Option<i64>, _>(i).ok().flatten().unwrap_or(0)),
+                    }).collect::<Vec<Value>>()
+                }).collect::<Vec<_>>()
+            }};
+        }
+        Ok(match self { Db::Pg(p) => run!(p), Db::Lite(p) => run!(p) })
+    }
+}

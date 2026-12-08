@@ -1,8 +1,11 @@
 pub mod auth;
 pub mod config;
+pub mod db;
+pub mod hub;
 pub mod proxy;
 pub mod routes;
 pub mod session;
+pub mod social;
 pub mod store;
 pub mod users;
 
@@ -15,15 +18,22 @@ pub struct AppState {
     pub store: Arc<store::Store>,
     pub users: Arc<users::Users>,
     pub http: reqwest::Client,
+    /// social için gerekli: ofis veritabanı ve Python hub köprüsü (INTERNAL_TOKEN doluyken).
+    pub db: Option<Arc<db::Db>>,
+    pub hub: Option<Arc<hub::Hub>>,
 }
 
 /// Önce Rust'a taşınmış rotalar, geri kalan her şey Python'a (fallback).
 pub fn app(state: AppState) -> Router {
-    Router::new()
-        .route("/rust/health", get(|| async { Json(serde_json::json!({"status": "ok", "backend": "rust"})) }))
+    let social = state.db.is_some() && state.hub.is_some();
+    let writable = state.users.writable();
+    let mut app = Router::new()
+        .route("/rust/health", get(move || async move { Json(serde_json::json!({"status": "ok", "backend": "rust", "social": social, "account_write": writable})) }))
         .merge(routes::account::router(state.users.writable()))
         .merge(routes::auth::router(state.users.writable()))
-        .merge(routes::support::router())
-        .fallback(proxy::forward)
-        .with_state(state)
+        .merge(routes::support::router());
+    if social {
+        app = app.merge(routes::social::router());
+    }
+    app.fallback(proxy::forward).with_state(state)
 }

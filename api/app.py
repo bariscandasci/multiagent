@@ -105,6 +105,9 @@ PUBLIC_PATHS = {
     "/api/download/info",
     "/api/desktop/version",
     "/config.js",
+    # Rust sunucusunun iç köprüsü: kimlik INTERNAL_TOKEN ile uç içinde doğrulanır.
+    "/internal/hub/notify",
+    "/internal/hub/presence",
 }
 ROBOTS_TXT = "User-agent: *\nDisallow: /\n"
 from tools.analysis import build_market_section, build_rnd_section
@@ -594,6 +597,7 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     from api.social import router as social_router
     from api.feed import router as feed_router
     from api.support import router as support_router
+    from api.internal import router as internal_router
     from api.channel_meta import router as channel_meta_router
     from api.universities import router as universities_router
 
@@ -609,6 +613,7 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     app.include_router(feed_router)
     app.include_router(bots_router)
     app.include_router(support_router)
+    app.include_router(internal_router)
     app.include_router(channel_meta_router)
     app.include_router(universities_router)
     runner = orchestrator or get_orchestrator()
