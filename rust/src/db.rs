@@ -122,11 +122,15 @@ impl Db {
                 for a in args { query = match a { Arg::S(s) => query.bind(s), Arg::I(i) => query.bind(i) }; }
                 let rows = query.fetch_all($pool).await.map_err(|e| e.to_string())?;
                 rows.iter().map(|r| {
-                    kinds.iter().enumerate().map(|(i, k)| match k {
-                        Kind::S => json!(r.try_get::<Option<String>, _>(i).ok().flatten().unwrap_or_default()),
-                        Kind::I => json!(r.try_get::<Option<i64>, _>(i).ok().flatten().unwrap_or(0)),
-                    }).collect::<Vec<Value>>()
-                }).collect::<Vec<_>>()
+                    kinds.iter().enumerate().map(|(i, k)| -> Result<Value, String> {
+                        Ok(match k {
+                            Kind::S => json!(r.try_get::<Option<String>, _>(i).map_err(|e| format!("sütun {i} (metin) okunamadı: {e}"))?.unwrap_or_default()),
+                            Kind::I => json!(r.try_get::<Option<i64>, _>(i)
+                                .or_else(|_| r.try_get::<Option<i32>, _>(i).map(|o| o.map(i64::from)))
+                                .map_err(|e| format!("sütun {i} (tamsayı) okunamadı: {e}"))?.unwrap_or(0)),
+                        })
+                    }).collect::<Result<Vec<Value>, String>>()
+                }).collect::<Result<Vec<_>, String>>()?
             }};
         }
         Ok(match self { Db::Pg(p) => run!(p), Db::Lite(p) => run!(p) })

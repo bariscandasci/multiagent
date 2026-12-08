@@ -1,4 +1,5 @@
 pub mod auth;
+pub mod communities;
 pub mod config;
 pub mod db;
 pub mod hub;
@@ -33,7 +34,7 @@ pub fn app(state: AppState) -> Router {
         .merge(routes::auth::router(state.users.writable()))
         .merge(routes::support::router());
     if social {
-        app = app.merge(routes::social::router());
+        app = app.merge(routes::social::router()).merge(routes::communities::router());
     }
     app.fallback(proxy::forward).with_state(state)
 }

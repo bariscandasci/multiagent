@@ -16,6 +16,7 @@ cd rust && cargo run          # PYTHON_UPSTREAM (varsayılan http://127.0.0.1:80
 | `INTERNAL_TOKEN` | Python hub köprüsü için ortak sır; **iki süreçte de aynı** olmalı. Boşsa `social` Python'da kalır |
 
 ## Rust'ta olanlar
+- `communities`: yalnız `GET /api/communities` (liste) ve `GET /api/communities/discover` (`INTERNAL_TOKEN` doluyken). Yazma uçları ve detay Python'da: detay, varsayılan topluluğun kanallarını ofis DB'sinden ve kurulu botları `bot_system`'den okur; yazmalar ise Python'ın süreç içi topluluk önbelleğini geçersiz kılma protokolü gerektirir.
 - `support`, `account` (okuma + e-posta/parola/2FA/oturum/tercih yazma), `auth` (me; dosya arka ucunda login/register/logout), `social`.
 - Postgres'te kullanıcı kaydına (login/register/logout/account yazma) yalnız Python yazar; bu uçlar Python'a aktarılır.
 - Presence/WebSocket Python'da; Rust `social` bildirimlerini `/internal/hub/*` köprüsüyle iletir

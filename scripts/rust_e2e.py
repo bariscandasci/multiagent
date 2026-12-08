@@ -23,6 +23,8 @@ import sys; sys.path.insert(0, {str(ROOT)!r})
 from pathlib import Path
 import api.auth as auth
 import api.db as _db
+import tools.communities as _comm
+_comm.DIR = Path({str(tmp / 'data' / 'topluluklar')!r})
 _db.DB_PATH = Path({str(tmp / 'data' / 'bcd_ofis.db')!r})
 auth.USERS_PATH = Path({str(tmp / 'data' / 'kullanicilar.json')!r})
 import uvicorn
@@ -250,6 +252,30 @@ try:
     check("unblock again -> 404", st == 404, (st, b))
     st, b, _ = call("POST", "/api/social/dm/veli", {"text": ""}, cookie=ca)
     check("empty text -> 422", st == 422 and b["detail"][0]["loc"] == ["body", "text"], (st, b))
+    # ---- communities (liste + keşfet: Rust; yazma/detay: Python) ----
+    st, b, _ = call("POST", "/api/communities", {"name": "Test Topluluğu"}, cookie=ca, port=18000)
+    cid, invite = b["id"], b.get("invite_code", "")
+    st, b, _ = call("GET", f"/api/communities/{cid}", cookie=ca, port=18000)
+    invite = b.get("invite_code") or invite
+    st, b, _ = call("POST", "/api/communities/join", {"invite_code": invite}, cookie=cv, port=18000)
+    check("python join", st == 200, (st, b))
+    st, b, _ = call("PATCH", f"/api/communities/{cid}", {"is_public": True, "category": "Gaming", "description": "Herkese açık deneme topluluğu açıklaması"}, cookie=ca, port=18000)
+    check("python community patch", st == 200 and b.get("is_public") is True, (st, str(b)[:200]))
+    st, b, _ = call("POST", f"/api/communities/{cid}/boost", {"amount": 3}, cookie=cv, port=18000)
+    st, b, _ = call("POST", f"/api/communities/{cid}/roles", {"name": "Özel", "color": "#112233", "permissions": ["kick_members"], "rank": 30}, cookie=ca, port=18000)
+    st, b, _ = call("PATCH", f"/api/communities/{cid}/members/veli", {"role": "moderator"}, cookie=ca, port=18000)
+    st, b, _ = call("POST", "/api/communities", {"name": "Gizli Topluluk"}, cookie=cv, port=18000)
+    for who, c_ in (("ali", ca), ("veli", cv), ("founder", ck(hf))):
+        st, b, _ = call("GET", "/api/communities", cookie=c_)
+        st2, b2, _ = call("GET", "/api/communities", cookie=c_, port=18000)
+        check(f"communities list parity ({who})", st == 200 and b == b2 and len(b["communities"]) >= (1 if who == "founder" else 2), (str(b)[:150], str(b2)[:150]))
+        st, b, _ = call("GET", "/api/communities/discover", cookie=c_)
+        st2, b2, _ = call("GET", "/api/communities/discover", cookie=c_, port=18000)
+        check(f"discover parity ({who})", st == 200 and b == b2 and any(c["id"] == cid for c in b["communities"]), (st, [c["id"] for c in b.get("communities", [])], [c["id"] for c in b2.get("communities", [])]))
+    st, b, _ = call("GET", "/api/communities")
+    check("communities list without session -> 401", st == 401, (st, b))
+    st, b, _ = call("POST", "/api/communities", {"name": "Y"}, cookie=ca)
+    check("communities POST still proxied to python", st in (200, 422), (st, b))
     # Python tarafında yönetici devre dışı bırakır -> Rust girişi reddeder.
     st, b, _ = call("POST", f"/api/auth/users/ali/disable", cookie=ck(hf), port=18000)
     st, b, _ = call("POST", "/api/auth/login", {"username": "ali", "password": "newpass-1234"})
