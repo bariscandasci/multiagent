@@ -40,3 +40,10 @@ def test_budget_enforces_margin_and_vat():
     assert "KDV (%20)" in built
     assert "KDV dahil toplam" in built
     assert "%40 başlangıç" in built and "%30 final" in built
+
+
+def test_finance_directive_points_to_reference_prices():
+    prompt = compose_prompt("finance", "görev", query="altyapı API maliyeti nedir")
+    assert "KURUMSAL DOKÜMAN REFERANSI" in prompt
+    assert "0 TL yazma" in prompt
+    assert "altyapi-ve-api-maliyet-referans-tablosu.md" in prompt
