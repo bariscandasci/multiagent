@@ -36,7 +36,7 @@ pub fn auth_err(e: AuthError) -> Response {
     json_err(e.0, json!(e.1))
 }
 
-fn https(h: &HeaderMap) -> bool {
+pub fn https(h: &HeaderMap) -> bool {
     h.get("x-forwarded-proto").and_then(|v| v.to_str().ok()).map(|v| v.split(',').next().unwrap_or("").trim() == "https").unwrap_or(false)
 }
 
@@ -46,7 +46,7 @@ fn cookie(token: &str, secure: bool) -> HeaderValue {
     HeaderValue::from_str(&c).unwrap()
 }
 
-fn expired(secure: bool) -> HeaderValue {
+pub fn expired(secure: bool) -> HeaderValue {
     let mut c = format!("{}=\"\"; expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; Path=/; SameSite=lax", auth::COOKIE);
     if secure { c.push_str("; Secure"); }
     HeaderValue::from_str(&c).unwrap()

@@ -79,6 +79,18 @@ async def channel_event(body: ChannelEventBody, x_internal_token: str | None = H
     return {"ok": True}
 
 
+class KickBody(BaseModel):
+    username: str
+
+
+@router.post("/kick")
+async def kick(body: KickBody, x_internal_token: str | None = Header(default=None)) -> dict:
+    """Hesabı kapanan kişinin açık sekmelerini odadan düşürür."""
+    _check(x_internal_token)
+    await _hub().kick(body.username)
+    return {"ok": True}
+
+
 class BroadcastBody(BaseModel):
     payload: dict
 

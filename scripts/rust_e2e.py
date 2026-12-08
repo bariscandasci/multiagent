@@ -179,6 +179,51 @@ try:
     st, b, h5 = call("POST", "/api/auth/login", {"username": "ali", "password": "newpass-1234"})
     st, b, _ = call("PATCH", "/api/account/privacy", {"visibility": "friends"}, cookie=ck(h5), port=18000)
     check("python privacy write after rust writes", st == 200 and b["privacy"]["visibility"] == "friends", (st, b))
+    # ---- hesap: bağlantılar, davet bağlantısı, devre dışı / silme ----
+    c5 = ck(h5)
+    for nm, m, path, bd in (("conn put unknown", "PUT", "/api/account/connections/yok", {"handle": "abc"}), ("conn put steam", "PUT", "/api/account/connections/steam", {"handle": "abc"}),
+                            ("conn put no handle", "PUT", "/api/account/connections/steam", {}), ("conn put long", "PUT", "/api/account/connections/steam", {"handle": "x" * 61}),
+                            ("conn show missing", "PATCH", "/api/account/connections", {}), ("conn show null", "PATCH", "/api/account/connections", {"show": None}),
+                            ("conn show bad", "PATCH", "/api/account/connections", {"show": "evet-belki"}),
+                            ("disable no body", "POST", "/api/account/disable", {}), ("disable bad pw", "POST", "/api/account/disable", {"password": "yanlis"}),
+                            ("delete bad confirm", "POST", "/api/account/delete", {"password": "newpass-1234", "confirm": "baskasi"}),
+                            ("delete bad pw", "POST", "/api/account/delete", {"password": "yanlis", "confirm": "ali"})):
+        st, b, _ = call(m, path, bd, cookie=c5)
+        st2, b2, _ = call(m, path, bd, cookie=c5, port=18000)
+        check(f"parity {nm}", st == st2 and b == b2 and st >= 400, (st, b, st2, b2))
+    for nm, m, path, bd in (("founder disable", "POST", "/api/account/disable", {"password": "founder-pass-1"}), ("founder delete", "POST", "/api/account/delete", {"password": "founder-pass-1", "confirm": "boss"})):
+        st, b, _ = call(m, path, bd, cookie=ck(hf))
+        st2, b2, _ = call(m, path, bd, cookie=ck(hf), port=18000)
+        check(f"parity {nm}", st == st2 == 403 and b == b2, (st, b, st2, b2))
+    st, b, _ = call("PATCH", "/api/account/connections", {"show": False}, cookie=c5)
+    st2, b2, _ = call("PATCH", "/api/account/connections", {"show": False}, cookie=c5, port=18000)
+    check("connections show parity", st == st2 == 200 and b == b2 == {"show_connections": False}, (b, b2))
+    st, b, _ = call("PATCH", "/api/account/connections", {"show": "true"}, cookie=c5)
+    check("connections show lax bool", st == 200 and b == {"show_connections": True}, (st, b))
+    st, b, _ = call("DELETE", "/api/account/connections/github", cookie=c5)
+    st2, b2, _ = call("DELETE", "/api/account/connections/github", cookie=c5, port=18000)
+    check("connections delete parity", st == st2 == 200 and b == b2 == {"connections": []}, (b, b2))
+    st, b, _ = call("GET", "/api/account/referral-link", cookie=c5)
+    st2, b2, _ = call("GET", "/api/account/referral-link", cookie=c5, port=18000)
+    check("referral link parity", st == st2 == 200 and b["link"] == b2["link"].replace(":18000", ":18080") and b["link"].endswith("/giris?ref=ali&davet=INV-1"), (b, b2))
+    # devre dışı bırakma: oturum kapanır, giriş reddedilir
+    st, b, hd = call("POST", "/api/auth/register", {**reg, "username": "gecici", "name": "Gecici K", "password": "pw-gecici-1234"})
+    cd = ck(hd)
+    st, b, h_ = call("POST", "/api/account/disable", {"password": "pw-gecici-1234"}, cookie=cd)
+    check("rust disable own account", st == 200 and b == {"ok": True} and "Max-Age=0" in h_["Set-Cookie"], (st, b, h_.get("Set-Cookie")))
+    st, b, _ = call("POST", "/api/auth/login", {"username": "gecici", "password": "pw-gecici-1234"})
+    check("disabled account cannot log in", st == 403 and b["detail"] == "Hesap devre dışı.", (st, b))
+    st, b, _ = call("GET", "/api/account", cookie=cd)
+    check("disabled account session dead", st == 401, (st, b))
+    # silme
+    st, b, hs = call("POST", "/api/auth/register", {**reg, "username": "silinecek", "name": "Silinecek K", "password": "pw-silinecek-1"})
+    cs = ck(hs)
+    st, b, _ = call("POST", "/api/account/delete", {"password": "pw-silinecek-1", "confirm": "SILINECEK"}, cookie=cs)
+    check("rust delete own account (confirm case-insensitive)", st == 200 and b == {"ok": True}, (st, b))
+    st, b, _ = call("POST", "/api/auth/login", {"username": "silinecek", "password": "pw-silinecek-1"})
+    check("deleted account cannot log in", st == 401, (st, b))
+    st, b, _ = call("POST", "/api/auth/register", {**reg, "username": "silinecek", "name": "Silinecek K", "password": "pw-silinecek-1"})
+    check("deleted username is free again", st == 200, (st, b))
     # ---- social (Rust veri katmanı + Python hub köprüsü) ----
     st, b, _ = call("GET", "/rust/health")
     pg = bool(env["DATABASE_URL"])

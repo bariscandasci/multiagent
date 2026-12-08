@@ -38,6 +38,9 @@ impl Hub {
         self.post("community", json!({"community_id": community_id})).await;
     }
 
+    /// Hesabı kapanan kişinin açık sekmelerini odadan düşürür.
+    pub async fn kick(&self, username: &str) { self.post("kick", json!({"username": username})).await; }
+
     /// Kanal olayı: `created` | `spawned` | `patched` (+`renamed`, `access`) | `removed`; hub durumu ve topluluk yenilemesi.
     pub async fn channel(&self, event: &str, community_id: &str, row: &Value, renamed: bool, access: bool) {
         self.post("channel", json!({"event": event, "community_id": community_id, "row": row, "renamed": renamed, "access": access})).await;

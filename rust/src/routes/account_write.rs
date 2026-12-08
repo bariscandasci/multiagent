@@ -270,6 +270,11 @@ pub fn profile_router() -> axum::Router<AppState> {
         .route("/api/account/cosmetics", patch(update_cosmetics).fallback(fb))
         .route("/api/account/appearance", patch(update_appearance).fallback(fb))
         .route("/api/account/privacy", patch(update_privacy).fallback(fb))
+        .route("/api/account/connections", patch(show_connections).fallback(fb))
+        .route("/api/account/connections/{provider}", axum::routing::put(connect).delete(disconnect).fallback(fb))
+        .route("/api/account/referral-link", axum::routing::get(referral_link).fallback(fb))
+        .route("/api/account/disable", axum::routing::post(disable_account).fallback(fb))
+        .route("/api/account/delete", axum::routing::post(delete_account).fallback(fb))
 }
 
 fn hub(st: &AppState) -> &crate::hub::Hub { st.hub.as_ref().expect("hub") }
@@ -380,4 +385,107 @@ async fn update_privacy(State(st): State<AppState>, req: Request) -> Response {
         Ok(p) => { hub(&st).announce(&user).await; Json(json!({"privacy": p})).into_response() }
         Err(e) => auth_err(e),
     }
+}
+
+// ---- Bağlantılar, davet bağlantısı, devre dışı / silme ----
+
+const PROVIDER_NAMES: [(&str, &str); 7] = [("steam", "Steam"), ("github", "GitHub"), ("epic", "Epic Games"), ("riot", "Riot Games"), ("twitch", "Twitch"), ("kick", "Kick"), ("spotify", "Spotify")];
+
+async fn connect(State(st): State<AppState>, Path(provider): Path<String>, req: Request) -> Response {
+    let (h, _, b) = match read_body(req).await { Ok(x) => x, Err(r) => return r };
+    if let Err(e) = field(&b, "handle", 1, 60, None) { return json_err(422, json!([e])); }
+    if let Err(r) = who(&st, &h).await { return r; }
+    match PROVIDER_NAMES.iter().find(|(id, _)| *id == provider) {
+        None => json_err(404, json!("Bilinmeyen hizmet.")),
+        Some((_, name)) => json_err(403, json!(format!("{name} hesabını bağlamak için Ayarlar → Bağlantılar’dan resmi giriş ekranını kullanın."))),
+    }
+}
+
+async fn disconnect(State(st): State<AppState>, Path(provider): Path<String>, h: HeaderMap) -> Response {
+    let account = match who(&st, &h).await { Ok(a) => a, Err(r) => return r };
+    let user = username_of(&account);
+    let r = edit(&st, account, move |rec| {
+        let kept: Vec<Value> = rec.get("connections").and_then(Value::as_array).into_iter().flatten().filter(|i| i.is_object() && s(i, "provider") != provider).cloned().collect();
+        rec["connections"] = Value::Array(kept);
+        Ok(crate::routes::account::connections(rec))
+    }).await;
+    match r {
+        Ok(rows) => { hub(&st).announce(&user).await; Json(json!({"connections": rows})).into_response() }
+        Err(e) => auth_err(e),
+    }
+}
+
+async fn show_connections(State(st): State<AppState>, req: Request) -> Response {
+    let (h, _, b) = match read_body(req).await { Ok(x) => x, Err(r) => return r };
+    let show = match b.get("show") {
+        None => return json_err(422, json!([{"type": "missing", "loc": ["body", "show"], "msg": "Field required", "input": b}])),
+        Some(Value::Null) => return json_err(422, json!([{"type": "bool_type", "loc": ["body", "show"], "msg": "Input should be a valid boolean", "input": null}])),
+        Some(_) => {
+            let mut errs = vec![];
+            match crate::routes::communities::opt_bool(&b, "show", &mut errs) { Some(v) => v, None => return json_err(422, Value::Array(errs)) }
+        }
+    };
+    let account = match who(&st, &h).await { Ok(a) => a, Err(r) => return r };
+    let user = username_of(&account);
+    match edit(&st, account, move |rec| { rec["show_connections"] = json!(show); Ok(()) }).await {
+        Ok(()) => { hub(&st).announce(&user).await; Json(json!({"show_connections": show})).into_response() }
+        Err(e) => auth_err(e),
+    }
+}
+
+async fn referral_link(State(st): State<AppState>, h: HeaderMap) -> Response {
+    let (store, account) = match require(&st, &h).await { Ok(x) => x, Err(e) => return e.into_response() };
+    let scheme = if crate::routes::auth::https(&h) { "https" } else { "http" };
+    let host = h.get("host").and_then(|v| v.to_str().ok()).unwrap_or("127.0.0.1");
+    let stored = s(&store, "invite_code").trim().to_string();
+    let code = if stored.is_empty() { st.cfg.team_invite_code.clone() } else { stored };
+    Json(json!({"link": format!("{scheme}://{host}/giris?ref={}&davet={code}", s(&account, "username"))})).into_response()
+}
+
+async fn signed_out(st: &AppState, h: &HeaderMap, username: &str) -> Response {
+    hub(st).kick(username).await;
+    let mut resp = Json(json!({"ok": true})).into_response();
+    resp.headers_mut().append(axum::http::header::SET_COOKIE, crate::routes::auth::expired(crate::routes::auth::https(h)));
+    resp
+}
+
+fn danger_body(b: &Value) -> Result<(String, String), Response> {
+    let mut errs = vec![];
+    let pw = field(b, "password", 1, 128, None).map_err(|e| errs.push(e)).unwrap_or_default();
+    let confirm = field(b, "confirm", 0, 32, Some("")).map_err(|e| errs.push(e)).unwrap_or_default();
+    if errs.is_empty() { Ok((pw, confirm)) } else { Err(json_err(422, Value::Array(errs))) }
+}
+
+async fn disable_account(State(st): State<AppState>, req: Request) -> Response {
+    let (h, _, b) = match read_body(req).await { Ok(x) => x, Err(r) => return r };
+    let (pw, _) = match danger_body(&b) { Ok(x) => x, Err(r) => return r };
+    let account = match who(&st, &h).await { Ok(a) => a, Err(r) => return r };
+    if s(&account, "role") != "employee" { return json_err(403, json!("Kurucu hesabı devre dışı bırakılamaz.")); }
+    let user = username_of(&account);
+    let (cfg, acc) = (st.cfg.clone(), account.clone());
+    let r = edit(&st, account, move |rec| {
+        check_password(&cfg, &acc, rec, &pw)?;
+        rec["disabled"] = json!(true);
+        rec["sessions"] = json!([]);
+        Ok(())
+    }).await;
+    match r { Ok(()) => signed_out(&st, &h, &user).await, Err(e) => auth_err(e) }
+}
+
+async fn delete_account(State(st): State<AppState>, req: Request) -> Response {
+    let (h, _, b) = match read_body(req).await { Ok(x) => x, Err(r) => return r };
+    let (pw, confirm) = match danger_body(&b) { Ok(x) => x, Err(r) => return r };
+    let account = match who(&st, &h).await { Ok(a) => a, Err(r) => return r };
+    if s(&account, "role") != "employee" { return json_err(403, json!("Kurucu hesabı silinemez.")); }
+    if confirm.to_lowercase() != s(&account, "username").to_lowercase() { return json_err(422, json!("Onay için kullanıcı adınızı yazın.")); }
+    let user = username_of(&account);
+    let (cfg, acc) = (st.cfg.clone(), account.clone());
+    let r = st.users.edit(move |store| {
+        let wanted = s(&acc, "username").to_lowercase();
+        let Some(i) = store["users"].as_array().and_then(|a| a.iter().position(|u| u.is_object() && s(u, "username").to_lowercase() == wanted)) else { return fail(404, "Hesap bulunamadı.") };
+        check_password(&cfg, &acc, &store["users"][i], &pw)?;
+        store["users"].as_array_mut().unwrap().remove(i);
+        Ok(())
+    }).await;
+    match r { Ok(()) => signed_out(&st, &h, &user).await, Err(e) => auth_err(e) }
 }

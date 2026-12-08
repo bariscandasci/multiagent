@@ -144,7 +144,7 @@ pub fn privacy(record: &Value) -> Value {
     })
 }
 
-fn connections(record: &Value) -> Vec<Value> {
+pub fn connections(record: &Value) -> Vec<Value> {
     record.get("connections").and_then(Value::as_array).into_iter().flatten().filter_map(|i| {
         let (_, name, url) = PROVIDERS.iter().find(|(id, _, _)| *id == s(i, "provider"))?;
         Some(json!({

@@ -16,7 +16,8 @@ pub async fn forward(State(st): State<AppState>, req: Request<Body>) -> Response
     let pq = parts.uri.path_and_query().map(|p| p.as_str()).unwrap_or("/");
     let mut out = st.http.request(parts.method.clone(), format!("{}{}", st.cfg.upstream, pq));
     for (k, v) in parts.headers.iter() {
-        if k != header::HOST && k != header::CONNECTION && k != header::CONTENT_LENGTH {
+        // Host korunur: Python `request.base_url` (davet bağlantısı, OAuth dönüş adresi) herkese açık adresi görsün.
+        if k != header::CONNECTION && k != header::CONTENT_LENGTH {
             out = out.header(k, v);
         }
     }
