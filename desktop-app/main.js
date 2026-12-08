@@ -1421,6 +1421,9 @@ function createWindow(options) {
       // Aynı origin ama farklı belge (ör. / → youtube path'e düşmüş gibi): SPA dışına çıkma.
       const appPath = cur.pathname.replace(/\/$/, "") || "/";
       const nextPath = next.pathname.replace(/\/$/, "") || "/";
+      // Giriş / uygulama arası geçişler (çıkış: /app → /giris, giriş: /giris → /app) serbesttir.
+      const authPages = new Set(["/", "/app", "/giris"]);
+      if (authPages.has(nextPath) && authPages.has(appPath)) return;
       if (nextPath !== appPath && !nextPath.startsWith(appPath + "/")) {
         event.preventDefault();
       }
