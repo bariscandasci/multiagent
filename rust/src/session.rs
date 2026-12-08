@@ -16,7 +16,7 @@ const MAX_SESSIONS: usize = 10;
 const ITERATIONS: u32 = 260_000;
 const OTP_REQUIRED: &str = "İki adımlı doğrulama kodu gerekli.";
 
-fn now_iso() -> String {
+pub fn now_iso() -> String {
     chrono::Utc::now().format("%Y-%m-%dT%H:%M:%S+00:00").to_string()
 }
 
@@ -95,7 +95,7 @@ fn sign(cfg: &Config, username: &str, role: &str, sid: &str) -> String {
 
 // ---- Kayıt erişimi ----
 
-fn record_mut<'a>(store: &'a mut Value, account: &Value) -> Option<&'a mut Value> {
+pub fn record_mut<'a>(store: &'a mut Value, account: &Value) -> Option<&'a mut Value> {
     if s(account, "role") == "founder" {
         if !store["founder"].is_object() {
             store["founder"] = json!({"name": "Barış Can Daşcı", "title": "Kurucu (Admin)"});

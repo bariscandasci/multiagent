@@ -5,12 +5,12 @@ use axum::{extract::State, http::{HeaderMap, StatusCode}, routing::get, Json, Ro
 use serde_json::{json, Map, Value};
 
 const SLOTS: [&str; 3] = ["frame", "plate", "effect"];
-const THEMES: [&str; 22] = [
+pub const THEMES: [&str; 22] = [
     "koyu-gece", "saf-siyah", "siber-neon", "zumrut-arena", "kizil-kusatma", "terminal-matrix", "gece-ide",
     "lofi-studio", "synthwave-80", "odak-kutuphane", "doodle-espor", "doodle-arcade", "doodle-code", "doodle-pcb",
     "doodle-rhythm", "doodle-jazz", "doodle-library", "doodle-space", "doodle-coffee", "doodle-origami", "acik", "mor-lounge",
 ];
-const MAX_CSS: usize = 20000;
+pub const MAX_CSS: usize = 20000;
 const PROVIDERS: [(&str, &str, &str); 7] = [
     ("steam", "Steam", "https://steamcommunity.com/id/{}"),
     ("github", "GitHub", "https://github.com/{}"),
@@ -36,10 +36,26 @@ const MODEL_DEFAULTS: [(&str, &str); 8] = [
     ("hair_style", "short"), ("backpack", "none"), ("cape", "none"), ("face_mark", "none"),
 ];
 
-pub fn router() -> Router<AppState> {
-    Router::new()
-        .route("/api/account", get(read_account).fallback(proxy::forward))
-        .route("/api/account/prefs", get(read_prefs).fallback(proxy::forward))
+/// `writable`: dosya arka ucu; false iken yazma yöntemleri Python'a gider.
+pub fn router(writable: bool) -> Router<AppState> {
+    use axum::routing::{delete, post};
+    use crate::routes::account_write as w;
+    let mut r = Router::new().route("/api/account", get(read_account).fallback(proxy::forward));
+    if !writable {
+        return r
+            .route("/api/account/prefs", get(read_prefs).fallback(proxy::forward))
+            .route("/api/account/email", get(w::reveal_email).fallback(proxy::forward));
+    }
+    r = r
+        .route("/api/account/prefs", get(read_prefs).put(w::save_prefs).fallback(proxy::forward))
+        .route("/api/account/email", get(w::reveal_email).put(w::update_email).fallback(proxy::forward))
+        .route("/api/account/password", post(w::change_password).fallback(proxy::forward))
+        .route("/api/account/2fa/setup", post(w::setup_totp).fallback(proxy::forward))
+        .route("/api/account/2fa/enable", post(w::enable_totp).fallback(proxy::forward))
+        .route("/api/account/2fa/disable", post(w::disable_totp).fallback(proxy::forward))
+        .route("/api/account/sessions/revoke-others", post(w::revoke_others).fallback(proxy::forward))
+        .route("/api/account/sessions/{id}", delete(w::revoke_session).fallback(proxy::forward));
+    r
 }
 
 fn catalog() -> Value {
@@ -218,7 +234,7 @@ fn view(store: &Value, account: &Value) -> Value {
 
 type Resp = Result<Json<Value>, (StatusCode, Json<Value>)>;
 
-async fn require(st: &AppState, h: &HeaderMap) -> Result<(Value, Value), (StatusCode, Json<Value>)> {
+pub async fn require(st: &AppState, h: &HeaderMap) -> Result<(Value, Value), (StatusCode, Json<Value>)> {
     let store = st.users.load().await.map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"detail": e}))))?;
     match auth::effective_account(&st.cfg, &store, h) {
         Some(a) => Ok((store, a)),
@@ -231,7 +247,7 @@ async fn read_account(State(st): State<AppState>, h: HeaderMap) -> Resp {
     Ok(Json(view(&store, &account)))
 }
 
-fn clean_app_prefs(raw: &Value) -> Value {
+pub fn clean_app_prefs(raw: &Value) -> Value {
     let mut out = Map::new();
     let Some(o) = raw.as_object() else { return Value::Object(out) };
     for (k, lo, hi) in [("zoom", 50i64, 200i64), ("chatFont", 0, 24)] {
@@ -248,17 +264,21 @@ fn clean_app_prefs(raw: &Value) -> Value {
     Value::Object(out)
 }
 
+pub fn prefs_of(record: &Value) -> Value {
+    let raw = record.get("app_prefs").filter(|p| p.is_object()).cloned().unwrap_or(Value::Null);
+    let theme = s(&raw, "theme");
+    json!({
+        "theme": if THEMES.contains(&theme) { theme } else { "koyu-gece" },
+        "custom_css": s(&raw, "custom_css").chars().take(MAX_CSS).collect::<String>(),
+        "app": clean_app_prefs(raw.get("app").unwrap_or(&Value::Null)),
+    })
+}
+
 async fn read_prefs(State(st): State<AppState>, h: HeaderMap) -> Resp {
     let (store, account) = require(&st, &h).await?;
     let empty = json!({});
     let record = auth::record(&store, &account).unwrap_or(&empty);
-    let raw = record.get("app_prefs").filter(|p| p.is_object()).cloned().unwrap_or(Value::Null);
-    let theme = s(&raw, "theme");
-    Ok(Json(json!({
-        "theme": if THEMES.contains(&theme) { theme } else { "koyu-gece" },
-        "custom_css": s(&raw, "custom_css").chars().take(MAX_CSS).collect::<String>(),
-        "app": clean_app_prefs(raw.get("app").unwrap_or(&Value::Null)),
-    })))
+    Ok(Json(prefs_of(record)))
 }
 
 /// `/api/auth/me` için süsler, karakter ve (izin verilmişse) bağlantılar (`public_extras`).

@@ -56,8 +56,8 @@ async fn ticket_flow_and_proxy() {
     let r = a.clone().oneshot(Request::get("/api/ping").body(Body::empty()).unwrap()).await.unwrap();
     assert_eq!(&r.into_body().collect().await.unwrap().to_bytes()[..], b"pong");
 
-    // Rust'ta yalnız GET olan uçlarda diğer yöntemler 405 değil Python'a gider.
+    // Rust.ta olmayan uçlar (ve Rust.ta yalnız GET olan yollardaki diğer yöntemler) Python.a gider.
     let a2 = app(state(dir.path()).await);
-    let r = a2.oneshot(Request::put("/api/account/prefs").body(Body::empty()).unwrap()).await.unwrap();
+    let r = a2.oneshot(Request::patch("/api/account/privacy").body(Body::empty()).unwrap()).await.unwrap();
     assert_eq!(r.status(), 404);
 }

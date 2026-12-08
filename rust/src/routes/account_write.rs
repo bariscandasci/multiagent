@@ -1,0 +1,262 @@
+//! `api/account.py` yazma uçları (presence'a dokunmayanlar): e-posta, parola, 2FA, oturumlar, tercihler.
+//! Kalanlar (süs, görünüm, gizlilik, kullanıcı adı, devre dışı/silme) hub bildirimi gerektirdiği için
+//! Python'da kalır.
+use crate::{
+    auth::{self, verify_password},
+    routes::account::{clean_app_prefs, prefs_of, require, THEMES},
+    routes::auth::{auth_err, field, json_err, read_body},
+    session::{hash_password, now_iso, record_mut, verify_totp},
+    users::{s, AuthError},
+    AppState,
+};
+use axum::{
+    extract::{Path, Request, State},
+    http::HeaderMap,
+    response::{IntoResponse, Response},
+    Json,
+};
+use serde_json::{json, Value};
+use subtle::ConstantTimeEq;
+
+const ISSUER: &str = "BCD Technologies";
+
+fn fail<T>(code: u16, msg: &str) -> Result<T, AuthError> {
+    Err(AuthError(code, msg.into()))
+}
+
+fn mask(email: &str) -> String {
+    if email.is_empty() { return String::new(); }
+    let (local, domain) = email.split_once('@').unwrap_or((email, ""));
+    let (host, tld) = domain.rsplit_once('.').unwrap_or(("", domain));
+    let dots = |t: &str| format!("{}{}", t.chars().take(1).collect::<String>(), "•".repeat(2.max(t.chars().count().saturating_sub(1))));
+    format!("{}@{}.{}", dots(local), dots(host), tld)
+}
+
+/// `^[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,24}$`
+fn email_ok(e: &str) -> bool {
+    let Some((local, domain)) = e.split_once('@') else { return false };
+    let plain = |t: &str| !t.chars().any(|c| c == '@' || c.is_whitespace());
+    let ln = local.chars().count();
+    if !(1..=64).contains(&ln) || !plain(local) || !plain(domain) { return false; }
+    let chars: Vec<char> = domain.chars().collect();
+    chars.iter().enumerate().any(|(i, c)| *c == '.' && i >= 1 && (2..=24).contains(&(chars.len() - i - 1)))
+}
+
+fn check_password(cfg: &crate::config::Config, account: &Value, record: &Value, password: &str) -> Result<(), AuthError> {
+    let ok = if s(account, "role") == "employee" {
+        verify_password(password, s(record, "password_hash"))
+    } else {
+        cfg.admin_credentials().map(|c| bool::from(password.as_bytes().ct_eq(c.1.as_bytes()))).unwrap_or(false)
+    };
+    if ok { Ok(()) } else { fail(403, "Parola hatalı.") }
+}
+
+/// Kimliği çözer, hesap kaydını kilit altında düzenler. `f(record, store_snapshot_users)`.
+async fn edit<T: Send + 'static>(
+    st: &AppState,
+    account: Value,
+    f: impl FnOnce(&mut Value) -> Result<T, AuthError> + Send + 'static,
+) -> Result<T, AuthError> {
+    st.users
+        .edit(move |store| {
+            let Some(rec) = record_mut(store, &account) else { return fail(404, "Hesap bulunamadı.") };
+            f(rec)
+        })
+        .await
+}
+
+fn rec_sessions(rec: &Value) -> Vec<Value> {
+    rec.get("sessions").and_then(Value::as_array).cloned().unwrap_or_default()
+}
+
+fn out<T: serde::Serialize>(r: Result<T, AuthError>) -> Response {
+    match r {
+        Ok(v) => Json(v).into_response(),
+        Err(e) => auth_err(e),
+    }
+}
+
+async fn who(st: &AppState, h: &HeaderMap) -> Result<Value, Response> {
+    require(st, h).await.map(|(_, a)| a).map_err(|e| e.into_response())
+}
+
+// ---- E-posta ----
+
+pub async fn reveal_email(State(st): State<AppState>, h: HeaderMap) -> Response {
+    match require(&st, &h).await {
+        Ok((store, a)) => {
+            let empty = json!({});
+            let rec = auth::record(&store, &a).unwrap_or(&empty);
+            Json(json!({"email": s(rec, "email")})).into_response()
+        }
+        Err(e) => e.into_response(),
+    }
+}
+
+pub async fn update_email(State(st): State<AppState>, req: Request) -> Response {
+    let (h, _, b) = match read_body(req).await { Ok(x) => x, Err(r) => return r };
+    let account = match who(&st, &h).await { Ok(a) => a, Err(r) => return r };
+    let mut errs = vec![];
+    let mut get = |n: &str, mx, d| field(&b, n, 0, mx, d).map_err(|e| errs.push(e)).unwrap_or_default();
+    let (email, password) = (get("email", 120, None), get("password", 128, Some("")));
+    if !errs.is_empty() { return json_err(422, Value::Array(errs)); }
+    let email = email.trim().to_string();
+    if !email.is_empty() && !email_ok(&email) { return json_err(422, json!("Geçerli bir e-posta adresi yazın.")); }
+    let (cfg, acc, e2) = (st.cfg.clone(), account.clone(), email.clone());
+    let r = edit(&st, account, move |rec| {
+        if !s(rec, "email").is_empty() { check_password(&cfg, &acc, rec, &password)?; }
+        rec["email"] = json!(e2);
+        rec["email_verified"] = json!(false);
+        Ok(())
+    }).await;
+    out(r.map(|_| json!({"masked": mask(&email), "set": !email.is_empty(), "verified": false})))
+}
+
+// ---- Parola ----
+
+pub async fn change_password(State(st): State<AppState>, req: Request) -> Response {
+    let (h, _, b) = match read_body(req).await { Ok(x) => x, Err(r) => return r };
+    let account = match who(&st, &h).await { Ok(a) => a, Err(r) => return r };
+    let mut errs = vec![];
+    let mut get = |n: &str| field(&b, n, 1, 128, None).map_err(|e| errs.push(e)).unwrap_or_default();
+    let (current, new) = (get("current"), get("new"));
+    if !errs.is_empty() { return json_err(422, Value::Array(errs)); }
+    if s(&account, "role") != "employee" {
+        return json_err(403, json!("Kurucu parolası sunucu ortamındaki ADMIN_PASSWORD ile yönetilir."));
+    }
+    if new.chars().count() < 8 { return json_err(422, json!("Yeni parola en az 8 karakter olmalı.")); }
+    let sid = s(&account, "sid").to_string();
+    let (cfg, acc) = (st.cfg.clone(), account.clone());
+    let r = edit(&st, account, move |rec| {
+        check_password(&cfg, &acc, rec, &current)?;
+        rec["password_hash"] = json!(hash_password(&new));
+        // Bu cihaz dışındaki oturumlar kapanır.
+        rec["sessions"] = Value::Array(rec_sessions(rec).into_iter().filter(|i| s(i, "id") == sid).collect());
+        Ok(())
+    }).await;
+    out(r.map(|_| json!({"changed": true})))
+}
+
+// ---- 2FA ----
+
+fn b32_encode(data: &[u8]) -> String {
+    const A: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+    let (mut out, mut acc, mut bits) = (String::new(), 0u32, 0u32);
+    for &b in data {
+        acc = (acc << 8) | b as u32;
+        bits += 8;
+        while bits >= 5 {
+            bits -= 5;
+            out.push(A[((acc >> bits) & 31) as usize] as char);
+        }
+        acc &= (1 << bits) - 1;
+    }
+    if bits > 0 { out.push(A[((acc << (5 - bits)) & 31) as usize] as char); }
+    out
+}
+
+pub async fn setup_totp(State(st): State<AppState>, h: HeaderMap) -> Response {
+    let account = match who(&st, &h).await { Ok(a) => a, Err(r) => return r };
+    let mut raw = [0u8; 20];
+    rand::RngCore::fill_bytes(&mut rand::thread_rng(), &mut raw);
+    let secret = b32_encode(&raw);
+    let sec = secret.clone();
+    let r = edit(&st, account.clone(), move |rec| {
+        let mut totp = rec.get("totp").and_then(Value::as_object).cloned().unwrap_or_default();
+        if totp.get("enabled").map(auth::truthy).unwrap_or(false) { return fail(409, "İki adımlı doğrulama zaten açık."); }
+        totp.insert("pending".into(), json!(sec));
+        rec["totp"] = Value::Object(totp);
+        Ok(())
+    }).await;
+    let label = format!("{ISSUER}:{}", s(&account, "username")).replace(' ', "%20");
+    out(r.map(|_| json!({"secret": secret, "otpauth": format!("otpauth://totp/{label}?secret={secret}&issuer={}&digits=6&period=30", ISSUER.replace(' ', "%20"))})))
+}
+
+async fn code_of(req: Request) -> Result<(HeaderMap, String), Response> {
+    let (h, _, b) = read_body(req).await?;
+    let code = field(&b, "code", 1, 12, None).map_err(|e| json_err(422, json!([e])))?;
+    Ok((h, code))
+}
+
+pub async fn enable_totp(State(st): State<AppState>, req: Request) -> Response {
+    let (h, code) = match code_of(req).await { Ok(x) => x, Err(r) => return r };
+    let account = match who(&st, &h).await { Ok(a) => a, Err(r) => return r };
+    let r = edit(&st, account, move |rec| {
+        let pending = rec.get("totp").map(|t| s(t, "pending").to_string()).unwrap_or_default();
+        if pending.is_empty() { return fail(409, "Önce kurulumu başlatın."); }
+        if !verify_totp(&pending, &code) { return fail(422, "Kod doğrulanamadı; uygulamadaki güncel 6 haneli kodu yazın."); }
+        rec["totp"] = json!({"enabled": true, "secret": pending, "enabled_at": now_iso()});
+        Ok(())
+    }).await;
+    out(r.map(|_| json!({"totp_enabled": true})))
+}
+
+pub async fn disable_totp(State(st): State<AppState>, req: Request) -> Response {
+    let (h, code) = match code_of(req).await { Ok(x) => x, Err(r) => return r };
+    let account = match who(&st, &h).await { Ok(a) => a, Err(r) => return r };
+    let r = edit(&st, account, move |rec| {
+        let totp = rec.get("totp").cloned().unwrap_or(Value::Null);
+        if !totp.get("enabled").map(auth::truthy).unwrap_or(false) { return fail(409, "İki adımlı doğrulama zaten kapalı."); }
+        if !verify_totp(s(&totp, "secret"), &code) { return fail(422, "Kod doğrulanamadı."); }
+        rec["totp"] = json!({});
+        Ok(())
+    }).await;
+    out(r.map(|_| json!({"totp_enabled": false})))
+}
+
+// ---- Oturumlar ----
+
+pub async fn revoke_session(State(st): State<AppState>, Path(id): Path<String>, h: HeaderMap) -> Response {
+    let account = match who(&st, &h).await { Ok(a) => a, Err(r) => return r };
+    let r = edit(&st, account, move |rec| {
+        rec["sessions"] = Value::Array(rec_sessions(rec).into_iter().filter(|i| s(i, "id") != id).collect());
+        Ok(())
+    }).await;
+    out(r.map(|_| json!({"revoked": true})))
+}
+
+pub async fn revoke_others(State(st): State<AppState>, h: HeaderMap) -> Response {
+    let account = match who(&st, &h).await { Ok(a) => a, Err(r) => return r };
+    let sid = s(&account, "sid").to_string();
+    let r = edit(&st, account, move |rec| {
+        rec["sessions"] = Value::Array(rec_sessions(rec).into_iter().filter(|i| s(i, "id") == sid).collect());
+        Ok(())
+    }).await;
+    out(r.map(|_| json!({"revoked": true})))
+}
+
+// ---- Tercihler ----
+
+pub async fn save_prefs(State(st): State<AppState>, req: Request) -> Response {
+    let (h, _, b) = match read_body(req).await { Ok(x) => x, Err(r) => return r };
+    let account = match who(&st, &h).await { Ok(a) => a, Err(r) => return r };
+    let mut errs = vec![];
+    let opt = |n: &str, mx: usize, errs: &mut Vec<Value>| match b.get(n) {
+        None | Some(Value::Null) => None,
+        Some(_) => field(&b, n, 0, mx, None).map_err(|e| errs.push(e)).ok(),
+    };
+    let theme = opt("theme", usize::MAX, &mut errs);
+    let css = opt("custom_css", crate::routes::account::MAX_CSS, &mut errs);
+    let app = match b.get("app") {
+        None | Some(Value::Null) => None,
+        Some(v) if v.is_object() => Some(v.clone()),
+        Some(v) => { errs.push(json!({"type": "dict_type", "loc": ["body", "app"], "msg": "Input should be a valid dictionary", "input": v})); None }
+    };
+    if !errs.is_empty() { return json_err(422, Value::Array(errs)); }
+    if theme.as_deref().map(|t| !THEMES.contains(&t)).unwrap_or(false) { return json_err(422, json!("Geçersiz tema.")); }
+    let r = edit(&st, account, move |rec| {
+        let current = prefs_of(rec);
+        let mut merged = current.clone();
+        if let Some(t) = theme { merged["theme"] = json!(t); }
+        if let Some(c) = css { merged["custom_css"] = json!(c); }
+        if let Some(a) = app {
+            let mut m = current["app"].as_object().cloned().unwrap_or_default();
+            if let Value::Object(n) = clean_app_prefs(&a) { m.extend(n); }
+            merged["app"] = Value::Object(m);
+        }
+        rec["app_prefs"] = merged.clone();
+        Ok(merged)
+    }).await;
+    out(r)
+}
+

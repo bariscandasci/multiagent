@@ -28,11 +28,11 @@ pub fn router(writable: bool) -> Router<AppState> {
     r
 }
 
-fn json_err(code: u16, detail: Value) -> Response {
+pub fn json_err(code: u16, detail: Value) -> Response {
     (StatusCode::from_u16(code).unwrap(), Json(json!({ "detail": detail }))).into_response()
 }
 
-fn auth_err(e: AuthError) -> Response {
+pub fn auth_err(e: AuthError) -> Response {
     json_err(e.0, json!(e.1))
 }
 
@@ -57,7 +57,7 @@ fn agent(h: &HeaderMap) -> String {
 }
 
 /// FastAPI/pydantic 422 biçimi: alan uzunluğu ve tip denetimi.
-fn field(body: &Value, name: &str, min: usize, max: usize, default: Option<&str>) -> Result<String, Value> {
+pub fn field(body: &Value, name: &str, min: usize, max: usize, default: Option<&str>) -> Result<String, Value> {
     let loc = json!(["body", name]);
     match body.get(name) {
         None | Some(Value::Null) if default.is_some() => Ok(default.unwrap().into()),
@@ -74,7 +74,7 @@ fn field(body: &Value, name: &str, min: usize, max: usize, default: Option<&str>
     }
 }
 
-async fn read_body(req: Request) -> Result<(HeaderMap, String, Value), Response> {
+pub async fn read_body(req: Request) -> Result<(HeaderMap, String, Value), Response> {
     let (parts, body) = req.into_parts();
     let ip = parts.extensions.get::<ConnectInfo<SocketAddr>>().map(|c| c.0.ip().to_string()).unwrap_or_default();
     let bytes = to_bytes(body, 1 << 20).await.map_err(|_| json_err(422, json!("Gövde okunamadı.")))?;

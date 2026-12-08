@@ -21,7 +21,7 @@ pub struct AppState {
 pub fn app(state: AppState) -> Router {
     Router::new()
         .route("/rust/health", get(|| async { Json(serde_json::json!({"status": "ok", "backend": "rust"})) }))
-        .merge(routes::account::router())
+        .merge(routes::account::router(state.users.writable()))
         .merge(routes::auth::router(state.users.writable()))
         .merge(routes::support::router())
         .fallback(proxy::forward)
