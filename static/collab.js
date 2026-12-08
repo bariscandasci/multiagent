@@ -5769,13 +5769,23 @@
   }
   // Ayar sekmeleri settings.js'te; ekip sekmesi açılınca liste yenilenir.
   window.bcdRefreshTeam = refreshTeam;
-  const logout = document.getElementById("logout-button");
-  if (logout) {
-    logout.addEventListener("click", () => {
-      fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" })
-        .finally(() => { location.href = "/giris"; });
-    });
+  // Çıkış: oturumu kapatır, sayfayı YENİLER. Eski masaüstü sürümleri /app → /giris gezinmesini engelliyordu;
+  // oturumsuz /app zaten giriş ekranını döndürdüğü için yenileme her istemcide çalışır.
+  let loggingOut = false;
+  function logoutNow() {
+    if (loggingOut) return;
+    loggingOut = true;
+    const leave = () => { location.reload(); };
+    fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" }).then(leave, leave);
+    setTimeout(leave, 4000); // sunucu yanıt vermese de ekran kapanır
   }
+  // Delege dinleyici: düğme yeniden çizilse ya da başka bir katman tıklamayı yutsa da çalışır.
+  document.addEventListener("click", (event) => {
+    if (event.target && event.target.closest && event.target.closest("#logout-button")) {
+      event.preventDefault();
+      logoutNow();
+    }
+  }, true);
 
   const channelDay = document.getElementById("channel-day");
   if (channelDay) channelDay.textContent = dayLabel(new Date().toISOString());
