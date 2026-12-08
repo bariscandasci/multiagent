@@ -661,6 +661,40 @@ try:
     st, b, _ = call("PATCH", f"{A}/privacy", {"visibility": "public"}, cookie=ck(hf))
     st2, b2, _ = call("PATCH", f"{A}/privacy", {"visibility": "public"}, cookie=ck(hf), port=18000)
     check("founder privacy parity", st == st2 == 200 and b == b2, (st, b, st2, b2))
+    # ---- WebSocket geçidi (/ws/office: Rust sonlandırır, Python hub'ına aktarır) ----
+    from websockets.sync.client import connect as ws_connect
+    def ws_welcome(port, cookie, name):
+        hdr = {"Cookie": cookie} if cookie else {}
+        with ws_connect(f"ws://127.0.0.1:{port}/ws/office", additional_headers=hdr, open_timeout=5) as w:
+            w.send(json.dumps({"type": "hello", "name": name, "title": "Test"}))
+            first = json.loads(w.recv(timeout=5))
+            w.send(json.dumps({"type": "ping-not-a-real-type"}))
+            w.send(json.dumps({"type": "chat", "channel": "genel", "text": "merhaba ws"}))
+            seen = [first]
+            try:
+                for _ in range(5):
+                    seen.append(json.loads(w.recv(timeout=1.5)))
+            except Exception:
+                pass
+            return seen
+    via_rust = ws_welcome(18080, ca, "Ali Rust")
+    check("ws via rust: welcome frame", via_rust[0].get("type") in ("welcome", "init", "hello") or "peers" in via_rust[0] or "you" in via_rust[0], str(via_rust[0])[:200])
+    direct = ws_welcome(18000, cv, "Veli Direkt")
+    check("ws direct python same frame shape", set(via_rust[0].keys()) == set(direct[0].keys()), (list(via_rust[0].keys()), list(direct[0].keys())))
+    check("ws via rust: chat echoed back", any(m.get("type") == "chat" and m.get("text") == "merhaba ws" for m in via_rust), [m.get("type") for m in via_rust])
+    for port in (18080, 18000):
+        try:
+            with ws_connect(f"ws://127.0.0.1:{port}/ws/office", open_timeout=5) as w:
+                w.send(json.dumps({"type": "hello", "name": "Anonim"}))
+                w.recv(timeout=3)
+            rejected = False
+        except Exception as e:
+            rejected = True
+        check(f"ws without session rejected (port {port})", rejected, "")
+    # Rust, istemci kapanınca yukarı akışı da kapatır (kişi çevrimdışı olur)
+    time.sleep(0.5)
+    st, b, _ = call("GET", "/api/social", cookie=ca)
+    check("rust social overview still works after ws", st == 200, (st, str(b)[:100]))
     # Python tarafında yönetici devre dışı bırakır -> Rust girişi reddeder.
     st, b, _ = call("POST", f"/api/auth/users/ali/disable", cookie=ck(hf), port=18000)
     st, b, _ = call("POST", "/api/auth/login", {"username": "ali", "password": "newpass-1234"})

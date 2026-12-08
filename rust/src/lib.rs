@@ -11,6 +11,7 @@ pub mod session;
 pub mod social;
 pub mod store;
 pub mod users;
+pub mod ws;
 
 use axum::{routing::get, Json, Router};
 use std::sync::Arc;
@@ -33,6 +34,7 @@ pub fn app(state: AppState) -> Router {
     let mut app = Router::new()
         .route("/rust/health", get(move || async move { Json(serde_json::json!({"status": "ok", "backend": "rust", "social": social, "account_write": writable})) }))
         .merge(routes::account::router(state.users.writable()))
+        .route("/ws/office", get(ws::office))
         .merge(routes::auth::router(state.users.writable()))
         .merge(if state.users.writable() && state.hub.is_some() { routes::account_write::profile_router() } else { axum::Router::new() })
         .merge(routes::support::router());

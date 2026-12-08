@@ -1,4 +1,4 @@
-//! Taşınmamış tüm istekleri (WebSocket hariç) Python sunucusuna aktarır.
+//! Taşınmamış tüm istekleri Python sunucusuna aktarır.
 use crate::AppState;
 use axum::{
     body::Body,
