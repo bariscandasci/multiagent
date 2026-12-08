@@ -279,3 +279,8 @@ pub fn discover(cfg: &Config, store: &Value, docs: &[Value], account: Option<&Va
     cards.sort_by_key(|c| (s(c, "id") != DEFAULT_ID, c["example"].as_bool().unwrap_or(false), -c["online"].as_i64().unwrap_or(0), -c["members"].as_i64().unwrap_or(0), fold(s(c, "name"))));
     json!({"categories": CATEGORIES, "communities": cards})
 }
+
+/// `split_channel_key`: `<topluluk>:<kanal>` ya da varsayılan topluluk.
+pub fn split_channel_key(key: &str) -> (String, String) {
+    match key.split_once(':') { Some((c, n)) => (c.to_string(), n.to_string()), None => (DEFAULT_ID.to_string(), key.to_string()) }
+}

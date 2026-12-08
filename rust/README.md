@@ -31,3 +31,4 @@ E2E_DATABASE_URL=postgresql://... python scripts/rust_e2e.py                   #
 ```
 
 - `/api/channel-meta/*` (sabitleme, bildirim tercihi, sıra, yerleşim): Rust (`INTERNAL_TOKEN` doluyken); yayınlar Python hub'ına `/internal/hub/broadcast` ve `/internal/hub/community` köprüsüyle gider. `/api/channels*` hub'a bağlı olduğundan Python'da kalır.
+- `/api/bots/*` okuma uçları (`catalog`, `manageable`, `installed/{id}`, `commands`, `custom/mine`, `{bot_id}`): Rust. Resmi/öne çıkan katalog `rust/src/bots_catalog.json`'dan gelir; `tools/bot_system.py` kataloğu değişirse `python scripts/gen_bot_catalog.py` ile yeniden üretin. Kurma/kaldırma, özel bot oluşturma/yayınlama ve sohbet komut motoru Python'da kalır. Not: Python `commands` kurulu botları `set` ile gezdiği için sırası rastgeledir; Rust kurulum sırasını korur.

@@ -86,4 +86,28 @@ impl Store {
             }
         }
     }
+
+    /// `tools.json_store.list_json`: klasördeki belgeler (ad, içerik), eskiden yeniye.
+    /// Dosya: `<data>/<klasör>/*.json` (mtime); Postgres: `documents` anahtarı `<klasör>/<ad>.json`.
+    pub async fn list(&self, folder: &str) -> Result<Vec<(String, Value)>, String> {
+        match self {
+            Store::File { dir, .. } => {
+                let Ok(rd) = std::fs::read_dir(dir.join(folder)) else { return Ok(vec![]) };
+                let mut found: Vec<(std::time::SystemTime, String, Value)> = rd.filter_map(|e| e.ok()).filter_map(|e| {
+                    let p = e.path();
+                    if p.extension().and_then(|x| x.to_str()) != Some("json") { return None; }
+                    let v: Value = serde_json::from_str(&std::fs::read_to_string(&p).ok()?).ok()?;
+                    Some((e.metadata().ok()?.modified().ok()?, p.file_stem()?.to_string_lossy().to_string(), v))
+                }).collect();
+                found.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
+                Ok(found.into_iter().map(|(_, n, v)| (n, v)).collect())
+            }
+            Store::Pg { pool, .. } => {
+                let like = format!("{}/%", folder.replace('%', "\\%").replace('_', "\\_"));
+                let rows: Vec<(String, Value)> = sqlx::query_as("select key, body from documents where key like $1 order by updated_at, key")
+                    .bind(like).fetch_all(pool).await.map_err(|e| e.to_string())?;
+                Ok(rows.into_iter().map(|(k, v)| (k.split_once('/').map(|x| x.1).unwrap_or(&k).trim_end_matches(".json").to_string(), v)).collect())
+            }
+        }
+    }
 }

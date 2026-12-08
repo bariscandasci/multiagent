@@ -25,6 +25,8 @@ import api.auth as auth
 import api.db as _db
 import tools.communities as _comm
 import tools.channel_meta as _cm
+import tools.bot_system as _bs
+_bs.CUSTOM_DIR = Path({str(tmp / 'data' / 'custom_bots')!r})
 _cm.STORE = Path({str(tmp / 'data' / 'kanal_meta.json')!r})
 _comm.DIR = Path({str(tmp / 'data' / 'topluluklar')!r})
 _db.DB_PATH = Path({str(tmp / 'data' / 'bcd_ofis.db')!r})
@@ -339,6 +341,57 @@ try:
     st, b, _ = call("GET", f"{M}/layout/{cid}", cookie=ca)
     st2, b2, _ = call("GET", f"{M}/layout/{cid}", cookie=ca, port=18000)
     check("layout get parity", st == 200 and b == b2 and len(b["pinned"]) == 2, (b, b2))
+    # ---- bot sistemi okuma uçları (Rust; yazma Python) ----
+    B = "/api/bots"
+    st, b, _ = call("GET", f"{B}/catalog")
+    check("bots no session -> 401", st == 401, (st, b))
+    for qs in ("", "?q=mod", "?category=Moderasyon", "?category=M%C3%BCzik", "?q=xyz-yok", "?category=Seviye%20%26%20Ekonomi", "?category=oyun&q=a"):
+        st, b, _ = call("GET", f"{B}/catalog{qs}", cookie=ca)
+        st2, b2, _ = call("GET", f"{B}/catalog{qs}", cookie=ca, port=18000)
+        check(f"bots catalog parity {qs}", st == 200 and b == b2 and len(b["official"]) + len(b["community"]) >= (0 if "yok" in qs else 1), (st, st2, str(b)[:120]))
+    st, b, _ = call("POST", f"{B}/custom", {"name": "Deneme Botu", "description": "Merhaba bot", "commands": [{"name": "selam", "response": "Selam!"}], "publish": True}, cookie=ca, port=18000)
+    check("python create custom bot", st == 200 and b["id"].startswith("c-"), (st, b))
+    cbot = b["id"]
+    st, b, _ = call("POST", f"{B}/custom", {"name": "Gizli Bot", "description": "yayınlanmamış"}, cookie=cv, port=18000)
+    for qs in ("", "?q=deneme"):
+        st, b, _ = call("GET", f"{B}/catalog{qs}", cookie=ca)
+        st2, b2, _ = call("GET", f"{B}/catalog{qs}", cookie=ca, port=18000)
+        check(f"bots catalog w/ custom parity {qs}", b == b2 and any(x["id"] == cbot for x in b["community"]) and all(x["name"] != "Gizli Bot" for x in b["community"]), (str(b)[:100], str(b2)[:100]))
+    for who, c_ in (("ali", ca), ("veli", cv)):
+        st, b, _ = call("GET", f"{B}/custom/mine", cookie=c_)
+        st2, b2, _ = call("GET", f"{B}/custom/mine", cookie=c_, port=18000)
+        check(f"custom/mine parity ({who})", st == 200 and b == b2 and len(b["bots"]) == 1 and b["bots"][0]["token"].startswith("bcd_"), (b, b2))
+    for bid in (cbot, "mod-bot", "yok-bot", "x"):
+        st, b, _ = call("GET", f"{B}/{bid}", cookie=ca)
+        st2, b2, _ = call("GET", f"{B}/{bid}", cookie=ca, port=18000)
+        check(f"bot detail parity {bid}", st == st2 and b == b2 and st in (200, 404), (st, st2, str(b)[:100], str(b2)[:100]))
+    first = (call("GET", f"{B}/catalog", cookie=ca)[1]["official"] or [{"id": ""}])[0]["id"]
+    st, b, _ = call("GET", f"{B}/{first}", cookie=ca)
+    st2, b2, _ = call("GET", f"{B}/{first}", cookie=ca, port=18000)
+    check("official bot detail parity", st == 200 and b == b2 and len(b["similar"]) == 3 and "token" not in b["bot"], (st, str(b)[:100]))
+    st, b, _ = call("GET", f"{B}/installed/{cid}", cookie=ca)
+    check("installed empty", st == 200 and b == {"bots": []}, (st, b))
+    st, b, _ = call("POST", f"{B}/install", {"community_id": cid, "bot_id": first}, cookie=ca, port=18000)
+    check("python install", st == 200, (st, b))
+    for who, c_ in (("ali", ca), ("veli", cv)):
+        st, b, _ = call("GET", f"{B}/installed/{cid}", cookie=c_)
+        st2, b2, _ = call("GET", f"{B}/installed/{cid}", cookie=c_, port=18000)
+        check(f"installed parity ({who})", st == 200 and b == b2 and [x["id"] for x in b["bots"]] == [first], (b, b2))
+    for who, c_, code in (("founder", ck(hf), 403),):
+        st, b, _ = call("GET", f"{B}/installed/{cid}", cookie=c_)
+        st2, b2, _ = call("GET", f"{B}/installed/{cid}", cookie=c_, port=18000)
+        check(f"installed non-member -> {code} ({who})", st == st2 == code and b == b2, (st, b, st2, b2))
+    st, b, _ = call("GET", f"{B}/installed/c-000000000000", cookie=ca)
+    st2, b2, _ = call("GET", f"{B}/installed/c-000000000000", cookie=ca, port=18000)
+    check("installed unknown -> 404 parity", st == st2 == 404 and b == b2, (st, b, st2, b2))
+    for qs in (f"?community_id={cid}", f"?channel={cid}:genel", "", "?channel=genel", "?community_id=c-000000000000"):
+        st, b, _ = call("GET", f"{B}/commands{qs}", cookie=ca)
+        st2, b2, _ = call("GET", f"{B}/commands{qs}", cookie=ca, port=18000)
+        check(f"bot commands parity {qs}", st == 200 and b == b2 and (qs != f"?community_id={cid}" or len(b["commands"]) >= 1), (st, b, b2))
+    for who, c_ in (("ali", ca), ("veli", cv), ("founder", ck(hf))):
+        st, b, _ = call("GET", f"{B}/manageable", cookie=c_)
+        st2, b2, _ = call("GET", f"{B}/manageable", cookie=c_, port=18000)
+        check(f"manageable parity ({who})", st == 200 and b == b2, (b, b2))
     # Python tarafında yönetici devre dışı bırakır -> Rust girişi reddeder.
     st, b, _ = call("POST", f"/api/auth/users/ali/disable", cookie=ck(hf), port=18000)
     st, b, _ = call("POST", "/api/auth/login", {"username": "ali", "password": "newpass-1234"})
