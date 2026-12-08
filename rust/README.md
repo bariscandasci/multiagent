@@ -29,3 +29,5 @@ python scripts/gen_rust_parity_fixture.py > rust/tests/fixtures/parity.json   # 
 python scripts/rust_e2e.py                                                     # Rust + Python birlikte, dosya arka ucu
 E2E_DATABASE_URL=postgresql://... python scripts/rust_e2e.py                   # aynısı PostgreSQL ile (şema yüklü olmalı)
 ```
+
+- `/api/channel-meta/*` (sabitleme, bildirim tercihi, sıra, yerleşim): Rust (`INTERNAL_TOKEN` doluyken); yayınlar Python hub'ına `/internal/hub/broadcast` ve `/internal/hub/community` köprüsüyle gider. `/api/channels*` hub'a bağlı olduğundan Python'da kalır.

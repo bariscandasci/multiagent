@@ -29,6 +29,20 @@ impl Hub {
         if let Err(e) = r { tracing::warn!("hub bildirimi gönderilemedi: {e}"); }
     }
 
+    pub async fn broadcast(&self, payload: Value) {
+        self.post("broadcast", json!({"payload": payload})).await;
+    }
+
+    /// Topluluk görünümünü üyelere yeniden gönderir.
+    pub async fn community(&self, community_id: &str) {
+        self.post("community", json!({"community_id": community_id})).await;
+    }
+
+    async fn post(&self, path: &str, body: Value) {
+        let r = self.http.post(format!("{}/internal/hub/{path}", self.base)).header("x-internal-token", &self.token).json(&body).send().await;
+        if let Err(e) = r { tracing::warn!("hub köprüsü ({path}) başarısız: {e}"); }
+    }
+
     pub async fn presence(&self) -> Presence {
         let get = async {
             let v: Value = self.http.get(format!("{}/internal/hub/presence", self.base))

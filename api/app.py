@@ -108,6 +108,8 @@ PUBLIC_PATHS = {
     # Rust sunucusunun iç köprüsü: kimlik INTERNAL_TOKEN ile uç içinde doğrulanır.
     "/internal/hub/notify",
     "/internal/hub/presence",
+    "/internal/hub/broadcast",
+    "/internal/hub/community",
 }
 ROBOTS_TXT = "User-agent: *\nDisallow: /\n"
 from tools.analysis import build_market_section, build_rnd_section

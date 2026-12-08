@@ -46,3 +46,27 @@ async def presence(x_internal_token: str | None = Header(default=None)) -> dict:
     _check(x_internal_token)
     hub = _hub()
     return {"online": sorted(hub.online_usernames()), "statuses": hub.user_statuses()}
+
+
+class BroadcastBody(BaseModel):
+    payload: dict
+
+
+@router.post("/broadcast")
+async def broadcast(body: BroadcastBody, x_internal_token: str | None = Header(default=None)) -> dict:
+    """Herkese (sunucudaki tüm açık bağlantılara) gerçek zamanlı olay."""
+    _check(x_internal_token)
+    await _hub().broadcast(body.payload)
+    return {"ok": True}
+
+
+class CommunityBody(BaseModel):
+    community_id: str = Field(min_length=1, max_length=40)
+
+
+@router.post("/community")
+async def community(body: CommunityBody, x_internal_token: str | None = Header(default=None)) -> dict:
+    """Topluluk görünümünü üyelere yeniden gönderir (`broadcast_community`)."""
+    _check(x_internal_token)
+    await _hub().broadcast_community(body.community_id)
+    return {"ok": True}

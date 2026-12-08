@@ -181,7 +181,7 @@ pub fn member_role<'a>(doc: &'a Value, account: Option<&Value>) -> Option<&'a Va
     (s(doc, "id") == DEFAULT_ID).then(|| role_of(doc, "member"))
 }
 
-fn can(doc: &Value, account: Option<&Value>, perm: &str) -> bool {
+pub fn can(doc: &Value, account: Option<&Value>, perm: &str) -> bool {
     member_role(doc, account).map(|r| s(r, "id") == "owner" || r["permissions"].as_array().map(|p| p.iter().any(|x| x.as_str() == Some(perm))).unwrap_or(false)).unwrap_or(false)
 }
 
