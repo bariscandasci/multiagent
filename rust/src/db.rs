@@ -38,6 +38,28 @@ CREATE TABLE IF NOT EXISTS channels (
     is_stage INTEGER NOT NULL DEFAULT 0, is_temp_generator INTEGER NOT NULL DEFAULT 0, is_temporary INTEGER NOT NULL DEFAULT 0,
     owner_id TEXT NOT NULL DEFAULT '', chat_enabled INTEGER NOT NULL DEFAULT 1
 );
+CREATE TABLE IF NOT EXISTS social_posts (
+    id TEXT PRIMARY KEY, author TEXT NOT NULL, text TEXT NOT NULL DEFAULT '', topic TEXT NOT NULL DEFAULT '',
+    media_url TEXT NOT NULL DEFAULT '', media_kind TEXT NOT NULL DEFAULT '', link_url TEXT NOT NULL DEFAULT '',
+    invite_code TEXT NOT NULL DEFAULT '', community_id TEXT NOT NULL DEFAULT '', likes INTEGER NOT NULL DEFAULT 0,
+    comments INTEGER NOT NULL DEFAULT 0, views INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT '', seed INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS social_posts_created ON social_posts (created_at DESC);
+CREATE INDEX IF NOT EXISTS social_posts_topic ON social_posts (topic, created_at DESC);
+CREATE TABLE IF NOT EXISTS social_post_likes (
+    post_id TEXT NOT NULL, username TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT '', PRIMARY KEY (post_id, username)
+);
+CREATE TABLE IF NOT EXISTS social_post_comments (
+    id TEXT PRIMARY KEY, post_id TEXT NOT NULL, author TEXT NOT NULL, text TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS social_post_comments_post ON social_post_comments (post_id, created_at);
+CREATE TABLE IF NOT EXISTS user_follows (
+    follower TEXT NOT NULL, following TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT '', PRIMARY KEY (follower, following)
+);
+CREATE INDEX IF NOT EXISTS user_follows_following ON user_follows (following);
+CREATE TABLE IF NOT EXISTS social_notes (
+    username TEXT PRIMARY KEY, text TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL DEFAULT ''
+);
 CREATE TABLE IF NOT EXISTS user_blocks (
     blocker TEXT NOT NULL, blocked TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (blocker, blocked)

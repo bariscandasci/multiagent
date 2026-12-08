@@ -1,3 +1,4 @@
+pub mod feed;
 pub mod card;
 pub mod account;
 pub mod account_write;

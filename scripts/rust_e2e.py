@@ -760,6 +760,62 @@ try:
         else:
             st, b, _ = call("GET", path, cookie=c_); st2, b2, _ = call("GET", path, cookie=c_, port=18000)
         check(f"parity {nm}", st == st2 and b == b2 and st >= 400, (st, b, st2, b2))
+    # ---- sosyal akış (/api/feed) ----
+    def feed_parity(nm, method, path, body=None, who=None, expect=None):
+        st, b, _ = call(method, path, body, cookie=who)
+        st2, b2, _ = call(method, path, body, cookie=who, port=18000)
+        check(f"feed parity {nm}", st == st2 and b == b2 and (expect is None or st == expect), (st, str(b)[:300], st2, str(b2)[:300]))
+        return st, b
+    st, b = feed_parity("list", "GET", "/api/feed", who=ca, expect=200)
+    check("feed seeded", len(b["posts"]) >= 12 or b["has_more"], len(b["posts"]))
+    for q in ("tab=mine", "tab=following", "tab=discover", "tab=bogus", "sort=popular", "topic=Futbol", "topic=yok", "tab=mine&sort=popular&topic=Mizah"):
+        feed_parity(f"list {q}", "GET", f"/api/feed?{q}", who=ca, expect=200)
+    st, b, _ = call("POST", "/api/feed", {"text": "  merhaba   dunya  ", "topic": "Teknoloji", "link_url": "https://example.com"}, cookie=ca)
+    check("rust create post", st == 200 and b["text"] == "merhaba dunya" and b["topic"] == "Teknoloji" and b["author"]["username"] == "ali" and b["liked"] is False and b["id"].startswith("p-"), (st, b))
+    pid = b["id"]
+    st, b, _ = call("POST", "/api/feed", {"media_url": "att-abc", "text": ""}, cookie=cv)
+    check("create with attachment id", st == 200 and b["media_url"] == "/api/attachments/att-abc" and b["media_kind"] == "image", (st, b))
+    pid2 = b["id"]
+    for nm, bd in (("empty", {}), ("only spaces", {"text": "   "}), ("bad topic", {"text": "x", "topic": "Yok"}), ("text too long", {"text": "x" * 4001}), ("topic too long", {"text": "x", "topic": "y" * 41}),
+                   ("bad type", {"text": 5}), ("long url", {"text": "x", "media_url": "u" * 201})):
+        feed_parity(f"create {nm}", "POST", "/api/feed", bd, ca, 422)
+    for q in ("", "?tab=mine", "?sort=popular", "?tab=discover&topic=Teknoloji"):
+        feed_parity(f"list after create {q}", "GET", f"/api/feed{q}", who=ca, expect=200)
+    st, b, _ = call("POST", f"/api/feed/{pid}/like", cookie=cv)
+    check("rust like", st == 200 and b == {"liked": True, "likes": 1}, (st, b))
+    feed_parity("list shows like (veli)", "GET", "/api/feed", who=cv, expect=200)
+    st, b, _ = call("POST", f"/api/feed/{pid}/like", cookie=cv)
+    check("rust unlike", st == 200 and b == {"liked": False, "likes": 0}, (st, b))
+    feed_parity("like missing", "POST", "/api/feed/p-yok/like", {}, cv, 404)
+    st, b, _ = call("POST", f"/api/feed/{pid}/comments", {"text": "  ilk   yorum "}, cookie=cv)
+    check("rust comment", st == 200 and b["text"] == "ilk yorum" and b["author"]["username"] == "veli" and b["id"].startswith("c-"), (st, b))
+    feed_parity("comments list", "GET", f"/api/feed/{pid}/comments", who=ca, expect=200)
+    feed_parity("comments of missing post", "GET", "/api/feed/p-yok/comments", who=ca, expect=200)
+    for nm, bd in (("blank", {"text": "   "}), ("missing", {}), ("too long", {"text": "y" * 1001})):
+        feed_parity(f"comment {nm}", "POST", f"/api/feed/{pid}/comments", bd, cv, 422)
+    feed_parity("comment on missing post", "POST", "/api/feed/p-yok/comments", {"text": "x"}, cv, 404)
+    feed_parity("list shows comment count", "GET", "/api/feed?tab=mine", who=ca, expect=200)
+    st, b, _ = call("POST", f"/api/feed/{pid}/view", cookie=cv)
+    check("rust view bump", st == 200 and b == {"views": 1}, (st, b))
+    check("view unknown post", call("POST", "/api/feed/p-yok/view", cookie=cv)[1] == {"views": 0}, "")
+    # takip
+    st, b, _ = call("POST", "/api/feed/follow/veli", cookie=ca)
+    check("rust follow", st == 200 and b == {"following": True, "username": "veli"}, (st, b))
+    feed_parity("follow unknown", "POST", "/api/feed/follow/hayalet", {}, ca, 404)
+    feed_parity("follow self", "POST", "/api/feed/follow/ali", {}, ca, 422)
+    feed_parity("following tab", "GET", "/api/feed?tab=following", who=ca, expect=200)
+    feed_parity("suggestions", "GET", "/api/feed/meta/suggestions", who=ca, expect=200)
+    feed_parity("suggestions (veli)", "GET", "/api/feed/meta/suggestions", who=cv, expect=200)
+    feed_parity("suggestions (founder)", "GET", "/api/feed/meta/suggestions", who=ck(hf), expect=200)
+    st, b, _ = call("DELETE", "/api/feed/follow/veli", cookie=ca)
+    check("rust unfollow", st == 200 and b == {"following": False}, (st, b))
+    feed_parity("following tab empty", "GET", "/api/feed?tab=following", who=ca, expect=200)
+    # notlar
+    st, b, _ = call("PUT", "/api/feed/meta/notes", {"text": "not  1\nsatır"}, cookie=ca)
+    check("rust save notes", st == 200 and b["text"] == "not  1\nsatır" and b["updated_at"], (st, b))
+    feed_parity("notes read", "GET", "/api/feed/meta/notes", who=ca, expect=200)
+    feed_parity("notes empty user", "GET", "/api/feed/meta/notes", who=cv, expect=200)
+    feed_parity("notes too long", "PUT", "/api/feed/meta/notes", {"text": "z" * 8001}, ca, 422)
     # ---- topluluk silme ----
     for nm, path, c_ in (("delete default", "/api/communities/bcd", ck(hf)), ("delete non-member", f"/api/communities/{priv}", cv),
                          ("delete non-owner member", f"/api/communities/{rc}", cv), ("delete unknown", "/api/communities/c-000000000000", ca)):
