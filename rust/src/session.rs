@@ -81,7 +81,7 @@ fn session_key(cfg: &Config) -> Vec<u8> {
     Sha256::digest([b"bcd-session:".as_slice(), secret.as_bytes()].concat()).to_vec()
 }
 
-fn sign(cfg: &Config, username: &str, role: &str, sid: &str) -> String {
+pub fn sign(cfg: &Config, username: &str, role: &str, sid: &str) -> String {
     let mut p = serde_json::Map::new();
     p.insert("u".into(), json!(username));
     p.insert("r".into(), json!(role));
@@ -106,7 +106,7 @@ pub fn record_mut<'a>(store: &'a mut Value, account: &Value) -> Option<&'a mut V
     store["users"].as_array_mut()?.iter_mut().find(|u| u.is_object() && fold(s(u, "username")) == wanted)
 }
 
-fn register_session(store: &mut Value, account: &Value, agent: &str, ip: &str) -> String {
+pub fn register_session(store: &mut Value, account: &Value, agent: &str, ip: &str) -> String {
     let mut sid = [0u8; 8];
     rand::RngCore::fill_bytes(&mut rand::thread_rng(), &mut sid);
     let sid = hex::encode(sid);

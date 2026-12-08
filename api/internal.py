@@ -92,6 +92,19 @@ async def card_live(body: CardLiveBody, x_internal_token: str | None = Header(de
     return {"status": _status_of(body.username), "activity": _activity_of(body.username)}
 
 
+class RenameBody(BaseModel):
+    old: str
+    new: str
+
+
+@router.post("/rename")
+async def rename(body: RenameBody, x_internal_token: str | None = Header(default=None)) -> dict:
+    """Kullanıcı adı değişti: açık oturum ve hafızadaki mesaj sahipliği yeni ada geçer."""
+    _check(x_internal_token)
+    await _hub().rename_user(body.old, body.new)
+    return {"ok": True}
+
+
 class KickBody(BaseModel):
     username: str
 

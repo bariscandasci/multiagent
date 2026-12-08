@@ -1124,3 +1124,30 @@ pub async fn delete_channel_messages(db: Option<&Db>, key: &str) {
     let ph = if db.is_pg() { "$1" } else { "?" };
     let _ = db.exec(&format!("delete from {table} where channel = {ph}"), vec![crate::db::Arg::S(key.to_string())]).await;
 }
+
+/// Kullanıcı adı değişince sahiplik ve üyelik kayıtları yeni ada geçer (`tools.communities.rename_member`).
+pub async fn rename_member(cfg: &Config, db: Option<&Db>, old: &str, new: &str) -> Result<(), String> {
+    let (was, now) = (fold(old.trim()), new.to_string());
+    for doc in all(cfg, db).await? {
+        let id = s(&doc, "id").to_string();
+        if id == DEFAULT_ID { continue; }
+        let hit = fold(s(&doc, "owner").trim()) == was || doc["members"].as_array().map(|m| m.iter().any(|i| fold(s(i, "username").trim()) == was)).unwrap_or(false);
+        if !hit { continue; }
+        let (w, n) = (was.clone(), now.clone());
+        let _ = edit(cfg, db, &id, move |d| {
+            if fold(s(d, "owner").trim()) == w { d["owner"] = json!(n); }
+            if let Some(m) = d.get_mut("members").and_then(Value::as_array_mut) {
+                for i in m.iter_mut() { if fold(s(i, "username").trim()) == w { i["username"] = json!(n); } }
+            }
+            Ok(())
+        }).await;
+    }
+    Ok(())
+}
+
+/// Ofis mesajlarının sahibi (silme yetkisi) yeni ada geçer (`api.db.rename_author`).
+pub async fn rename_author(db: Option<&Db>, old: &str, new: &str) {
+    let Some(db) = db else { return };
+    let table = if db.is_pg() { "office_messages" } else { "messages" };
+    let _ = db.exec(&format!("UPDATE {table} SET author_user = $1 WHERE lower(author_user) = lower($2)"), vec![new.into(), old.into()]).await;
+}

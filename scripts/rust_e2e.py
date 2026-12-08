@@ -593,6 +593,53 @@ try:
     st, b = card_parity("show_activity off", ca, "veli")
     check("card activity hidden", b.get("activity") is None and "title" in b, b)
     call("PATCH", "/api/account/privacy", {"show_activity": True, "visibility": orig_vis}, cookie=cv)
+    # ---- hesap dışa aktarma + kullanıcı adı değiştirme ----
+    def export_of(who, port):
+        req = urllib.request.Request(f"http://127.0.0.1:{port}/api/account/export", headers={"Cookie": who})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            body = json.loads(r.read())
+            return r.status, body, r.headers.get("Content-Disposition"), r.headers.get("Content-Type")
+    for nm, who in (("ali", ca), ("veli", cv), ("founder", ck(hf))):
+        st, b, cd, ct = export_of(who, 18080)
+        st2, b2, cd2, ct2 = export_of(who, 18000)
+        b.pop("exported_at"); b2.pop("exported_at")
+        check(f"export parity {nm}", st == st2 == 200 and b == b2 and cd == cd2 and ct == ct2 and "password_hash" not in b["account"] and "sessions" not in b["account"], (cd, cd2, str(b)[:200], str(b2)[:200]))
+    for nm, bd, who in (("un founder", {"username": "yenibos", "password": "founder-pass-1"}, ck(hf)), ("un short", {"username": "ab", "password": "pw-veli-1234"}, cv),
+                        ("un bad chars", {"username": "a b!c", "password": "pw-veli-1234"}, cv), ("un same", {"username": "veli", "password": "pw-veli-1234"}, cv),
+                        ("un taken", {"username": "ALI", "password": "pw-veli-1234"}, cv), ("un reserved yerel", {"username": "Yerel", "password": "pw-veli-1234"}, cv),
+                        ("un admin name", {"username": "BOSS", "password": "pw-veli-1234"}, cv), ("un wrong password", {"username": "veli-yeni", "password": "yanlis"}, cv),
+                        ("un missing", {}, cv), ("un too long", {"username": "x" * 33, "password": "pw-veli-1234"}, cv)):
+        st, b, _ = call("POST", "/api/account/username", bd, cookie=who)
+        st2, b2, _ = call("POST", "/api/account/username", bd, cookie=who, port=18000)
+        check(f"parity {nm}", st == st2 and b == b2 and st >= 400, (st, b, st2, b2))
+    # tam akış: arkadaşlık + DM + topluluk üyeliği olan geçici hesap yeniden adlandırılır
+    st, b, hr = call("POST", "/api/auth/register", {**reg, "username": "eskiad", "name": "Eski Ad", "password": "pw-eskiad-123"})
+    cr = ck(hr)
+    call("POST", "/api/social/requests", {"username": "veli"}, cookie=cr)
+    call("POST", "/api/social/requests/eskiad/accept", cookie=cv)
+    st, b, _ = call("POST", "/api/social/dm/veli", {"text": "adim degisecek"}, cookie=cr)
+    inv = call("GET", R, cookie=ca)[1]["invite_code"]
+    call("POST", "/api/communities/join", {"invite_code": inv}, cookie=cr)
+    time.sleep(0.6)
+    st, b, hn = call("POST", "/api/account/username", {"username": "YeniAd", "password": "pw-eskiad-123"}, cookie=cr)
+    check("rust change username", st == 200 and b == {"username": "YeniAd"} and "HttpOnly" in hn["Set-Cookie"], (st, b))
+    cn = ck(hn)
+    st, b, _ = call("GET", "/api/account", cookie=cn)
+    check("new cookie works", st == 200 and b["username"] == "YeniAd" and len(b["security"]["sessions"]) == 1, (st, str(b)[:200]))
+    check("old cookie dead", call("GET", "/api/account", cookie=cr)[0] == 401, "")
+    check("old name cannot log in", call("POST", "/api/auth/login", {"username": "eskiad", "password": "pw-eskiad-123"})[0] == 401, "")
+    check("new name logs in", call("POST", "/api/auth/login", {"username": "YENIAD", "password": "pw-eskiad-123"})[0] == 200, "")
+    time.sleep(0.6)
+    st, b, _ = call("GET", "/api/social", cookie=cv)
+    st2, b2, _ = call("GET", "/api/social", cookie=cv, port=18000)
+    check("friends moved to new name (rust == python)", st == st2 == 200 and b == b2 and any(f["username"] == "YeniAd" for f in b["friends"]), str(b)[:300])
+    st, b, _ = call("GET", "/api/social/dm/YeniAd", cookie=cv)
+    check("dm thread moved", st == 200 and [m["sender"] for m in b["messages"]] == ["yeniad"], (st, str(b)[:300]))
+    st, b, _ = call("GET", R, cookie=ca)
+    check("community membership renamed", any(m["username"] == "YeniAd" for m in b.get("members", [])) and not any(m["username"] == "eskiad" for m in b.get("members", [])), str(b.get("members"))[:300])
+    st, b, _ = call("POST", "/api/account/username", {"username": "YeniAd2", "password": "pw-eskiad-123"}, cookie=cn)
+    st2, b2, _ = call("POST", "/api/account/username", {"username": "YeniAd2", "password": "pw-eskiad-123"}, cookie=cn, port=18000)
+    check("30-day cooldown parity", st == st2 == 429 and b == b2, (st, b, st2, b2))
     # kimlik kapısı: oturumsuz istek Python ara katmanıyla aynı yanıtı alır
     for m, path in (("GET", "/api/social"), ("GET", "/api/communities"), ("POST", f"{R}/categories"), ("PATCH", "/api/account/appearance"), ("GET", "/api/account/cosmetics")):
         st, b, h1 = call(m, path, {} if m != "GET" else None)

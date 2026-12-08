@@ -45,6 +45,9 @@ impl Hub {
         (v["status"].as_str().unwrap_or("offline").to_string(), v.get("activity").cloned().unwrap_or(Value::Null))
     }
 
+    /// Kullanıcı adı değişti (açık oturum + hafızadaki mesaj sahipliği).
+    pub async fn rename_user(&self, old: &str, new: &str) { self.post("rename", json!({"old": old, "new": new})).await; }
+
     /// Hesabı kapanan kişinin açık sekmelerini odadan düşürür.
     pub async fn kick(&self, username: &str) { self.post("kick", json!({"username": username})).await; }
 

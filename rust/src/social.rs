@@ -109,6 +109,39 @@ pub async fn relation(db: &Db, user: &str, target: &str) -> R<String> {
     })
 }
 
+/// Kullanıcı adı değişince arkadaşlıklar, engeller ve özel mesajlar yeni ada taşınır (`tools.social.rename_user`).
+pub async fn rename_user(db: &Db, old: &str, new: &str) -> R<()> {
+    let (was, now) = (key(old), key(new));
+    if was.is_empty() || now.is_empty() || was == now { return Ok(()); }
+    for r in rows_for(db, &was).await? {
+        let other = if r.a == was { r.b.clone() } else { r.a.clone() };
+        let (a, b) = pair(&now, &other);
+        let requester = if r.requester == was { now.clone() } else { r.requester.clone() };
+        if row(db, &a, &b).await?.is_some() {
+            db.exec("DELETE FROM friendships WHERE user_a = $1 AND user_b = $2", vec![r.a.into(), r.b.into()]).await.map_err(dberr)?;
+        } else {
+            db.exec("UPDATE friendships SET user_a = $1, user_b = $2, requester = $3 WHERE user_a = $4 AND user_b = $5", vec![a.into(), b.into(), requester.into(), r.a.into(), r.b.into()]).await.map_err(dberr)?;
+        }
+    }
+    db.exec("UPDATE direct_messages SET sender = $1 WHERE sender = $2", vec![now.clone().into(), was.clone().into()]).await.map_err(dberr)?;
+    db.exec("UPDATE direct_messages SET recipient = $1 WHERE recipient = $2", vec![now.clone().into(), was.clone().into()]).await.map_err(dberr)?;
+    let pairs = db.fetch("SELECT DISTINCT pair FROM direct_messages WHERE sender = $1 OR recipient = $1", vec![now.clone().into()], &[S]).await.map_err(dberr)?;
+    for p in pairs {
+        let pr = p[0].as_str().unwrap_or("").to_string();
+        let (a, b) = pr.split_once('|').unwrap_or((&pr, ""));
+        if a != was && b != was { continue; }
+        let other = if a == was { b } else { a };
+        let (x, y) = pair(&now, other);
+        db.exec("UPDATE direct_messages SET pair = $1 WHERE pair = $2", vec![format!("{x}|{y}").into(), pr.clone().into()]).await.map_err(dberr)?;
+    }
+    let ignore = if db.is_pg() { "" } else { " OR IGNORE" };
+    for (col, sql) in [("blocker", "blocker"), ("blocked", "blocked")] {
+        let _ = col;
+        let _ = db.exec(&format!("UPDATE{ignore} user_blocks SET {sql} = $1 WHERE {sql} = $2"), vec![now.clone().into(), was.clone().into()]).await;
+    }
+    Ok(())
+}
+
 // ---- genel bakış ----
 
 async fn last_messages(db: &Db, me: &str) -> R<HashMap<String, Value>> {

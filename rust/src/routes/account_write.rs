@@ -273,6 +273,7 @@ pub fn profile_router() -> axum::Router<AppState> {
         .route("/api/account/connections", patch(show_connections).fallback(fb))
         .route("/api/account/connections/{provider}", axum::routing::put(connect).delete(disconnect).fallback(fb))
         .route("/api/account/referral-link", axum::routing::get(referral_link).fallback(fb))
+        .route("/api/account/username", axum::routing::post(change_username).fallback(fb))
         .route("/api/account/disable", axum::routing::post(disable_account).fallback(fb))
         .route("/api/account/delete", axum::routing::post(delete_account).fallback(fb))
 }
@@ -488,4 +489,67 @@ async fn delete_account(State(st): State<AppState>, req: Request) -> Response {
         Ok(())
     }).await;
     match r { Ok(()) => signed_out(&st, &h, &user).await, Err(e) => auth_err(e) }
+}
+
+// ---- Kullanıcı adı ----
+
+const USERNAME_COOLDOWN_DAYS: i64 = 30;
+
+fn username_ok(u: &str) -> bool { (3..=32).contains(&u.chars().count()) && u.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c)) }
+
+async fn change_username(State(st): State<AppState>, req: Request) -> Response {
+    let (h, peer, b) = match read_body(req).await { Ok(x) => x, Err(r) => return r };
+    let mut errs = vec![];
+    let new_raw = field(&b, "username", 1, 32, None).map_err(|e| errs.push(e)).unwrap_or_default();
+    let pw = field(&b, "password", 1, 128, None).map_err(|e| errs.push(e)).unwrap_or_default();
+    if !errs.is_empty() { return json_err(422, Value::Array(errs)); }
+    let account = match who(&st, &h).await { Ok(a) => a, Err(r) => return r };
+    if s(&account, "role") != "employee" { return json_err(403, json!("Kurucu kullanıcı adı sunucu ortamındaki ADMIN_USERNAME ile yönetilir.")); }
+    let new = new_raw.trim().to_string();
+    let old = username_of(&account);
+    if !username_ok(&new) { return json_err(422, json!("Kullanıcı adı 3-32 karakter olmalı; harf, rakam, nokta, alt çizgi veya tire içerebilir.")); }
+    let lower = new.to_lowercase();
+    if st.cfg.admin_credentials().map(|c| c.0.to_lowercase() == lower).unwrap_or(false) || lower == "yerel" { return json_err(409, json!("Bu kullanıcı adı alınmış.")); }
+    if new == old { return json_err(422, json!("Yeni kullanıcı adı eskisiyle aynı.")); }
+    let (cfg, acc, n2, o2) = (st.cfg.clone(), account.clone(), new.clone(), old.clone());
+    let agent = h.get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let ip = h.get("x-forwarded-for").and_then(|v| v.to_str().ok()).and_then(|v| v.split(',').next()).map(|v| v.trim().to_string()).filter(|v| !v.is_empty()).unwrap_or(peer);
+    let role = s(&account, "role").to_string();
+    let r = st.users.edit(move |store| {
+        let wanted = o2.to_lowercase();
+        let Some(i) = store["users"].as_array().and_then(|a| a.iter().position(|u| u.is_object() && s(u, "username").to_lowercase() == wanted)) else { return fail(404, "Hesap bulunamadı.") };
+        check_password(&cfg, &acc, &store["users"][i], &pw)?;
+        let changed = s(&store["users"][i], "username_changed_at").to_string();
+        if !changed.is_empty() {
+            if let Ok(t) = chrono::DateTime::parse_from_rfc3339(&changed) {
+                if t.with_timezone(&chrono::Utc) + chrono::Duration::days(USERNAME_COOLDOWN_DAYS) > chrono::Utc::now() { return fail(429, "Kullanıcı adı 30 günde bir değiştirilebilir."); }
+            }
+        }
+        let want_new = n2.to_lowercase();
+        if store["users"].as_array().unwrap().iter().enumerate().any(|(j, u)| j != i && u.is_object() && s(u, "username").to_lowercase() == want_new) { return fail(409, "Bu kullanıcı adı alınmış."); }
+        {
+            let rec = &mut store["users"][i];
+            rec["username"] = json!(n2);
+            rec["username_changed_at"] = json!(crate::session::now_iso());
+            rec["sessions"] = json!([]);
+        }
+        for u in store["users"].as_array_mut().unwrap().iter_mut().filter(|u| u.is_object()) {
+            if s(u, "referred_by").to_lowercase() == wanted { u["referred_by"] = json!(n2); }
+            if let Some(list) = u.get_mut("referrals").and_then(Value::as_array_mut) {
+                for item in list.iter_mut().filter(|x| x.is_object()) { if s(item, "username").to_lowercase() == wanted { item["username"] = json!(n2); } }
+            }
+        }
+        let renamed = json!({"username": n2, "role": role});
+        Ok(crate::session::register_session(store, &renamed, &agent, &ip))
+    }).await;
+    let sid = match r { Ok(x) => x, Err(e) => return auth_err(e) };
+    let db = st.db.as_deref();
+    let _ = crate::communities::rename_member(&st.cfg, db, &old, &new).await;
+    if let Some(db) = db { let _ = crate::social::rename_user(db, &old, &new).await; }
+    crate::communities::rename_author(db, &old, &new).await;
+    hub(&st).rename_user(&old, &new).await;
+    let token = crate::session::sign(&st.cfg, &new, "employee", &sid);
+    let mut resp = Json(json!({"username": new})).into_response();
+    resp.headers_mut().append(axum::http::header::SET_COOKIE, crate::routes::auth::cookie(&token, crate::routes::auth::https(&h)));
+    resp
 }

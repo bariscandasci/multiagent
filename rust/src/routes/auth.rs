@@ -40,7 +40,7 @@ pub fn https(h: &HeaderMap) -> bool {
     h.get("x-forwarded-proto").and_then(|v| v.to_str().ok()).map(|v| v.split(',').next().unwrap_or("").trim() == "https").unwrap_or(false)
 }
 
-fn cookie(token: &str, secure: bool) -> HeaderValue {
+pub fn cookie(token: &str, secure: bool) -> HeaderValue {
     let mut c = format!("{}={token}; HttpOnly; Max-Age={MAX_AGE_SECS}; Path=/; SameSite=lax", auth::COOKIE);
     if secure { c.push_str("; Secure"); }
     HeaderValue::from_str(&c).unwrap()

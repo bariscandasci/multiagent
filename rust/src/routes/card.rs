@@ -10,7 +10,9 @@ use axum::{extract::{Path, State}, http::HeaderMap, response::Response, routing:
 use serde_json::{json, Value};
 
 pub fn router() -> Router<AppState> {
-    Router::new().route("/api/account/card/{username}", get(card).fallback(crate::proxy::forward))
+    Router::new()
+        .route("/api/account/card/{username}", get(card).fallback(crate::proxy::forward))
+        .route("/api/account/export", get(export).fallback(crate::proxy::forward))
 }
 
 /// `_target`: (hesap, kayıt); kapatılmış hesaplar bulunmaz.
@@ -64,4 +66,31 @@ async fn card(State(st): State<AppState>, Path(username): Path<String>, h: Heade
     o.insert("created_at".into(), json!(s(&record, "created_at")));
     o.insert("activity".into(), if priv_.get("show_activity").and_then(Value::as_bool).unwrap_or(true) { activity } else { Value::Null });
     Ok(Json(out))
+}
+
+/// `GET /api/account/export`: hesap verisi (parola özeti, 2FA gizli anahtarı ve oturumlar hariç) indirilebilir JSON.
+async fn export(State(st): State<AppState>, h: HeaderMap) -> Result<Response, Response> {
+    let (store, account) = account::require(&st, &h).await.map_err(|e| axum::response::IntoResponse::into_response(e))?;
+    let record = crate::auth::record(&store, &account).cloned().unwrap_or(json!({}));
+    let mut acc = serde_json::Map::new();
+    for (k, v) in record.as_object().into_iter().flatten() {
+        if !["password_hash", "totp", "sessions"].contains(&k.as_str()) { acc.insert(k.clone(), v.clone()); }
+    }
+    let docs = cx::all(&st.cfg, st.db.as_deref()).await.map_err(|e| json_err(500, json!(e)))?;
+    let communities: Vec<Value> = cx::list_for(&st.cfg, &store, &docs, Some(&account)).as_array().into_iter().flatten()
+        .map(|c| json!({"id": c["id"], "name": c["name"], "role": c["role"].get("name").cloned().unwrap_or(Value::Null)})).collect();
+    let db = st.db.as_deref().expect("db");
+    let friends = sx::overview(db, &st.cfg, &store, s(&account, "username"), &Default::default()).await.map_err(crate::routes::auth::auth_err)?;
+    let sessions = record.get("sessions").and_then(Value::as_array).map(|a| a.len()).unwrap_or(0);
+    let totp = record.get("totp").and_then(|t| t.get("enabled")).map(auth::truthy).unwrap_or(false);
+    let payload = json!({
+        "exported_at": cx::now_iso(), "account": acc, "username": account["username"], "role": account["role"],
+        "security": {"totp_enabled": totp, "sessions": sessions}, "communities": communities, "friends": friends,
+    });
+    let body = serde_json::to_string_pretty(&payload).unwrap_or_default();
+    let name = format!("bcd-veri-{}.json", s(&account, "username"));
+    Ok(axum::response::Response::builder()
+        .header("content-type", "application/json")
+        .header("content-disposition", format!("attachment; filename=\"{name}\""))
+        .body(axum::body::Body::from(body)).unwrap())
 }
