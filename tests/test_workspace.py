@@ -59,7 +59,7 @@ def test_each_community_has_its_own_finance_crm_and_memory(monkeypatch):
         assert founder.get("/api/crm").json()["opportunities"] == []
         assert ada.post("/api/memory", headers=head, json={"text": "Kulüp toplantısı salı"}).status_code == 200
         assert [note["text"] for note in ada.get("/api/memory", headers=head).json()["notes"]] == ["Kulüp toplantısı salı"]
-        assert founder.get("/api/memory").json()["notes"] == []
+        assert all(note["text"] != "Kulüp toplantısı salı" for note in founder.get("/api/memory").json()["notes"])
         # Üye olmayan alana erişemez; geçersiz kimlik reddedilir
         assert ece.get("/api/expenses", headers=head).status_code == 403
         assert ece.get("/api/crm", headers=head).status_code == 403

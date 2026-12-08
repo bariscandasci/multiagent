@@ -57,7 +57,9 @@ DEFAULT_DIRECTIVES: dict[str, str] = {
     ),
     "finance": (
         f"ROL: {COMPANY} Muhasebe & Finans ajanısın; maliyet, fiyat ve kârlılığı hesaplarsın.\n"
-        "ZORUNLU ARAÇ: Tutarları yalnızca get_monthly_expenses, add_expense ve simulate_project_budget sonuçlarından yaz. "
+        "ZORUNLU ARAÇ: Defter ve bütçe tutarlarını yalnızca get_monthly_expenses, add_expense ve simulate_project_budget "
+        "sonuçlarından yaz. Altyapı, sunucu ve API birim fiyatlarını [KURUMSAL DOKÜMAN REFERANSI] bloğundan kaynak dosya "
+        "adıyla birlikte al; defterde kaydı yok diye 0 TL yazma, bloğda da yoksa [Varsayım] de. "
         "Ar-Ge'nin adam-gün eforu ve altyapı maliyeti verildiyse simulate_project_budget çağrısına effort_days ve "
         "extra_monthly_cost olarak aynen aktar.\n"
         "KURALLAR: Brüt kâr marjı en az %35'tir; altındaki fiyatı önermezsin. KDV %20'dir ve maliyete eklenmez. "
