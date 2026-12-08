@@ -1,0 +1,36 @@
+//! Taşınmamış tüm istekleri (WebSocket hariç) Python sunucusuna aktarır.
+use crate::AppState;
+use axum::{
+    body::Body,
+    extract::State,
+    http::{header, Request, Response, StatusCode},
+};
+use futures_util::TryStreamExt;
+
+pub async fn forward(State(st): State<AppState>, req: Request<Body>) -> Response<Body> {
+    let (parts, body) = req.into_parts();
+    let pq = parts.uri.path_and_query().map(|p| p.as_str()).unwrap_or("/");
+    let mut out = st.http.request(parts.method.clone(), format!("{}{}", st.cfg.upstream, pq));
+    for (k, v) in parts.headers.iter() {
+        if k != header::HOST && k != header::CONNECTION && k != header::CONTENT_LENGTH {
+            out = out.header(k, v);
+        }
+    }
+    let stream = body.into_data_stream().map_err(std::io::Error::other);
+    out = out.body(reqwest::Body::wrap_stream(stream));
+    match out.send().await {
+        Ok(r) => {
+            let mut b = Response::builder().status(r.status());
+            for (k, v) in r.headers() {
+                if k != header::TRANSFER_ENCODING && k != header::CONNECTION {
+                    b = b.header(k, v);
+                }
+            }
+            b.body(Body::from_stream(r.bytes_stream())).unwrap()
+        }
+        Err(e) => Response::builder()
+            .status(StatusCode::BAD_GATEWAY)
+            .body(Body::from(format!("upstream hatası: {e}")))
+            .unwrap(),
+    }
+}
