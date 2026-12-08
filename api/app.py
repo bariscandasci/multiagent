@@ -383,7 +383,7 @@ class LoginBody(BaseModel):
 
 
 class RegisterBody(BaseModel):
-    invite_code: str = Field(min_length=1, max_length=64)
+    invite_code: str = Field(default="", max_length=64)
     name: str = Field(min_length=1, max_length=80)
     title: str = Field(min_length=1, max_length=80)
     username: str = Field(min_length=1, max_length=32)
@@ -439,6 +439,12 @@ class ScreenBody(BaseModel):
     url: str = ""
     title: str = ""
     timestamp: int = 0
+
+
+def _same_code(a: str, b: str) -> bool:
+    import secrets
+
+    return secrets.compare_digest(a.strip().upper().encode("utf-8"), b.strip().upper().encode("utf-8"))
 
 
 def _call_auth(func, *args):
@@ -903,7 +909,22 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
 
     @app.post("/api/auth/register", tags=["kimlik"])
     def auth_register(body: RegisterBody, request: Request) -> JSONResponse:
-        account = _call_auth(register_user, body.invite_code, body.name, body.title, body.username, body.password, body.ref)
+        from api.auth import current_invite_code
+        from tools import communities as community_store
+
+        code = (body.invite_code or "").strip()
+        target = None
+        team = bool(code) and _same_code(code, current_invite_code())
+        if code and not team:
+            target = community_store.find_by_invite(code)
+            if target is None:
+                raise HTTPException(status_code=403, detail="Davet kodu hatalı.")
+        account = _call_auth(register_user, "", body.name, body.title, body.username, body.password, body.ref, False)
+        # Ekip kodu: ana topluluk. Topluluk kodu: yalnız o topluluk. Kodsuz: hiçbiri.
+        if not team:
+            community_store.set_default_access(account["username"], False)
+        if target is not None:
+            community_store.add_member(target, account)
         return _session_response(account, request)
 
     @app.post("/api/auth/logout", tags=["kimlik"])

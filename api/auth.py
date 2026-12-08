@@ -216,8 +216,11 @@ def _referrer(ref: str) -> str:
     return str(user.get("username")) if user and not user.get("disabled") else ""
 
 
-def register_user(invite_code: str, name: str, title: str, username: str, password: str, ref: str = "") -> dict:
-    if not _same(str(invite_code or "").strip(), current_invite_code()):
+def register_user(invite_code: str, name: str, title: str, username: str, password: str, ref: str = "", check_invite: bool = True) -> dict:
+    # Davet kodu isteğe bağlıdır: boşsa kayıt olur (hiçbir topluluğa girmeden); doluysa ekip kodu ya da bir topluluk
+    # koduyla eşleşmelidir. Topluluk kodu app.py'de doğrulanır (check_invite=False ile çağrılır).
+    given = str(invite_code or "").strip()
+    if check_invite and given and not _same(given, current_invite_code()):
         raise AuthError(403, "Davet kodu hatalı.")
     cleaned = str(username or "").strip()
     if not USER_RE.fullmatch(cleaned):

@@ -1586,9 +1586,24 @@
     ]);
     if (list) state.list = list;
     if (!state.list.some((item) => item.id === state.active)) {
-      state.active = DEFAULT_ID;
-      paintRail();
-      return refresh();
+      // Aktif topluluk listede yok (ör. davet kodsuz kayıt: ana topluluğa üye değil): ana topluluk ya da ilk üyelik.
+      const next = state.list.find((item) => item.id === DEFAULT_ID) || state.list[0];
+      if (next && next.id !== state.active) {
+        state.active = next.id;
+        writeActive(next.id);
+        paintRail();
+        return refresh();
+      }
+      if (!next) {
+        // Hiçbir topluluğa üye değil: sonsuz döngü yok; kullanıcıya + ile katılması söylenir.
+        state.detail = null;
+        paintRail();
+        if (!window.__bcdNoCommunityHinted && window.bcdToast) {
+          window.__bcdNoCommunityHinted = true;
+          window.bcdToast("Henüz bir topluluğa üye değilsin. Soldaki + ile davet koduyla katılabilirsin.");
+        }
+        return null;
+      }
     }
     paintRail();
     const changed = JSON.stringify(detail) !== JSON.stringify(state.detail);

@@ -176,6 +176,8 @@ def _normalize(doc: dict) -> dict:
     doc.setdefault("bots", [])
     doc.setdefault("installed_bots", [])
     doc.setdefault("categories", [])
+    # Ana topluluk: davet kodu olmadan kaydolanlar (otomatik üyelik yok). Boş liste = herkes üye (eski davranış).
+    doc["restricted"] = [str(item) for item in (doc.get("restricted") or []) if str(item or "").strip()] if isinstance(doc.get("restricted"), list) else []
     doc.setdefault("member_settings", {})
     doc.setdefault("role_rules", {"join_role": "", "reactions": []})
     try:
@@ -380,7 +382,47 @@ def member_role(doc: dict, account: dict | None) -> dict | None:
         if _fold(item["username"]) == _fold(username):
             return _role(doc, str(item.get("role") or "member"))
     if doc["id"] == DEFAULT_ID:
+        if any(_fold(name) == _fold(username) for name in doc.get("restricted", [])):
+            return None  # davet kodsuz kayıt: ana topluluğa otomatik girmez
         return _role(doc, "member")
+    return None
+
+
+def default_blocked(username: str, role: str = "") -> bool:
+    """Kullanıcı ana topluluktan dışlanmış mı (davet kodsuz kayıt, henüz kodla girmedi)? Kurucu hiçbir zaman."""
+    if role == "founder" or not str(username or "").strip():
+        return False
+    doc = load(DEFAULT_ID)
+    return bool(doc) and any(_fold(name) == _fold(username) for name in doc.get("restricted", []))
+
+
+def set_default_access(username: str, allowed: bool) -> None:
+    """Ana topluluğa girişi kapatır (allowed=False) ya da açar."""
+    name = str(username or "").strip()
+    if not name:
+        return
+    with json_lock(_path(DEFAULT_ID)):
+        doc = load(DEFAULT_ID)
+        if doc is None:
+            return
+        kept = [item for item in doc.get("restricted", []) if _fold(item) != _fold(name)]
+        if not allowed:
+            kept.append(name)
+        if kept != doc.get("restricted", []):
+            doc["restricted"] = kept
+            _save(doc)
+
+
+def find_by_invite(code: str) -> dict | None:
+    """Davet koduna uyan (ana topluluk dışı) topluluk; yoksa None."""
+    wanted = str(code or "").strip().upper()
+    if len(wanted) < 4:
+        return None
+    for doc in all_communities():
+        if doc["id"] == DEFAULT_ID or not doc.get("invite_code"):
+            continue
+        if secrets.compare_digest(doc["invite_code"].upper(), wanted):
+            return doc
     return None
 
 
@@ -467,6 +509,8 @@ def may_use_channel(key: str, username: str, role: str = "") -> bool:
     community_id, name = split_channel_key(key)
     account = {"username": username, "role": role}
     if community_id == DEFAULT_ID:
+        if default_blocked(username, role):
+            return False
         row = channel_row(key)
         if not row or not (row.get("allowed_roles") or []):
             return True
@@ -557,7 +601,8 @@ def _people(doc: dict) -> list[dict]:
                 "avatar": clean_avatar(user.get("avatar")),
             }
     if doc["id"] == DEFAULT_ID:
-        candidates = list(accounts.values())
+        blocked = {_fold(name) for name in doc.get("restricted", [])}
+        candidates = [item for key, item in accounts.items() if key not in blocked]
     else:
         names = [doc.get("owner")] + [item["username"] for item in doc["members"]]
         candidates = [accounts[_fold(name)] for name in names if _fold(name) in accounts]
@@ -702,17 +747,26 @@ def join(account: dict | None, code: str) -> dict:
     wanted = str(code or "").strip().upper()
     if len(wanted) < 4:
         raise CommunityError(422, "Davet kodu geçersiz.")
-    for doc in all_communities():
-        if doc["id"] == DEFAULT_ID or not doc.get("invite_code"):
-            continue
-        if secrets.compare_digest(doc["invite_code"].upper(), wanted):
-            with json_lock(_path(doc["id"])):
-                if member_role(doc, account) is None:
-                    doc["members"].append({"username": account["username"], "role": "member", "joined_at": _now()})
-                    apply_join_role(doc, account["username"])
-                    _save(doc)
-            return summary(doc, account)
+    doc = find_by_invite(wanted)
+    if doc is not None:
+        add_member(doc, account)
+        return summary(doc, account)
+    # Ekip davet kodu ana topluluğa girişi açar (davet kodsuz kaydolanlar sonradan da girebilir).
+    from api.auth import current_invite_code
+
+    if secrets.compare_digest(wanted, current_invite_code().strip().upper()):
+        set_default_access(account["username"], True)
+        return summary(load(DEFAULT_ID), account)
     raise CommunityError(404, "Bu davet koduyla bir topluluk bulunamadı.")
+
+
+def add_member(doc: dict, account: dict) -> None:
+    """Hesabı topluluğa üye yapar (zaten üyeyse dokunmaz)."""
+    with json_lock(_path(doc["id"])):
+        if member_role(doc, account) is None:
+            doc["members"].append({"username": account["username"], "role": "member", "joined_at": _now()})
+            apply_join_role(doc, account["username"])
+            _save(doc)
 
 
 def apply_boost(account: dict | None, community_id: str, amount: int = 1) -> dict:
