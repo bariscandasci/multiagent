@@ -16,7 +16,7 @@ tmp = Path(tempfile.mkdtemp())
 (tmp / "data").mkdir()
 env = {**os.environ, "ADMIN_USERNAME": "boss", "ADMIN_PASSWORD": "founder-pass-1", "SESSION_SECRET": "e2e",
        "TEAM_INVITE_CODE": "INV-1", "DATABASE_URL": os.environ.get("E2E_DATABASE_URL", ""), "APP_ROOT": str(tmp), "PYTHON_UPSTREAM": "http://127.0.0.1:18000",
-       "RUST_BIND": "127.0.0.1:18080", "INTERNAL_TOKEN": "e2e-internal", "HUB_LINK": os.environ.get("E2E_HUB_LINK", "")}
+       "RUST_BIND": "127.0.0.1:18080", "INTERNAL_TOKEN": "e2e-internal", "HUB_LINK": os.environ.get("E2E_HUB_LINK", ""), "HUB_MAX_FRAME": "65536"}
 launcher = tmp / "py_server.py"
 launcher.write_text(f"""
 import sys; sys.path.insert(0, {str(ROOT)!r})
@@ -714,6 +714,40 @@ try:
     time.sleep(0.5)
     health = call("GET", "/rust/health")[1]
     check("hub_link flag matches mode", health.get("hub_link") is bool(env.get("HUB_LINK") == "1"), health)
+    if env.get("HUB_LINK") == "1":
+        m0 = call("GET", "/rust/metrics")[1]
+        check("metrics counted frames", m0["frames_in"] >= 2 and m0["frames_out"] >= 2 and m0["open"] == 0, m0)
+        # aşırı büyük kare -> 1009, hub'a ulaşmaz
+        code = None
+        with ws_connect("ws://127.0.0.1:18080/ws/office", additional_headers={"Cookie": ca}, open_timeout=5) as w:
+            w.send(json.dumps({"type": "hello", "name": "Ali A"})); w.recv(timeout=5)
+            w.send("x" * 200000)
+            try:
+                w.recv(timeout=5)
+            except Exception as e:
+                code = getattr(getattr(e, "rcvd", None), "code", None) or repr(e)
+        check("oversize frame closes 1009", code == 1009, code)
+        # sel: hız sınırı -> 1008
+        code = None; sent = 0
+        with ws_connect("ws://127.0.0.1:18080/ws/office", additional_headers={"Cookie": ca}, open_timeout=5) as w:
+            w.send(json.dumps({"type": "hello", "name": "Ali A"})); w.recv(timeout=5)
+            try:
+                try:
+                    for _ in range(2000):
+                        w.send(json.dumps({"type": "ping"})); sent += 1
+                except Exception:
+                    pass
+                for _ in range(2500):
+                    w.recv(timeout=3)
+            except Exception as e:
+                code = getattr(getattr(e, "rcvd", None), "code", None) or repr(e)
+        check("flood closes 1008", code == 1008, (code, sent))
+        m1 = call("GET", "/rust/metrics")[1]
+        check("metrics oversize/dropped/rate_closed", m1["oversize"] >= 1 and m1["dropped"] >= 1 and m1["rate_closed"] >= 1, m1)
+        # normal trafik etkilenmez
+        with ws_connect("ws://127.0.0.1:18080/ws/office", additional_headers={"Cookie": ca}, open_timeout=5) as w:
+            w.send(json.dumps({"type": "hello", "name": "Ali A"}))
+            check("normal client after limits", json.loads(w.recv(timeout=5)).get("type") is not None, "")
     # Rust, istemci kapanınca yukarı akışı da kapatır (kişi çevrimdışı olur)
     time.sleep(0.5)
     st, b, _ = call("GET", "/api/social", cookie=ca)

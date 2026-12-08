@@ -87,23 +87,34 @@ async fn via_link(link: std::sync::Arc<crate::link::Link>, headers: HeaderMap, w
     }
     let gid = hex::encode(rand::random::<[u8; 8]>());
     let Some(mut out) = link.open(&gid, fwd).await else { return StatusCode::FORBIDDEN.into_response() };
-    ws.on_upgrade(move |socket| async move {
+    use crate::metrics::{self as mx, Verdict};
+    use std::sync::atomic::Ordering::Relaxed;
+    // Aşırı büyük kare: axum 1009 ile kapatır (okuma hatası), hub'a hiç ulaşmaz.
+    ws.max_message_size(mx::max_frame()).on_upgrade(move |socket| async move {
         let (mut tx, mut rx) = socket.split();
+        let mut bucket = mx::Bucket::new();
+        mx::OPEN.fetch_add(1, Relaxed);
         loop {
             tokio::select! {
                 m = rx.next() => match m {
-                    Some(Ok(Message::Text(t))) => link.message(&gid, t.as_str()),
-                    Some(Ok(Message::Binary(b))) => if let Ok(t) = std::str::from_utf8(&b) { link.message(&gid, t) },
+                    Some(Ok(Message::Text(t))) => match bucket.take() {
+                        Verdict::Pass => { mx::FRAMES_IN.fetch_add(1, Relaxed); link.message(&gid, t.as_str()) }
+                        Verdict::Drop => { mx::DROPPED.fetch_add(1, Relaxed); }
+                        Verdict::Close => { mx::RATE_CLOSED.fetch_add(1, Relaxed); let _ = tx.send(Message::Close(Some(CloseFrame { code: 1008, reason: "hız sınırı".into() }))).await; let _ = tokio::time::timeout(std::time::Duration::from_secs(1), async { while let Some(Ok(_)) = rx.next().await {} }).await; break; }
+                    },
+                    Some(Ok(Message::Binary(b))) => if let Ok(t) = std::str::from_utf8(&b) { mx::FRAMES_IN.fetch_add(1, Relaxed); link.message(&gid, t) },
                     Some(Ok(Message::Ping(_))) | Some(Ok(Message::Pong(_))) => {}
+                    Some(Err(_)) => { mx::OVERSIZE.fetch_add(1, Relaxed); let _ = tx.send(Message::Close(Some(CloseFrame { code: 1009, reason: "kare çok büyük".into() }))).await; let _ = tokio::time::timeout(std::time::Duration::from_secs(1), async { while let Some(Ok(_)) = rx.next().await {} }).await; break }
                     _ => break,
                 },
                 o = out.recv() => match o {
-                    Some(Out::Text(t)) => { if tx.send(Message::Text(t.as_ref().into())).await.is_err() { break; } }
+                    Some(Out::Text(t)) => { mx::FRAMES_OUT.fetch_add(1, Relaxed); if tx.send(Message::Text(t.as_ref().into())).await.is_err() { break; } }
                     Some(Out::Close(code)) => { let _ = tx.send(Message::Close(Some(CloseFrame { code, reason: "".into() }))).await; break; }
                     None => break,
                 },
             }
         }
+        mx::OPEN.fetch_sub(1, Relaxed);
         link.closed(&gid);
     })
 }

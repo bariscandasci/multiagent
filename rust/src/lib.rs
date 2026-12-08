@@ -11,6 +11,7 @@ pub mod routes;
 pub mod session;
 pub mod social;
 pub mod store;
+pub mod metrics;
 pub mod users;
 pub mod ws;
 
@@ -34,6 +35,7 @@ pub fn app(state: AppState) -> Router {
     let writable = state.users.writable();
     let mut app = Router::new()
         .route("/rust/health", get(move || async move { Json(serde_json::json!({"status": "ok", "backend": "rust", "social": social, "account_write": writable, "hub_link": link::get().is_some()})) }))
+        .route("/rust/metrics", get(|| async { Json(metrics::snapshot()) }))
         .merge(routes::account::router(state.users.writable()))
         .route("/ws/office", get(ws::office))
         .merge(routes::auth::router(state.users.writable()))
