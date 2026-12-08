@@ -422,7 +422,15 @@ class PresenceHub:
         if name and name not in self.channels:
             self.channels[name] = []
 
-    def catalog_view(self) -> list[dict[str, str]]:
+    def catalog_view(self, peer_id: str = "", username: str = "", role: str = "") -> list[dict[str, str]]:
+        # Ana topluluktan dışlanan (davet kodsuz kayıt) kullanıcıya ana topluluğun kanal listesi gönderilmez.
+        if peer_id or username:
+            from tools.communities import default_blocked
+
+            if peer_id:
+                username, role = self._viewer(peer_id)
+            if default_blocked(username, role):
+                return []
         try:
             from api.db import list_channels
 
@@ -520,7 +528,7 @@ class PresenceHub:
         return {
             "peers": [self.peer_view(peer_id) for peer_id in self.peers],
             "channels": self.visible_channels(username, role),
-            "catalog": self.catalog_view(),
+            "catalog": self.catalog_view(username=username, role=role),
             "media": self.media_view(),
         }
 
@@ -645,7 +653,7 @@ class PresenceHub:
             "self": self.peer_view(peer_id),
             "peers": [self.peer_view(item) for item in self.peers if item != peer_id],
             "channels": self.visible_channels(peer_id=peer_id),
-            "catalog": self.catalog_view(),
+            "catalog": self.catalog_view(peer_id),
             "media": screen,
             "office_screen_state": screen,
             "music": snapshot(self, peer_id),

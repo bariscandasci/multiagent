@@ -324,6 +324,9 @@ def test_signup_without_invite_joins_no_community_and_code_picks_the_matching_on
         assert plain.status_code == 200
         assert client.get("/api/communities").json()["communities"] == []
         assert client.get("/api/communities/bcd").status_code == 403
+        # Ana topluluğun kanal kataloğu ve kanalları da dışlanan kullanıcıya gitmez.
+        view = client.get("/api/channels").json()
+        assert view["catalog"] == [] and view["channels"] == {}
         # Ekip kodu ile sonradan ana topluluğa girilebilir.
         joined = client.post("/api/communities/join", json={"invite_code": "BCD-2026"})
         assert joined.status_code == 200 and joined.json()["id"] == "bcd"
@@ -332,6 +335,7 @@ def test_signup_without_invite_joins_no_community_and_code_picks_the_matching_on
         client.cookies.clear()
         assert _signup(client, "ekipli", "BCD-2026").status_code == 200
         assert [c["id"] for c in client.get("/api/communities").json()["communities"]] == ["bcd"]
+        assert client.get("/api/channels").json()["catalog"]  # ekip kodlu kullanıcı ana kanalları görür
         # Topluluk koduyla kayıt: yalnız o topluluk.
         client.cookies.clear()
         client.post("/api/auth/login", json={"username": "kurucu", "password": "gizli-sifre"})
