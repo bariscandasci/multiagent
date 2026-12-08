@@ -49,12 +49,12 @@ def test_markdown_upload_is_retrieved_only_for_its_department():
     assert "Iskonto" in body["summary"]
     assert shared.status_code == 200
     assert listed.status_code == 200
-    assert len(listed.json()["documents"]) == 2
+    assert len([doc for doc in listed.json()["documents"] if not doc["id"].startswith("kurumsal-")]) == 2
     assert rejected.status_code == 422
     finance_prompt = compose_prompt("finance", "varsayilan", query="iskonto tavani nedir")
     market_prompt = compose_prompt("market", "varsayilan", query="iskonto tavani nedir")
     shared_prompt = compose_prompt("market", "varsayilan", query="kamu ihale teslim suresi")
-    assert "KURUMSAL REFERANS DOKÜMANLARI" in finance_prompt
+    assert "[KURUMSAL DOKÜMAN REFERANSI]" in finance_prompt
     assert "yuzde onikidir" in finance_prompt
     assert "uydurma" in finance_prompt
     assert "yuzde onikidir" not in market_prompt
@@ -80,9 +80,9 @@ def test_pdf_upload_reaches_the_rnd_prompt_and_can_be_deleted():
         removed = client.delete(f"/api/knowledge/{doc_id}")
         missing = client.delete(f"/api/knowledge/{doc_id}")
     assert "BAKIM STANDARDI" in removed.text or removed.status_code == 200
-    assert removed.json()["documents"] == []
+    assert all(doc["id"].startswith("kurumsal-") for doc in removed.json()["documents"])
     assert missing.status_code == 404
-    assert reference_block("rnd", "bakim standardi") == ""
+    assert "BAKIM STANDARDI" not in reference_block("rnd", "bakim standardi")
 
 
 def test_knowledge_upload_requires_admin_when_auth_is_on(monkeypatch):

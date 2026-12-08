@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 
 from config import bind_agent_model, describe_llm_error, get_settings
 from tools.common import fold, tl
-from tools.finance_tools import TARGET_MARGIN, get_monthly_expenses, simulate_project_budget
+from tools.finance_tools import PAYMENT_PLAN, floor_price, get_monthly_expenses, simulate_project_budget, vat_split
 
 logger = logging.getLogger(__name__)
 
@@ -39,8 +39,7 @@ CHAT_DIRECTIVE = (
 
 EFFORT_DAYS = 14
 EFFORT_WEEKS = 3
-VAT_RATE = 0.20
-DEPOSIT_RATE = 0.40
+
 
 APPROVAL_PHRASES = (
     "onayla ve departman",
@@ -399,25 +398,21 @@ def quote_from_effort(rnd_text: str, slug: str) -> tuple[str, list[str]]:
                 "project": project,
                 "monthly_price": 0,
                 "extra_monthly_cost": infra,
+                "effort_days": days,
                 "note": f"Ar-Ge eforu {days} adam-gün, teslim {weeks} hafta",
             }
         )
     )
-    direct = infra
-    net = round(direct / (1 - TARGET_MARGIN)) if direct else 0
-    vat = round(net * VAT_RATE)
-    gross = net + vat
-    deposit = round(gross * DEPOSIT_RATE)
-    delivery = gross - deposit
+    net, vat, gross = vat_split(floor_price(infra))
+    plan = ", ".join(f"%{round(share * 100)} {label} {tl(round(gross * share))}" for share, label in PAYMENT_PLAN)
     table = "\n".join(
         [
             f"Ar-Ge referansı: {days} adam-gün, teslim {weeks} hafta, altyapı {tl(infra)}.",
             "Brüt kâr marjı kuralı: %35. Bunun altındaki fiyat yok.",
             f"KDV hariç net fiyat: {tl(net)}",
             f"KDV (%20): {tl(vat)}",
-            f"KDV dahil net fiyat: {tl(gross)}",
-            f"Peşinat (%40, sözleşme): {tl(deposit)}",
-            f"Teslimat (%60, kabul sonrası): {tl(delivery)}",
+            f"KDV dahil toplam: {tl(gross)}",
+            f"Ödeme planı: {plan}",
             "KDV maliyete eklenmez. Deftere yazılmayan altyapı tutarı gerçekleşmiş gider değildir.",
         ]
     )
@@ -430,7 +425,7 @@ def market_reference(rnd_text: str, finance_text: str) -> str:
         line
         for line in (
             _line_value(finance_text, "KDV hariç net fiyat:"),
-            _line_value(finance_text, "KDV dahil net fiyat:"),
+            _line_value(finance_text, "KDV dahil toplam:"),
         )
         if line
     )
@@ -443,7 +438,7 @@ def market_reference(rnd_text: str, finance_text: str) -> str:
 def consistency_note(rnd_text: str, finance_text: str) -> str:
     days, weeks, infra = parse_effort(rnd_text)
     net = _line_value(finance_text, "KDV hariç net fiyat:") or "KDV hariç fiyat finans çıktısında"
-    gross = _line_value(finance_text, "KDV dahil net fiyat:") or "KDV dahil fiyat finans çıktısında"
+    gross = _line_value(finance_text, "KDV dahil toplam:") or "KDV dahil toplam finans çıktısında"
     return (
         "Tutarlılık kontrolü: "
         f"Ar-Ge {days} adam-gün ve {weeks} hafta teslim yazdı; altyapı payı {tl(infra)}. "

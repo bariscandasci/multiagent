@@ -13,7 +13,24 @@ from tools.json_store import json_lock, read_json, save_json_safe
 
 ROOT = Path(__file__).resolve().parents[1]
 LEDGER_PATH = ROOT / "data" / "finans" / "giderler.json"
-TARGET_MARGIN = 0.35
+TARGET_MARGIN = 0.35  # en düşük brüt kâr marjı (fiyat bunun altına inmez)
+VAT_RATE = 0.20  # KDV fiyata eklenir, maliyete eklenmez
+PAYMENT_PLAN = ((0.40, "başlangıç"), (0.30, "ara teslim"), (0.30, "final teslim"))
+
+
+def floor_price(cost: float) -> float:
+    """%35 brüt marjı sağlayan en düşük KDV hariç fiyat."""
+    return round(cost / (1 - TARGET_MARGIN)) if cost > 0 else 0
+
+
+def vat_split(net: float) -> tuple[float, float, float]:
+    """KDV hariç net, %20 KDV ve KDV dahil toplam."""
+    vat = round(net * VAT_RATE)
+    return net, vat, net + vat
+
+
+def gross_margin(price: float, cost: float) -> float:
+    return (price - cost) / price if price > 0 else 0.0
 
 
 def empty_ledger() -> dict:
@@ -251,15 +268,24 @@ def simulate_project_budget(
     monthly_price: float = 0,
     extra_monthly_cost: float = 0,
     note: str = "",
+    effort_days: float = 0,
+    day_rate: float = 0,
+    one_time_price: float = 0,
 ) -> str:
     """Yeni iş veya ek teknoloji maliyeti için fiyat önerisi ve net kâr simülasyonu yapar.
 
     monthly_price teklif edilen aylık bedeldir. 0 ise doğrudan maliyet üzerinden fiyat önerilir.
-    extra_monthly_cost henüz deftere yazılmamış ek sunucu, API veya lisans tutarıdır.
+    extra_monthly_cost henüz deftere yazılmamış ek sunucu, API veya lisans tutarıdır (Ar-Ge altyapı maliyeti).
+    effort_days Ar-Ge'nin adam-gün eforu, day_rate adam-gün iç maliyetidir; ikisi verilirse tek seferlik
+    geliştirme bedeli hesaplanır. one_time_price teklif edilen geliştirme bedelidir (0 ise önerilen kullanılır).
+    Kural: brüt kâr marjı en az %35; fiyatlar KDV hariç net, %20 KDV ve KDV dahil toplam olarak ayrı yazılır.
     """
     try:
         price = _amount(monthly_price)
         extra = _amount(extra_monthly_cost)
+        days = _amount(effort_days)
+        rate = _amount(day_rate)
+        build_price = _amount(one_time_price)
     except ValueError as exc:
         return f"Hata: {exc}"
     ledger = load_ledger()
@@ -267,10 +293,7 @@ def simulate_project_budget(
     rows = _project_rows(ledger, project_name)
     direct = sum(float(item.get("amount") or 0) for item in rows) + extra
     fixed = _fixed_total(ledger)
-    if direct > 0:
-        recommended = round(direct / (1 - TARGET_MARGIN))
-    else:
-        recommended = 0
+    recommended = floor_price(direct)
     sale = price if price > 0 else recommended
     net = sale - direct
     lines = [
@@ -290,6 +313,38 @@ def simulate_project_budget(
     lines.append(f"Doğrudan net: {tl(net)} ({pct(net, sale) if sale else '%0,0'})")
     lines.append(f"Şirket aylık sabit gideri: {tl(fixed)}")
     lines.append(f"Sabit gider sonrası katkı: {tl(sale - direct - fixed)}")
+    if price > 0 and direct > 0 and gross_margin(price, direct) < TARGET_MARGIN:
+        lines.append(
+            f"UYARI: Aylık teklif %35 brüt kâr marjının altında ({pct(net, price)}). "
+            f"En düşük kabul edilebilir aylık fiyat: {tl(recommended)} (KDV hariç)."
+        )
+    if sale > 0:
+        monthly_net, monthly_vat, monthly_gross = vat_split(sale)
+        lines.append(f"Aylık KDV hariç net fiyat: {tl(monthly_net)}")
+        lines.append(f"Aylık KDV (%20): {tl(monthly_vat)}")
+        lines.append(f"Aylık KDV dahil toplam: {tl(monthly_gross)}")
+    if days > 0:
+        lines.append(f"Ar-Ge eforu: {days:g} adam-gün")
+        if rate > 0:
+            build_cost = days * rate
+            build_floor = floor_price(build_cost)
+            build_sale = build_price if build_price > 0 else build_floor
+            lines.append(f"Geliştirme iç maliyeti: {tl(build_cost)} ({days:g} adam-gün × {tl(rate)})")
+            if build_price > 0 and gross_margin(build_price, build_cost) < TARGET_MARGIN:
+                lines.append(
+                    f"UYARI: Geliştirme teklifi %35 brüt kâr marjının altında. "
+                    f"En düşük kabul edilebilir bedel: {tl(build_floor)} (KDV hariç)."
+                )
+            build_net, build_vat, build_gross = vat_split(build_sale)
+            lines.append(f"Geliştirme KDV hariç net fiyat: {tl(build_net)}")
+            lines.append(f"Geliştirme KDV (%20): {tl(build_vat)}")
+            lines.append(f"Geliştirme KDV dahil toplam: {tl(build_gross)}")
+            lines.append(
+                "Ödeme planı (KDV dahil): "
+                + ", ".join(f"%{round(share * 100)} {label} {tl(round(build_gross * share))}" for share, label in PAYMENT_PLAN)
+            )
+        else:
+            lines.append("Adam-gün iç maliyeti (day_rate) verilmedi; geliştirme bedeli hesaplanmadı.")
     if note.strip():
         lines.append(f"Not: {note.strip()}")
     return "\n".join(lines)

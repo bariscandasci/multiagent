@@ -186,7 +186,7 @@ def test_approval_runs_the_chain_in_order_and_shares_numbers(monkeypatch):
     assert "14 adam-gün" in body["sections"]["rnd"]
     assert "%35" in body["sections"]["finance"]
     assert "KDV (%20)" in body["sections"]["finance"]
-    assert "Peşinat (%40" in body["sections"]["finance"]
+    assert "%40 başlangıç" in body["sections"]["finance"]
     assert "45.000 TL" in body["sections"]["finance"]
     assert "3 hafta" in body["sections"]["market"]
     assert "KDV hariç net fiyat" in body["sections"]["market"]
