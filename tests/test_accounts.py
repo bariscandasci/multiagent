@@ -352,3 +352,37 @@ def test_signup_without_invite_joins_no_community_and_code_picks_the_matching_on
         client.cookies.clear()
         assert _signup(client, "yanlis", "BOYLE-YOK").status_code == 403
         assert client.post("/api/auth/login", json={"username": "yanlis", "password": "calisan-sifre"}).status_code == 401
+
+
+def test_private_sections_only_for_founder_and_granted_members(monkeypatch):
+    _lock(monkeypatch)
+    private = ["/api/expenses", "/api/projects", "/api/agents", "/api/sessions", "/api/crm", "/api/knowledge", "/api/memory", "/api/agents/config"]
+    with _client() as client:
+        assert _signup(client, "deniz", "BCD-2026").status_code == 200
+        me = client.get("/api/auth/me").json()
+        assert me["private_access"] is False
+        for path in private:
+            assert client.get(path).status_code == 403, path
+        assert client.post("/api/chat", json={"message": "merhaba", "session_id": "s1"}).status_code == 403
+        assert client.post("/api/auth/users/deniz/private-access", json={"allowed": True}).status_code == 403  # kendine veremez
+        client.cookies.clear()
+        founder = client.post("/api/auth/login", json={"username": "kurucu", "password": "gizli-sifre"})
+        assert founder.json()["private_access"] is True
+        team = {u["username"]: u for u in client.get("/api/auth/team").json()["users"]}
+        assert team["deniz"]["private_access"] is False and team["kurucu"]["private_access"] is True
+        for path in private:
+            assert client.get(path).status_code == 200, path
+        granted = client.post("/api/auth/users/deniz/private-access", json={"allowed": True})
+        assert granted.status_code == 200 and granted.json()["private_access"] is True
+        assert client.post("/api/auth/users/kurucu/private-access", json={"allowed": False}).status_code == 403
+        client.cookies.clear()
+        client.post("/api/auth/login", json={"username": "deniz", "password": "calisan-sifre"})
+        assert client.get("/api/auth/me").json()["private_access"] is True
+        for path in private:
+            assert client.get(path).status_code == 200, path
+        client.cookies.clear()
+        client.post("/api/auth/login", json={"username": "kurucu", "password": "gizli-sifre"})
+        client.post("/api/auth/users/deniz/private-access", json={"allowed": False})
+        client.cookies.clear()
+        client.post("/api/auth/login", json={"username": "deniz", "password": "calisan-sifre"})
+        assert client.get("/api/expenses").status_code == 403

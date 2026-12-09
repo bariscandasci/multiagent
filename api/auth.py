@@ -201,7 +201,33 @@ def _public(account: dict) -> dict:
         "role": account["role"],
         "avatar": clean_avatar(account.get("avatar")),
         "style": clean_style(account.get("style")),
+        # AI Departmanları / Canlı Finans / Kayıtlı Projeler: kurucu ve kurucunun izin verdikleri
+        "private_access": has_private_access(account),
     }
+
+
+def has_private_access(account: dict | None) -> bool:
+    """Özel bölümlere (AI departmanları, finans defteri, kayıtlı projeler) erişim: kurucu ya da kurucunun izin verdiği üye."""
+    if not account:
+        return False
+    if account.get("role") == "founder":
+        return True
+    user = find_user(str(account.get("username") or ""))
+    return bool(user and not user.get("disabled") and user.get("private_access") is True)
+
+
+def set_private_access(username: str, allowed: bool) -> dict:
+    creds = admin_credentials()
+    if creds and _fold_name(username) == _fold_name(creds[0]):
+        raise AuthError(403, "Kurucunun erişimi her zaman açıktır.")
+    with json_lock(USERS_PATH):
+        store = load_store()
+        for user in store["users"]:
+            if isinstance(user, dict) and _fold_name(str(user.get("username") or "")) == _fold_name(username.strip()):
+                user["private_access"] = bool(allowed)
+                _save(store)
+                return {"username": user["username"], "private_access": bool(allowed)}
+    raise AuthError(404, "Çalışan bulunamadı.")
 
 
 def _referrer(ref: str) -> str:
@@ -636,6 +662,7 @@ def team_view() -> dict:
                 "avatar": clean_avatar(profile.get("avatar")),
                 "created_at": "",
                 "disabled": False,
+                "private_access": True,
                 "locked": True,
                 "online": _person_online(creds[0], profile["name"], online_users, online_names),
             }
@@ -654,6 +681,7 @@ def team_view() -> dict:
                 "avatar": clean_avatar(user.get("avatar")),
                 "created_at": user.get("created_at") or "",
                 "disabled": bool(user.get("disabled")),
+                "private_access": user.get("private_access") is True,
                 "locked": False,
                 "online": _person_online(username, name, online_users, online_names),
             }

@@ -10,6 +10,12 @@ from tests.test_communities import _founder, _lock, _person
 from tools import workspace
 
 
+def _grant(founder, *names):
+    """Özel bölümler (finans, CRM, ajanlar...) yalnız kurucu ve izin verilen üyelerde açıktır."""
+    for name in names:
+        assert founder.post(f"/api/auth/users/{name}/private-access", json={"allowed": True}).status_code == 200
+
+
 def _club(owner, *members):
     club = owner.post("/api/communities", json={"name": "Kulüp"}).json()
     code = owner.get(f"/api/communities/{club['id']}").json()["invite_code"]
@@ -33,6 +39,7 @@ def test_each_community_has_its_own_finance_crm_and_memory(monkeypatch):
     _lock(monkeypatch)
     app = create_app(Orchestrator())
     founder, ada, deniz, ece = _founder(app), _person(app, "ada"), _person(app, "deniz"), _person(app, "ece")
+    _grant(founder, "ada", "deniz", "ece")
     try:
         club = _club(ada, deniz)
         head = {"x-community": club}
@@ -73,6 +80,7 @@ def test_agents_only_run_where_enabled(monkeypatch):
     _lock(monkeypatch)
     app = create_app(Orchestrator())
     founder, ada = _founder(app), _person(app, "ada")
+    _grant(founder, "ada")
     try:
         club = _club(ada)
         head = {"x-community": club}

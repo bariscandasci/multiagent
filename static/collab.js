@@ -1993,7 +1993,7 @@
     const table = document.createElement("table");
     const head = document.createElement("thead");
     const titles = document.createElement("tr");
-    ["Ad Soyad", "Kullanıcı Adı", "Unvan/Departman", "Rol", "Kayıt Tarihi", "Durum", ""].forEach((text) => {
+    ["Ad Soyad", "Kullanıcı Adı", "Unvan/Departman", "Rol", "Kayıt Tarihi", "Durum", "Özel Bölümler", ""].forEach((text) => {
       const cell = document.createElement("th");
       cell.textContent = text;
       titles.appendChild(cell);
@@ -2003,7 +2003,7 @@
     if (!users.length) {
       const empty = document.createElement("tr");
       const cell = document.createElement("td");
-      cell.colSpan = 7;
+      cell.colSpan = 8;
       cell.textContent = "Kayıtlı çalışan yok.";
       empty.appendChild(cell);
       body.appendChild(empty);
@@ -2022,6 +2022,20 @@
         cell.textContent = text || "—";
         row.appendChild(cell);
       });
+      // AI Departmanları, Canlı Finans Defteri, Kayıtlı Projeler: kurucu her zaman; diğerlerine kurucu izin verir.
+      const privateCell = document.createElement("td");
+      if (user.locked) {
+        privateCell.textContent = "Her zaman";
+      } else {
+        const grant = document.createElement("button");
+        grant.type = "button";
+        grant.textContent = user.private_access ? "Erişimi kaldır" : "Erişim ver";
+        grant.className = user.private_access ? "" : "team-ok";
+        grant.title = "AI Departmanları, Canlı Finans Defteri ve Kayıtlı Projeler";
+        grant.addEventListener("click", () => setPrivateAccess(user.username, !user.private_access));
+        privateCell.appendChild(grant);
+      }
+      row.appendChild(privateCell);
       const actions = document.createElement("td");
       if (!user.locked) {
         const toggle = document.createElement("button");
@@ -2045,6 +2059,24 @@
 
   function refreshTeam() {
     if (meRole === "founder") paintFounder({ authenticated: true, role: "founder" });
+  }
+
+  function setPrivateAccess(username, allowed) {
+    fetch("/api/auth/users/" + encodeURIComponent(username) + "/private-access", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ allowed })
+    })
+      .then((response) => {
+        if (!response.ok) {
+          teamNote("Erişim güncellenemedi.");
+          return;
+        }
+        teamNote(allowed ? "Özel bölümlere erişim verildi." : "Özel bölümlere erişim kaldırıldı.");
+        refreshTeam();
+      })
+      .catch(() => teamNote("Erişim güncellenemedi."));
   }
 
   function setAccess(username, disabled) {
@@ -5793,9 +5825,16 @@
   window.officeIdentity = initial;
   paintProfile(initial);
   watchFeed("channel");
+  // AI Departmanları / Canlı Finans / Kayıtlı Projeler yalnız kurucu ve izin verilen üyelerde görünür.
+  function applyPrivateAccess(me) {
+    const allowed = me ? (me.authenticated ? me.private_access === true : me.auth_required === false) : false;
+    document.body.classList.toggle("no-private", !allowed);
+    window.bcdPrivateAccess = allowed;
+  }
   fetch("/api/auth/me", { credentials: "same-origin" })
     .then((response) => (response.ok ? response.json() : null))
     .then((me) => {
+      applyPrivateAccess(me);
       if (me && me.authenticated) {
         const current = profile();
         accountUser = me.username || "";

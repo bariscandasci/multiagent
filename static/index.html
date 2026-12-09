@@ -82,6 +82,9 @@
     body[data-mode="team"] .shell { grid-template-columns: 64px 240px minmax(0, 1fr) 240px; }
     .rail { display: flex; flex-direction: column; align-items: center; gap: 0.45rem; padding: 0.7rem 0; background: #111216; }
     .rail-logo { width: 42px; height: 42px; border-radius: 12px; object-fit: cover; display: block; }
+    /* AI Departmanları, Canlı Finans Defteri, Kayıtlı Projeler: izin yoksa hiç görünmez */
+    body.no-private #mode-command, body.no-private #mode-finance, body.no-private #mode-repos,
+    body.no-private #nav-command, body.no-private #nav-crm, body.no-private #nav-studio, body.no-private #nav-finance { display: none !important; }
     .rail-btn { width: 42px; height: 42px; border: 0; border-radius: 0.95rem; background: #17181e; color: var(--text-secondary); display: grid; place-items: center; }
     .rail-btn.is-on, .rail-btn:hover { background: var(--bcd-accent); color: white; border-radius: 0.85rem; }
     .channels, .members { display: flex; flex-direction: column; min-height: 0; background: #17181e; }
@@ -258,10 +261,10 @@
       .iso-bob, .iso-arm, .iso-screen, .role-dot { animation: none !important; }
     }
   </style>
-  <link rel="stylesheet" href="/style.css?v=20261130-44">
+  <link rel="stylesheet" href="/style.css?v=20261209-1">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Comic+Neue:wght@700&family=Figtree:wght@500;600;700&family=Orbitron:wght@700&family=Pacifico&family=Permanent+Marker&family=Press+Start+2P&family=Roboto+Mono:wght@700&family=Syne:wght@700;800&family=UnifrakturCook:wght@700&display=swap">
 </head>
-<body data-mode="team" class="members-off">
+<body data-mode="team" class="members-off no-private">
   <header class="desk-titlebar" aria-label="Pencere">
     <div class="desk-titlebar-brand">
       <img src="/static/bcd-logo.png" alt="">
@@ -3003,6 +3006,12 @@
     }
 
     function showView(name, modeOverride) {
+      // Özel bölümler (AI departmanları, CRM, stüdyo, finans, projeler) izinsiz açılmaz.
+      if (document.body.classList.contains("no-private")
+        && (["command", "studio", "crm", "finance", "repos"].includes(name) || modeOverride === "repos" || modeOverride === "finance" || modeOverride === "command")) {
+        name = "channels";
+        modeOverride = undefined;
+      }
       const mode = modeOverride || (name === "finance" ? "finance"
         : name === "repos" ? "repos"
         : name === "dm" || name === "bots" ? "dm"
@@ -3893,9 +3902,9 @@
   </div>
   <script src="/ui.js?v=20261128-1"></script>
   <script src="/sounds.js?v=20261128-1"></script>
-  <script src="/chatflow.js?v=20261130-2"></script>
+  <script src="/chatflow.js?v=20261209-1"></script>
   <script src="/topic-badges.js?v=20261130-3"></script>
-  <script src="/collab.js?v=20261208-2"></script>
+  <script src="/collab.js?v=20261209-1"></script>
   <script src="/mobile.js?v=20261128-1"></script>
   <script src="/mentions.js?v=20261127-1"></script>
   <script src="/communities.js?v=20261208-1"></script>
