@@ -1893,7 +1893,7 @@ function buildGameRoom() {
   const windowPane = addMesh(
     gameRoomGroup,
     new THREE.PlaneGeometry(5.5, 3.05),
-    new THREE.MeshStandardMaterial({ map: cityMap, emissive: 0x4c1d95, emissiveMap: cityMap, emissiveIntensity: 0.55 }),
+    new THREE.MeshBasicMaterial({ map: cityMap, toneMapped: false }),
     10.78,
     2.55,
     0.4,
@@ -2167,7 +2167,7 @@ function applySceneTheme(name) {
   roomThemeName = next;
   window.officeCurrentRoom = next;
   const game = next === "game";
-  setWallScreenVisible(!game);
+  setWallScreenVisible(true);
   if (game) {
     setMeetingCornerVisible(false);
     buildGameRoom();
@@ -4032,10 +4032,9 @@ function buildWallScreen() {
   glow.position.set(SCREEN_X + 1.1, SCREEN_Y, SCREEN_Z);
   scene.add(glow);
   wallScreenParts = [panel, frame, glow];
-  setWallScreenVisible(roomThemeName !== "game");
+  setWallScreenVisible(true);
 }
 
-// Oyun Salonu'nda büyük duvar ekranı kullanılmaz (siyah, boş kalıyordu): ekran, çerçeve ve ışığı gizlenir.
 let wallScreenParts = [];
 function setWallScreenVisible(on) {
   wallScreenParts.forEach((part) => { part.visible = on; });
