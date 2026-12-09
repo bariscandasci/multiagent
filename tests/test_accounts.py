@@ -393,8 +393,10 @@ def test_new_wall_logo_and_library_assets_are_served(monkeypatch):
     with _client() as client:
         _signup(client, "okur", "BCD-2026")
         logo = client.get("/images/bcd-logo-hex.jpg")
+        cut = client.get("/images/bcd-logo-cut.png")
         data = client.get("/static/modules/books_data.js")
         reader = client.get("/static/modules/library.js")
     assert logo.status_code == 200 and logo.headers["content-type"] == "image/jpeg" and logo.content[:2] == b"\xff\xd8"
+    assert cut.status_code == 200 and cut.headers["content-type"] == "image/png" and cut.content[:4] == b"\x89PNG"
     assert data.status_code == 200 and "Alice's Adventures in Wonderland" in data.text and "Moby" in data.text
     assert reader.status_code == 200 and "openLibrary" in reader.text
