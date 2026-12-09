@@ -32,6 +32,7 @@ class HudLabel extends CSS2DObject {
 import { CSS3DObject, CSS3DRenderer } from "three/addons/renderers/CSS3DRenderer.js";
 import { buildCoffeeCorner, preloadCoffeeModels } from "/static/modules/coffee_corner.js?v=20261202-1";
 import { buildLoungeSofa, preloadSofaModel } from "/static/modules/sofa.js?v=20261202-1";
+import { buildBeanbags, createPadProp, preloadBeanbagModels, LOUNGE_HIP } from "/static/modules/beanbag.js?v=20261209-1";
 import { buildArcadeRow, nearestArcade, preloadArcadeModel, ARCADE_SCREEN } from "/static/modules/arcade.js?v=20261202-1";
 import { createOkey101Rack } from "/okey101_3d.js?v=20261203-2";
 import { createPisti3D, createTavla3D } from "/table3d_games.js?v=20261129-1";
@@ -896,7 +897,7 @@ const SIT_AXIS = new THREE.Vector3();
 const SIT_FOOT = new THREE.Vector3();
 const SIT_ROOT_Q = new THREE.Quaternion();
 const SIT_BONES = ["UpperLegL", "UpperLegR", "LowerLegL", "LowerLegR", "Abdomen", "UpperArmL", "UpperArmR", "LowerArmL", "LowerArmR"];
-function applySit(root, a, amount, typing) {
+function applySit(root, a, amount, typing, lounge = 0) {
   if (amount < 0.001) {
     a.model.position.y = avatarModel.footY;
     a.sitSaved = null;
@@ -905,16 +906,20 @@ function applySit(root, a, amount, typing) {
   // Klip bu kemikleri sürmüyorsa dönüş her karede birikir: önce animasyon sonrası değerleri sakla.
   a.sitSaved = SIT_BONES.map((name) => (a.bones[name] ? a.bones[name].quaternion.clone() : null));
   a.footSaved = [a.bones.FootL, a.bones.FootR].map((bone) => (bone ? bone.position.clone() : null));
-  a.model.position.y = avatarModel.footY - (avatarModel.hipRest - 0.55) * amount;
+  // Armut koltukta (lounge) kalça 0.55 yerine LOUNGE_HIP yüksekliğine iner, bacaklar öne uzanır.
+  const hipHeight = 0.55 + (LOUNGE_HIP - 0.55) * lounge;
+  a.model.position.y = avatarModel.footY - (avatarModel.hipRest - hipHeight) * amount;
   root.updateWorldMatrix(true, false);
   a.model.updateMatrixWorld(true);
   root.getWorldQuaternion(SIT_ROOT_Q);
   SIT_AXIS.set(1, 0, 0).applyQuaternion(SIT_ROOT_Q);
   const b = a.bones;
-  turnBone(b.UpperLegL, SIT_AXIS, -1.5 * amount);
-  turnBone(b.UpperLegR, SIT_AXIS, -1.5 * amount);
-  turnBone(b.LowerLegL, SIT_AXIS, 1.5 * amount);
-  turnBone(b.LowerLegR, SIT_AXIS, 1.5 * amount);
+  const thighTurn = -1.5 + 0.15 * lounge;
+  const calfTurn = 1.5 - 1.35 * lounge;
+  turnBone(b.UpperLegL, SIT_AXIS, thighTurn * amount);
+  turnBone(b.UpperLegR, SIT_AXIS, thighTurn * amount);
+  turnBone(b.LowerLegL, SIT_AXIS, calfTurn * amount);
+  turnBone(b.LowerLegR, SIT_AXIS, calfTurn * amount);
   turnBone(b.Abdomen, SIT_AXIS, 0.06 * amount);
   // Yazı yazarken kollar öne uzanır (eller masada).
   // Ayaklar baldırın ucuna taşınır (animasyonlu konumdan oturma konumuna karışım).
@@ -965,9 +970,10 @@ function animateGlb(root, mode, time, options = {}) {
   }
   a.lastPos = here;
   // Oturan ajan el sallarken (greet, from: type) ayağa kalkmaz.
-  const sitting = mode === "sit" || mode === "type" || (mode === "greet" && options.from === "type");
+  const sitting = mode === "sit" || mode === "type" || mode === "lounge" || (mode === "greet" && options.from === "type");
   a.sit += ((sitting ? 1 : 0) - a.sit) * (dt > 0 ? 1 - Math.exp(-dt * 7) : 1);
   a.typing = (a.typing || 0) + ((mode === "type" ? 1 : 0) - (a.typing || 0)) * (dt > 0 ? 1 - Math.exp(-dt * 7) : 1);
+  a.lounge = (a.lounge || 0) + ((mode === "lounge" ? 1 : 0) - (a.lounge || 0)) * (dt > 0 ? 1 - Math.exp(-dt * 7) : 1);
   const A = a.actions;
   if (mode === "greet" && !a.greeted && A.Wave) {
     a.greeted = true;
@@ -989,7 +995,8 @@ function animateGlb(root, mode, time, options = {}) {
     [a.bones.FootL, a.bones.FootR].forEach((bone, i) => { if (bone && a.footSaved[i]) bone.position.copy(a.footSaved[i]); });
   }
   a.mixer.update(dt);
-  applySit(root, a, a.sit, a.typing);
+  // Kontrolcüyü tutarken kollar öne uzanır (yazı yazma pozunun ~%90'ı).
+  applySit(root, a, a.sit, Math.max(a.typing, a.lounge * 0.9), a.lounge);
   updateExtras(a);
 }
 
@@ -1105,6 +1112,16 @@ function avatarPose(mode, t, options = {}) {
     pose.lean = 0.08;
     pose.twist = s * 0.08;
     pose.headX = -0.04;
+  } else if (mode === "lounge") {
+    // Armut koltuk: kalça çukurda, bacaklar öne uzanık, kollar kontrolcüyü tutar gibi öne.
+    pose.sit = true;
+    pose.lounge = true;
+    pose.th = [-1.35, -1.35];
+    pose.kn = [0.15, 0.15];
+    pose.spread = [-0.1, 0.1];
+    pose.lean = 0.12;
+    pose.sh = [-0.85, -0.85];
+    pose.el = [-0.75, -0.75];
   } else if (mode === "sit" || mode === "type") {
     // Oturuş: uyluklar hafif aşağı eğik, baldırlar dik; ayak tabanı zemine, kalça sandalye minderine oturur.
     pose.sit = true;
@@ -1160,9 +1177,22 @@ function wrapAngle(value) {
 
 // options.from + options.blend (0..1): iki poz arasında açık geçiş (ajanların karşılaması). Aksi halde
 // bütün açılar ve kalça yüksekliği sönümlü olarak hedefe ilerler (otur / kalk, yürü / dur yumuşak).
+// Armut koltukta oturanın önünde tutulan kontrolcü: ilk ihtiyaçta avatar köküne eklenir, kalkınca gizlenir.
+function syncPad(root, on) {
+  let pad = root.userData.padProp;
+  if (!pad) {
+    if (!on) return;
+    pad = createPadProp();
+    root.userData.padProp = pad;
+    root.add(pad);
+  }
+  if (pad.visible !== on) pad.visible = on;
+}
+
 function animateAvatar(root, mode, time, options = {}) {
   const a = root && root.userData.avatar;
   if (!a) return;
+  syncPad(root, mode === "lounge");
   if (a.glb) {
     animateGlb(root, mode, time, options);
     return;
@@ -1170,12 +1200,12 @@ function animateAvatar(root, mode, time, options = {}) {
   const t = time + (options.phase || 0);
   const breath = Math.sin(t * 1.9);
   let target = avatarPose(mode, t, options);
-  target.hipY = target.sit ? AVATAR.sitHip : groundedHip(target);
+  target.hipY = target.sit && !target.lounge ? AVATAR.sitHip : groundedHip(target);
   const explicit = options.from && options.blend !== undefined && options.blend < 1;
   if (explicit) {
     const k = Math.max(0, options.blend);
     const from = avatarPose(options.from, t, options);
-    from.hipY = from.sit ? AVATAR.sitHip : groundedHip(from);
+    from.hipY = from.sit && !from.lounge ? AVATAR.sitHip : groundedHip(from);
     target = mixPose(from, target, k * k * (3 - 2 * k));
   }
   const st = a.state || (a.state = { cur: null, time: null, yaw: root.rotation.y, bank: 0 });
@@ -1324,6 +1354,11 @@ const ARCADE_GAMES = ["plumber", "pacmaze", "shooter"];
 let consoleTv = null;
 const CONSOLE_X = 2.2;
 const CONSOLE_Z = 8.55;
+// Armut koltuklar TV'ye ~3.2 m uzakta, ekranın ortasının iki yanında; yaw 0 = +z (TV yönü).
+const BEANBAG_SPOTS = [
+  { x: CONSOLE_X - 0.85, z: 5.55, yaw: 0 },
+  { x: CONSOLE_X + 0.85, z: 5.55, yaw: 0 },
+];
 let roomThemeName = "main";
 window.officeCurrentRoom = "main";
 const ROOM_SPAWNS = {
@@ -1953,6 +1988,13 @@ function buildGameRoom() {
   // Ön duvar: konsol rafı ve iki arcade makinesi
   makeConsoleShelf(gameRoomGroup, CONSOLE_X, CONSOLE_Z);
   makeConsoleTv(gameRoomGroup, CONSOLE_X);
+  // TV'nin karşısında iki armut koltuk (yüzleri TV'ye dönük, ekranı rahat görecek mesafede).
+  buildBeanbags({
+    parent: gameRoomGroup,
+    spots: BEANBAG_SPOTS,
+    markSeat,
+    blockFrom,
+  });
   // Atari köşesi: ön duvara yaslı 3 makine (≈0.95 m aralık), ekranlar odanın merkezine bakar; mavi / mor / turuncu ekran.
   arcadeMachines = buildArcadeRow({
     parent: gameRoomGroup, xs: [-7.95, -7.0, -6.05], z: 8.78, yaw: Math.PI,
@@ -3719,6 +3761,7 @@ let meetingGroup = null;
 let coffeeCorner = null;
 preloadCoffeeModels().catch(() => {});
 preloadSofaModel().catch(() => {});
+preloadBeanbagModels().catch(() => {});
 preloadArcadeModel().catch(() => {});
 const meetingSeats = [];
 const LOUNGE_GOLD = 0xd4af37;
@@ -4323,6 +4366,23 @@ function closestSeat(x, z) {
   return best;
 }
 
+// Armut koltuk (lounge) oturma noktası: kendi oturduğumuz koltuk lounge ise döner.
+function ownLoungeSeat() {
+  if (!ownSeatId) return null;
+  const seat = seats.find((item) => item.userData && item.userData.seatId === ownSeatId);
+  return seat && seat.userData.lounge ? seat : null;
+}
+
+// Oturan (ya da koltuğa giden) oyuncu için o koltuğun çarpışması kapanır: karakter engelin içinde titremez.
+// Kalkınca açılır ve standUp güvenli çıkış noktasını açık engele göre seçer.
+function updateLoungeColliders() {
+  seats.forEach((seat) => {
+    const item = seat.userData && seat.userData.collider;
+    if (!item) return;
+    item.off = Boolean(ownSeatId) && seat.userData.seatId === ownSeatId && (pose === "sit" || Boolean(travel && travel.seat));
+  });
+}
+
 function syncSeatOwners() {
   const taken = new Map();
   if ((pose === "sit" || (travel && travel.seat)) && ownSeatId) taken.set(ownSeatId, "self");
@@ -4376,7 +4436,9 @@ function standUp() {
   }
   releaseOwnSeat();
   travel = null;
+  pendingRace = false;
   pose = "stand";
+  updateLoungeColliders();
   refreshGameOffer();
   if (!founder) return;
   founder.position.y = 0;
@@ -4576,7 +4638,7 @@ function makeConsoleTv(parent, x) {
 
 function nearConsole() {
   if (!consoleTv || !founder || !gameRoomGroup || !gameRoomGroup.parent) return false;
-  return Math.hypot(founder.position.x - CONSOLE_X, founder.position.z - CONSOLE_Z) < 3.3;
+  return Math.hypot(founder.position.x - CONSOLE_X, founder.position.z - CONSOLE_Z) < 3.8;
 }
 
 const consoleCanvas = document.createElement("canvas");
@@ -4627,9 +4689,11 @@ function openConsole() {
   paintActionPill();
 }
 
+let lastMonitorClose = 0;
 function closeMonitor() {
   const job = monitor;
   monitor = null;
+  lastMonitorClose = performance.now();
   if (job && typeof window.onOfficePcGame === "function") window.onOfficePcGame({ desk: job.group.userData.desk, scene: currentScene(), view: null });
   document.body.classList.remove("is-monitor-mode");
   if (founder) founder.visible = true;
@@ -4753,6 +4817,7 @@ function actionState() {
   if (!officeVisible() || tableCamActive || camMode === "free") return "";
   if (window.bcdMiniGameOpen) return "monitor";
   if (pose === "sit" && ownPcSeat()) return "pc";
+  if (pose === "sit" && ownLoungeSeat()) return "lounge";
   if (pose === "sit") return "sit";
   if (nearSeat()) return "near";
   if (coffeeCorner && founder && meetingGroup && meetingGroup.parent && coffeeCorner.near(founder.position.x, founder.position.z)) return "coffee";
@@ -4789,9 +4854,10 @@ function paintActionPill() {
     monitor: [chip("ESC", "Kapat", () => window.bcdMiniGames && window.bcdMiniGames.close(false))],
     pc: [chip("F", "Bilgisayarı Kullan", openComputer), chip("E", "Kalk", () => toggleSit())],
     sit: [chip("E", "Kalk", () => toggleSit())],
+    lounge: [chip("E", "Yarış Oyna", () => openConsole()), chip("ESC", "Kalk", () => standUp())],
     near: [chip("E", "Otur", () => toggleSit())],
     coffee: [chip("E", "Kahve Al", () => takeCoffee())],
-    console: [chip("E", "Yarış Oyna", () => openConsole())],
+    console: [chip("E", "Yarış Oyna", () => startRace())],
     arcade: [chip("E", "Atari Oyna", () => openArcade())],
     library: [chip("E", "Kitap Oku", () => openLibraryReader())],
   }[state];
@@ -4819,7 +4885,44 @@ function toggleSit() {
   const spot = clampRoom(seat.x + Math.sin(seat.yaw) * 0.05, seat.z + Math.cos(seat.yaw) * 0.05);
   travel = { x: spot.x, z: spot.z, meet: null, seat: { x: seat.x, z: seat.z, yaw: seat.yaw } };
   pose = "walk";
+  updateLoungeColliders();
   showRipple(spot.x, spot.z);
+}
+
+// TV'nin önündeki en yakın boş armut koltuğa oturur; oturunca yarışı açar (pendingRace). Boş koltuk yoksa false.
+let pendingRace = false;
+function sitOnFreeLounge() {
+  if (!founder || !officeVisible()) return false;
+  if (!SEAT_POSITIONS.length) indexSeats();
+  syncSeatOwners();
+  const loungeIds = new Set(seats.filter((item) => item.userData && item.userData.lounge).map((item) => item.userData.seatId));
+  let best = null;
+  let bestDist = Infinity;
+  SEAT_POSITIONS.forEach((seat) => {
+    if (!loungeIds.has(seat.id) || (seat.occupiedBy && seat.occupiedBy !== "self")) return;
+    const dist = Math.hypot(seat.x - founder.position.x, seat.z - founder.position.z);
+    if (dist < bestDist) {
+      best = seat;
+      bestDist = dist;
+    }
+  });
+  if (!best) return false;
+  if (pose === "sit" || ownSeatId) standUp();
+  ownSeatId = best.id;
+  best.occupiedBy = "self";
+  const spot = clampRoom(best.x + Math.sin(best.yaw) * 0.05, best.z + Math.cos(best.yaw) * 0.05);
+  travel = { x: spot.x, z: spot.z, meet: null, seat: { x: best.x, z: best.z, yaw: best.yaw } };
+  pose = "walk";
+  pendingRace = true;
+  updateLoungeColliders();
+  showRipple(spot.x, spot.z);
+  return true;
+}
+
+// Yarış: koltukta oturuyorsak hemen, değilsek önce boş armut koltuğa oturup; koltuk yoksa ayakta açılır.
+function startRace() {
+  if (pose === "sit" && ownLoungeSeat()) openConsole();
+  else if (!sitOnFreeLounge()) openConsole();
 }
 
 function walkTo(point) {
@@ -4895,6 +4998,10 @@ function finishTravel() {
     founder.rotation.y = job.seat.yaw;
     pose = "sit";
     refreshGameOffer();
+    if (pendingRace) {
+      pendingRace = false;
+      if (ownLoungeSeat()) openConsole();
+    }
     return;
   }
   if (job.meet && people[job.meet]) {
@@ -4909,7 +5016,8 @@ function poseFounder(time, moving) {
   paintActionPill();
   paintBarCenter();
   founder.position.y = 0;
-  animateAvatar(founder, pose === "sit" ? "sit" : moving ? "walk" : "idle", time);
+  updateLoungeColliders();
+  animateAvatar(founder, pose === "sit" ? (ownLoungeSeat() ? "lounge" : "sit") : moving ? "walk" : "idle", time);
 }
 
 function moveFounder(dx, dz, dt, steer = false) {
@@ -5926,7 +6034,8 @@ function handleHits(hits) {
       return;
     }
     if (owner.userData.kind === "console") {
-      if (nearConsole()) openConsole();
+      if (pose === "sit" && ownLoungeSeat()) openConsole();
+      else if (nearConsole()) startRace();
       else if (window.bcdToast) window.bcdToast("Yarış için TV'ye yaklaş ve E'ye bas.", "info");
       return;
     }
@@ -6160,7 +6269,8 @@ window.addEventListener("keydown", (event) => {
         if (pose === "sit" && ownPcSeat()) openComputer();
         else playAvatarOnce(founder, "Interact");
       } else if (actionState() === "coffee") takeCoffee();
-      else if (actionState() === "console") openConsole();
+      else if (actionState() === "console") startRace();
+      else if (actionState() === "lounge") openConsole();
       else if (actionState() === "arcade") openArcade();
       else if (actionState() === "library") openLibraryReader();
       else toggleSit();
@@ -6206,6 +6316,13 @@ window.addEventListener("keydown", (event) => {
   if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
   if (tableCamActive) {
     leaveGameTable();
+    event.preventDefault();
+    return;
+  }
+  // Armut koltukta ESC kalkar (yarış kapanırken aynı ESC koltuktan kaldırmasın diye kısa bir bekleme var).
+  if (pose === "sit" && ownLoungeSeat() && !window.bcdMiniGameOpen && !monitor && performance.now() - lastMonitorClose > 300) {
+    standUp();
+    paintActionPill();
     event.preventDefault();
     return;
   }
@@ -9025,6 +9142,7 @@ function publishPose() {
     z: founder.position.z,
     yaw: founder.rotation.y,
     sitting: pose === "sit",
+    lounge: pose === "sit" && Boolean(ownLoungeSeat()),
     state: pose === "sit" ? "sit" : moving ? "walk" : "stand",
     speaking: Boolean(window.officeSpeaking) && !localMuted,
     muted: localMuted,
@@ -9235,6 +9353,6 @@ function stepRemotes(time, reduced, dt) {
     group.position.z = goal.z || group.position.z;
     group.position.y = 0;
     group.rotation.y = dampAngle(group.rotation.y, Number(goal.yaw) || group.rotation.y, reduced ? 1 : 0.2);
-    poseRemote(group, remoteState === "sit" ? "sit" : "idle", time);
+    poseRemote(group, remoteState === "sit" ? (goal.lounge ? "lounge" : "sit") : "idle", time);
   });
 }
