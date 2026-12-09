@@ -13,6 +13,7 @@ Yetki kuralları:
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import re
 import secrets
@@ -792,6 +793,8 @@ def update(
 ) -> dict:
     doc, _ = _require(load(community_id), account, "manage_server")
     with json_lock(_path(doc["id"])):
+        # Önbellekteki belge paylaşılır: kopya üzerinde çalış, hata olursa bellek bozulmasın.
+        doc = copy.deepcopy(load(doc["id"], fresh=True) or doc)
         if name is not None:
             if doc["id"] == DEFAULT_ID:
                 raise CommunityError(403, "Ana topluluğun adı değiştirilemez.")

@@ -252,3 +252,19 @@ def test_community_boost_levels_and_progress(monkeypatch):
         assert big["boost_next"] is None
     finally:
         ada.__exit__(None, None, None)
+
+
+def test_failed_update_does_not_corrupt_cached_community(monkeypatch):
+    from tools import communities
+
+    _lock(monkeypatch)
+    app = create_app(Orchestrator())
+    owner = _person(app, "sahip")
+    created = owner.post("/api/communities", json={"name": "Eski Ad"})
+    assert created.status_code == 200, created.text
+    cid = created.json()["id"]
+    bad = owner.patch(f"/api/communities/{cid}", json={"name": "Yeni Ad", "is_public": True, "description": "kısa"})
+    assert bad.status_code == 422
+    # Hata sonrası bellekteki belge de, kalıcı belge de değişmemiş olmalı.
+    assert communities.load(cid)["name"] == "Eski Ad"
+    assert communities.load(cid, fresh=True)["name"] == "Eski Ad"
