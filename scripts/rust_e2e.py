@@ -39,6 +39,9 @@ def _usqlite():
     c.executescript(_u._SQLITE_SCHEMA)
     return c
 _u._sqlite = _usqlite
+import tools.attachments as _att
+_att.META_DIR = Path({str(tmp / 'data' / 'ekler')!r})
+_att.BLOB_DIR = _att.META_DIR / "dosyalar"
 import uvicorn
 from api.app import app
 uvicorn.run(app, host="127.0.0.1", port=18000, log_level="warning")
