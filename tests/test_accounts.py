@@ -430,7 +430,7 @@ def test_archive_materials_are_attached_to_the_right_professors_once(monkeypatch
     karaoglan = names["kürşat mustafa karaoğlan"]
     store.apply_materials_seed()  # arka plan tohumlaması önce çalışmış olabilir; ikisi de aynı sonucu verir
     again = store.apply_materials_seed()
-    assert again["ok"] and again["added"] == 0 and again["matched"] == 5
+    assert again["ok"] and again["added"] == 0 and again["matched"] == 43
     orak_pack = store.list_materials(orak)
     kk_mats = store.list_materials(karaoglan)["materials"]
     orak_mats = orak_pack["materials"]
@@ -439,3 +439,10 @@ def test_archive_materials_are_attached_to_the_right_professors_once(monkeypatch
     assert all(m["material_type"] == "cikmis" and m["file_url"].startswith("https://drive.google.com/file/d/") for m in orak_mats + kk_mats)
     courses = {c["course_name"]: c["counts"]["cikmis"] for c in orak_pack["courses"]}
     assert courses.get("DATABASE MANAGEMENT") == 2
+
+    # Oğuzhan Menemencioğlu'nun CPE323 sayfasındaki slayt ve lab dosyaları (katalogdaki yazım: MEMEMENCİOĞLU).
+    mem = store.list_materials(names["oğuzhan mememenci̇oğlu"])
+    kinds = {c["course_name"]: c["counts"] for c in mem["courses"]}
+    cpe = kinds["CPE323 MICROPROCESSORS"]
+    assert cpe["slayt"] == 30 and cpe["not"] == 8 and cpe["total"] == 38
+    assert all(m["file_url"].startswith("https://oguzhan.menemencioglu.info/sites/default/files/") for m in mem["materials"])

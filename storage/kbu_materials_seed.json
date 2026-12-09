@@ -1,5 +1,5 @@
 {
-  "source": "Google Drive ortak arşivi (second year / second semester). Hoca eşleşmesi dersin kodu ve yılına göre yapıldı.",
+  "source": "Google Drive ortak arşivi (second year / second semester). Hoca eşleşmesi dersin kodu ve yılına göre yapıldı. | Oğuzhan Menemencioğlu CPE323 sayfası (oguzhan.menemencioglu.info/2627F_CPE323).",
   "materials": [
     {
       "professor_name": "İlhami Muharrem ORAK",
@@ -45,6 +45,386 @@
       "academic_year": "2022-2023",
       "title": "İnternet Tabanlı Programlama (CME228) Vize — çıkmış sorular",
       "file_url": "https://drive.google.com/file/d/194kWEdEzj0rSJZ8D0Mkl12mQCZolWTis/view"
+    },
+    {
+      "material_type": "slayt",
+      "title": "CPE323 · Ders Tanıtımı",
+      "file_url": "https://oguzhan.menemencioglu.info/sites/default/files/2026-10/Mp_Introduction_of_Course_2627F_0.pdf",
+      "professor_name": "Oğuzhan MEMEMENCİOĞLU",
+      "course_name": "CPE323 MICROPROCESSORS",
+      "exam_term": "Genel",
+      "academic_year": "2026-2027",
+      "course_years": "2026 - 2027"
+    },
+    {
+      "material_type": "slayt",
+      "title": "CPE323 · Ders Tanıtımı (6 slayt/sayfa)",
+      "file_url": "https://oguzhan.menemencioglu.info/sites/default/files/2026-10/Mp_Introduction_of_Course_2627F_6SlidesPerPage_0.pdf",
+      "professor_name": "Oğuzhan MEMEMENCİOĞLU",
+      "course_name": "CPE323 MICROPROCESSORS",
+      "exam_term": "Genel",
+      "academic_year": "2026-2027",
+      "course_years": "2026 - 2027"
+    },
+    {
+      "material_type": "slayt",
+      "title": "CPE323 · Tarihsel Arka Plan",
+      "file_url": "https://oguzhan.menemencioglu.info/sites/default/files/2026-10/Mp_Historical_Background.pdf",
+      "professor_name": "Oğuzhan MEMEMENCİOĞLU",
+      "course_name": "CPE323 MICROPROCESSORS",
+      "exam_term": "Genel",
+      "academic_year": "2026-2027",
+      "course_years": "2026 - 2027"
+    },
+    {
+      "material_type": "slayt",
+      "title": "CPE323 · Tarihsel Arka Plan (6 slayt/sayfa)",
+      "file_url": "https://oguzhan.menemencioglu.info/sites/default/files/2026-10/Mp_Historical_Background_6SlidesPerPage.pdf",
+      "professor_name": "Oğuzhan MEMEMENCİOĞLU",
+      "course_name": "CPE323 MICROPROCESSORS",
+      "exam_term": "Genel",
+      "academic_year": "2026-2027",
+      "course_years": "2026 - 2027"
+    },
+    {
+      "material_type": "slayt",
+      "title": "CPE323 · Mikroişlemci Tabanlı Kişisel Bilgisayar Sistemi",
+      "file_url": "https://oguzhan.menemencioglu.info/sites/default/files/2026-10/Mp_The_Microprocessor-based_Personal_Computer_System.pdf",
+      "professor_name": "Oğuzhan MEMEMENCİOĞLU",
+      "course_name": "CPE323 MICROPROCESSORS",
+      "exam_term": "Genel",
+      "academic_year": "2026-2027",
+      "course_years": "2026 - 2027"
+    },
+    {
+      "material_type": "slayt",
+      "title": "CPE323 · Mikroişlemci Tabanlı Kişisel Bilgisayar Sistemi (6 slayt/sayfa)",
+      "file_url": "https://oguzhan.menemencioglu.info/sites/default/files/2026-10/Mp_The_Microprocessor-based_Personal_Computer_System_6SlidesPerPage.pdf",
+      "professor_name": "Oğuzhan MEMEMENCİOĞLU",
+      "course_name": "CPE323 MICROPROCESSORS",
+      "exam_term": "Genel",
+      "academic_year": "2026-2027",
+      "course_years": "2026 - 2027"
+    },
+    {
+      "material_type": "slayt",
+      "title": "CPE323 · Ön Bilgiler 1 (Apriority 1)",
+      "file_url": "https://oguzhan.menemencioglu.info/sites/default/files/2026-10/Mp_Apriority_1.pdf",
+      "professor_name": "Oğuzhan MEMEMENCİOĞLU",
+      "course_name": "CPE323 MICROPROCESSORS",
+      "exam_term": "Genel",
+      "academic_year": "2026-2027",
+      "course_years": "2026 - 2027"
+    },
+    {
+      "material_type": "slayt",
+      "title": "CPE323 · Ön Bilgiler 1 (Apriority 1) (6 slayt/sayfa)",
+      "file_url": "https://oguzhan.menemencioglu.info/sites/default/files/2026-10/Mp_Apriority_1_6SlidesPerPage.pdf",
+      "professor_name": "Oğuzhan MEMEMENCİOĞLU",
+      "course_name": "CPE323 MICROPROCESSORS",
+      "exam_term": "Genel",
+      "academic_year": "2026-2027",
+      "course_years": "2026 - 2027"
+    },
+    {
+      "material_type": "slayt",
+      "title": "CPE323 · Ön Bilgiler 2 (Apriority 2)",
+      "file_url": "https://oguzhan.menemencioglu.info/sites/default/files/2026-10/Mp_Apriority_2.pdf",
+      "professor_name": "Oğuzhan MEMEMENCİOĞLU",
+      "course_name": "CPE323 MICROPROCESSORS",
+      "exam_term": "Genel",
+      "academic_year": "2026-2027",
+      "course_years": "2026 - 2027"
+    },
+    {
+      "material_type": "slayt",
+      "title": "CPE323 · Ön Bilgiler 2 (Apriority 2) (6 slayt/sayfa)",
+      "file_url": "https://oguzhan.menemencioglu.info/sites/default/files/2026-10/Mp_Apriority_2_6SlidesPerPage.pdf",
+      "professor_name": "Oğuzhan MEMEMENCİOĞLU",
+      "course_name": "CPE323 MICROPROCESSORS",
+      "exam_term": "Genel",
+      "academic_year": "2026-2027",
+      "course_years": "2026 - 2027"
+    },
+    {
+      "material_type": "slayt",
+      "title": "CPE323 · CPU Yürütme Çevrimi",
+      "file_url": "https://oguzhan.menemencioglu.info/sites/default/files/2026-10/Mp_CPU_Execution_Cycle.pdf",
+      "professor_name": "Oğuzhan MEMEMENCİOĞLU",
+      "course_name": "CPE323 MICROPROCESSORS",
+      "exam_term": "Genel",
+      "academic_year": "2026-2027",
+      "course_years": "2026 - 2027"
+    },
+    {
+      "material_type": "slayt",
+      "title": "CPE323 · CPU Yürütme Çevrimi (6 slayt/sayfa)",
+      "file_url": "https://oguzhan.menemencioglu.info/sites/default/files/2026-10/Mp_CPU_Execution_Cycle_6SlidesPerPage.pdf",
+      "professor_name": "Oğuzhan MEMEMENCİOĞLU",
+      "course_name": "CPE323 MICROPROCESSORS",
+      "exam_term": "Genel",
+      "academic_year": "2026-2027",
+      "course_years": "2026 - 2027"
+    },
+    {
+      "material_type": "slayt",
+      "title": "CPE323 · Mikroişlemci İç Mimarisi",
+      "file_url": "https://oguzhan.menemencioglu.info/sites/default/files/2026-10/Mp_Internal_Microprocessor_Architecture.pdf",
+      "professor_name": "Oğuzhan MEMEMENCİOĞLU",
+      "course_name": "CPE323 MICROPROCESSORS",
+      "exam_term": "Genel",
+      "academic_year": "2026-2027",
+      "course_years": "2026 - 2027"
+    },
+    {
+      "material_type": "slayt",
+      "title": "CPE323 · Mikroişlemci İç Mimarisi (6 slayt/sayfa)",
+      "file_url": "https://oguzhan.menemencioglu.info/sites/default/files/2026-10/Mp_Internal_Microprocessor_Architecture_6SlidesPerPage.pdf",
+      "professor_name": "Oğuzhan MEMEMENCİOĞLU",
+      "course_name": "CPE323 MICROPROCESSORS",
+      "exam_term": "Genel",
+      "academic_year": "2026-2027",
+      "course_years": "2026 - 2027"
+    },
+    {
+      "material_type": "slayt",
+      "title": "CPE323 · Program Segmentlerine Giriş",
+      "file_url": "https://oguzhan.menemencioglu.info/sites/default/files/2026-10/Mp_Introduction_to_Program_Segments.pdf",
+      "professor_name": "Oğuzhan MEMEMENCİOĞLU",
+      "course_name": "CPE323 MICROPROCESSORS",
+      "exam_term": "Genel",
+      "academic_year": "2026-2027",
+      "course_years": "2026 - 2027"
+    },
+    {
+      "material_type": "slayt",
+      "title": "CPE323 · Program Segmentlerine Giriş (6 slayt/sayfa)",
+      "file_url": "https://oguzhan.menemencioglu.info/sites/default/files/2026-10/Mp_Introduction_to_Program_Segments_6SlidesPerPage.pdf",
+      "professor_name": "Oğuzhan MEMEMENCİOĞLU",
+      "course_name": "CPE323 MICROPROCESSORS",
+      "exam_term": "Genel",
+      "academic_year": "2026-2027",
+      "course_years": "2026 - 2027"
+    },
+    {
+      "material_type": "slayt",
+      "title": "CPE323 · Komut Kümesine Giriş",
+      "file_url": "https://oguzhan.menemencioglu.info/sites/default/files/2026-10/Mp_Introduction_to_Instructions_Set.pdf",
+      "professor_name": "Oğuzhan MEMEMENCİOĞLU",
+      "course_name": "CPE323 MICROPROCESSORS",
+      "exam_term": "Genel",
+      "academic_year": "2026-2027",
+      "course_years": "2026 - 2027"
+    },
+    {
+      "material_type": "slayt",
+      "title": "CPE323 · Komut Kümesine Giriş (6 slayt/sayfa)",
+      "file_url": "https://oguzhan.menemencioglu.info/sites/default/files/2026-10/Mp_Introduction_to_Instructions_Set_6SlidesPerPage.pdf",
+      "professor_name": "Oğuzhan MEMEMENCİOĞLU",
+      "course_name": "CPE323 MICROPROCESSORS",
+      "exam_term": "Genel",
+      "academic_year": "2026-2027",
+      "course_years": "2026 - 2027"
+    },
+    {
+      "material_type": "slayt",
+      "title": "CPE323 · Veri Adresleme Modları",
+      "file_url": "https://oguzhan.menemencioglu.info/sites/default/files/2026-10/Mp_Data_Addressing_Modes.pdf",
+      "professor_name": "Oğuzhan MEMEMENCİOĞLU",
+      "course_name": "CPE323 MICROPROCESSORS",
+      "exam_term": "Genel",
+      "academic_year": "2026-2027",
+      "course_years": "2026 - 2027"
+    },
+    {
+      "material_type": "slayt",
+      "title": "CPE323 · Veri Adresleme Modları (6 slayt/sayfa)",
+      "file_url": "https://oguzhan.menemencioglu.info/sites/default/files/2026-10/Mp_Data_Addressing_Modes_6SlidesPerPage.pdf",
+      "professor_name": "Oğuzhan MEMEMENCİOĞLU",
+      "course_name": "CPE323 MICROPROCESSORS",
+      "exam_term": "Genel",
+      "academic_year": "2026-2027",
+      "course_years": "2026 - 2027"
+    },
+    {
+      "material_type": "slayt",
+      "title": "CPE323 · Aritmetik Komutlar",
+      "file_url": "https://oguzhan.menemencioglu.info/sites/default/files/2026-10/Mp_Arithmetic_Instructions.pdf",
+      "professor_name": "Oğuzhan MEMEMENCİOĞLU",
+      "course_name": "CPE323 MICROPROCESSORS",
+      "exam_term": "Genel",
+      "academic_year": "2026-2027",
+      "course_years": "2026 - 2027"
+    },
+    {
+      "material_type": "slayt",
+      "title": "CPE323 · Aritmetik Komutlar (6 slayt/sayfa)",
+      "file_url": "https://oguzhan.menemencioglu.info/sites/default/files/2026-10/Mp_Arithmetic_Instructions_6SlidesPerPage.pdf",
+      "professor_name": "Oğuzhan MEMEMENCİOĞLU",
+      "course_name": "CPE323 MICROPROCESSORS",
+      "exam_term": "Genel",
+      "academic_year": "2026-2027",
+      "course_years": "2026 - 2027"
+    },
+    {
+      "material_type": "slayt",
+      "title": "CPE323 · Temel Mantık Komutları",
+      "file_url": "https://oguzhan.menemencioglu.info/sites/default/files/2026-10/Mp_Basic_Logic_Instructions.pdf",
+      "professor_name": "Oğuzhan MEMEMENCİOĞLU",
+      "course_name": "CPE323 MICROPROCESSORS",
+      "exam_term": "Genel",
+      "academic_year": "2026-2027",
+      "course_years": "2026 - 2027"
+    },
+    {
+      "material_type": "slayt",
+      "title": "CPE323 · Temel Mantık Komutları (6 slayt/sayfa)",
+      "file_url": "https://oguzhan.menemencioglu.info/sites/default/files/2026-10/Mp_Basic_Logic_Instructions_6SlidesPerPage.pdf",
+      "professor_name": "Oğuzhan MEMEMENCİOĞLU",
+      "course_name": "CPE323 MICROPROCESSORS",
+      "exam_term": "Genel",
+      "academic_year": "2026-2027",
+      "course_years": "2026 - 2027"
+    },
+    {
+      "material_type": "slayt",
+      "title": "CPE323 · Atlama (Jump) Komutları",
+      "file_url": "https://oguzhan.menemencioglu.info/sites/default/files/2026-10/Mp_The_Jump_Group.pdf",
+      "professor_name": "Oğuzhan MEMEMENCİOĞLU",
+      "course_name": "CPE323 MICROPROCESSORS",
+      "exam_term": "Genel",
+      "academic_year": "2026-2027",
+      "course_years": "2026 - 2027"
+    },
+    {
+      "material_type": "slayt",
+      "title": "CPE323 · Atlama (Jump) Komutları (6 slayt/sayfa)",
+      "file_url": "https://oguzhan.menemencioglu.info/sites/default/files/2026-10/Mp_The_Jump_Group_6SlidesPerPage.pdf",
+      "professor_name": "Oğuzhan MEMEMENCİOĞLU",
+      "course_name": "CPE323 MICROPROCESSORS",
+      "exam_term": "Genel",
+      "academic_year": "2026-2027",
+      "course_years": "2026 - 2027"
+    },
+    {
+      "material_type": "slayt",
+      "title": "CPE323 · Yığın Bellek ve Adresleme Modları",
+      "file_url": "https://oguzhan.menemencioglu.info/sites/default/files/2026-10/Mp_Stack_Memory-Addressing_Modes_2526F.pdf",
+      "professor_name": "Oğuzhan MEMEMENCİOĞLU",
+      "course_name": "CPE323 MICROPROCESSORS",
+      "exam_term": "Genel",
+      "academic_year": "2026-2027",
+      "course_years": "2026 - 2027"
+    },
+    {
+      "material_type": "slayt",
+      "title": "CPE323 · Yığın Bellek ve Adresleme Modları (6 slayt/sayfa)",
+      "file_url": "https://oguzhan.menemencioglu.info/sites/default/files/2026-10/Mp_Stack_Memory-Addressing_Modes_2526F_6SlidesPerPage.pdf",
+      "professor_name": "Oğuzhan MEMEMENCİOĞLU",
+      "course_name": "CPE323 MICROPROCESSORS",
+      "exam_term": "Genel",
+      "academic_year": "2026-2027",
+      "course_years": "2026 - 2027"
+    },
+    {
+      "material_type": "slayt",
+      "title": "CPE323 · Prosedürler",
+      "file_url": "https://oguzhan.menemencioglu.info/sites/default/files/2026-10/Mp_Procedures.pdf",
+      "professor_name": "Oğuzhan MEMEMENCİOĞLU",
+      "course_name": "CPE323 MICROPROCESSORS",
+      "exam_term": "Genel",
+      "academic_year": "2026-2027",
+      "course_years": "2026 - 2027"
+    },
+    {
+      "material_type": "slayt",
+      "title": "CPE323 · Prosedürler (6 slayt/sayfa)",
+      "file_url": "https://oguzhan.menemencioglu.info/sites/default/files/2026-10/Mp_Procedures_6SlidesPerPage.pdf",
+      "professor_name": "Oğuzhan MEMEMENCİOĞLU",
+      "course_name": "CPE323 MICROPROCESSORS",
+      "exam_term": "Genel",
+      "academic_year": "2026-2027",
+      "course_years": "2026 - 2027"
+    },
+    {
+      "material_type": "not",
+      "title": "CPE323 · Lab Föyü Yazım Kılavuzu",
+      "file_url": "https://oguzhan.menemencioglu.info/sites/default/files/2026-10/GUIDE_%20FOR_LAB_SHEETS.pdf",
+      "professor_name": "Oğuzhan MEMEMENCİOĞLU",
+      "course_name": "CPE323 MICROPROCESSORS",
+      "exam_term": "Genel",
+      "academic_year": "2026-2027",
+      "course_years": "2026 - 2027"
+    },
+    {
+      "material_type": "not",
+      "title": "CPE323 · Lab Föyü Tablo Şablonu (docx)",
+      "file_url": "https://oguzhan.menemencioglu.info/sites/default/files/2026-10/Table_Template.docx",
+      "professor_name": "Oğuzhan MEMEMENCİOĞLU",
+      "course_name": "CPE323 MICROPROCESSORS",
+      "exam_term": "Genel",
+      "academic_year": "2026-2027",
+      "course_years": "2026 - 2027"
+    },
+    {
+      "material_type": "not",
+      "title": "CPE323 · Örnek kod: DATA.asm",
+      "file_url": "https://oguzhan.menemencioglu.info/sites/default/files/2026-10/DATA.asm",
+      "professor_name": "Oğuzhan MEMEMENCİOĞLU",
+      "course_name": "CPE323 MICROPROCESSORS",
+      "exam_term": "Genel",
+      "academic_year": "2026-2027",
+      "course_years": "2026 - 2027"
+    },
+    {
+      "material_type": "not",
+      "title": "CPE323 · Lab Föyü 1",
+      "file_url": "https://oguzhan.menemencioglu.info/sites/default/files/2026-10/lab_sheet1.pdf",
+      "professor_name": "Oğuzhan MEMEMENCİOĞLU",
+      "course_name": "CPE323 MICROPROCESSORS",
+      "exam_term": "Genel",
+      "academic_year": "2026-2027",
+      "course_years": "2026 - 2027"
+    },
+    {
+      "material_type": "not",
+      "title": "CPE323 · Lab Föyü 2",
+      "file_url": "https://oguzhan.menemencioglu.info/sites/default/files/2026-11/lab_sheet2.pdf",
+      "professor_name": "Oğuzhan MEMEMENCİOĞLU",
+      "course_name": "CPE323 MICROPROCESSORS",
+      "exam_term": "Genel",
+      "academic_year": "2026-2027",
+      "course_years": "2026 - 2027"
+    },
+    {
+      "material_type": "not",
+      "title": "CPE323 · Lab Föyü 3 (asm)",
+      "file_url": "https://oguzhan.menemencioglu.info/sites/default/files/2026-11/lab_sheet3.asm",
+      "professor_name": "Oğuzhan MEMEMENCİOĞLU",
+      "course_name": "CPE323 MICROPROCESSORS",
+      "exam_term": "Genel",
+      "academic_year": "2026-2027",
+      "course_years": "2026 - 2027"
+    },
+    {
+      "material_type": "not",
+      "title": "CPE323 · Lab Föyü 4",
+      "file_url": "https://oguzhan.menemencioglu.info/sites/default/files/2026-11/lab_sheet4.pdf",
+      "professor_name": "Oğuzhan MEMEMENCİOĞLU",
+      "course_name": "CPE323 MICROPROCESSORS",
+      "exam_term": "Genel",
+      "academic_year": "2026-2027",
+      "course_years": "2026 - 2027"
+    },
+    {
+      "material_type": "not",
+      "title": "CPE323 · Lab Föyü 5",
+      "file_url": "https://oguzhan.menemencioglu.info/sites/default/files/2026-12/lab_sheet5.pdf",
+      "professor_name": "Oğuzhan MEMEMENCİOĞLU",
+      "course_name": "CPE323 MICROPROCESSORS",
+      "exam_term": "Genel",
+      "academic_year": "2026-2027",
+      "course_years": "2026 - 2027"
     }
   ]
 }
