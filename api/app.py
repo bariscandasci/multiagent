@@ -10,7 +10,7 @@ import threading
 from pathlib import Path
 from urllib.parse import quote
 
-from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile, WebSocket
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
@@ -32,7 +32,9 @@ from api.auth import (
     public_account,
     register_user,
     set_disabled,
+    has_private_access,
     set_invite_code,
+    set_private_access,
     team_view,
     update_profile,
 )
@@ -445,6 +447,21 @@ def _same_code(a: str, b: str) -> bool:
     import secrets
 
     return secrets.compare_digest(a.strip().upper().encode("utf-8"), b.strip().upper().encode("utf-8"))
+
+
+def _private_guard(request: Request) -> None:
+    """AI Departmanları, Canlı Finans Defteri ve Kayıtlı Projeler: yalnız kurucu ve kurucunun izin verdiği üyeler."""
+    if admin_credentials() is None:  # kimlik doğrulama kapalı (yerel geliştirme)
+        return
+    account = identity_from_scope(request.scope)
+    if account is None:
+        raise HTTPException(status_code=401, detail="Oturum yok.")
+    if not has_private_access(account):
+        raise HTTPException(status_code=403, detail="Bu bölüm yalnız kurucuya ve izin verilen kişilere açık.")
+
+
+class PrivateAccessBody(BaseModel):
+    allowed: bool
 
 
 def _call_auth(func, *args):
@@ -973,6 +990,11 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
         code = _call_auth(set_invite_code, body.code)
         return {"invite_code": code}
 
+    @app.post("/api/auth/users/{username}/private-access", tags=["kimlik"])
+    def auth_private_access(username: str, body: PrivateAccessBody, request: Request) -> dict:
+        _require_founder(request)
+        return _call_auth(set_private_access, username, body.allowed)
+
     @app.post("/api/auth/users/{username}/disable", tags=["kimlik"])
     async def auth_disable(username: str, request: Request) -> dict:
         _require_founder(request)
@@ -1167,7 +1189,7 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
             agents=[AgentInfo(**agent) for agent in AGENTS],
         )
 
-    @app.get("/api/agents", response_model=list[AgentInfo], tags=["sistem"])
+    @app.get("/api/agents", response_model=list[AgentInfo], tags=["sistem"], dependencies=[Depends(_private_guard)])
     def agents() -> list[AgentInfo]:
         return [AgentInfo(**agent) for agent in AGENTS]
 
@@ -1194,23 +1216,23 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
             messages=messages,
         )
 
-    @app.get("/api/sessions", response_model=list[SessionSummary], tags=["sohbet"])
+    @app.get("/api/sessions", response_model=list[SessionSummary], tags=["sohbet"], dependencies=[Depends(_private_guard)])
     def read_sessions() -> list[SessionSummary]:
         return [SessionSummary(**row) for row in list_sessions()]
 
-    @app.get("/api/sessions/{session_id}", response_model=SessionDocument, tags=["sohbet"])
+    @app.get("/api/sessions/{session_id}", response_model=SessionDocument, tags=["sohbet"], dependencies=[Depends(_private_guard)])
     def read_session(session_id: str) -> SessionDocument:
         cleaned = clean_session_id(session_id)
         if not cleaned:
             raise HTTPException(status_code=404, detail="Oturum bulunamadı.")
         return _session_document(cleaned)
 
-    @app.post("/api/chat", response_model=ChatResponse, tags=["sohbet"])
+    @app.post("/api/chat", response_model=ChatResponse, tags=["sohbet"], dependencies=[Depends(_private_guard)])
     def chat(payload: ChatRequest) -> ChatResponse:
         _require_agents()
         return _chat_payload(runner.ask(payload.message, payload.session_id))
 
-    @app.post("/api/chat/stream", tags=["sohbet"])
+    @app.post("/api/chat/stream", tags=["sohbet"], dependencies=[Depends(_private_guard)])
     def chat_stream(payload: ChatRequest) -> StreamingResponse:
         _require_agents()
 
@@ -1272,22 +1294,22 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
             },
         )
 
-    @app.get("/api/projects", response_model=list[ProjectSummary], tags=["projeler"])
+    @app.get("/api/projects", response_model=list[ProjectSummary], tags=["projeler"], dependencies=[Depends(_private_guard)])
     def projects() -> list[ProjectSummary]:
         found: list[ProjectSummary] = []
         for _, record in reversed(list_projects()):
             found.append(_summary(record))
         return found
 
-    @app.get("/api/projects/{slug}", response_model=ProjectDetail, tags=["projeler"])
+    @app.get("/api/projects/{slug}", response_model=ProjectDetail, tags=["projeler"], dependencies=[Depends(_private_guard)])
     def project_detail(slug: str) -> ProjectDetail:
         return _project_detail(_read_record(slug))
 
-    @app.get("/api/expenses", response_model=LedgerResponse, tags=["finans"])
+    @app.get("/api/expenses", response_model=LedgerResponse, tags=["finans"], dependencies=[Depends(_private_guard)])
     def expenses() -> LedgerResponse:
         return _ledger()
 
-    @app.post("/api/expenses", response_model=LedgerResponse, tags=["finans"])
+    @app.post("/api/expenses", response_model=LedgerResponse, tags=["finans"], dependencies=[Depends(_private_guard)])
     def create_expense(payload: ExpenseCreate, request: Request) -> LedgerResponse:
         _require_manage(request)
         message = str(
@@ -1304,22 +1326,22 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
             raise HTTPException(status_code=422, detail=message)
         return _ledger(message)
 
-    @app.patch("/api/expenses/{expense_id}", response_model=LedgerResponse, tags=["finans"])
+    @app.patch("/api/expenses/{expense_id}", response_model=LedgerResponse, tags=["finans"], dependencies=[Depends(_private_guard)])
     def update_expense(expense_id: str, payload: ExpenseUpdate, request: Request) -> LedgerResponse:
         _require_manage(request)
         fields = payload.model_dump(exclude_unset=True)
         return _apply_expense(update_expense_row(expense_id, **fields))
 
-    @app.delete("/api/expenses/{expense_id}", response_model=LedgerResponse, tags=["finans"])
+    @app.delete("/api/expenses/{expense_id}", response_model=LedgerResponse, tags=["finans"], dependencies=[Depends(_private_guard)])
     def remove_expense(expense_id: str, request: Request) -> LedgerResponse:
         _require_manage(request)
         return _apply_expense(delete_expense_row(expense_id))
 
-    @app.get("/api/agents/config", response_model=AgentConfigDocument, tags=["ajanlar"])
+    @app.get("/api/agents/config", response_model=AgentConfigDocument, tags=["ajanlar"], dependencies=[Depends(_private_guard)])
     def read_agent_config() -> AgentConfigDocument:
         return _config_document()
 
-    @app.post("/api/agents/config", response_model=AgentConfigDocument, tags=["ajanlar"])
+    @app.post("/api/agents/config", response_model=AgentConfigDocument, tags=["ajanlar"], dependencies=[Depends(_private_guard)])
     def write_agent_config(payload: AgentConfigUpdate, request: Request) -> AgentConfigDocument:
         _require_manage(request)
         ids = [agent.id for agent in payload.agents]
@@ -1328,7 +1350,7 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
         save_agents([agent.model_dump() for agent in payload.agents])
         return _config_document()
 
-    @app.get("/api/knowledge", response_model=KnowledgeLibrary, tags=["bilgi-bankasi"])
+    @app.get("/api/knowledge", response_model=KnowledgeLibrary, tags=["bilgi-bankasi"], dependencies=[Depends(_private_guard)])
     def read_knowledge() -> KnowledgeLibrary:
         return KnowledgeLibrary(documents=[KnowledgeDocument(**row) for row in list_documents()])
 
@@ -1373,7 +1395,7 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
         }
         return Response(content=payload, media_type=str(record.get("mime") or "application/octet-stream"), headers=headers)
 
-    @app.post("/api/knowledge/upload", response_model=KnowledgeDocument, tags=["bilgi-bankasi"])
+    @app.post("/api/knowledge/upload", response_model=KnowledgeDocument, tags=["bilgi-bankasi"], dependencies=[Depends(_private_guard)])
     async def upload_knowledge(
         file: UploadFile = File(...),
         department: str = Form("all"),
@@ -1385,28 +1407,28 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         return KnowledgeDocument(**saved)
 
-    @app.delete("/api/knowledge/{doc_id}", response_model=KnowledgeLibrary, tags=["bilgi-bankasi"])
+    @app.delete("/api/knowledge/{doc_id}", response_model=KnowledgeLibrary, tags=["bilgi-bankasi"], dependencies=[Depends(_private_guard)])
     def remove_knowledge(doc_id: str) -> KnowledgeLibrary:
         if not delete_document(doc_id):
             raise HTTPException(status_code=404, detail="Doküman bulunamadı.")
         return read_knowledge()
 
-    @app.get("/api/memory", response_model=MemoryDocument, tags=["hafiza"])
+    @app.get("/api/memory", response_model=MemoryDocument, tags=["hafiza"], dependencies=[Depends(_private_guard)])
     def read_memory() -> MemoryDocument:
         return MemoryDocument(notes=[MemoryNote(**note) for note in memory_notes()])
 
-    @app.post("/api/memory", response_model=MemoryDocument, tags=["hafiza"])
+    @app.post("/api/memory", response_model=MemoryDocument, tags=["hafiza"], dependencies=[Depends(_private_guard)])
     def create_memory(payload: MemoryCreate) -> MemoryDocument:
         add_note(payload.text)
         return MemoryDocument(notes=[MemoryNote(**note) for note in memory_notes()])
 
-    @app.delete("/api/memory/{note_id}", response_model=MemoryDocument, tags=["hafiza"])
+    @app.delete("/api/memory/{note_id}", response_model=MemoryDocument, tags=["hafiza"], dependencies=[Depends(_private_guard)])
     def remove_memory(note_id: str) -> MemoryDocument:
         if not delete_note(note_id):
             raise HTTPException(status_code=404, detail="Hafıza kaydı bulunamadı.")
         return MemoryDocument(notes=[MemoryNote(**note) for note in memory_notes()])
 
-    @app.get("/api/crm", response_model=CrmDocument, tags=["crm"])
+    @app.get("/api/crm", response_model=CrmDocument, tags=["crm"], dependencies=[Depends(_private_guard)])
     def read_crm() -> CrmDocument:
         body = list_opportunities()
         return CrmDocument(
@@ -1415,7 +1437,7 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
             pipeline_currency=body["pipeline_currency"],
         )
 
-    @app.post("/api/crm", response_model=Opportunity, tags=["crm"])
+    @app.post("/api/crm", response_model=Opportunity, tags=["crm"], dependencies=[Depends(_private_guard)])
     def create_crm(payload: OpportunityCreate) -> Opportunity:
         try:
             row = create_opportunity(payload.model_dump())
@@ -1423,7 +1445,7 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         return Opportunity(**row)
 
-    @app.patch("/api/crm/{opportunity_id}", response_model=Opportunity, tags=["crm"])
+    @app.patch("/api/crm/{opportunity_id}", response_model=Opportunity, tags=["crm"], dependencies=[Depends(_private_guard)])
     def update_crm(opportunity_id: str, payload: OpportunityUpdate) -> Opportunity:
         try:
             row = update_opportunity(opportunity_id, payload.model_dump(exclude_unset=True))
@@ -1433,7 +1455,7 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         return Opportunity(**row)
 
-    @app.delete("/api/crm/{opportunity_id}", response_model=CrmDocument, tags=["crm"])
+    @app.delete("/api/crm/{opportunity_id}", response_model=CrmDocument, tags=["crm"], dependencies=[Depends(_private_guard)])
     def remove_crm(opportunity_id: str) -> CrmDocument:
         try:
             delete_opportunity(opportunity_id)
@@ -1441,14 +1463,14 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail="Fırsat bulunamadı") from exc
         return read_crm()
 
-    @app.post("/api/export/pdf", tags=["rapor"])
+    @app.post("/api/export/pdf", tags=["rapor"], dependencies=[Depends(_private_guard)])
     def export_pdf(payload: PdfExportRequest) -> Response:
         document = build_proposal_pdf(payload.project_name, payload.sections.model_dump())
         filename = pdf_filename(payload.project_name)
         disposition = f"attachment; filename=\"{filename}\"; filename*=UTF-8''{quote(filename)}"
         return Response(content=document, media_type="application/pdf", headers={"Content-Disposition": disposition})
 
-    @app.post("/api/agents/draft-email", response_model=EmailDraftResponse, tags=["ajanlar"])
+    @app.post("/api/agents/draft-email", response_model=EmailDraftResponse, tags=["ajanlar"], dependencies=[Depends(_private_guard)])
     def draft_email(payload: EmailDraftRequest) -> EmailDraftResponse:
         _require_agents()
         drafted = draft_sales_email(payload.project_name, payload.customer_profile, payload.sections.model_dump())
