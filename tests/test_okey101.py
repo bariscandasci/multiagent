@@ -933,3 +933,83 @@ def test_points_opener_lays_pairs_and_attaches_to_pair_melds():
     table["public"]["turn_phase"] = "discard"
     again = games.handle(me, {}, {"action": "move", "table_id": "okey101", "step": "lay_pairs"})
     assert again["error"].startswith("Çift indirmek için")
+
+
+# ---------------------------------------------------------------- çok oyunculu masa akışı
+
+
+def _peer(name):
+    return {"name": name, "avatar": "", "user_id": name}
+
+
+def test_lobby_two_humans_pick_their_chairs_and_start_together():
+    games = reset_table_games(bot_delay=0.0)
+    tid = "duzokey@masa1"
+    games.handle("a", _peer("a"), {"action": "join", "table_id": tid, "seat": 0})
+    games.handle("b", _peer("b"), {"action": "join", "table_id": tid, "seat": 2})
+    table = games.tables[tid]
+    assert [p and p["id"] for p in table["players"]] == ["a", None, "b", None]
+    assert table["phase"] == "lobby"
+    # Bekleme salonunda bot koltuğunu insan alabilir
+    games.handle("a", _peer("a"), {"action": "add_bot", "table_id": tid})
+    assert table["players"][1]["bot"]
+    games.handle("c", _peer("c"), {"action": "join", "table_id": tid, "seat": 1})
+    assert table["players"][1]["id"] == "c"
+    # Başlat: botla doldurmadan, üç insanla
+    ev = games.handle("b", _peer("b"), {"action": "start", "table_id": tid})
+    assert ev.get("error") is None and table["phase"] == "play"
+    assert set(table["hands"]) == {"a", "b", "c"}
+    # Katılan oyuncu elden önce ayrılır: kalanlar oynamaya devam eder, ayrılanın yerine bot geçer
+    mine = [t["id"] for t in table["hands"]["c"]]
+    games.handle("c", _peer("c"), {"action": "leave", "table_id": tid})
+    assert table["phase"] == "play"
+    bot = table["players"][1]
+    assert bot["bot"] and [t["id"] for t in table["hands"][bot["id"]]] == mine
+    assert "c" not in table["hands"] and "c" not in table["secret"]["racks"] and "c" not in table["scores"]
+    # Son insanlar da çıkınca masa tamamen boşalır
+    games.handle("a", _peer("a"), {"action": "leave", "table_id": tid})
+    assert table["phase"] == "play"
+    games.handle("b", _peer("b"), {"action": "leave", "table_id": tid})
+    assert table["players"] == [None] * 4 and table["phase"] == "lobby" and not table["hands"]
+
+
+def test_human_can_take_over_a_bot_seat_mid_hand_keeping_its_hand():
+    games = reset_table_games(bot_delay=0.0)
+    tid = "okey101@masa2"
+    games.handle("a", _peer("a"), {"action": "join", "table_id": tid, "seat": 0})
+    games.handle("a", _peer("a"), {"action": "start", "table_id": tid, "fill_bots": True})
+    table = games.tables[tid]
+    assert table["phase"] == "play"
+    bot_id = table["players"][2]["id"]
+    bot_hand = [t["id"] for t in table["hands"][bot_id]]
+    # İnsanın koltuğu devralınamaz, boş olmayan bot koltuğu devralınır
+    assert games.handle("b", _peer("b"), {"action": "take_seat", "table_id": tid, "seat": 0})["error"] == "Bu koltuk bota ait değil."
+    ev = games.handle("b", _peer("b"), {"action": "take_seat", "table_id": tid, "seat": 2})
+    assert ev.get("error") is None, ev
+    assert table["players"][2]["id"] == "b" and not table["players"][2]["bot"]
+    assert [t["id"] for t in table["hands"]["b"]] == bot_hand and bot_id not in table["hands"]
+    assert bot_id not in table["secret"]["racks"] and "b" in table["secret"]["racks"]
+    view = games.public_state(tid, "b")
+    assert view["you"] == 2 and [t["id"] for t in view["hand"]] == bot_hand
+    # Başkasının görünümünde b'nin eli yok
+    assert "hand" not in games.public_state(tid, "a") or all(t["id"] not in bot_hand for t in games.public_state(tid, "a")["hand"])
+    # El başlamamış masada take_seat yoktur
+    assert games.handle("z", _peer("z"), {"action": "take_seat", "table_id": "okey101@masa9", "seat": 1})["error"] == "El başlamadı; masaya normal katılın."
+
+
+def test_pisti_table_supports_the_same_multiplayer_flow():
+    games = reset_table_games(bot_delay=0.0)
+    tid = "pisti@masa3"
+    games.handle("a", _peer("a"), {"action": "join", "table_id": tid, "seat": 0})
+    games.handle("a", _peer("a"), {"action": "start", "table_id": tid, "fill_bots": True})
+    table = games.tables[tid]
+    assert table["phase"] == "play"
+    hand = [c["id"] for c in table["hands"][table["players"][1]["id"]]]
+    ev = games.handle("b", _peer("b"), {"action": "take_seat", "table_id": tid, "seat": 1})
+    assert ev.get("error") is None, ev
+    assert ev["_fanout"] == tid  # Pişti/Tavla olayları da kişiye özel yayılır (hamle sahibinin eli herkese gitmez)
+    assert "hand" not in games.public_state(tid, "")
+    view = games.public_state(tid, "b")
+    assert view["you"] == 1 and [c["id"] for c in view["hand"]] == hand
+    games.handle("b", _peer("b"), {"action": "leave", "table_id": tid})
+    assert table["phase"] == "play" and table["players"][1]["bot"]

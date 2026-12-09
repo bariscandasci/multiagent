@@ -47,6 +47,17 @@ def _card_deck() -> list[dict[str, Any]]:
     return deck
 
 
+def _rekey(value: Any, old: str, new: str) -> Any:
+    """Bir oyuncu kimliğini (sözlük anahtarı ya da metin değeri olarak) her yerde yenisiyle değiştirir."""
+    if isinstance(value, dict):
+        return {(new if key == old else key): _rekey(item, old, new) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_rekey(item, old, new) for item in value]
+    if value == old:
+        return new
+    return value
+
+
 MAX_SLOT_TABLES = 32  # "tür@masa" biçimindeki bağımsız masa sayısı üst sınırı
 _SLOT_ID = re.compile(r"^([a-z0-9]+)@([A-Za-z0-9_]{1,24})$")
 
@@ -375,6 +386,15 @@ class TableGames:
         return view
 
     def handle(self, peer_id: str, peer: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any] | None:
+        event = self._handle_table(peer_id, peer, payload)
+        # Pişti / Tavla da kişiye özel yayılır: her oyuncu kendi eliyle, izleyiciler eli olmayan görünümle alır.
+        # (Önceden hamleyi yapanın görünümü — eli ve "you" alanıyla — herkese gidiyordu.)
+        table = self.tables.get(str(payload.get("table_id") or ""))
+        if table is not None and table["kind"] not in ENGINE_KINDS:
+            return self._fan(table, event)
+        return event
+
+    def _handle_table(self, peer_id: str, peer: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any] | None:
         table_id = str(payload.get("table_id") or "")
         table = self.ensure_table(table_id)
         if table is None:
@@ -403,6 +423,8 @@ class TableGames:
             return self._join(table, peer_id, peer, int(payload.get("seat", -1)))
         if action == "leave":
             return self._leave(table, peer_id)
+        if action == "take_seat":
+            return self._take_seat(table, peer_id, peer, int(payload.get("seat", -1)))
         if action == "add_bot":
             return self._add_bot(table)
         if action == "start":
@@ -443,8 +465,10 @@ class TableGames:
 
     def _fan(self, table: dict[str, Any], event: dict[str, Any] | None) -> dict[str, Any] | None:
         """Okey 101 olayları hamle yapanın eliyle değil, her oyuncuya kendi görünümüyle yayılır."""
-        if table["kind"] not in ENGINE_KINDS or not isinstance(event, dict) or event.get("error"):
+        if not isinstance(event, dict) or event.get("error") or event.get("_direct") or event.get("type") != "game":
             return event
+        if table["kind"] not in ENGINE_KINDS:
+            return {**event, "_fanout": table["id"]}  # state alanı testler / geriye dönük için korunur; yayın kişiye özel
         return {"type": "game", "action": event.get("action", "state"), "table_id": table["id"], "_fanout": table["id"]}
 
     def _handle101(self, table: dict[str, Any], peer_id: str, peer: dict[str, Any], action: str, payload: dict[str, Any]) -> dict[str, Any] | None:
@@ -459,6 +483,8 @@ class TableGames:
 
         if action == "state":
             return {"type": "game", "action": "state", "table_id": tid, "state": self.public_state(tid, peer_id), "_direct": True}
+        if action == "take_seat":
+            return self._fan(table, self._take_seat(table, peer_id, peer, int(payload.get("seat", -1))))
         if action in {"join", "leave", "add_bot", "start"}:
             secs = payload.get("turn_seconds") or payload.get("timer")
             if secs is not None and action in {"join", "start"}:
@@ -571,7 +597,8 @@ class TableGames:
             return {"type": "game", "error": "El devam ederken katılınamaz.", "_direct": True}
         if table["phase"] == "ended":
             self._reset_lobby(table)
-        slots = [index for index, row in enumerate(table["players"]) if row is None]
+        # Boş koltuklar; bekleme salonunda bota ait koltuğu da insan alabilir.
+        slots = [index for index, row in enumerate(table["players"]) if row is None or (row.get("bot") and table["phase"] == "lobby")]
         if seat not in slots:
             seat = slots[0] if slots else -1
         if seat < 0:
@@ -590,12 +617,62 @@ class TableGames:
         seat = self._seat_of(table, peer_id)
         if seat < 0:
             return {"type": "game", "action": "state", "table_id": table["id"], "state": self.public_state(table["id"], peer_id)}
+        others = [row for index, row in enumerate(table["players"]) if row and not row.get("bot") and index != seat]
+        if table["phase"] == "play" and others:
+            # Masada başka insan var: ayrılanın yerine bot geçer, el kesilmez (çok oyunculu akış).
+            self._bot_replaces(table, seat)
+            table["updated_at"] = _now()
+            return {"type": "game", "action": "left", "table_id": table["id"], "state": self.public_state(table["id"], peer_id)}
         table["players"][seat] = None
         if table["phase"] == "play":
             self._reset_lobby(table)
         self._clear_if_deserted(table)
         table["updated_at"] = _now()
         return {"type": "game", "action": "left", "table_id": table["id"], "state": self.public_state(table["id"], peer_id)}
+
+    def _bot_replaces(self, table: dict[str, Any], seat: int) -> None:
+        """Oyuncu elin ortasında ayrılınca koltuğu (eliyle birlikte) bir bot devralır."""
+        old = table["players"][seat]
+        name = str((old or {}).get("name") or "Oyuncu")
+        bot = {"id": f"bot-{table['id']}-{seat}", "name": f"{name} (Bot)", "bot": True, "avatar": ""}
+        self._swap_player(table, seat, bot)
+        table["log"].append(f"{name} ayrıldı; yerine bot geçti.")
+
+    def _swap_player(self, table: dict[str, Any], seat: int, new: dict[str, Any]) -> None:
+        """Koltuktaki oyuncuyu değiştirir; eli, ıstakası, puanı ve açtığı perler yeni kimliğe taşınır."""
+        old_id = str((table["players"][seat] or {}).get("id") or "")
+        for key in list(table):
+            if key in {"players", "log", "id", "slot", "kind", "label"}:
+                continue
+            table[key] = _rekey(table[key], old_id, new["id"])
+        table["players"][seat] = new
+        table["updated_at"] = _now()
+        if table["kind"] in ENGINE_KINDS and table["phase"] == "play":
+            engine = self.okey101
+            engine._sync(table)
+            if int(table.get("turn", -1)) == seat:
+                engine._arm_deadline(table)
+
+    def _take_seat(self, table: dict[str, Any], peer_id: str, peer: dict[str, Any], seat: int) -> dict[str, Any]:
+        """Süren elde bir botun koltuğunu (eliyle birlikte) insan oyuncu devralır."""
+        if self._seat_of(table, peer_id) >= 0:
+            return {"type": "game", "action": "state", "table_id": table["id"], "state": self.public_state(table["id"], peer_id), "_direct": True}
+        if table["phase"] != "play":
+            return {"type": "game", "error": "El başlamadı; masaya normal katılın.", "_direct": True}
+        row = table["players"][seat] if 0 <= seat < len(table["players"]) else None
+        if not row or not row.get("bot"):
+            return {"type": "game", "error": "Bu koltuk bota ait değil.", "_direct": True}
+        bot_name = str(row.get("name") or "Bot")
+        human = {
+            "id": peer_id,
+            "name": peer.get("name") or "Oyuncu",
+            "bot": False,
+            "avatar": peer.get("avatar") or "",
+            "user_id": str(peer.get("user_id") or ""),
+        }
+        self._swap_player(table, seat, human)
+        table["log"].append(f"{human['name']}, {bot_name} yerine oyuna katıldı.")
+        return {"type": "game", "action": "joined", "table_id": table["id"], "state": self.public_state(table["id"], peer_id)}
 
     def _seat_bot(self, table: dict[str, Any]) -> bool:
         for index, seat in enumerate(table["players"]):

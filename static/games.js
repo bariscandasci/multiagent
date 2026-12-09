@@ -22,8 +22,20 @@
     '    <div class="game-setup-games" id="game-setup-games"></div>',
     '    <p class="game-setup-label">Hamle süresi</p>',
     '    <div class="game-setup-timers" id="game-setup-timers"></div>',
-    '    <label class="game-setup-bots"><input id="game-setup-fill-bots" type="checkbox" checked> Boş koltukları bot ile doldur</label>',
+    '    <label class="game-setup-bots"><input id="game-setup-fill-bots" type="checkbox" checked> Boş koltukları bot ile doldur ve hemen başla</label>',
+    '    <p class="game-setup-note" id="game-setup-note">İşaretli değilse masa açılır, arkadaşların oturup katılır; sonra Başlat\'a basarsın.</p>',
     '    <button id="game-setup-go" class="game-setup-go" type="button">Masayı kur</button>',
+    "  </div>",
+    "</div>",
+    '<div id="game-lobby" class="game-lobby" hidden role="region" aria-label="Masa bekleme salonu">',
+    '  <div class="game-lobby-head"><strong id="game-lobby-title">Masa</strong><span id="game-lobby-count"></span></div>',
+    '  <div class="game-lobby-seats" id="game-lobby-seats"></div>',
+    '  <p class="game-lobby-hint" id="game-lobby-hint"></p>',
+    '  <div class="game-lobby-actions">',
+    '    <button type="button" id="game-lobby-bot" class="is-ghost">Bot Ekle</button>',
+    '    <button type="button" id="game-lobby-fill" class="is-ghost">Botla Doldur</button>',
+    '    <button type="button" id="game-lobby-start" class="is-go">Başlat</button>',
+    '    <button type="button" id="game-lobby-leave" class="is-danger">Kalk</button>',
     "  </div>",
     "</div>",
     '<div id="okey-board" class="okey-board hidden" hidden>',
@@ -134,6 +146,8 @@
   const setupTimers = document.getElementById("game-setup-timers");
   const setupFillBots = document.getElementById("game-setup-fill-bots");
   const setupGo = document.getElementById("game-setup-go");
+  const setupNote = document.getElementById("game-setup-note");
+  const lobby = document.getElementById("game-lobby");
   const hud = document.getElementById("game-hud");
   const hudTitle = document.getElementById("game-hud-title");
   const hudMeta = document.getElementById("game-hud-meta");
@@ -275,7 +289,14 @@
     joinBar.classList.remove("hidden");
   }
 
+  function paintSetupGo() {
+    const bots = Boolean(setupFillBots.checked);
+    setupGo.textContent = bots ? "Botlarla başlat" : "Masayı aç · oyuncu bekle";
+    if (setupNote) setupNote.hidden = bots;
+  }
+
   function paintSetup() {
+    paintSetupGo();
     const opt = GAME_OPTS.find((item) => item.id === setupKind) || GAME_OPTS[0];
     setupSlot.textContent = offeredLabel || activeSlot || "Masa";
     setupTitle.textContent = opt.label;
@@ -302,7 +323,10 @@
     });
   }
 
-  function openSetup(slotId, label) {
+  let activeChair = 0;
+
+  function openSetup(slotId, label, chair) {
+    if (Number.isInteger(chair)) activeChair = chair;
     activeSlot = slotId || offered || "masa1";
     offered = activeSlot;
     offeredLabel = label || offeredLabel || activeSlot;
@@ -1402,6 +1426,7 @@
 
   function paintHud() {
     const state = states[activeTable];
+    paintLobby(state);
     if (state && is101Kind(state.kind)) return; // tam ekran masa (okey101.js) kendi arayüzünü çizer
     if (!state || state.phase !== "play") disableRackMode();
     if (!state || state.phase !== "play" || !isT3dKind(state)) disableT3d();
@@ -1516,13 +1541,14 @@
     }, 400);
   }
 
-  function beginPlay(tableId) {
+  function beginPlay(tableId, seat) {
     activeTable = tableId;
     rackDealSeq = -1;
     rackSlots = Array(RACK_SIZE).fill(null);
     hideJoinBar();
     const secs = Number(window.__bcdGameTimer) || setupTimer || 30;
-    send({ type: "game", action: "join", table_id: tableId, turn_seconds: secs, slot: activeSlot || offered || "" });
+    lastJoinAt = Date.now();
+    send({ type: "game", action: "join", table_id: tableId, turn_seconds: secs, slot: activeSlot || offered || "", seat: Number.isInteger(seat) ? seat : -1 });
     send({ type: "game", action: "state", table_id: tableId });
     armTimer();
   }
@@ -1534,30 +1560,124 @@
     setupBusy = true;
     setTimeout(() => { setupBusy = false; }, 1500);
     const opt = GAME_OPTS.find((item) => item.id === setupKind) || GAME_OPTS[0];
-    const tableId = tableIdFor(activeSlot || offered || "masa1", opt.id);
+    const slot = activeSlot || offered || "masa1";
+    const tableId = tableIdFor(slot, opt.id);
+    // Oturulan sandalye = sunucudaki koltuk: tavla gibi 2 kişilik masada ilk iki koltuk kullanılır.
+    let seat = seatFor(opt.id, activeChair);
+    if (seat >= opt.players) seat = 0;
+    const chair = chairOf(opt.id, seat);
     activeTable = tableId;
     rackDealSeq = -1;
     hideJoinBar();
     closeSetup();
     window.__bcdGameTimer = setupTimer;
-    if (typeof window.bcdSitAtGameTable === "function") {
-      window.bcdSitAtGameTable(activeSlot || offered || "masa1", 0); // koltuk 0 = sandalye 0
-    }
+    if (typeof window.bcdSitAtGameTable === "function") window.bcdSitAtGameTable(slot, chair);
     if (typeof window.bcdSetGameTableLabel === "function") {
-      window.bcdSetGameTableLabel(activeSlot || offered || "masa1", (offeredLabel || "Masa") + " · " + opt.label);
+      window.bcdSetGameTableLabel(slot, (offeredLabel || "Masa") + " · " + opt.label);
     }
-    beginPlay(tableId);
-    // Botlar ve el başlangıcı tek istekle: sunucu koltukları el 'play' olmadan ÖNCE doldurur, sonra dağıtır.
-    // (Ayrı add_bot istekleri el başladıktan sonra ulaşıp "El sırasında bot eklenemez" hatası veriyordu.)
-    send({
-      type: "game",
-      action: "start",
-      table_id: tableId,
-      turn_seconds: setupTimer,
-      fill_bots: Boolean(setupFillBots.checked),
-      slot: activeSlot || offered || "",
-    });
+    beginPlay(tableId, seat);
+    if (setupFillBots.checked) {
+      // Botlar ve el başlangıcı tek istekle: sunucu koltukları el 'play' olmadan ÖNCE doldurur, sonra dağıtır.
+      send({ type: "game", action: "start", table_id: tableId, turn_seconds: setupTimer, fill_bots: true, slot });
+    } else {
+      showFlash("Masa açıldı — arkadaşlarının oturmasını bekle, hazır olunca Başlat.");
+    }
   }
+
+  // ---- Çok oyunculu masa: koltuk ↔ sandalye eşlemesi, mevcut masaya katılma, bot yerine geçme ----
+  const seatCount = (kind) => (GAME_OPTS.find((item) => item.id === kind) || { players: 4 }).players;
+  // Okey masalarında koltuk 4-sandalye (ters yön); diğerlerinde aynı. (office.js bcdChairFor ile aynı kural)
+  const chairOf = (kind, seat) => (is101Kind(kind) ? (4 - seat) % 4 : seat);
+  const seatFor = (kind, chair) => chairOf(kind, Number.isInteger(chair) ? chair : 0);
+
+  function tableState(slot) {
+    return Object.values(states).find((st) => st && st.slot === slot && String(st.id || "").includes("@")
+      && (st.players || []).some(Boolean)) || null;
+  }
+
+  function sitAndEnter(st, slot, label, seat, action) {
+    activeTable = st.id;
+    activeSlot = slot;
+    offered = slot;
+    offeredLabel = label || offeredLabel;
+    rackDealSeq = -1;
+    hideJoinBar();
+    closeSetup();
+    if (typeof window.bcdSitAtGameTable === "function") window.bcdSitAtGameTable(slot, chairOf(st.kind, seat));
+    if (typeof window.bcdSetGameTableLabel === "function") window.bcdSetGameTableLabel(slot, (label || "Masa") + " · " + (st.label || ""));
+    if (action === "take_seat") {
+      send({ type: "game", action: "take_seat", table_id: st.id, seat });
+      send({ type: "game", action: "state", table_id: st.id });
+      armTimer();
+    } else {
+      beginPlay(st.id, seat);
+    }
+  }
+
+  /** Masaya/sandalyeye tıklama: boş masa → kurulum; bekleyen masa → katıl; süren el → bot yerine geç. */
+  async function onTableClick(slotId, label, chair) {
+    const slot = slotId || "masa1";
+    const st = tableState(slot);
+    if (!st) { openSetup(slot, label, chair); return; }
+    if (st.id === activeTable) return;
+    let seat = seatFor(st.kind, chair);
+    const players = st.players || [];
+    if (seat >= players.length) seat = 0;
+    const row = players[seat];
+    if (st.phase === "lobby" || st.phase === "ended") {
+      // Bekleme salonu: boş ya da bot koltuğuna otur. İnsan oturuyorsa ilk boş koltuk.
+      if (row && !row.bot) {
+        const free = players.findIndex((p) => !p || p.bot);
+        if (free < 0) { showFlash("Masa dolu."); return; }
+        seat = free;
+      }
+      sitAndEnter(st, slot, label, seat, "join");
+      return;
+    }
+    // Süren el: yalnız bot koltuğu devralınır.
+    const botSeat = row && row.bot ? seat : players.findIndex((p) => p && p.bot);
+    if (botSeat < 0) { showFlash("Bu masada el sürüyor ve boş koltuk yok. El bitince katılabilirsin."); return; }
+    const botName = (players[botSeat] || {}).name || "bot";
+    const ok = window.bcdConfirm
+      ? await window.bcdConfirm({ title: "Oyuna Katıl", message: botName + " yerine oyuna girmek ister misin? Elini ve puanını devralırsın.", confirmText: "Katıl", cancelText: "Vazgeç" })
+      : window.confirm(botName + " yerine oyuna katılmak ister misin?");
+    if (!ok) return;
+    sitAndEnter(st, slot, label, botSeat, "take_seat");
+  }
+
+  // ---- Bekleme salonu paneli: koltuklar, bot ekle / botla doldur / başlat ----
+  function paintLobby(state) {
+    if (!lobby) return;
+    const show = Boolean(state && state.id === activeTable && state.phase === "lobby" && state.you != null);
+    lobby.hidden = !show;
+    if (!show) return;
+    const players = state.players || [];
+    document.getElementById("game-lobby-title").textContent = (state.label || "Masa") + (activeSlot ? " · " + activeSlot : "");
+    const filled = players.filter(Boolean).length;
+    document.getElementById("game-lobby-count").textContent = filled + "/" + players.length;
+    const box = document.getElementById("game-lobby-seats");
+    box.replaceChildren(...players.map((player, index) => {
+      const chip = document.createElement("div");
+      chip.className = "game-lobby-seat" + (player ? (player.bot ? " is-bot" : " is-human") : " is-empty") + (index === state.you ? " is-you" : "");
+      const name = document.createElement("strong");
+      name.textContent = player ? (index === state.you ? "Sen" : player.name || "Oyuncu") : "Boş";
+      const meta = document.createElement("span");
+      meta.textContent = player ? (player.bot ? "bot" : "oyuncu") : "oturabilir";
+      chip.append(name, meta);
+      return chip;
+    }));
+    const hint = document.getElementById("game-lobby-hint");
+    hint.textContent = filled < 2 ? "Başlamak için en az 2 oyuncu gerekir: arkadaşlarını bekle ya da bot ekle." : "Hazırsan Başlat'a bas; boş koltuklar için Botla Doldur'u kullan.";
+    document.getElementById("game-lobby-start").disabled = filled < 2;
+    document.getElementById("game-lobby-bot").disabled = filled >= players.length;
+    document.getElementById("game-lobby-fill").disabled = filled >= players.length;
+  }
+
+  document.getElementById("game-lobby-bot").addEventListener("click", () => send({ type: "game", action: "add_bot", table_id: activeTable }));
+  document.getElementById("game-lobby-fill").addEventListener("click", () => send({ type: "game", action: "start", table_id: activeTable, turn_seconds: setupTimer, fill_bots: true, slot: activeSlot }));
+  document.getElementById("game-lobby-start").addEventListener("click", () => send({ type: "game", action: "start", table_id: activeTable, turn_seconds: setupTimer, slot: activeSlot }));
+  document.getElementById("game-lobby-leave").addEventListener("click", () => leavePlay());
+  setupFillBots.addEventListener("change", paintSetupGo);
 
   function leavePlay() {
     pistiReplay = null;
@@ -1587,7 +1707,7 @@
     clearInterval(timerTick);
   }
 
-  joinOpen.addEventListener("click", () => { if (offered) openSetup(offered, offeredLabel); });
+  joinOpen.addEventListener("click", () => { if (offered) onTableClick(offered, offeredLabel, activeChair); });
   document.getElementById("game-setup-close").addEventListener("click", closeSetup);
   setup.addEventListener("click", (event) => { if (event.target === setup) closeSetup(); });
   setupGo.addEventListener("click", confirmSetup);
@@ -1660,7 +1780,7 @@
   window.bcdGameLeave = leavePlay;
   window.bcdGameOffer = showJoin;
   window.bcdGameOpen = (tableId) => beginPlay(tableId);
-  window.bcdOpenTableSetup = openSetup;
+  window.bcdOpenTableSetup = onTableClick;
   window.bcdOnLeaveGameTable = () => {
     disableRackMode();
     disableT3d();
@@ -1740,8 +1860,21 @@
     return true;
   }
 
+  // Katılma reddedilirse (masa dolu, el sürüyor...) sandalyede boşuna oturmayalım: koltuğu olmayan istemci kalkar.
+  let seatCheckTimer = 0;
+  function scheduleSeatCheck() {
+    clearTimeout(seatCheckTimer);
+    seatCheckTimer = setTimeout(() => {
+      const st = activeTable && states[activeTable];
+      if (activeTable && (!st || st.you == null) && !joinInFlight()) leavePlay();
+    }, 900);
+  }
+  const joinInFlight = () => Date.now() - lastJoinAt < 700;
+  let lastJoinAt = 0;
+
   window.bcdOnGameEvent = (payload) => {
     if (!payload) return;
+    if (payload.error && activeTable) scheduleSeatCheck();
     if (maybeReplayPisti(payload)) return;
     // Başka masaların durumu (state izolasyonu): yalnız oturulan masa göstergeyi günceller.
     if (payload.state && payload.state.kind && payload.table_id === activeTable) updateTurnIndicator(payload.state);
@@ -1750,6 +1883,7 @@
       states[payload.table_id] = payload.state;
       if (typeof window.bcdOkeyPublicSync === "function") window.bcdOkeyPublicSync(payload.state);
       if (window.bcdOkey101) window.bcdOkey101.onState(payload.state);
+      if (payload.table_id === activeTable) paintLobby(payload.state);
       return;
     }
     if (is101Kind(tableBase(payload.table_id)) && window.bcdOkey101) {
