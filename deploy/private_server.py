@@ -90,7 +90,11 @@ def main() -> None:
     from storage import bootstrap
 
     port = _port()
-    hosts = cloud_hosts() if cloud_mode() else listen_hosts(os.environ.get("BIND_IP", "127.0.0.1"))
+    if os.environ.get("UPSTREAM_ONLY", "").strip() == "1":
+        # Rust ön sunucusunun arkasında: yalnız loopback (start.sh RUST_FRONT=1).
+        hosts = ["127.0.0.1"]
+    else:
+        hosts = cloud_hosts() if cloud_mode() else listen_hosts(os.environ.get("BIND_IP", "127.0.0.1"))
     sockets = open_sockets(hosts, port)
     bootstrap.run()
     for sock in sockets:

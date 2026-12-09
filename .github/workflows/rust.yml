@@ -1,0 +1,53 @@
+name: rust
+
+# Rust ön sunucusu: derleme, birim testleri ve Python ile birlikte uçtan uca sınama (dosya, Postgres, hat modu).
+on:
+  push:
+    paths: ["rust/**", "api/**", "tools/**", "storage/**", "scripts/rust_e2e.py", "start.sh", "Dockerfile", ".github/workflows/rust.yml"]
+  pull_request:
+    paths: ["rust/**", "api/**", "tools/**", "storage/**", "scripts/rust_e2e.py", "start.sh", "Dockerfile", ".github/workflows/rust.yml"]
+
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: bcd
+          POSTGRES_PASSWORD: bcd
+          POSTGRES_DB: bcd
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U bcd" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PG_URL: postgresql://bcd:bcd@localhost:5432/bcd
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Derle
+        working-directory: rust
+        run: cargo build --locked
+      - name: Birim testleri
+        working-directory: rust
+        run: cargo test --locked
+      - name: e2e (dosya)
+        run: python scripts/rust_e2e.py
+      - name: Postgres şemasını hazırla
+        run: DATABASE_URL="$PG_URL" python -c "from storage import bootstrap; bootstrap.run()"
+      - name: e2e (Postgres)
+        run: E2E_DATABASE_URL="$PG_URL" python scripts/rust_e2e.py
+      - name: e2e (tek hat, HUB_LINK=1)
+        run: E2E_HUB_LINK=1 python scripts/rust_e2e.py
+      - name: Release derlemesi
+        working-directory: rust
+        run: cargo build --release --locked
