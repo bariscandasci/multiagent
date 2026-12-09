@@ -488,6 +488,7 @@ class PresenceHub:
             "z": peer["z"],
             "yaw": peer["yaw"],
             "sitting": peer["sitting"],
+            "lounge": bool(peer.get("lounge")) and bool(peer["sitting"]),
             "state": peer.get("state") or ("sit" if peer["sitting"] else "stand"),
             "speaking": peer["speaking"],
             "muted": bool(peer.get("muted")),
@@ -717,6 +718,8 @@ class PresenceHub:
             else:
                 peer["sitting"] = bool(payload.get("sitting"))
                 peer["state"] = "sit" if peer["sitting"] else peer.get("state") or "stand"
+            # Armut koltukta (elinde kontrolcüyle) oturuyorsa diğerleri de bunu görür.
+            peer["lounge"] = bool(payload.get("lounge")) and bool(peer["sitting"])
             peer["speaking"] = bool(payload.get("speaking"))
             peer["muted"] = bool(payload.get("muted"))
             # 3D oda (roomId / scene): aynı ofiste farklı odadakiler birbirini görmez.
@@ -857,6 +860,7 @@ class PresenceHub:
             "z": peer["z"],
             "yaw": peer["yaw"],
             "sitting": peer["sitting"],
+            "lounge": bool(peer.get("lounge")) and bool(peer["sitting"]),
             "state": peer.get("state") or ("sit" if peer["sitting"] else "stand"),
             "speaking": peer["speaking"],
             "muted": bool(peer.get("muted")),
