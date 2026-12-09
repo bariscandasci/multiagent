@@ -1,5 +1,5 @@
 {
-  "source": "Google Drive ortak arşivi (second year / second semester). Hoca eşleşmesi dersin kodu ve yılına göre yapıldı. | Oğuzhan Menemencioğlu CPE323 sayfası (oguzhan.menemencioglu.info/2627F_CPE323).",
+  "source": "Google Drive ortak arşivi (second year / second semester). Hoca eşleşmesi dersin kodu ve yılına göre yapıldı. | Oğuzhan Menemencioğlu CPE323 sayfası (oguzhan.menemencioglu.info/2627F_CPE323). | İlhami Orak Dropbox klasörü (Data Communication).",
   "materials": [
     {
       "professor_name": "İlhami Muharrem ORAK",
@@ -425,6 +425,716 @@
       "exam_term": "Genel",
       "academic_year": "2026-2027",
       "course_years": "2026 - 2027"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "cikmis",
+      "exam_term": "Final",
+      "academic_year": "2019",
+      "title": "Veri İletişimi Final 2019 — A grubu",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AN2620uIxQICnM6xNkGut40/Exam%20Questions/DC_Final_19_A.pdf?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "cikmis",
+      "exam_term": "Final",
+      "academic_year": "2021",
+      "title": "Veri İletişimi Final 2021 — A grubu",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AO1swFNG_2RyV4gN0czO7vE/Exam%20Questions/DC_Final_21_A.pdf?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "cikmis",
+      "exam_term": "Final",
+      "academic_year": "2022",
+      "title": "Veri İletişimi Final 2022 — A grubu",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AFpysZrgloxJ5_hl4v3l0zY/Exam%20Questions/DC_Final_22_A.pdf?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "cikmis",
+      "exam_term": "Final",
+      "academic_year": "2023",
+      "title": "Veri İletişimi Final 2023 — A grubu",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AHH7bsov5WH-QT7Ne4VB9rE/Exam%20Questions/DC_Final_23_A.pdf?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "cikmis",
+      "exam_term": "Final",
+      "academic_year": "2024",
+      "title": "Veri İletişimi Final 2024 — B grubu",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AINPVPZQkn86cRQDOT9k5QA/Exam%20Questions/DC_Final_24_B.pdf?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "cikmis",
+      "exam_term": "Büt",
+      "academic_year": "2019",
+      "title": "Veri İletişimi Bütünleme 2019 — A grubu",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AGoM_Cj4w_lR6RBOYmpqiCw/Exam%20Questions/DC_Makeup_19_A.pdf?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "cikmis",
+      "exam_term": "Büt",
+      "academic_year": "2021",
+      "title": "Veri İletişimi Bütünleme 2021 — A grubu",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AMKwwyDV9HaASWMGPYSTUvc/Exam%20Questions/DC_Makeup_21_A.pdf?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "cikmis",
+      "exam_term": "Büt",
+      "academic_year": "2022",
+      "title": "Veri İletişimi Bütünleme 2022 — A grubu",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AAS6L6eKiw5OpZ7cU8FBoWg/Exam%20Questions/DC_Makeup_22_A.pdf?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "cikmis",
+      "exam_term": "Büt",
+      "academic_year": "2023",
+      "title": "Veri İletişimi Bütünleme 2023 — A grubu",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AJL0bjSra30O1QKpAXYBWMM/Exam%20Questions/DC_Makeup_23_A.pdf?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "cikmis",
+      "exam_term": "Büt",
+      "academic_year": "2024",
+      "title": "Veri İletişimi Bütünleme 2024 — A grubu",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AO1NBF_WubRl7wbuCkIOjsg/Exam%20Questions/DC_Makeup_24_A.pdf?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "cikmis",
+      "exam_term": "Vize",
+      "academic_year": "2019",
+      "title": "Veri İletişimi Vize 2019 — A grubu (görsel)",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/ACoEd0o5A-Rf_AqZoAPyuk0/Exam%20Questions/DC_Midterm_19_A.jpg?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "cikmis",
+      "exam_term": "Vize",
+      "academic_year": "2019",
+      "title": "Veri İletişimi Vize 2019 — A grubu",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AFZ5X1qCGbIPfrW3jq_pXCM/Exam%20Questions/DC_Midterm_19_A.pdf?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "cikmis",
+      "exam_term": "Vize",
+      "academic_year": "2021",
+      "title": "Veri İletişimi Vize 2021 — A grubu",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AMnC1TTv4sXy9cIP0TJ0p4A/Exam%20Questions/DC_Midterm_21_A.pdf?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "cikmis",
+      "exam_term": "Vize",
+      "academic_year": "2022",
+      "title": "Veri İletişimi Vize 2022 — A grubu",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AJi7I3lOOPV9oF3KM2Hx_4A/Exam%20Questions/DC_Midterm_22_A.pdf?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "cikmis",
+      "exam_term": "Vize",
+      "academic_year": "2023",
+      "title": "Veri İletişimi Vize 2023 — A grubu",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AMjnuHYr8IQ409bcmsXIAUc/Exam%20Questions/DC_Midterm_23_A.pdf?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "cikmis",
+      "exam_term": "Vize",
+      "academic_year": "2024",
+      "title": "Veri İletişimi Vize 2024 — A grubu (düzenlenmiş)",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/APNjPPt0l-HeFFMRO0Dm_8U/Exam%20Questions/DC_Midterm_24_A%20%28edited%29.pdf?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "cikmis",
+      "exam_term": "Vize",
+      "academic_year": "2024",
+      "title": "Veri İletişimi Vize 2024 — A grubu",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AI7BRb_4CxREVJhLDpo3IQ0/Exam%20Questions/DC_Midterm_24_A.pdf?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "cikmis",
+      "exam_term": "Vize",
+      "academic_year": "2025",
+      "title": "Veri İletişimi Vize 2025 — A grubu",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/ABlWdj6YiHTHAHwAREkhsnI/Exam%20Questions/DC_Midterm_25_A.pdf?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "cikmis",
+      "exam_term": "Final",
+      "academic_year": "2025",
+      "title": "Veri İletişimi Final 2025 — A grubu",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/ACaE2hwCZxrAIxcnAPPMvok/Exam%20Questions/DCS_Final_25_A.pdf?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "cikmis",
+      "exam_term": "Büt",
+      "academic_year": "2025",
+      "title": "Veri İletişimi Bütünleme 2025 — A grubu",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AApbBoQ0iDOd_cedaTYqx9g/Exam%20Questions/DCS_Makeup_25_A.pdf?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "not",
+      "exam_term": "Genel",
+      "academic_year": "",
+      "title": "Veri İletişimi · Dijital kodlama örnekleri 2020 (Excel)",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/ADEp5ILKE-2uYvILo0f5fh0/Examples/Digital%20Encoding%20Examples_2020.xlsx?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "not",
+      "exam_term": "Genel",
+      "academic_year": "",
+      "title": "Veri İletişimi · Dijital kodlama örnekleri 2021 (Excel)",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/ANOKJ3p9w4PY3cpJtSuD8BU/Examples/Digital%20Encoding%20Examples_2021.xlsx?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "not",
+      "exam_term": "Genel",
+      "academic_year": "",
+      "title": "Veri İletişimi · Dijital kodlama teknikleri 2018 (Excel)",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/ANo6wUhwowHRgXM2TeWRIiI/Examples/Dijital%20Kodlama%20Teknikleri_2018.xlsx?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "not",
+      "exam_term": "Genel",
+      "academic_year": "",
+      "title": "Veri İletişimi · Dijital kodlama teknikleri 2019 (Excel)",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AKWsFyUZmFbd_LVGoCAtwWw/Examples/Dijital%20Kodlama%20Teknikleri_2019.xlsx?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "not",
+      "exam_term": "Genel",
+      "academic_year": "",
+      "title": "Veri İletişimi · Kanal kapasitesi örneği (Word)",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AO2T5aOSas5WNhZWi4XdOv0/Examples/Example_Channel%20Capacity.docx?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "not",
+      "exam_term": "Genel",
+      "academic_year": "",
+      "title": "Veri İletişimi · Hamming kodlama 2022 (Word)",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AIjSeliFswXoXl1wprc3DYg/Examples/Hamming%20Kodlama_2022.docx?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "not",
+      "exam_term": "Genel",
+      "academic_year": "",
+      "title": "Veri İletişimi · Hamming kodlama 2022 (PDF)",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/ALM7sYne0ER33qX44pwmuvM/Examples/Hamming%20Kodlama_2022.pdf?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "not",
+      "exam_term": "Genel",
+      "academic_year": "",
+      "title": "Veri İletişimi · Hata algılama (Excel)",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AMKMGhX6B9pLffcdyCjjblQ/Examples/Hata%20Alg%C4%B1lama.xlsx?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "not",
+      "exam_term": "Genel",
+      "academic_year": "",
+      "title": "Veri İletişimi · Örnek kapasite hesabı (Word)",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AFlzycKUR8C07jhCUrYLtbg/Examples/%C3%96rnek_Kapasite%20Hesab%C4%B1.docx?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "not",
+      "exam_term": "Genel",
+      "academic_year": "",
+      "title": "Veri İletişimi · Parity check algoritmaları (Word)",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AD_eN3_Ar--_zhhaNG16RrQ/Examples/Parity%20Check%20ALgorithms.docx?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "slayt",
+      "exam_term": "Genel",
+      "academic_year": "",
+      "title": "Veri İletişimi · Ders Bilgisi (PDF)",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AAo2p0eMSQhp7c_mmJ8OwKA/Slides/DC_01_Information%20about%20Course.pdf?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "slayt",
+      "exam_term": "Genel",
+      "academic_year": "",
+      "title": "Veri İletişimi · Ders Bilgisi (PPTX)",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AEJM7pTlvcrjqcEyALxoKLc/Slides/DC_01_Information%20about%20Course.pptx?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "slayt",
+      "exam_term": "Genel",
+      "academic_year": "",
+      "title": "Veri İletişimi · Kaynaklar (PPTX)",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AAhwVb5gufoT8NYGakFl67Y/Slides/DCS_Resources.pptx?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "slayt",
+      "exam_term": "Genel",
+      "academic_year": "",
+      "title": "Veri İletişimi · Genel Bakış (Overview) (siyah-beyaz, PDF)",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AMFO12Yo_GZelG0hI305okQ/Slides/DCS-02-Overview_BW.pdf?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "slayt",
+      "exam_term": "Genel",
+      "academic_year": "",
+      "title": "Veri İletişimi · Genel Bakış (Overview) (siyah-beyaz, PPTX)",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AMSnfv4_AxlnkTbYY5IXIiU/Slides/DCS-02-Overview_BW.pptx?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "slayt",
+      "exam_term": "Genel",
+      "academic_year": "",
+      "title": "Veri İletişimi · Genel Bakış (Overview) (detay notu, DOCX)",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AGsd9ZpNGLGyrGl6PBw6th8/Slides/DCS-02-Overview_Detail.docx?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "slayt",
+      "exam_term": "Genel",
+      "academic_year": "",
+      "title": "Veri İletişimi · Genel Bakış (Overview) (PPTX)",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AP0TQ_GBPbgYEUSI0-06dQc/Slides/DCS-02-Overview.pptx?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "slayt",
+      "exam_term": "Genel",
+      "academic_year": "",
+      "title": "Veri İletişimi · Protokol Mimarisi (düzenlenmiş, detay notu, PDF)",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/APx7Vibr8csG9Q8bNuV9gm0/Slides/DCS-03-Protocol%20Architecture_Detail%20%28edited%29.pdf?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "slayt",
+      "exam_term": "Genel",
+      "academic_year": "",
+      "title": "Veri İletişimi · Protokol Mimarisi (detay notu, DOCX)",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AGSGm5xswym87ijr39fKB2I/Slides/DCS-03-Protocol%20Architecture_Detail.docx?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "slayt",
+      "exam_term": "Genel",
+      "academic_year": "",
+      "title": "Veri İletişimi · Protokol Mimarisi (detay notu, PDF)",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AHqvS9VcrpZe4asWiof2SAg/Slides/DCS-03-Protocol%20Architecture_Detail.pdf?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "slayt",
+      "exam_term": "Genel",
+      "academic_year": "",
+      "title": "Veri İletişimi · Veri İletimi (detay notu, DOCX)",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AJptSO3JdkliOoPykayKHYs/Slides/DCS-04-Data%20Transmision_Detail.docx?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "slayt",
+      "exam_term": "Genel",
+      "academic_year": "",
+      "title": "Veri İletişimi · Veri İletimi (detay notu, PDF)",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/ALdFP9Kc4DIv05lqC9yscmQ/Slides/DCS-04-Data%20Transmision_Detail.pdf?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "slayt",
+      "exam_term": "Genel",
+      "academic_year": "",
+      "title": "Veri İletişimi · Veri İletimi (PDF)",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AJWd8R9NwnzRdmidcxnFwDo/Slides/DCS-04-DataTransmission.pdf?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "slayt",
+      "exam_term": "Genel",
+      "academic_year": "",
+      "title": "Veri İletişimi · Veri İletimi (PPTX)",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AGpZeYkGDYxSdenmSehFQvI/Slides/DCS-04-DataTransmission.pptx?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "slayt",
+      "exam_term": "Genel",
+      "academic_year": "",
+      "title": "Veri İletişimi · İletim Ortamı (detay notu, DOCX)",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AAf_4EtP_11a-2t3QQv2_cQ/Slides/DCS-05-Transmision%20Medium_Detail.docx?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "slayt",
+      "exam_term": "Genel",
+      "academic_year": "",
+      "title": "Veri İletişimi · İletim Ortamı (PDF)",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AMrzf9M2q7QIin_vltA5O-c/Slides/DCS-05-TransmissionMedia.pdf?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "slayt",
+      "exam_term": "Genel",
+      "academic_year": "",
+      "title": "Veri İletişimi · İletim Ortamı (PPTX)",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AEqmKP7P8LmHtBp9coKMp0g/Slides/DCS-05-TransmissionMedia.pptx?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "slayt",
+      "exam_term": "Genel",
+      "academic_year": "",
+      "title": "Veri İletişimi · Sinyal Kodlama Teknikleri (detay notu, DOCX)",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AHZO_h0CdSOjR3vFnm64eUg/Slides/DCS-06-Signal%20Encoding%20Techniques_Detail.docx?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "slayt",
+      "exam_term": "Genel",
+      "academic_year": "",
+      "title": "Veri İletişimi · Sinyal Kodlama Teknikleri (PPTX)",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AM_yb3odb_4Pg2Gilu4O7wo/Slides/DCS-06-SignalEncodingTechniques.pptx?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "slayt",
+      "exam_term": "Genel",
+      "academic_year": "",
+      "title": "Veri İletişimi · Dijital Veri İletişim Teknikleri (detay notu, DOCX)",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AKEWIl1vSwAw2M5IFFPSMO0/Slides/DCS-07-Digital%20Data%20Communications%20Techniques_Detail.docx?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "slayt",
+      "exam_term": "Genel",
+      "academic_year": "",
+      "title": "Veri İletişimi · Dijital Veri İletişim Teknikleri (PPTX)",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/APMEdWQlnKF-ofc9bUNZtt8/Slides/DCS-07-DigitalDataComm.pptx?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "slayt",
+      "exam_term": "Genel",
+      "academic_year": "",
+      "title": "Veri İletişimi · Veri Bağlantı Kontrolü (detay notu, DOCX)",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/ADC0zTXRTRqlWJOIXev-174/Slides/DCS-08-Data%20Link%20Control%20Protocols_Detail.docx?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "slayt",
+      "exam_term": "Genel",
+      "academic_year": "",
+      "title": "Veri İletişimi · Veri Bağlantı Kontrolü (PPTX)",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AJ_4FODQ72B49oEWCHgpDrY/Slides/DCS-08-DataLinkControl.pptx?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "slayt",
+      "exam_term": "Genel",
+      "academic_year": "",
+      "title": "Veri İletişimi · Çoklama (Multiplexing) (detay notu, DOCX)",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/ACpp-3jxjAuOQTVbQ5rnWqw/Slides/DCS-09-Multiplexing_Detail.docx?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "slayt",
+      "exam_term": "Genel",
+      "academic_year": "",
+      "title": "Veri İletişimi · Çoklama (Multiplexing) (PPTX)",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/APshk50XJZh2DWUTX-e9TTI/Slides/DCS-09-Multiplexing.pptx?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "slayt",
+      "exam_term": "Genel",
+      "academic_year": "",
+      "title": "Veri İletişimi · Spektrum Yayma (Spread Spectrum) (PPTX)",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AOjDPFSpciMow4UiNEiTvpw/Slides/DCS-10-SpreadSpectrum.pptx?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "slayt",
+      "exam_term": "Genel",
+      "academic_year": "",
+      "title": "Veri İletişimi · Kaynaklar (Türkçe) (PPTX)",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/ACHDUQgohKzERaxDYQK-C_c/Slides/VIS-0-Kaynaklar.pptx?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "slayt",
+      "exam_term": "Genel",
+      "academic_year": "",
+      "title": "Veri İletişimi · Ders Bilgisi — Türkçe slayt (PDF)",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AGIhCkEXiOMPZtAQELxdjOU/Slides/VIS-01-Veri-Iletisim.pdf?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "slayt",
+      "exam_term": "Genel",
+      "academic_year": "",
+      "title": "Veri İletişimi · Ders Bilgisi — Türkçe slayt (PPTX)",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/ADdHOwSQL21ljVENTqX3DQ8/Slides/VIS-01-Veri-Iletisim.pptx?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "slayt",
+      "exam_term": "Genel",
+      "academic_year": "",
+      "title": "Veri İletişimi · Genel Bakış (Overview) — Türkçe slayt (PPTX)",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/APdq9X02jQGde3WwEfYY9SI/Slides/VIS-02-Giris.pptx?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "slayt",
+      "exam_term": "Genel",
+      "academic_year": "",
+      "title": "Veri İletişimi · Protokol Mimarisi — Türkçe slayt (PPTX)",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AAQKl9TKUySaMi4x89AT4LE/Slides/VIS-03-ProtokolMimarisi.pptx?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "slayt",
+      "exam_term": "Genel",
+      "academic_year": "",
+      "title": "Veri İletişimi · Veri İletimi — Türkçe slayt (PPTX)",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AAquP8yGelCxrlPTjxnjEbI/Slides/VIS-04-Veri%20iletimi.pptx?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "slayt",
+      "exam_term": "Genel",
+      "academic_year": "",
+      "title": "Veri İletişimi · İletim Ortamı — Türkçe slayt (PPTX)",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AJpUIcHgPs3YoplRR3ln3fI/Slides/VIS-05-Iletim%20Ortami.pptx?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "slayt",
+      "exam_term": "Genel",
+      "academic_year": "",
+      "title": "Veri İletişimi · Sinyal Kodlama Teknikleri — Türkçe slayt (PPTX)",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AGEF7R4_Q7tCrZQXhWWeg4k/Slides/VIS-06-Sinyal%20Kodlama%20Teknikleri.pptx?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "slayt",
+      "exam_term": "Genel",
+      "academic_year": "",
+      "title": "Veri İletişimi · Dijital Veri İletişim Teknikleri — Türkçe slayt (PPTX)",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AJpLfiKEacFruNdd3Z72w4k/Slides/VIS-07-Dijital%20Veri%20ileti%C5%9Fim%20Teknikleri.pptx?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "slayt",
+      "exam_term": "Genel",
+      "academic_year": "",
+      "title": "Veri İletişimi · Dijital Veri İletişim Teknikleri — Türkçe slayt (PPTX)",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AIPiGEVL1jWJVzvTZNU5tzk/Slides/VIS-07-Dijital%20Veri%20Iletisimi.pptx?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "slayt",
+      "exam_term": "Genel",
+      "academic_year": "",
+      "title": "Veri İletişimi · Dijital Veri İletişim Teknikleri — Türkçe slayt (PPTX)",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AEws9KPcIRF71oa66wJauE8/Slides/VIS-07.pptx?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "slayt",
+      "exam_term": "Genel",
+      "academic_year": "",
+      "title": "Veri İletişimi · Veri Bağlantı Kontrolü — Türkçe slayt (PPTX)",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AEUmdNqXf9r9DMpRbwjids8/Slides/VIS-08-VeriBaglantiKontrolu.pptx?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "slayt",
+      "exam_term": "Genel",
+      "academic_year": "",
+      "title": "Veri İletişimi · Veri Bağlantı Kontrolü — Türkçe slayt (PPTX)",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AOAZWXQsfCV56DElruliS5U/Slides/VIS-08.pptx?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "slayt",
+      "exam_term": "Genel",
+      "academic_year": "",
+      "title": "Veri İletişimi · Çoklama (Multiplexing) — Türkçe slayt (PPTX)",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AA2Cmb85bmRDlmeQlHpSCgw/Slides/VIS-09-%C3%87oklama.pptx?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATA COMMUNİCATİONS",
+      "material_type": "slayt",
+      "exam_term": "Genel",
+      "academic_year": "",
+      "title": "Veri İletişimi · Spektrum Yayma (Spread Spectrum) — Türkçe slayt (PPTX)",
+      "file_url": "https://www.dropbox.com/scl/fo/r4c53u4ci9htsvhz616zp/AF183v09iwbwy-Xh8s4u3OA/Slides/VIS-10-Spektrum%20Yayma.pptx?rlkey=6mt221chgdohgbto7zv0ewnbg&dl=0",
+      "course_years": "2020 - 2026"
     }
   ]
 }
