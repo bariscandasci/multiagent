@@ -456,6 +456,8 @@ def apply_materials_seed() -> dict:
         url = str(row.get("file_url") or "").strip()
         if not url or _material_exists(pid, url):
             continue
+        if row.get("course_years") and row.get("course_name"):
+            upsert_course(pid, str(row["course_name"]), years=str(row["course_years"]))
         create_material(
             pid,
             uploader_id=ARCHIVE_UPLOADER,
