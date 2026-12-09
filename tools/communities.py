@@ -368,6 +368,11 @@ def load(community_id: str, fresh: bool = False) -> dict | None:
         return doc
 
 
+def _fresh(doc: dict) -> dict:
+    """Kilit altında diskten taze kopya: önbellekteki ortak belge doğrulama hatasında bozulmasın."""
+    return copy.deepcopy(load(doc["id"], fresh=True) or doc)
+
+
 def _save(doc: dict) -> None:
     with _guard:
         stored = dict(doc)
@@ -670,7 +675,7 @@ def add_bot(account: dict | None, community_id: str, name: str, role: str = "", 
     job = str(role or "").strip()[:48]
     directive = str(prompt or "").strip()[:2000]
     with json_lock(_path(doc["id"])):
-        doc = load(doc["id"]) or doc
+        doc = _fresh(doc)
         if len(doc["bots"]) >= MAX_BOTS:
             raise CommunityError(422, f"Bir toplulukta en fazla {MAX_BOTS} bot olabilir.")
         if any(_fold(bot.get("name")) == _fold(label) for bot in doc["bots"]):
@@ -686,7 +691,7 @@ def add_bot(account: dict | None, community_id: str, name: str, role: str = "", 
 def remove_bot(account: dict | None, community_id: str, bot_id: str) -> None:
     doc, _ = _require(load(community_id), _require_account(account), "manage_server")
     with json_lock(_path(doc["id"])):
-        doc = load(doc["id"]) or doc
+        doc = _fresh(doc)
         remaining = [bot for bot in doc["bots"] if bot.get("id") != bot_id]
         if len(remaining) == len(doc["bots"]):
             raise CommunityError(404, "Bot bulunamadı.")
@@ -748,6 +753,7 @@ def join(account: dict | None, code: str) -> dict:
             continue
         if secrets.compare_digest(doc["invite_code"].upper(), wanted):
             with json_lock(_path(doc["id"])):
+                doc = _fresh(doc)
                 if member_role(doc, account) is None:
                     doc["members"].append({"username": account["username"], "role": "member", "joined_at": _now()})
                     apply_join_role(doc, account["username"])
@@ -762,7 +768,7 @@ def apply_boost(account: dict | None, community_id: str, amount: int = 1) -> dic
     doc, _ = _require(load(community_id), user)
     add = max(1, min(14, int(amount or 1)))
     with json_lock(_path(doc["id"])):
-        doc = _normalize(load(community_id) or doc)
+        doc = _normalize(_fresh(doc))
         before = int(doc.get("boost_level") or 0)
         doc["boost_count"] = max(0, int(doc.get("boost_count") or 0)) + add
         doc["boost_level"] = boost_level_for(doc["boost_count"])
@@ -794,7 +800,7 @@ def update(
     doc, _ = _require(load(community_id), account, "manage_server")
     with json_lock(_path(doc["id"])):
         # Önbellekteki belge paylaşılır: kopya üzerinde çalış, hata olursa bellek bozulmasın.
-        doc = copy.deepcopy(load(doc["id"], fresh=True) or doc)
+        doc = _fresh(doc)
         if name is not None:
             if doc["id"] == DEFAULT_ID:
                 raise CommunityError(403, "Ana topluluğun adı değiştirilemez.")
@@ -908,6 +914,7 @@ def join_public(account: dict | None, community_id: str) -> dict:
     elif doc["id"] != DEFAULT_ID and not doc.get("is_public") and member_role(doc, account) is None:
         raise CommunityError(403, "Bu topluluk Keşfet'te yayınlanmıyor; davet koduyla katılın.")
     with json_lock(_path(doc["id"])):
+        doc = _fresh(doc)
         joining = doc["id"] != DEFAULT_ID and member_role(doc, account) is None
         if joining:
             doc["members"].append({"username": account["username"], "role": "member", "joined_at": _now()})
@@ -922,6 +929,7 @@ def regenerate_invite(account: dict | None, community_id: str) -> str:
     if doc["id"] == DEFAULT_ID:
         raise CommunityError(422, "Ana topluluğa katılım ekip davet koduyla yapılır.")
     with json_lock(_path(doc["id"])):
+        doc = _fresh(doc)
         doc["invite_code"] = _invite()
         _save(doc)
     return doc["invite_code"]
@@ -934,6 +942,7 @@ def set_agents(account: dict | None, community_id: str, enabled: bool) -> dict:
     if doc is None:
         raise CommunityError(404, "Topluluk bulunamadı.")
     with json_lock(_path(doc["id"])):
+        doc = _fresh(doc)
         doc["agents_enabled"] = bool(enabled) or doc["id"] == DEFAULT_ID
         _save(doc)
     return summary(doc, account)
@@ -955,7 +964,7 @@ def add_category(account: dict | None, community_id: str, name: str) -> dict:
         raise CommunityError(403, "Ana toplulukta kategori yönetilmez.")
     label = _label(name, "Kategori adı", 2, 40)
     with json_lock(_path(doc["id"])):
-        doc = load(doc["id"]) or doc
+        doc = _fresh(doc)
         if len(doc.get("categories") or []) >= 20:
             raise CommunityError(403, "Kategori sınırına ulaşıldı.")
         row = {"id": "cat-" + secrets.token_hex(4), "name": label, "collapsed": False}
@@ -967,7 +976,7 @@ def add_category(account: dict | None, community_id: str, name: str) -> dict:
 def patch_category(account: dict | None, community_id: str, category_id: str, name: str | None = None, collapsed: bool | None = None) -> dict:
     doc, _ = _require(load(community_id), account, "manage_channels")
     with json_lock(_path(doc["id"])):
-        doc = load(doc["id"]) or doc
+        doc = _fresh(doc)
         row = next((item for item in doc.get("categories") or [] if item["id"] == category_id), None)
         if row is None:
             raise CommunityError(404, "Kategori bulunamadı.")
@@ -982,7 +991,7 @@ def patch_category(account: dict | None, community_id: str, category_id: str, na
 def remove_category(account: dict | None, community_id: str, category_id: str) -> None:
     doc, _ = _require(load(community_id), account, "manage_channels")
     with json_lock(_path(doc["id"])):
-        doc = load(doc["id"]) or doc
+        doc = _fresh(doc)
         before = len(doc.get("categories") or [])
         doc["categories"] = [item for item in doc.get("categories") or [] if item["id"] != category_id]
         if len(doc["categories"]) == before:
@@ -1004,7 +1013,7 @@ def update_my_settings(
     doc, _ = _require(load(community_id), user)
     key = _fold(user["username"])
     with json_lock(_path(doc["id"])):
-        doc = load(doc["id"]) or doc
+        doc = _fresh(doc)
         current = dict((doc.get("member_settings") or {}).get(key) or {
             "notify": "all", "allow_dm": True, "show_activity": True,
         })
@@ -1080,7 +1089,7 @@ def set_role_rules(
 ) -> dict:
     doc, _ = _require(load(community_id), account, "manage_roles")
     with json_lock(_path(doc["id"])):
-        doc = load(doc["id"]) or doc
+        doc = _fresh(doc)
         rules = dict(doc.get("role_rules") or {"join_role": "", "reactions": []})
         if join_role is not None:
             value = str(join_role or "").strip()
@@ -1172,6 +1181,7 @@ def add_channel(
     locked = bool(flags.get("is_locked") or flags.get("is_private"))
     roles = flags.get("allowed_roles") if isinstance(flags.get("allowed_roles"), list) else []
     with json_lock(_path(doc["id"])):
+        doc = _fresh(doc)
         if any(item["name"] == slug for item in doc["channels"]):
             raise CommunityError(409, "Bu kanal zaten var.")
         if len(doc["channels"]) >= MAX_CHANNELS:
@@ -1312,6 +1322,7 @@ def patch_channel(
             raise CommunityError(404, "Kanal bulunamadı.") from exc
         return {**channel_public({**row, "key": row["name"]}), "key": row["name"]}
     with json_lock(_path(doc["id"])):
+        doc = _fresh(doc)
         row = next((item for item in doc["channels"] if item["name"] == name), None)
         if row is None:
             raise CommunityError(404, "Kanal bulunamadı.")
@@ -1435,6 +1446,7 @@ def remove_channel(account: dict | None, community_id: str, name: str) -> dict:
         delete_channel(name)
         return {**row, "key": name}
     with json_lock(_path(doc["id"])):
+        doc = _fresh(doc)
         row = next((item for item in doc["channels"] if item["name"] == name), None)
         kept = [item for item in doc["channels"] if item["name"] != name]
         if row is None:
@@ -1470,6 +1482,7 @@ def add_role(account: dict | None, community_id: str, name: str, color: str = ""
     if not re.fullmatch(r"#[0-9a-fA-F]{6}", color_value):
         color_value = "#9b84ee"
     with json_lock(_path(doc["id"])):
+        doc = _fresh(doc)
         if len([role for role in doc["roles"] if not role.get("builtin")]) >= MAX_ROLES:
             raise CommunityError(403, "Rol sınırına ulaşıldı.")
         role = {"id": "r-" + secrets.token_hex(4), "name": label, "color": color_value, "rank": wanted_rank, "permissions": perms, "builtin": False}
@@ -1481,6 +1494,7 @@ def add_role(account: dict | None, community_id: str, name: str, color: str = ""
 def remove_role(account: dict | None, community_id: str, role_id: str) -> None:
     doc, actor = _require(load(community_id), account, "manage_roles")
     with json_lock(_path(doc["id"])):
+        doc = _fresh(doc)
         role = next((item for item in doc["roles"] if item["id"] == role_id), None)
         if role is None:
             raise CommunityError(404, "Rol bulunamadı.")
@@ -1506,6 +1520,7 @@ def _target(doc: dict, username: str) -> tuple[dict, dict | None]:
 def set_member_role(account: dict | None, community_id: str, username: str, role_id: str) -> dict:
     doc, actor = _require(load(community_id), account, "manage_roles")
     with json_lock(_path(doc["id"])):
+        doc = _fresh(doc)
         current, entry = _target(doc, username)
         wanted = next((item for item in doc["roles"] if item["id"] == role_id), None)
         if wanted is None or wanted["id"] == "owner":
@@ -1527,6 +1542,7 @@ def kick(account: dict | None, community_id: str, username: str) -> None:
     if doc["id"] == DEFAULT_ID:
         raise CommunityError(422, "Ana topluluktan çıkarma Ekip ayarlarından hesabı kapatarak yapılır.")
     with json_lock(_path(doc["id"])):
+        doc = _fresh(doc)
         current, _ = _target(doc, username)
         if current["rank"] >= actor["rank"]:
             raise CommunityError(403, "Kendi rolünüze eşit ya da üstündeki birini atamazsınız.")
@@ -1559,6 +1575,7 @@ def leave(account: dict | None, community_id: str) -> None:
     if role["id"] == "owner":
         raise CommunityError(422, "Kurucu topluluktan ayrılamaz.")
     with json_lock(_path(doc["id"])):
+        doc = _fresh(doc)
         doc["members"] = [item for item in doc["members"] if _fold(item["username"]) != _fold(account["username"])]
         _save(doc)
 
@@ -1608,7 +1625,7 @@ def update_role(
 ) -> dict:
     doc, actor = _require(load(community_id), _require_account(account), "manage_roles")
     with json_lock(_path(doc["id"])):
-        doc = load(doc["id"]) or doc
+        doc = _fresh(doc)
         role = next((item for item in doc["roles"] if item.get("id") == role_id), None)
         if role is None:
             raise CommunityError(404, "Rol bulunamadı.")

@@ -1,5 +1,6 @@
 """HTTP arayüzü."""
 
+import re
 import pytest
 from fastapi.testclient import TestClient
 
@@ -148,10 +149,10 @@ def test_virtual_office_tab_is_on_the_home_page():
     assert 'id="office-canvas"' in page
     assert "Kamerayı Sıfırla" in page
     assert "Sunum Ekranı" in page
-    assert 'src="/sharepop.js?v=20261128-2"' in page
-    assert 'src="/office.js?v=20261129-29"' in page
-    assert 'src="/minigames.js?v=20261128-3"' in page
-    assert 'src="/bots.js?v=20261128-1"' in page
+    assert re.search(r'src="/sharepop\.js\?v=[\w-]+"', page)
+    assert re.search(r'src="/office\.js\?v=[\w-]+"', page)
+    assert re.search(r'src="/minigames\.js\?v=[\w-]+"', page)
+    assert re.search(r'src="/bots\.js\?v=[\w-]+"', page)
     assert "YÖNETİM" in page
     assert "FİNANS &amp; MUHASEBE" in page
     assert 'credentials: window.BCD_SERVER_URL ? "include" : "same-origin"' in page

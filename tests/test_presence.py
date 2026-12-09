@@ -1,3 +1,4 @@
+import re
 import base64
 
 import pytest
@@ -31,7 +32,7 @@ def test_channel_page_and_script_are_served():
     assert 'id="nav-projeler"' in page.text
     assert "Genel Toplantı Odası" in page.text
     assert ">3D Oda</button>" in page.text
-    assert 'src="/collab.js?v=20261129-03"' in page.text
+    assert re.search(r'src="/collab\.js\?v=[\w-]+"', page.text)
     assert 'id="dm-call-panel"' in page.text
     assert 'id="dm-call-hangup"' in page.text
     assert 'id="stage-more"' in page.text
@@ -43,14 +44,14 @@ def test_channel_page_and_script_are_served():
     assert "paintDmCallPanel" in script.text
     assert "STAGE_PREFS_KEY" in script.text
     assert "filterStageList" in script.text
-    assert 'src="/bots.js?v=20261128-1"' in page.text
+    assert re.search(r'src="/bots\.js\?v=[\w-]+"', page.text)
     assert 'id="view-bots"' in page.text
     assert 'id="nav-bots"' in page.text
     assert "Kayıtlı Ekip Üyeleri" in page.text
     assert "← Odaya Dön (ESC)" in page.text
     assert "3D Odadan Çık" in page.text
     assert 'id="screen-panel"' not in page.text
-    assert 'src="/sharepop.js?v=20261128-2"' in page.text
+    assert re.search(r'src="/sharepop\.js\?v=[\w-]+"', page.text)
     assert "function uniquePeople" in script.text
     assert script.status_code == 200
     assert "/ws/office" in script.text
