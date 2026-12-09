@@ -1929,14 +1929,19 @@ function buildGameRoom() {
 
   [[-0.9, 3.15], [1.5, 3.05], [3.7, 3.25]].forEach(([px, py], index) => {
     const artMap = abstractArtTexture(index);
-    const frameMesh = addMesh(gameRoomGroup, new THREE.BoxGeometry(1.25, 1.55, 0.08), standard(0x5a3a22, { roughness: 0.55 }), px, py, -8.9);
+    // Duvar düzlemi z=-8.84: çerçeve duvarın önüne (z=-8.78) alınır, tuval çerçevenin de önünde durur.
+    // Önceden tuval duvarla aynı düzlemdeydi ve z-fighting ile "piksel piksel" yanıp sönüyordu.
+    const frameMesh = addMesh(gameRoomGroup, new THREE.BoxGeometry(1.25, 1.55, 0.08), standard(0x5a3a22, { roughness: 0.55 }), px, py, -8.78);
+    artMap.minFilter = THREE.LinearMipmapLinearFilter;
+    artMap.generateMipmaps = true;
+    artMap.anisotropy = 8;
     const canvas = addMesh(
       gameRoomGroup,
       new THREE.PlaneGeometry(1.05, 1.35),
-      new THREE.MeshStandardMaterial({ map: artMap, roughness: 0.7 }),
+      new THREE.MeshStandardMaterial({ map: artMap, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
       px,
       py,
-      -8.84,
+      -8.735,
       false,
     );
     canvas.castShadow = false;
@@ -2162,6 +2167,7 @@ function applySceneTheme(name) {
   roomThemeName = next;
   window.officeCurrentRoom = next;
   const game = next === "game";
+  setWallScreenVisible(!game);
   if (game) {
     setMeetingCornerVisible(false);
     buildGameRoom();
@@ -3472,20 +3478,10 @@ function buildShell() {
     addMesh(scene, new THREE.BoxGeometry(1.35, 3.15, 0.07), curtain, x, 2.55, -8.85, false).castShadow = false;
   });
 
-  const signMap = signTexture();
-  const sign = addMesh(
-    scene,
-    new THREE.PlaneGeometry(3.8, 0.58),
-    new THREE.MeshStandardMaterial({ map: signMap, emissive: 0xe8c99a, emissiveMap: signMap, emissiveIntensity: 0.85, roughness: 0.35 }),
-    0.2,
-    4.45,
-    -8.86,
-    false,
-  );
-  sign.castShadow = false;
+  // Arka duvar: yeni BCD TECHNOLOGIES logosu, koyu çerçeveli pano (eski tabela + yuvarlak logo kalktı).
   addWallLogo(scene, 0.2);
   const signLight = new THREE.PointLight(0xe8c99a, 2.2, 8, 1.4);
-  signLight.position.set(0.2, 4.1, -7.2);
+  signLight.position.set(0.2, 3.6, -7.2);
   scene.add(signLight);
 
 }
@@ -3521,56 +3517,40 @@ function makeBigPlant(parent, x, z) {
   }
 }
 
-// Şirket logosu: tabelanın altında, doğrudan krem duvarın üstünde.
-// PNG'nin siyah arka planı alfa kanalında saydamdır; yalnız altın çizgiler, bronz yazı ve hafif gölge kalır.
-// Arka duvarın yüzü z=-8.95; logo 0.02 önde durur, duvarla titreşmez.
-const WALL_LOGO_URL = "/images/bcd-logo.png";
-const WALL_LOGO_HEIGHT = 2.7;
-const WALL_LOGO_TOP = 4.06;
+// Şirket logosu: arka duvarda tek parça, koyu çerçeveli pano. Görselin siyah zemini panonun rengiyle aynıdır
+// (koyu ceviz çerçeve + ince altın şerit), altın çizgiler hafif parlar; duvar yüzü z=-8.95'ten öne taşar, titremez.
+const WALL_LOGO_URL = "/images/bcd-logo-hex.jpg";
+const WALL_LOGO_SIZE = 2.9;
+const WALL_LOGO_CENTER_Y = 3.05;
 const WALL_FACE_Z = -8.95;
 
 function addWallLogo(parent, x) {
-  const material = new THREE.MeshStandardMaterial({
-    transparent: true,
-    alphaTest: 0.02,
-    depthWrite: false,
-    roughness: 0.45,
-    metalness: 0.25,
-    emissive: 0xffffff,
-    emissiveIntensity: 0.18,
-    opacity: 0,
-  });
-  const logo = addMesh(
-    parent,
-    new THREE.PlaneGeometry(1, 1),
-    material,
-    x,
-    WALL_LOGO_TOP - WALL_LOGO_HEIGHT / 2,
-    WALL_FACE_Z + 0.02,
-    false,
-  );
-  logo.castShadow = false;
-  logo.receiveShadow = false;
-  logo.renderOrder = 1;
-  logo.scale.set(WALL_LOGO_HEIGHT, WALL_LOGO_HEIGHT, 1);
+  const group = new THREE.Group();
+  group.position.set(x, WALL_LOGO_CENTER_Y, WALL_FACE_Z + 0.03);
+  const s = WALL_LOGO_SIZE;
+  // Dış çerçeve (koyu ahşap) + ince altın şerit + pano
+  addMesh(group, new THREE.BoxGeometry(s + 0.34, s + 0.34, 0.06), standard(0x2a1a10, { roughness: 0.45, metalness: 0.2 }), 0, 0, 0, false);
+  addMesh(group, new THREE.BoxGeometry(s + 0.12, s + 0.12, 0.07), standard(0xc9a227, { roughness: 0.3, metalness: 0.75, emissive: 0xc9a227, emissiveIntensity: 0.25 }), 0, 0, 0.004, false);
+  const material = new THREE.MeshStandardMaterial({ color: 0x0a0807, roughness: 0.55, metalness: 0.1, emissive: 0xffffff, emissiveIntensity: 0.0 });
+  const panel = addMesh(group, new THREE.PlaneGeometry(s, s), material, 0, 0, 0.042, false);
+  panel.castShadow = false;
+  panel.receiveShadow = false;
   new THREE.TextureLoader().load(
     WALL_LOGO_URL,
     (texture) => {
       texture.colorSpace = THREE.SRGBColorSpace;
       texture.anisotropy = 8;
-      const image = texture.image;
-      const ratio = image && image.width && image.height ? image.width / image.height : 1;
-      // Oran korunur: yükseklik sabit, genişlik görselin oranından gelir.
-      logo.scale.set(WALL_LOGO_HEIGHT * ratio, WALL_LOGO_HEIGHT, 1);
+      material.color.set(0xffffff);
       material.map = texture;
       material.emissiveMap = texture;
-      material.opacity = 1;
+      material.emissiveIntensity = 0.55;
       material.needsUpdate = true;
     },
     undefined,
-    () => { logo.visible = false; },
+    () => { group.visible = false; },
   );
-  return logo;
+  parent.add(group);
+  return group;
 }
 
 function makeRug(parent, radius, color) {
@@ -3799,6 +3779,28 @@ function makeBookshelf(parent, x, z, yaw) {
   });
   parent.add(group);
   blockFrom(group, { meeting: true });
+  // Tıklanınca / [E] ile kütüphane (dünya klasikleri) açılır.
+  group.userData.kind = "bookshelf";
+  group.userData.libraryAt = { x, z };
+  libraryShelf = { x, z };
+  const tag = document.createElement("div");
+  tag.className = "game-table-label";
+  tag.textContent = "📚 Kütüphane";
+  const label = new HudLabel(tag);
+  label.position.set(0, 2.55, 0);
+  group.add(label);
+}
+
+let libraryShelf = null;
+let libraryModule = null;
+function openLibraryReader(bookId) {
+  if (pointerLocked()) releaseLook();
+  const load = libraryModule || (libraryModule = import("/static/modules/library.js?v=20261209-1"));
+  load.then((mod) => mod.openLibrary(bookId)).catch(() => { libraryModule = null; });
+}
+function nearLibrary() {
+  if (!libraryShelf || !founder || !meetingGroup || !meetingGroup.parent) return false;
+  return Math.hypot(founder.position.x - libraryShelf.x, founder.position.z - libraryShelf.z) < 2.3;
 }
 
 function makePainting(parent, x, y, z, yaw, seed, w = 1.2, h = 0.9) {
@@ -3884,10 +3886,6 @@ function buildMeetingCorner() {
   const skyline = citySkylineTexture();
   makeNightWindow(meetingGroup, -7.0, -8.88, skyline);
   makeNightWindow(meetingGroup, 7.4, -8.88, skyline);
-  // BCD TECHNOLOGIES tabelasının etrafında yumuşak altın neon çerçeve
-  const neon = standard(LOUNGE_GOLD, { emissive: 0xffd27a, emissiveIntensity: 2.2, roughness: 0.3 });
-  [[0.2, 4.79, 4.0, 0.03], [0.2, 4.11, 4.0, 0.03]].forEach(([nx, ny, w, h]) => addMesh(meetingGroup, new THREE.BoxGeometry(w, h, 0.03), neon, nx, ny, -8.85, false));
-  [-1.8, 2.2].forEach((nx) => addMesh(meetingGroup, new THREE.BoxGeometry(0.03, 0.71, 0.03), neon, nx, 4.45, -8.85, false));
   addCoveLights(meetingGroup);
   buildCornerDecor(meetingGroup);
   scene.add(meetingGroup);
@@ -4029,10 +4027,19 @@ function buildWallScreen() {
   screenMesh = panel;
   scene.add(panel);
   const bezel = standard(0xe8c99a, { emissive: 0xe8c99a, emissiveIntensity: 0.35, metalness: 0.4, roughness: 0.35 });
-  addMesh(scene, new THREE.BoxGeometry(0.1, SCREEN_FRAME_H, SCREEN_FRAME_W), bezel, SCREEN_X - 0.08, SCREEN_Y, SCREEN_Z, false);
+  const frame = addMesh(scene, new THREE.BoxGeometry(0.1, SCREEN_FRAME_H, SCREEN_FRAME_W), bezel, SCREEN_X - 0.08, SCREEN_Y, SCREEN_Z, false);
   const glow = new THREE.PointLight(0x9eb0ff, 2.2, 14, 1.4);
   glow.position.set(SCREEN_X + 1.1, SCREEN_Y, SCREEN_Z);
   scene.add(glow);
+  wallScreenParts = [panel, frame, glow];
+  setWallScreenVisible(roomThemeName !== "game");
+}
+
+// Oyun Salonu'nda büyük duvar ekranı kullanılmaz (siyah, boş kalıyordu): ekran, çerçeve ve ışığı gizlenir.
+let wallScreenParts = [];
+function setWallScreenVisible(on) {
+  wallScreenParts.forEach((part) => { part.visible = on; });
+  if (screenMesh) screenMesh.userData.kind = on ? "screen" : "";
 }
 
 function resize() {
@@ -4599,6 +4606,7 @@ function actionState() {
   if (nearSeat()) return "near";
   if (coffeeCorner && founder && meetingGroup && meetingGroup.parent && coffeeCorner.near(founder.position.x, founder.position.z)) return "coffee";
   if (founder && gameRoomGroup && gameRoomGroup.parent && nearestArcade(arcadeMachines, founder.position.x, founder.position.z)) return "arcade";
+  if (nearLibrary()) return "library";
   return "";
 }
 function paintActionPill() {
@@ -4632,6 +4640,7 @@ function paintActionPill() {
     near: [chip("E", "Otur", () => toggleSit())],
     coffee: [chip("E", "Kahve Al", () => takeCoffee())],
     arcade: [chip("E", "Atari Oyna", () => openArcade())],
+    library: [chip("E", "Kitap Oku", () => openLibraryReader())],
   }[state];
   actionPill.replaceChildren(...items);
 }
@@ -5763,6 +5772,10 @@ function handleHits(hits) {
       else sitOn(owner.userData.pcSeat);
       return;
     }
+    if (owner.userData.kind === "bookshelf") {
+      openLibraryReader();
+      return;
+    }
     if (owner.userData.kind === "agent") {
       if (window.openAgentCard) window.openAgentCard(owner.userData.agent);
       else meetOfficeAgent(owner.userData.agent);
@@ -5990,6 +6003,7 @@ window.addEventListener("keydown", (event) => {
         else playAvatarOnce(founder, "Interact");
       } else if (actionState() === "coffee") takeCoffee();
       else if (actionState() === "arcade") openArcade();
+      else if (actionState() === "library") openLibraryReader();
       else toggleSit();
       return;
     }

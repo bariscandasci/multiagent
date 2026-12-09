@@ -386,3 +386,15 @@ def test_private_sections_only_for_founder_and_granted_members(monkeypatch):
         client.cookies.clear()
         client.post("/api/auth/login", json={"username": "deniz", "password": "calisan-sifre"})
         assert client.get("/api/expenses").status_code == 403
+
+
+def test_new_wall_logo_and_library_assets_are_served(monkeypatch):
+    _lock(monkeypatch)
+    with _client() as client:
+        _signup(client, "okur", "BCD-2026")
+        logo = client.get("/images/bcd-logo-hex.jpg")
+        data = client.get("/static/modules/books_data.js")
+        reader = client.get("/static/modules/library.js")
+    assert logo.status_code == 200 and logo.headers["content-type"] == "image/jpeg" and logo.content[:2] == b"\xff\xd8"
+    assert data.status_code == 200 and "Alice's Adventures in Wonderland" in data.text and "Moby" in data.text
+    assert reader.status_code == 200 and "openLibrary" in reader.text

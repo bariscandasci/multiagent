@@ -140,6 +140,7 @@ ICON_512 = ROOT / "static" / "icon-512.png"
 LOGO = ROOT / "static" / "bcd-logo.jpeg"
 LOGO_PNG = ROOT / "static" / "bcd-logo.png"
 WALL_LOGO = ROOT / "static" / "images" / "bcd-logo.png"
+WALL_LOGO_HEX = ROOT / "static" / "images" / "bcd-logo-hex.jpg"
 INSTALLER_NAME = "BCD-Ofis-Setup.exe"
 INSTALLER = ROOT / "static" / "downloads" / INSTALLER_NAME
 # Masaüstü uygulamasının otomatik güncellemesi (electron-updater, generic sağlayıcı).
@@ -855,6 +856,10 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     @app.get("/images/bcd-logo.png", include_in_schema=False)
     def wall_logo() -> FileResponse:
         return FileResponse(WALL_LOGO, media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
+
+    @app.get("/images/bcd-logo-hex.jpg", include_in_schema=False)
+    def wall_logo_hex() -> FileResponse:
+        return FileResponse(WALL_LOGO_HEX, media_type="image/jpeg", headers={"Cache-Control": "no-cache"})
 
     @app.get("/favicon.ico", include_in_schema=False)
     def favicon() -> FileResponse:
