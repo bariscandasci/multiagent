@@ -2174,8 +2174,8 @@ function applySceneTheme(name) {
   if (scene && scene.fog) scene.fog.color.set(ROOM_FOG[next] || ROOM_FOG.main);
 }
 
-function openGameTableSetup(slotId, label) {
-  if (window.bcdOpenTableSetup) window.bcdOpenTableSetup(slotId, label || slotId);
+function openGameTableSetup(slotId, label, chair) {
+  if (window.bcdOpenTableSetup) window.bcdOpenTableSetup(slotId, label || slotId, chair);
 }
 
 function refreshGameOffer() {
@@ -5776,7 +5776,8 @@ function handleHits(hits) {
     if (owner.userData.kind === "seat") {
       if (owner.userData.gameTable && roomThemeName === "game") {
         if (playSurface) return;
-        openGameTableSetup(owner.userData.gameTable, owner.userData.gameLabel);
+        // Tıklanan sandalye = oturulacak koltuk (çok oyunculu masada herkes kendi sandalyesine oturur).
+        openGameTableSetup(owner.userData.gameTable, owner.userData.gameLabel, owner.userData.gameSeat);
         return;
       }
       sitOn(owner);
