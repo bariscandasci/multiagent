@@ -400,8 +400,21 @@
     c.beginPath(); c.ellipse(x, y - h * 0.02, w * 0.56, Math.max(2, h * 0.09), 0, 0, Math.PI * 2); c.fill();
     c.save();
     c.translate(x, y);
-    if (o.tilt) c.transform(1, 0, o.tilt * 0.14, 1, 0, 0);
-    if (o.roll) c.rotate(o.roll);
+    const yaw = o.yaw || 0;
+    if (yaw) {
+      // dönüşte arabanın yan yüzü görünür: koyu yan panel + hafif kayma / daralma
+      const side = yaw > 0 ? -1 : 1;
+      const k = Math.min(1, Math.abs(yaw));
+      c.fillStyle = shade(color, -105);
+      c.beginPath();
+      c.moveTo(side * w * 0.5, -h * 0.62); c.lineTo(side * (w * 0.5 + k * w * 0.09), -h * 0.55);
+      c.lineTo(side * (w * 0.5 + k * w * 0.09), -h * 0.16); c.lineTo(side * w * 0.5, -h * 0.1); c.closePath(); c.fill();
+      c.fillStyle = "#050507";
+      c.fillRect(side > 0 ? w * 0.5 + k * w * 0.02 : -w * 0.5 - k * w * 0.09, -h * 0.34, k * w * 0.11, h * 0.34);
+      c.transform(1 - k * 0.05, 0, yaw * 0.22, 1, 0, 0);
+      c.rotate(yaw * 0.045);
+    }
+    if (o.tilt) c.transform(1, 0, o.tilt * 0.06, 1, 0, 0);
     c.drawImage(spr, -w / 2, -h, w, h);
     c.restore();
     if (o.glow !== false && w > 22) {
@@ -446,7 +459,11 @@
     let x = 0;
     let dx = -baseSeg.curve * basePct;
     let maxY = VH;
-    const camX = g.playerX * ROAD_W;
+    const camLag = g.camX === undefined ? g.playerX : g.camX;
+    const camX = camLag * ROAD_W;
+    const roll = clamp((g.steer || 0) * speedPct * 0.03 + (g.yaw || 0) * speedPct * 0.02, -0.05, 0.05);
+    c.save();
+    c.translate(VW / 2, VH / 2); c.rotate(roll); c.scale(1.045, 1.045); c.translate(-VW / 2, -VH / 2);
     const cars = {};
     (g.ai || []).forEach((a) => {
       const idx = Math.floor((((a.z % track.length) + track.length) % track.length) / SEG) % len;
@@ -564,7 +581,7 @@
         const aw = p1.w * 0.44;
         withClip(() => {
           c.globalAlpha = 1 - fog * 0.8;
-          drawCarAt(c, ax, ay, aw, a.c, a.d || shade(a.c, -90), "#ffffff", { brake: false, glow: def.night ? true : aw > 40 });
+          drawCarAt(c, ax, ay, aw, a.c, a.d || shade(a.c, -90), "#ffffff", { brake: false, glow: def.night ? true : aw > 40, yaw: clamp(seg.curve * 0.09 - (a.x - (g.playerX || 0)) * 0.02, -0.9, 0.9) });
           if (aw > 50) { c.fillStyle = "rgba(255,255,255,0.85)"; c.font = "700 " + Math.round(Math.min(18, aw * 0.14)) + "px Inter, sans-serif"; c.textAlign = "center"; c.textBaseline = "alphabetic"; c.fillText(a.n || "", ax, ay - aw * 0.66); }
           c.globalAlpha = 1;
         });
@@ -574,7 +591,8 @@
     const bob = (speedPct > 0 ? Math.sin((g.t || 0) * 42) * 1.3 : 0) * speedPct;
     const slope = (baseSeg.y1 - baseSeg.y0) / SEG;
     const steer = g.steer || 0;
-    const px = VW / 2 + steer * 10 + shx;
+    const carDx = clamp(((g.playerX - camLag) * ROAD_W * (depth / PLAYER_Z) * VW) / 2, -150, 150);
+    const px = VW / 2 + carDx + shx;
     const py = VH - 34 + bob - clamp(slope * 40, -10, 10) + shy;
     if (g.fx) g.fx.forEach((p) => {
       c.globalAlpha = clamp(p.life / p.max, 0, 1) * p.a;
@@ -582,7 +600,8 @@
       else { c.fillStyle = p.col; c.beginPath(); c.arc(p.x, p.y, p.r, 0, 7); c.fill(); }
     });
     c.globalAlpha = 1;
-    drawCarAt(c, px, py, 214, car.color, car.dark, car.accent, { brake: g.braking, nitro: g.boosting, tilt: steer, roll: steer * 0.02 });
+    drawCarAt(c, px, py, 214, car.color, car.dark, car.accent, { brake: g.braking, nitro: g.boosting, tilt: steer, yaw: g.yaw || 0 });
+    c.restore();
     effects(c, g, def, speedPct, boost);
   }
 
@@ -852,7 +871,7 @@
       phase: "select", row: 0, mapIdx: 0, carIdx: 0, lapIdx: 1, diffIdx: 1, bests,
       laps: 3, lap: 1, position: 0, playerX: 0, speed: 0, steer: 0, sky: 0, nitro: 1, boosting: false, braking: false,
       time: 0, bestLap: 0, count: 3, place: 6, ai: [], t: 0, msg: "", msgT: 0, score: 0, over: false, doneT: 0,
-      dist: 0, lapTimes: [], final: null, slip: false, shake: 0, flash: 0, fx: [],
+      dist: 0, lapTimes: [], final: null, slip: false, shake: 0, flash: 0, fx: [], camX: 0, yaw: 0,
     };
     let track = null;
     let car = CARS[0];
@@ -869,7 +888,7 @@
       car = CARS[g.carIdx];
       g.laps = LAP_OPTIONS[g.lapIdx];
       total = g.laps * track.length;
-      g.lap = 1; g.position = 0; g.dist = 0; g.playerX = 0; g.speed = 0; g.nitro = 1; g.time = 0; g.bestLap = 0; g.sky = 0; g.score = 0;
+      g.lap = 1; g.position = 0; g.dist = 0; g.playerX = 0; g.camX = 0; g.yaw = 0; g.speed = 0; g.nitro = 1; g.time = 0; g.bestLap = 0; g.sky = 0; g.score = 0;
       g.lapTimes = []; g.final = null; g.fx = []; g.shake = 0; g.flash = 0; g.slip = false; g.over = false;
       lapTotal = 0; steerVel = 0; bump = 0; boostT = 0;
       track.segs.forEach((sg) => { if (sg.cones) sg.cones.hit = false; });
@@ -944,6 +963,8 @@
       g.playerX += steerVel * turn;
       g.steer += (steerVel - g.steer) * 0.3;
       g.playerX -= turn * speedPct * seg.curve * CENTRIFUGAL;
+      g.camX += (g.playerX - g.camX) * Math.min(1, dt * 4.2);
+      g.yaw += (clamp(steerVel * 0.75 + seg.curve * speedPct * 0.09, -1, 1) - g.yaw) * Math.min(1, dt * 7);
       g.braking = racing && held("arrowdown", "s") && g.speed > 400;
       g.boosting = racing && held("shift", " ") && g.nitro > 0.02;
       if (boostT > 0) boostT -= dt;
@@ -1053,7 +1074,7 @@
     id: "racing", name: "BCD Racing", icon: "🏎️", color: "#fb7185",
     desc: "Araba yarışı: 4 pist, 4 araba, rakipler, nitro, hız bölgeleri ve tur rekoru.",
     controls: ["← → direksiyon · ↑ gaz · ↓ fren", "Shift / Boşluk nitro · Enter yarışı başlat"],
-    fields: ["phase", "row", "mapIdx", "carIdx", "lapIdx", "diffIdx", "bests", "laps", "lap", "position", "playerX", "speed", "steer", "sky", "nitro", "boosting", "braking", "time", "bestLap", "count", "place", "ai", "t", "msg", "msgT", "dist", "lapTimes", "final", "slip", "shake", "flash"],
+    fields: ["phase", "row", "mapIdx", "carIdx", "lapIdx", "diffIdx", "bests", "laps", "lap", "position", "playerX", "speed", "steer", "sky", "nitro", "boosting", "braking", "time", "bestLap", "count", "place", "ai", "t", "msg", "msgT", "dist", "lapTimes", "final", "slip", "shake", "flash", "camX", "yaw"],
     make, draw,
   });
   window.__racing = { TRACKS, CARS, buildTrack, SEG };

@@ -3506,7 +3506,7 @@ function makeBigPlant(parent, x, z) {
 
 // Şirket logosu: arka duvarda tek parça, koyu çerçeveli pano. Görselin siyah zemini panonun rengiyle aynıdır
 // (koyu ceviz çerçeve + ince altın şerit), altın çizgiler hafif parlar; duvar yüzü z=-8.95'ten öne taşar, titremez.
-const WALL_LOGO_URL = "/images/bcd-logo-hex.jpg";
+const WALL_LOGO_URL = "/images/bcd-logo-cut.png";
 const WALL_LOGO_SIZE = 2.9;
 const WALL_LOGO_CENTER_Y = 3.05;
 const WALL_FACE_Z = -8.95;
@@ -3514,24 +3514,53 @@ const WALL_FACE_Z = -8.95;
 function addWallLogo(parent, x) {
   const group = new THREE.Group();
   group.position.set(x, WALL_LOGO_CENTER_Y, WALL_FACE_Z + 0.03);
-  const s = WALL_LOGO_SIZE;
-  // Dış çerçeve (koyu ahşap) + ince altın şerit + pano
-  addMesh(group, new THREE.BoxGeometry(s + 0.34, s + 0.34, 0.06), standard(0x2a1a10, { roughness: 0.45, metalness: 0.2 }), 0, 0, 0, false);
-  addMesh(group, new THREE.BoxGeometry(s + 0.12, s + 0.12, 0.07), standard(0xc9a227, { roughness: 0.3, metalness: 0.75, emissive: 0xc9a227, emissiveIntensity: 0.25 }), 0, 0, 0.004, false);
-  const material = new THREE.MeshStandardMaterial({ color: 0x0a0807, roughness: 0.55, metalness: 0.1, emissive: 0xffffff, emissiveIntensity: 0.0 });
-  const panel = addMesh(group, new THREE.PlaneGeometry(s, s), material, 0, 0, 0.042, false);
-  panel.castShadow = false;
-  panel.receiveShadow = false;
+  const w = WALL_LOGO_SIZE * 1.22;
+  const h = w * (907 / 960);
+  // Koyu yumuşak hale: altın çizgiler açık duvarda da net görünür (sert kare pano yok).
+  const haloTex = canvasTexture(256, 256, (ctx, width, height) => {
+    const g = ctx.createRadialGradient(width / 2, height / 2, 10, width / 2, height / 2, width / 2);
+    g.addColorStop(0, "rgba(14,9,6,0.9)");
+    g.addColorStop(0.62, "rgba(14,9,6,0.74)");
+    g.addColorStop(1, "rgba(18,11,7,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, width, height);
+  });
+  const halo = new THREE.Mesh(new THREE.PlaneGeometry(w * 1.4, h * 1.3), new THREE.MeshBasicMaterial({ map: haloTex, transparent: true, depthWrite: false, toneMapped: false }));
+  halo.position.z = 0.004;
+  group.add(halo);
+  // Altın dış parıltı (eklemeli)
+  const glowTex = canvasTexture(256, 256, (ctx, width, height) => {
+    const g = ctx.createRadialGradient(width / 2, height / 2, 20, width / 2, height / 2, width / 2);
+    g.addColorStop(0, "rgba(255,205,110,0.5)");
+    g.addColorStop(1, "rgba(255,205,110,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, width, height);
+  });
+  const glow = new THREE.Mesh(new THREE.PlaneGeometry(w * 1.2, h * 1.1), new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.55, toneMapped: false }));
+  glow.position.z = 0.008;
+  group.add(glow);
+  const makeLogoMat = (extra) => new THREE.MeshBasicMaterial(Object.assign({ transparent: true, depthWrite: false, toneMapped: false }, extra));
+  const shadowMat = makeLogoMat({ color: 0x000000, opacity: 0.55 });
+  const logoMat = makeLogoMat({ color: 0xffffff });
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(w, h), shadowMat);
+  shadow.position.set(0.035, -0.035, 0.012);
+  const logo = new THREE.Mesh(new THREE.PlaneGeometry(w, h), logoMat);
+  logo.position.z = 0.02;
+  group.add(shadow, logo);
+  // İnce pirinç resim lambası
+  addMesh(group, new THREE.BoxGeometry(w * 0.62, 0.05, 0.08), standard(0xc9a227, { roughness: 0.3, metalness: 0.8, emissive: 0xffd27a, emissiveIntensity: 0.9 }), 0, h / 2 + 0.28, 0.08, false);
+  const spot = new THREE.PointLight(0xffd9a0, 0.9, 6, 1.6);
+  spot.position.set(0, h / 2 + 0.1, 1.1);
+  group.add(spot);
   new THREE.TextureLoader().load(
     WALL_LOGO_URL,
     (texture) => {
       texture.colorSpace = THREE.SRGBColorSpace;
       texture.anisotropy = 8;
-      material.color.set(0xffffff);
-      material.map = texture;
-      material.emissiveMap = texture;
-      material.emissiveIntensity = 0.55;
-      material.needsUpdate = true;
+      logoMat.map = texture;
+      shadowMat.map = texture;
+      logoMat.needsUpdate = true;
+      shadowMat.needsUpdate = true;
     },
     undefined,
     () => { group.visible = false; },
