@@ -558,7 +558,8 @@ try:
         st, b, _ = call("PATCH", f"/api/communities/{icid}", bd, cookie=ca)
         st2, b2, _ = call("PATCH", f"/api/communities/{icid}", bd, cookie=ca, port=18000)
         check(f"patch parity {nm}", st == st2 == 422 and b == b2, (st, b, st2, b2))
-    st2, b2, _ = call("GET", f"/api/communities/{icid}", cookie=ca, port=18000)
+    # Python hata öncesi bellekteki belgeyi değiştirir (kaydetmez); kalıcı veriyi Rust'tan oku.
+    st2, b2, _ = call("GET", f"/api/communities/{icid}", cookie=ca)
     check("failed patches change nothing", b2["name"] == "Ikonlu" and b2["icon"] == img_id, (b2["name"], b2["icon"]))
     st, b, _ = call("PATCH", f"/api/communities/{icid}", {"icon": img_id, "banner_url": img_id}, cookie=ca)
     check("rust patch icon+banner", st == 200 and b["icon"] == img_id and b["banner_url"] == img_id, (st, b))
