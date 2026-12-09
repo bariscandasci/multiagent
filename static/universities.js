@@ -72,6 +72,8 @@
   }
 
   async function loadCatalog() {
+    // İzni olmayanlar yalnız "yakında" kartını görür; API zaten 403 döner, boşuna istek atılmaz.
+    if (document.body.classList.contains("no-private")) return;
     setStatus("Yükleniyor…");
     try {
       const detail = await api("/api/universities/" + encodeURIComponent(SLUG));

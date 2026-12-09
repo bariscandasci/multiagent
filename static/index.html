@@ -261,7 +261,7 @@
       .iso-bob, .iso-arm, .iso-screen, .role-dot { animation: none !important; }
     }
   </style>
-  <link rel="stylesheet" href="/style.css?v=20261209-3">
+  <link rel="stylesheet" href="/style.css?v=20261209-4">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Comic+Neue:wght@700&family=Figtree:wght@500;600;700&family=Orbitron:wght@700&family=Pacifico&family=Permanent+Marker&family=Press+Start+2P&family=Roboto+Mono:wght@700&family=Syne:wght@700;800&family=UnifrakturCook:wght@700&display=swap">
 </head>
 <body data-mode="team" class="members-off no-private">
@@ -455,6 +455,7 @@
             <header class="feed-nav-head">
               <p class="discover-pane-title feed-nav-brand">Üniversiteler</p>
               <p class="feed-nav-sub">Not · çıkmış · slayt arşivi</p>
+              <p class="uni-pane-soon">Yakında</p>
             </header>
             <nav class="feed-nav-list" aria-label="Üniversite menüsü">
               <button id="uni-nav-home" class="nav-btn feed-nav-item is-on" type="button">
@@ -1088,6 +1089,16 @@
         </section>
 
         <section id="view-universities" class="hidden uni-stage" aria-label="Üniversiteler">
+          <!-- İzni olmayanlar (body.no-private) yalnız bu "yakında" kartını görür -->
+          <div class="uni-soon" role="status">
+            <div class="uni-soon-card">
+              <span class="uni-soon-emoji" aria-hidden="true">🎓</span>
+              <p class="uni-soon-badge">Yakında</p>
+              <h2>Üniversite Kataloğu çok yakında</h2>
+              <p>Okuduğunuz üniversite, hangi hocanın slaytı, notu ve çıkmış soruları direkt elinizin altında olacak.</p>
+              <p class="uni-soon-sub">Hazır olduğunda burada haber vereceğiz.</p>
+            </div>
+          </div>
           <div class="uni-shell">
             <header class="uni-hero">
               <div class="uni-hero-copy">
@@ -3918,7 +3929,7 @@
   <script src="/games.js?v=20261209-1"></script>
   <script src="/social.js?v=20261130-8"></script>
   <script src="/feed.js?v=20261130-9"></script>
-  <script src="/universities.js?v=20261130-13"></script>
+  <script src="/universities.js?v=20261209-1"></script>
   <script src="/sharepop.js?v=20261201-8"></script>
   <script src="/peercard.js?v=20261128-3"></script>
   <script src="/settings.js?v=20261129-07"></script>

@@ -400,3 +400,42 @@ def test_new_wall_logo_and_library_assets_are_served(monkeypatch):
     assert cut.status_code == 200 and cut.headers["content-type"] == "image/png" and cut.content[:4] == b"\x89PNG"
     assert data.status_code == 200 and "Alice's Adventures in Wonderland" in data.text and "Moby" in data.text
     assert reader.status_code == 200 and "openLibrary" in reader.text
+
+
+def test_universities_are_hidden_behind_private_access_until_opened(monkeypatch):
+    _lock(monkeypatch)
+    paths = ["/api/universities", "/api/universities/karabuk-universitesi"]
+    with _client() as client:
+        assert _signup(client, "ogrenci", "BCD-2026").status_code == 200
+        for path in paths:
+            denied = client.get(path)
+            assert denied.status_code == 403, path
+            assert "yakında" in denied.json()["detail"].lower()
+        client.cookies.clear()
+        client.post("/api/auth/login", json={"username": "kurucu", "password": "gizli-sifre"})
+        assert client.get("/api/universities").status_code == 200
+        client.post("/api/auth/users/ogrenci/private-access", json={"allowed": True})
+        client.cookies.clear()
+        client.post("/api/auth/login", json={"username": "ogrenci", "password": "calisan-sifre"})
+        assert client.get("/api/universities").status_code == 200
+
+
+def test_archive_materials_are_attached_to_the_right_professors_once(monkeypatch):
+    from tools import universities as store
+
+    store._PG_CACHE = None
+    store.ensure_kbu_catalog()
+    names = store.professor_name_map()
+    orak = names["i̇lhami muharrem orak"]
+    karaoglan = names["kürşat mustafa karaoğlan"]
+    store.apply_materials_seed()  # arka plan tohumlaması önce çalışmış olabilir; ikisi de aynı sonucu verir
+    again = store.apply_materials_seed()
+    assert again["ok"] and again["added"] == 0 and again["matched"] == 5
+    orak_pack = store.list_materials(orak)
+    kk_mats = store.list_materials(karaoglan)["materials"]
+    orak_mats = orak_pack["materials"]
+    assert len(orak_mats) == 2 and len(kk_mats) == 3
+    assert {m["exam_term"] for m in orak_mats} == {"Final"} and {m["exam_term"] for m in kk_mats} == {"Vize"}
+    assert all(m["material_type"] == "cikmis" and m["file_url"].startswith("https://drive.google.com/file/d/") for m in orak_mats + kk_mats)
+    courses = {c["course_name"]: c["counts"]["cikmis"] for c in orak_pack["courses"]}
+    assert courses.get("DATABASE MANAGEMENT") == 2

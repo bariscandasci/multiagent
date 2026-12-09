@@ -6,10 +6,12 @@ Karabük Üniversitesi ilk kurulumda seed + scraper ile doldurulur.
 
 from __future__ import annotations
 
+import json
 import re
 import secrets
 import threading
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
 MATERIAL_TYPES = ("not", "cikmis", "slayt")
@@ -413,6 +415,80 @@ def _start_extra_seeds_once(*, want_courses: bool, want_contacts: bool) -> None:
     threading.Thread(target=run, name="kbu-extra-seeds", daemon=True).start()
 
 
+MATERIALS_SEED = Path(__file__).resolve().parents[1] / "storage" / "kbu_materials_seed.json"
+ARCHIVE_UPLOADER = "arsiv"
+_MATERIALS_SEED_LOCK = threading.Lock()
+_MATERIALS_SEED_STARTED = False
+
+
+def _material_exists(professor_id: str, file_url: str) -> bool:
+    pool = _use_pg()
+    if pool is not None:
+        with pool.connection() as conn:
+            return bool(conn.execute(
+                "select 1 from academic_materials where professor_id = %s and file_url = %s limit 1",
+                (professor_id, file_url),
+            ).fetchone())
+    with _sqlite() as conn:
+        return bool(conn.execute(
+            "SELECT 1 FROM academic_materials WHERE professor_id = ? AND file_url = ? LIMIT 1",
+            (professor_id, file_url),
+        ).fetchone())
+
+
+def apply_materials_seed() -> dict:
+    """Depodaki ortak arşiv kayıtlarını (çıkmış sorular vb.) hoca adına göre eşleyip ekler.
+
+    Tekrar çalıştırılabilir: aynı hoca + aynı dosya bağlantısı ikinci kez eklenmez. Ağ yok.
+    """
+    try:
+        data = json.loads(MATERIALS_SEED.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"ok": False, "added": 0, "matched": 0}
+    names = professor_name_map()
+    added = matched = 0
+    for row in data.get("materials") or []:
+        key = " ".join(str(row.get("professor_name") or "").split()).casefold()
+        pid = names.get(key)
+        if not pid:
+            continue
+        matched += 1
+        url = str(row.get("file_url") or "").strip()
+        if not url or _material_exists(pid, url):
+            continue
+        create_material(
+            pid,
+            uploader_id=ARCHIVE_UPLOADER,
+            course_name=str(row.get("course_name") or ""),
+            material_type=str(row.get("material_type") or "cikmis"),
+            exam_term=str(row.get("exam_term") or "Genel"),
+            academic_year=str(row.get("academic_year") or ""),
+            title=str(row.get("title") or ""),
+            file_url=url,
+        )
+        added += 1
+    return {"ok": True, "added": added, "matched": matched}
+
+
+def _start_materials_seed_once() -> None:
+    """Arşiv materyallerini istek yolunu kilitlemeden, süreç başına bir kez arka planda ekler."""
+    global _MATERIALS_SEED_STARTED
+    with _MATERIALS_SEED_LOCK:
+        if _MATERIALS_SEED_STARTED:
+            return
+        _MATERIALS_SEED_STARTED = True
+
+    def run() -> None:
+        global _MATERIALS_SEED_STARTED
+        try:
+            apply_materials_seed()
+        except Exception:
+            with _MATERIALS_SEED_LOCK:
+                _MATERIALS_SEED_STARTED = False
+
+    threading.Thread(target=run, name="kbu-materials-seed", daemon=True).start()
+
+
 def ensure_kbu_catalog() -> dict | None:
     """Boş/örnek/şişmiş kadroyu yerel seed ile doldurur. Canlı tarama YOK.
 
@@ -453,6 +529,7 @@ def ensure_kbu_catalog() -> dict | None:
         want_courses = _course_fill_count(uni_id) < 100
         if want_contacts or want_courses:
             _start_extra_seeds_once(want_courses=want_courses, want_contacts=want_contacts)
+        _start_materials_seed_once()
     return result
 
 

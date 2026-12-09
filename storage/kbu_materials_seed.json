@@ -1,0 +1,50 @@
+{
+  "source": "Google Drive ortak arşivi (second year / second semester). Hoca eşleşmesi dersin kodu ve yılına göre yapıldı.",
+  "materials": [
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATABASE MANAGEMENT",
+      "material_type": "cikmis",
+      "exam_term": "Final",
+      "academic_year": "2016-2017",
+      "title": "Veritabanı Yönetimi (CME226) Final 2017 — B grubu soruları",
+      "file_url": "https://drive.google.com/file/d/1ZK9yZVP2VxS3YYRrC9yQGDrmrktdlOpp/view"
+    },
+    {
+      "professor_name": "İlhami Muharrem ORAK",
+      "course_name": "DATABASE MANAGEMENT",
+      "material_type": "cikmis",
+      "exam_term": "Final",
+      "academic_year": "2015-2016",
+      "title": "Veritabanı Yönetimi (CME226) Final 2016 — cevap anahtarı",
+      "file_url": "https://drive.google.com/file/d/1ZdrYBApXK5Hh4VNZI-CLcP18FtLuh4qi/view"
+    },
+    {
+      "professor_name": "Kürşat Mustafa KARAOĞLAN",
+      "course_name": "INTERNET BASED PROGRAMMİNG",
+      "material_type": "cikmis",
+      "exam_term": "Vize",
+      "academic_year": "2022-2023",
+      "title": "İnternet Tabanlı Programlama (CME228) Vize — Web",
+      "file_url": "https://drive.google.com/file/d/1EDXwkp7_BU0-7PeiQnwrxdtZ-tJHyVVR/view"
+    },
+    {
+      "professor_name": "Kürşat Mustafa KARAOĞLAN",
+      "course_name": "INTERNET BASED PROGRAMMİNG",
+      "material_type": "cikmis",
+      "exam_term": "Vize",
+      "academic_year": "2022-2023",
+      "title": "İnternet Tabanlı Programlama (CME228) Vize — sınav soruları",
+      "file_url": "https://drive.google.com/file/d/1E9-cnf889zZYJZOOoq1nNFI1M_QX2Nql/view"
+    },
+    {
+      "professor_name": "Kürşat Mustafa KARAOĞLAN",
+      "course_name": "INTERNET BASED PROGRAMMİNG",
+      "material_type": "cikmis",
+      "exam_term": "Vize",
+      "academic_year": "2022-2023",
+      "title": "İnternet Tabanlı Programlama (CME228) Vize — çıkmış sorular",
+      "file_url": "https://drive.google.com/file/d/194kWEdEzj0rSJZ8D0Mkl12mQCZolWTis/view"
+    }
+  ]
+}
