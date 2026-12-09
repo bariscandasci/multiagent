@@ -11,6 +11,7 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from agents.context import agent_temperature, compose_prompt
 from agents.runtime import message_text
 from config import bind_agent_model, describe_llm_error, get_settings
+from tools.training_data import agent_scope
 from tools.common import COMPANY
 
 logger = logging.getLogger(__name__)
@@ -60,7 +61,8 @@ def _from_model(project_name: str, customer_profile: str, sections: dict) -> tup
         )
         if part.strip()
     )
-    message = model.invoke([SystemMessage(content=system), HumanMessage(content=brief)])
+    with agent_scope("email_draft"):
+        message = model.invoke([SystemMessage(content=system), HumanMessage(content=brief)])
     return _parse_draft(message_text(message.content))
 
 

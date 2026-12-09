@@ -41,6 +41,10 @@ copy .env.example .env
 
 LLM için `LLM_PROVIDER` değerini `gemini` yapın ve `GEMINI_API_KEY` doldurun. Model `gemini-2.5-flash-lite` olarak ayarlıdır. İstekler dakikada `LLM_RPM` (varsayılan 4) ile sınırlanır, geçici hatalarda dört kez yeniden denenir. Ana model yine de hata verirse aynı sıcaklıkla `gemini-3.5-flash-lite` yedeği devreye girer; yedek model kendi `LLM_FALLBACK_RPM` tavanını kullanır. `GEMINI_API_KEYS` birden fazla anahtar içerirse anahtarlar sırayla kullanılır. `ADMIN_USERNAME` ve `ADMIN_PASSWORD` birlikte doluysa komuta merkezi HTTP Basic Auth ister.
 
+**Yerel model (Ollama).** `LLM_PROVIDER=ollama` yapılırsa ajanlar `OLLAMA_BASE_URL` (varsayılan `http://localhost:11434`) üzerindeki `OLLAMA_MODEL` modelini kullanır; anahtar ve dakikalık sınır gerekmez. Varsayılan sağlayıcı ve Gemini/OpenAI/Railway/veritabanı ayarları değişmez; değişkeni geri almak yeterlidir.
+
+**Eğitim verisi.** `TRAINING_DATA=1` ile her başarılı model çağrısı (istem, yanıt, araç çağrıları) sohbet biçiminde kaydedilir: `data/egitim/uretimler-GUN.jsonl` ve `DATABASE_URL` doluysa `training_samples` tablosu. Varsayılan kapalıdır; anahtar, parola ve e-postalar maskelenir. Konuşma oturumlarıyla birlikte tek dosyaya aktarmak için: `python -m tools.training_export --source all --out data/egitim/egitim.jsonl` (`--workspace all` bütün toplulukları kapsar).
+
 ## Veritabanı (Supabase / PostgreSQL)
 
 `DATABASE_URL` boşsa veri `data/` altındaki JSON ve SQLite dosyalarında durur. Doluysa kullanıcılar, finans defteri, CRM, ajan ayarları, hafıza, bilgi bankası, sohbet geçmişi, proje kayıtları, ofis kanalları ve mesajları, ortak ekran (YouTube) durumu ve ajanların konuşma durumu (LangGraph checkpoint) PostgreSQL tablolarına yazılır; sunucu yeniden başlasa da kaybolmaz. Yalnız o an odada bağlı olan kişiler süreç belleğindedir; bağlantı kopunca istemciler kendiliğinden yeniden bağlanır. Şema `storage/schema.sql` dosyasındadır.

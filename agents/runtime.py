@@ -10,6 +10,7 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, Tool
 
 from agents.handoff import compact_handoff
 from agents.progress import announce, observe, publish_section
+from tools.training_data import agent_scope
 from config import Settings, bind_agent_model, describe_llm_error, get_settings
 from tools.common import DISCLAIMER
 
@@ -157,7 +158,8 @@ def run_department(
     started = time.perf_counter()
     if settings.configured:
         try:
-            answer, used = llm_answer(settings, system_prompt, tools, messages, temperature)
+            with agent_scope(agent_name):
+                answer, used = llm_answer(settings, system_prompt, tools, messages, temperature)
         except Exception as exc:
             logger.warning(
                 "LLM ajanı başarısız, mock rapora düşüldü: %s",

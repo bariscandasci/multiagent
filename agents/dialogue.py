@@ -9,6 +9,7 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from pydantic import BaseModel, Field
 
 from config import bind_agent_model, describe_llm_error, get_settings
+from tools.training_data import agent_scope
 from tools.common import fold, tl
 from tools.finance_tools import PAYMENT_PLAN, floor_price, get_monthly_expenses, simulate_project_budget, vat_split
 
@@ -315,16 +316,17 @@ def draft_chat(query: str, session: dict, reason: str = "") -> tuple[str, dict |
     prompt = chat_system_prompt(address)
     try:
         model = bind_agent_model(settings, CHAT_TEMPERATURE, schema=SupervisorTurn)
-        result = model.invoke([SystemMessage(content=prompt), *_history(session, goal)])
-        reply, show_button = _turn_fields(result)
-        if not reply:
-            result = model.invoke(
-                [
-                    SystemMessage(content=prompt + "\nreply boş kalamaz; geçmişe göre doğal bir cümle yaz."),
-                    *_history(session, goal),
-                ]
-            )
+        with agent_scope("supervisor_chat"):
+            result = model.invoke([SystemMessage(content=prompt), *_history(session, goal)])
             reply, show_button = _turn_fields(result)
+            if not reply:
+                result = model.invoke(
+                    [
+                        SystemMessage(content=prompt + "\nreply boş kalamaz; geçmişe göre doğal bir cümle yaz."),
+                        *_history(session, goal),
+                    ]
+                )
+                reply, show_button = _turn_fields(result)
     except Exception as exc:
         logger.warning("Yönetici sohbeti üretilemedi: %s", describe_llm_error(exc))
         return "Bir saniye, modele ulaşamadım.", None, "mock"

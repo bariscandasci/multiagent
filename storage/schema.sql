@@ -423,6 +423,21 @@ create table if not exists academic_material_votes (
     primary key (material_id, username)
 );
 
+-- Eğitim verisi (opsiyonel, TRAINING_DATA=1): ajan üretimleri. Mevcut tablolara dokunmaz.
+create table if not exists training_samples (
+    id text primary key,
+    created_at timestamptz not null default now(),
+    kind text not null default 'agent_generation',
+    agent text,
+    provider text,
+    model text,
+    workspace text,
+    sample jsonb not null,
+    position integer not null default 0,
+    extra jsonb not null default '{}'::jsonb
+);
+create index if not exists training_samples_created on training_samples (created_at);
+
 -- Supabase: tablolar PostgREST üzerinden okunamaz. RLS açık, politika yok, anon/authenticated yetkisi yok.
 do $$
 declare
@@ -437,7 +452,8 @@ begin
         'friendships', 'direct_messages',
         'social_posts', 'social_post_likes', 'social_post_comments', 'user_follows', 'social_notes',
         'universities', 'university_departments', 'university_professors',
-        'university_courses', 'academic_materials', 'academic_material_votes'
+        'university_courses', 'academic_materials', 'academic_material_votes',
+        'training_samples'
     ] loop
         execute format('alter table %I enable row level security', t);
         if exists (select 1 from pg_roles where rolname = 'anon') then
