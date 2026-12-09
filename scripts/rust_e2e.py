@@ -17,6 +17,8 @@ tmp = Path(tempfile.mkdtemp())
 env = {**os.environ, "ADMIN_USERNAME": "boss", "ADMIN_PASSWORD": "founder-pass-1", "SESSION_SECRET": "e2e",
        "TEAM_INVITE_CODE": "INV-1", "DATABASE_URL": os.environ.get("E2E_DATABASE_URL", ""), "APP_ROOT": str(tmp), "PYTHON_UPSTREAM": "http://127.0.0.1:18000",
        "RUST_BIND": "127.0.0.1:18080", "INTERNAL_TOKEN": "e2e-internal", "HUB_LINK": os.environ.get("E2E_HUB_LINK", ""), "HUB_MAX_FRAME": "65536"}
+(tmp / "desktop-app").mkdir()
+(tmp / "desktop-app" / "game_catalog.json").write_bytes((ROOT / "desktop-app" / "game_catalog.json").read_bytes())
 launcher = tmp / "py_server.py"
 launcher.write_text(f"""
 import sys; sys.path.insert(0, {str(ROOT)!r})
@@ -1196,6 +1198,55 @@ try:
     check("download missing parity", st == st2 == 404 and b == b2, (st, b, st2, b2))
     uni_parity("list after votes", "/api/universities", ca, 200)
     uni_parity("materials after votes", "/api/professors/prof-0/materials", ca, 200)
+    # ---- bağlantılar (/api/connections/*) ----
+    def conn_parity(nm, method, path, body=None, who=None, expect=None):
+        st, b, _ = call(method, path, body, cookie=who)
+        st2, b2, _ = call(method, path, body, cookie=who, port=18000)
+        check(f"connections parity {nm}", st == st2 and b == b2 and (expect is None or st == expect), (st, str(b)[:300], st2, str(b2)[:300]))
+        return st, b
+    st, b, _ = call("PUT", "/api/account/connections/github", {"handle": "ali-gh"}, cookie=ca)
+    for who_nm, who in (("ali", ca), ("veli", cv), ("founder", cf)):
+        conn_parity(f"status {who_nm}", "GET", "/api/connections/status", who=who, expect=200)
+        conn_parity(f"games {who_nm}", "GET", "/api/connections/games", who=who, expect=200)
+        conn_parity(f"own {who_nm}", "GET", "/api/user/connections", who=who, expect=200)
+    st, b = conn_parity("status shape", "GET", "/api/connections/status", who=ca, expect=200)
+    check("status lists github", [r["provider"] for r in b["connections"]] == ["github"] and set(b["oauth"]) == {"github", "epic", "riot", "twitch", "kick", "spotify"} and b["connectable"]["steam"] is True, b)
+    st, b = conn_parity("games catalog", "GET", "/api/connections/games", who=ca, expect=200)
+    check("games catalog loaded (file mode)", pg or len(b["games"]) >= 10, len(b["games"]))
+    for u in ("ali", "ALI", "boss", "veli", "yok-kimse", ""):
+        conn_parity(f"user/{u}", "GET", f"/api/connections/user/{u}", who=cv)
+    if not pg:
+        # zengin alanlar (Steam/OAuth eşitlemesi Python'da yapılır): kullanıcı kaydına doğrudan yaz
+        import json as _json
+        upath = tmp / "data" / "kullanicilar.json"
+        doc = _json.loads(upath.read_text())
+        for u in doc["users"]:
+            if u["username"] == "ali":
+                for c in u["connections"]:
+                    c.update(avatar="https://a/x.png", profile_url="https://gh/ali", display_name="Ali G", recent_games=[{"n": i} for i in range(8)], steam_id="765", synced=True)
+        upath.write_text(_json.dumps(doc, ensure_ascii=False))
+        time.sleep(1.2)
+        st, b = conn_parity("status enriched", "GET", "/api/connections/status", who=ca, expect=200)
+        check("enriched fields", b["connections"][0]["avatar"] == "https://a/x.png" and b["connections"][0]["url"] == "https://gh/ali" and len(b["connections"][0]["recent_games"]) == 5 and b["connections"][0]["synced"] is True, b["connections"])
+        conn_parity("user enriched", "GET", "/api/connections/user/ali", who=cv, expect=200)
+    st, b, _ = call("PATCH", "/api/account/connections", {"show": False}, cookie=ca)
+    conn_parity("user hidden", "GET", "/api/connections/user/ali", who=cv, expect=200)
+    conn_parity("own hidden flag", "GET", "/api/user/connections", who=ca, expect=200)
+    call("PATCH", "/api/account/connections", {"show": True}, cookie=ca)
+    acts = ({"show_activity": False}, {"show_activity": True}, {}, {"custom_games": [{"exe": "foo.exe", "name": "Foo"}, {"exe": "bad", "name": "x"}, {"exe": "A B.EXE", "name": " Spacey ", "icon": "ABCDEFGHIJKL"},
+            {"exe": "x.exe", "name": "Y"}, {"exe": "ok-1.exe", "name": "Ok Game", "icon": ""}]}, {"custom_games": []}, {"show_activity": False, "custom_games": [{"exe": "z" * 90 + ".exe", "name": "Uzun"}]})
+    for i, bd in enumerate(acts):
+        st, b, _ = call("PATCH", "/api/connections/activity", bd, cookie=ca)
+        st2, b2, _ = call("PATCH", "/api/connections/activity", bd, cookie=cv, port=18000)
+        check(f"activity patch parity {i}", st == st2 == 200 and b == b2, (st, b, st2, b2))
+    st, b, _ = call("PATCH", "/api/connections/activity", {"show_activity": False, "custom_games": [{"exe": "a1.exe", "name": "Alpha"}]}, cookie=ca)
+    st2, b2, _ = call("GET", "/api/connections/games", cookie=ca, port=18000)
+    check("python sees rust activity write", b2["show_activity"] is False and b2["custom_games"] == [{"exe": "a1.exe", "name": "Alpha", "icon": "🎮"}], b2)
+    for nm, bd in (("bad list", {"custom_games": "x"}), ("bad item", {"custom_games": [1]}), ("bad bool", {"show_activity": "maybe"}), ("null list", {"custom_games": None})):
+        st, b, _ = call("PATCH", "/api/connections/activity", bd, cookie=ca)
+        st2, b2, _ = call("PATCH", "/api/connections/activity", bd, cookie=ca, port=18000)
+        check(f"activity validation parity {nm}", st == st2 and b == b2, (st, b, st2, b2))
+    call("PATCH", "/api/connections/activity", {"show_activity": True, "custom_games": []}, cookie=ca)
     # Rust, istemci kapanınca yukarı akışı da kapatır (kişi çevrimdışı olur)
     time.sleep(0.5)
     st, b, _ = call("GET", "/api/social", cookie=ca)

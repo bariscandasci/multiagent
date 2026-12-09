@@ -105,6 +105,22 @@ impl Store {
         Ok(v.is_object().then_some(v))
     }
 
+    /// `desktop-app/game_catalog.json` (Python `read_json(CATALOG_PATH)`): dosya `<kök>/desktop-app/…`, Postgres anahtarı `desktop-app/game_catalog.json`.
+    pub async fn game_catalog(&self) -> Result<Value, String> {
+        let v = match self {
+            Store::File { dir, .. } => match tokio::fs::read_to_string(dir.parent().unwrap_or(dir).join("desktop-app").join("game_catalog.json")).await {
+                Ok(s) => serde_json::from_str(&s).map_err(|e| e.to_string())?,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Value::Null,
+                Err(e) => return Err(e.to_string()),
+            },
+            Store::Pg { pool, .. } => {
+                let row: Option<(Value,)> = sqlx::query_as("select body from documents where key = 'desktop-app/game_catalog.json'").fetch_optional(pool).await.map_err(|e| e.to_string())?;
+                row.map(|r| r.0).unwrap_or(Value::Null)
+            }
+        };
+        Ok(if v.get("games").map(Value::is_array).unwrap_or(false) { v } else { serde_json::json!({"version": 1, "games": []}) })
+    }
+
     /// `tools.json_store.list_json`: klasördeki belgeler (ad, içerik), eskiden yeniye.
     /// Dosya: `<data>/<klasör>/*.json` (mtime); Postgres: `documents` anahtarı `<klasör>/<ad>.json`.
     pub async fn list(&self, folder: &str) -> Result<Vec<(String, Value)>, String> {

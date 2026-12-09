@@ -9,3 +9,4 @@ pub mod communities;
 pub mod social;
 pub mod support;
 pub mod universities;
+pub mod connections;
