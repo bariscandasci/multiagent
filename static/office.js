@@ -32,7 +32,7 @@ class HudLabel extends CSS2DObject {
 import { CSS3DObject, CSS3DRenderer } from "three/addons/renderers/CSS3DRenderer.js";
 import { buildCoffeeCorner, preloadCoffeeModels } from "/static/modules/coffee_corner.js?v=20261202-1";
 import { buildLoungeSofa, preloadSofaModel } from "/static/modules/sofa.js?v=20261202-1";
-import { buildBeanbags, createPadProp, preloadBeanbagModels, LOUNGE_HIP } from "/static/modules/beanbag.js?v=20261209-1";
+import { buildBeanbags, createPadProp, preloadBeanbagModels, LOUNGE_HIP } from "/static/modules/beanbag.js?v=20261209-2";
 import { buildArcadeRow, nearestArcade, preloadArcadeModel, ARCADE_SCREEN } from "/static/modules/arcade.js?v=20261202-1";
 import { createOkey101Rack } from "/okey101_3d.js?v=20261203-2";
 import { createPisti3D, createTavla3D } from "/table3d_games.js?v=20261129-1";
@@ -894,6 +894,9 @@ function turnBone(bone, axisWorld, angle) {
 }
 
 const SIT_AXIS = new THREE.Vector3();
+const WORLD_UP = new THREE.Vector3(0, 1, 0);
+const LOUNGE_FOREARM_IN = 0.35; // rad
+const PAD_PALM_FORWARD = 0.07; // bilekten avuç içine (m)
 const SIT_FOOT = new THREE.Vector3();
 const SIT_ROOT_Q = new THREE.Quaternion();
 const SIT_BONES = ["UpperLegL", "UpperLegR", "LowerLegL", "LowerLegR", "Abdomen", "UpperArmL", "UpperArmR", "LowerArmL", "LowerArmR"];
@@ -942,6 +945,11 @@ function applySit(root, a, amount, typing, lounge = 0) {
     turnBone(b.UpperArmR, SIT_AXIS, -0.75 * typing);
     turnBone(b.LowerArmL, SIT_AXIS, -0.85 * typing);
     turnBone(b.LowerArmR, SIT_AXIS, -0.85 * typing);
+  }
+  // Kontrolcüyü iki elle tutarken ön kollar (öne uzandıktan sonra) içe kapanır: eller ~25 cm aralıkta, kontrolcü iki avuca da değer.
+  if (lounge > 0.001) {
+    turnBone(b.LowerArmL, WORLD_UP, -LOUNGE_FOREARM_IN * lounge * amount);
+    turnBone(b.LowerArmR, WORLD_UP, LOUNGE_FOREARM_IN * lounge * amount);
   }
 }
 
@@ -997,6 +1005,7 @@ function animateGlb(root, mode, time, options = {}) {
   a.mixer.update(dt);
   // Kontrolcüyü tutarken kollar öne uzanır (yazı yazma pozunun ~%90'ı).
   applySit(root, a, a.sit, Math.max(a.typing, a.lounge * 0.9), a.lounge);
+  if (a.lounge > 0.5) placePad(root, a);
   updateExtras(a);
 }
 
@@ -1187,6 +1196,21 @@ function syncPad(root, on) {
     root.add(pad);
   }
   if (pad.visible !== on) pad.visible = on;
+}
+
+// Kontrolcü iki bileğin tam ortasında, avuçların hizasında durur (animasyon neyse ona uyar).
+const PAD_POINT = new THREE.Vector3();
+function placePad(root, a) {
+  const pad = root.userData.padProp;
+  const left = a.bones.WristL;
+  const right = a.bones.WristR;
+  if (!pad || !pad.visible || !left || !right) return;
+  a.model.updateMatrixWorld(true);
+  left.getWorldPosition(PAD_POINT);
+  right.getWorldPosition(SIT_FOOT);
+  PAD_POINT.add(SIT_FOOT).multiplyScalar(0.5);
+  root.worldToLocal(PAD_POINT);
+  pad.position.set(PAD_POINT.x, PAD_POINT.y, PAD_POINT.z + PAD_PALM_FORWARD);
 }
 
 function animateAvatar(root, mode, time, options = {}) {
