@@ -89,6 +89,23 @@ docker compose start app
 
 Arşiv `data/` köküyle açılır. Komut proje dizininde çalıştırılmalıdır. `YYYYMMDDTHHMMSSZ` yerine dosya adındaki damgayı yazın.
 
+## Rust ön sunucu (isteğe bağlı, kademeli geçiş)
+
+Rust (`rust/`) önde durur, taşınmayan her şeyi Python'a aktarır. Varsayılan KAPALI; açmak için `.env`:
+
+```
+RUST_FRONT=1            # Rust :PORT'ta, Python 127.0.0.1:PY_PORT'ta
+HUB_LINK=1              # (ops.) WebSocket'leri tek çoğullanmış hatla Python hub'ına taşır
+```
+
+- **İkili:** Docker imajı varsayılan olarak Rust'ı derler (`WITH_RUST=1`). Hızlı derleme için `--build-arg WITH_RUST=0`; ikili yoksa `start.sh` uyarı verip Python-only çalışır.
+- **Ayarlar:** `PY_PORT` (8001), `INTERNAL_TOKEN` (boşsa otomatik üretilir), `RUST_BIND` (varsayılan: bulutta `0.0.0.0:$PORT`, değilse `BIND_IP`'in ilk adresi), `HUB_MAX_FRAME` (1 MiB), `HUB_RATE` (120/sn), `HUB_BURST` (240).
+- **İzleme:** `GET /rust/health`, `GET /rust/metrics` (açık bağlantı, kare, düşen, aşırı büyük, hız sınırı, hızlı sinyal). `dropped`/`rate_closed` sürekli artıyorsa sınırlar gerçek trafiğe dar.
+- **Süreç gözetimi:** Rust ya da Python düşerse `start.sh` ikisini de kapatıp 1 ile çıkar; konteyner/servis yöneticisi yeniden başlatmalı (`restart: unless-stopped`).
+- **Kademeli geçiş:** (1) Staging'de `RUST_FRONT=1`, `HUB_LINK` kapalı; birkaç gün izle. (2) `HUB_LINK=1` aç; `scripts/browser_hub_check.js` ile iki tarayıcı denemesi yap. (3) Üretimde aynı sırayla aç. Her adımda `/rust/metrics` ve Python loglarını izle.
+- **Geri dönüş:** `.env`'den `RUST_FRONT`'u (ya da yalnız `HUB_LINK`'i) sil, yeniden başlat. Veri formatı değişmedi; Python tek başına aynı veriyi okur.
+- **Bilinen sınırlar:** OAuth/Steam, PDF dışa aktarma, materyal yükleme, üniversite senkronizasyonu, oyunlar, bot motoru ve müzik botu Python'da kalır. Postgres'te kullanıcı kaydına yalnız Python yazar. Docker imaj derlemesi bu ortamda denenemedi (Docker yok); CI `rust.yml` yalnız ikiliyi derler.
+
 ## Notlar
 
 ### Mevcut veriyi Supabase'e taşıma (bir kez)

@@ -22,6 +22,10 @@ cd rust && cargo run          # PYTHON_UPSTREAM (varsayılan http://127.0.0.1:80
 - Presence/WebSocket Python'da; Rust `social` bildirimlerini `/internal/hub/*` köprüsüyle iletir
   (bu yollar Rust üzerinden dışarıya **açılmaz**).
 
+## Canlıya geçiş
+
+Ayrıntılı adımlar ve geri dönüş: `../DEPLOYMENT.md` "Rust ön sunucu". Gerçek istemci denemesi: `NODE_PATH=$(npm root -g) BASE=http://127.0.0.1:8000 ADMIN=kullanici:parola INVITE=kod node scripts/browser_hub_check.js` (Playwright gerekir; iki tarayıcı: welcome, peers, sohbet, yeniden bağlanma, metrics).
+
 ## Sınama
 ```bash
 cargo test
