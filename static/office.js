@@ -1885,26 +1885,6 @@ function buildGameRoom() {
   addMesh(gameRoomGroup, new THREE.PlaneGeometry(17.5, 4.6), wallPaint, -10.88, 2.6, 0, false).rotation.y = Math.PI / 2;
   addMesh(gameRoomGroup, new THREE.PlaneGeometry(17.5, 4.6), wallPaint, 10.88, 2.6, 0, false).rotation.y = -Math.PI / 2;
 
-  const cityMap = citySkylineTexture();
-  const frame = standard(0x2a1a12, { roughness: 0.5, metalness: 0.12 });
-  addMesh(gameRoomGroup, new THREE.BoxGeometry(0.14, 3.45, 6.1), frame, 10.68, 2.55, 0.4);
-  addMesh(gameRoomGroup, new THREE.BoxGeometry(0.08, 0.12, 5.7), frame, 10.74, 4.15, 0.4, false);
-  addMesh(gameRoomGroup, new THREE.BoxGeometry(0.08, 0.12, 5.7), frame, 10.74, 0.95, 0.4, false);
-  const windowPane = addMesh(
-    gameRoomGroup,
-    new THREE.PlaneGeometry(5.5, 3.05),
-    new THREE.MeshBasicMaterial({ map: cityMap, toneMapped: false }),
-    10.78,
-    2.55,
-    0.4,
-    false,
-  );
-  windowPane.rotation.y = -Math.PI / 2;
-  windowPane.castShadow = false;
-  const windowGlow = new THREE.PointLight(0x7c3aed, 1.1, 8, 1.6);
-  windowGlow.position.set(9.2, 2.4, 0.4);
-  gameRoomGroup.add(windowGlow);
-
   const neonMap = neonCrescentTexture();
   const neon = addMesh(
     gameRoomGroup,
@@ -2168,6 +2148,7 @@ function applySceneTheme(name) {
   window.officeCurrentRoom = next;
   const game = next === "game";
   setWallScreenVisible(true);
+  placeWallScreen(game);
   if (game) {
     setMeetingCornerVisible(false);
     buildGameRoom();
@@ -4033,6 +4014,25 @@ function buildWallScreen() {
   scene.add(glow);
   wallScreenParts = [panel, frame, glow];
   setWallScreenVisible(true);
+  placeWallScreen(roomThemeName === "game");
+}
+
+// Ana ofiste ekran batı duvarında; Oyun Odası'nda karşısındaki (doğu) duvara taşınır.
+function placeWallScreen(game) {
+  if (wallScreenParts.length < 3) return;
+  const [panel, frame, glow] = wallScreenParts;
+  const y = game ? 2.55 : SCREEN_Y;
+  if (game) {
+    panel.position.set(10.76, y, SCREEN_Z);
+    panel.rotation.y = -Math.PI / 2;
+    frame.position.set(10.82, y, SCREEN_Z);
+    glow.position.set(10.76 - 1.1, y, SCREEN_Z);
+  } else {
+    panel.position.set(SCREEN_X, y, SCREEN_Z);
+    panel.rotation.y = Math.PI / 2;
+    frame.position.set(SCREEN_X - 0.08, y, SCREEN_Z);
+    glow.position.set(SCREEN_X + 1.1, y, SCREEN_Z);
+  }
 }
 
 let wallScreenParts = [];
