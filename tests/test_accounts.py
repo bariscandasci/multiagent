@@ -430,11 +430,13 @@ def test_archive_materials_are_attached_to_the_right_professors_once(monkeypatch
     karaoglan = names["kürşat mustafa karaoğlan"]
     store.apply_materials_seed()  # arka plan tohumlaması önce çalışmış olabilir; ikisi de aynı sonucu verir
     again = store.apply_materials_seed()
-    assert again["ok"] and again["added"] == 0 and again["matched"] == 43
+    assert again["ok"] and again["added"] == 0 and again["matched"] == 114
     orak_pack = store.list_materials(orak)
     kk_mats = store.list_materials(karaoglan)["materials"]
     orak_mats = orak_pack["materials"]
-    assert len(orak_mats) == 2 and len(kk_mats) == 3
+    assert len(orak_mats) == 2 + 71 and len(kk_mats) == 3
+    orak_mats = [m for m in orak_mats if m["course_name"] == "DATABASE MANAGEMENT"]
+    assert len(orak_mats) == 2
     assert {m["exam_term"] for m in orak_mats} == {"Final"} and {m["exam_term"] for m in kk_mats} == {"Vize"}
     assert all(m["material_type"] == "cikmis" and m["file_url"].startswith("https://drive.google.com/file/d/") for m in orak_mats + kk_mats)
     courses = {c["course_name"]: c["counts"]["cikmis"] for c in orak_pack["courses"]}
@@ -446,3 +448,11 @@ def test_archive_materials_are_attached_to_the_right_professors_once(monkeypatch
     cpe = kinds["CPE323 MICROPROCESSORS"]
     assert cpe["slayt"] == 30 and cpe["not"] == 8 and cpe["total"] == 38
     assert all(m["file_url"].startswith("https://oguzhan.menemencioglu.info/sites/default/files/") for m in mem["materials"])
+
+    # İlhami Orak'ın Dropbox klasörü (Data Communication): 20 çıkmış, 10 örnek/not, 41 slayt.
+    dc = {c["course_name"]: c["counts"] for c in orak_pack["courses"]}["DATA COMMUNİCATİONS"]
+    assert dc["cikmis"] == 20 and dc["not"] == 10 and dc["slayt"] == 41
+    dropbox = [m for m in orak_pack["materials"] if "dropbox.com" in m["file_url"]]
+    assert len(dropbox) == 71 and all(len(m["file_url"]) <= 400 for m in dropbox)
+    terms = {m["exam_term"] for m in dropbox if m["material_type"] == "cikmis"}
+    assert terms == {"Vize", "Final", "Büt"}
