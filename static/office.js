@@ -4017,28 +4017,21 @@ function buildWallScreen() {
   placeWallScreen(roomThemeName === "game");
 }
 
-// Ana ofiste ekran batı duvarında; Oyun Odası'nda karşısındaki (doğu) duvara taşınır.
-function placeWallScreen(game) {
-  if (wallScreenParts.length < 3) return;
-  const [panel, frame, glow] = wallScreenParts;
-  const y = game ? 2.55 : SCREEN_Y;
-  if (game) {
-    panel.position.set(10.76, y, SCREEN_Z);
-    panel.rotation.y = -Math.PI / 2;
-    frame.position.set(10.82, y, SCREEN_Z);
-    glow.position.set(10.76 - 1.1, y, SCREEN_Z);
-  } else {
-    panel.position.set(SCREEN_X, y, SCREEN_Z);
-    panel.rotation.y = Math.PI / 2;
-    frame.position.set(SCREEN_X - 0.08, y, SCREEN_Z);
-    glow.position.set(SCREEN_X + 1.1, y, SCREEN_Z);
-  }
-}
-
 let wallScreenParts = [];
 function setWallScreenVisible(on) {
   wallScreenParts.forEach((part) => { part.visible = on; });
   if (screenMesh) screenMesh.userData.kind = on ? "screen" : "";
+}
+
+// Oyun Odası'nda ekran, kanepenin karşısındaki boş batı duvarında durur (biraz daha alçak).
+function placeWallScreen(game) {
+  if (wallScreenParts.length < 3) return;
+  const [panel, frame, glow] = wallScreenParts;
+  const y = game ? 2.55 : SCREEN_Y;
+  panel.position.set(SCREEN_X, y, SCREEN_Z);
+  panel.rotation.y = Math.PI / 2;
+  frame.position.set(SCREEN_X - 0.08, y, SCREEN_Z);
+  glow.position.set(SCREEN_X + 1.1, y, SCREEN_Z);
 }
 
 function resize() {
