@@ -404,6 +404,12 @@
       link.href = url;
       link.target = "_blank";
       link.rel = "noopener";
+      // Uygulama içinde büyük görüntüleyici; tarayıcıya / dış pencereye gitmez.
+      link.addEventListener("click", (event) => {
+        if (typeof window.bcdOpenImage !== "function") return;
+        event.preventDefault();
+        window.bcdOpenImage(url, attachment.name);
+      });
       const img = el("img");
       img.src = url;
       img.alt = attachment.name;

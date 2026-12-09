@@ -3205,6 +3205,8 @@
       img.decoding = "async";
       img.referrerPolicy = "no-referrer";
       img.addEventListener("error", () => img.remove());
+      img.style.cursor = "zoom-in";
+      img.addEventListener("click", () => openLightbox(url, "Görsel"));
       frag.append(img);
     });
     return frag;
@@ -3223,6 +3225,10 @@
       link.target = "_blank";
       link.rel = "noopener noreferrer";
       link.textContent = match[0];
+      if (IMAGE_URL_RE.test(match[0])) {
+        const imageUrl = match[0];
+        link.addEventListener("click", (event) => { event.preventDefault(); openLightbox(imageUrl, "Görsel"); });
+      }
       frag.append(link);
       if (previews && IMAGE_URL_RE.test(match[0])) previews.push(match[0]);
       last = match.index + match[0].length;
@@ -3692,6 +3698,8 @@
     box.hidden = false;
     box.querySelector(".att-lightbox-close").focus();
   }
+
+  window.bcdOpenImage = openLightbox;
 
   function appendRoomLine(item, quiet, fresh) {
     const box = document.getElementById("room-log");
