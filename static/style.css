@@ -7278,3 +7278,27 @@ html[data-gfx="low"] .game-lobby { -webkit-backdrop-filter: none; backdrop-filte
   .lib { left: 8px; right: 8px; bottom: 74px; width: auto; height: min(70vh, 560px); }
 }
 html[data-gfx="low"] .lib { -webkit-backdrop-filter: none; backdrop-filter: none; background: #26282d; }
+
+/* Üniversite bölümü: izin verilmeyenlere "yakında" kartı */
+.uni-soon { display: none; flex: 1; align-items: center; justify-content: center; padding: 2rem 1.25rem; }
+.uni-soon-card {
+  max-width: 30rem; text-align: center; padding: 2.2rem 1.8rem; border-radius: 20px;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--bcd-accent, #5865f2) 20%, var(--bcd-raise, #1e1f22)), var(--bcd-raise, #1e1f22));
+  border: 1px solid rgba(255, 255, 255, 0.08); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+}
+.uni-soon-emoji { display: block; font-size: 2.6rem; line-height: 1; margin-bottom: 0.7rem; }
+.uni-soon-badge {
+  display: inline-block; margin: 0 0 0.7rem; padding: 0.2rem 0.7rem; border-radius: 999px; font-size: 0.72rem; font-weight: 800;
+  letter-spacing: 0.08em; text-transform: uppercase; color: #fde68a; background: rgba(250, 204, 21, 0.14); border: 1px solid rgba(250, 204, 21, 0.35);
+}
+.uni-soon-card h2 { margin: 0 0 0.6rem; font-size: 1.35rem; color: var(--text-primary, #f2f3f5); }
+.uni-soon-card p { margin: 0 0 0.5rem; line-height: 1.5; color: var(--text-secondary, #b5bac1); }
+.uni-soon-card .uni-soon-sub { font-size: 0.85rem; opacity: 0.8; }
+.uni-pane-soon { display: none; }
+body.no-private #view-universities .uni-shell { display: none; }
+body.no-private #view-universities .uni-soon { display: flex; }
+body.no-private #pane-universities .feed-nav-list { display: none; }
+body.no-private #pane-universities .uni-pane-soon {
+  display: inline-block; margin: 0.5rem 0 0; padding: 0.15rem 0.55rem; border-radius: 999px; font-size: 0.68rem; font-weight: 800;
+  letter-spacing: 0.06em; text-transform: uppercase; color: #fde68a; background: rgba(250, 204, 21, 0.14);
+}

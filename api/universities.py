@@ -2,14 +2,26 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 
-from api.auth import LOCAL_USERNAME, effective_account
+from api.auth import LOCAL_USERNAME, effective_account, has_private_access
 from tools import universities as store
 from tools.attachments import AttachmentError, public_view, save_attachment
 
-router = APIRouter(prefix="/api", tags=["universiteler"])
+SOON_DETAIL = "Üniversite bölümü yakında açılıyor."
+
+
+def _access_guard(request: Request) -> None:
+    """Bölüm henüz herkese açık değil: yalnız kurucu ve kurucunun izin verdiği üyeler (diğerleri "yakında" görür)."""
+    account = effective_account(request.scope)
+    if account is None:
+        raise HTTPException(status_code=401, detail="Giriş gerekli.")
+    if not has_private_access(account):
+        raise HTTPException(status_code=403, detail=SOON_DETAIL)
+
+
+router = APIRouter(prefix="/api", tags=["universiteler"], dependencies=[Depends(_access_guard)])
 
 
 def _user(request: Request, required: bool = True) -> str:
