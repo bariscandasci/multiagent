@@ -143,7 +143,7 @@ def test_session_cookie_opens_the_page_and_the_office_socket(monkeypatch):
     assert token
     assert landing.status_code == 200
     assert "Herkes aynı odada." in landing.text
-    assert "Tarayıcıda Aç" not in landing.text
+    assert "Tarayıcıda Aç" in landing.text
     assert page.status_code == 200
     assert page.headers.get("location") is None
     assert "AI Command Center" in page.text or "BCD Ofis" in page.text

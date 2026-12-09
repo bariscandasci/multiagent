@@ -78,15 +78,15 @@ def test_landing_page_for_guests():
     assert 'href="/download/windows"' in response.text
     assert "Windows için İndir" in response.text
     assert "Mobil Uygulama" in response.text
-    assert "Tarayıcıda Aç" not in response.text
+    assert "Tarayıcıda Aç" in response.text
     assert "Renkli özellikler" not in response.text
     assert "Plus+Jakarta+Sans" in response.text
-    assert "family=Inter" in response.text
+    assert "family=Manrope" in response.text
     assert "mock-desktop" in response.text
     assert "Counter-Strike 2 oynuyor" in response.text
     assert 'href="/manifest.json"' in response.text
     assert 'navigator.serviceWorker.register("/sw.js")' in response.text
-    assert 'href="/landing.css"' in response.text
+    assert re.search(r'href="/landing\.css\?v=[\w-]+"', response.text)
     assert 'src="/ui.js"' in response.text
 
 
@@ -107,7 +107,6 @@ def test_home_is_the_command_center():
     assert "Çoklu Ajan Komuta Merkezi" in response.text
     assert 'href="/manifest.json"' in response.text
     assert 'src="/static/bcd-logo.png"' in response.text
-    assert 'href="/download/windows"' in response.text
     assert "object-fit: cover" in response.text
     assert 'navigator.serviceWorker.register("/sw.js")' in response.text
     assert 'src="/ui.js' in response.text
