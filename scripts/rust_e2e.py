@@ -1204,31 +1204,30 @@ try:
         st2, b2, _ = call(method, path, body, cookie=who, port=18000)
         check(f"connections parity {nm}", st == st2 and b == b2 and (expect is None or st == expect), (st, str(b)[:300], st2, str(b2)[:300]))
         return st, b
-    st, b, _ = call("PUT", "/api/account/connections/github", {"handle": "ali-gh"}, cookie=ca)
-    for who_nm, who in (("ali", ca), ("veli", cv), ("founder", cf)):
-        conn_parity(f"status {who_nm}", "GET", "/api/connections/status", who=who, expect=200)
-        conn_parity(f"games {who_nm}", "GET", "/api/connections/games", who=who, expect=200)
-        conn_parity(f"own {who_nm}", "GET", "/api/user/connections", who=who, expect=200)
-    st, b = conn_parity("status shape", "GET", "/api/connections/status", who=ca, expect=200)
-    check("status lists github", [r["provider"] for r in b["connections"]] == ["github"] and set(b["oauth"]) == {"github", "epic", "riot", "twitch", "kick", "spotify"} and b["connectable"]["steam"] is True, b)
-    st, b = conn_parity("games catalog", "GET", "/api/connections/games", who=ca, expect=200)
-    check("games catalog loaded (file mode)", pg or len(b["games"]) >= 10, len(b["games"]))
-    for u in ("ali", "ALI", "boss", "veli", "yok-kimse", ""):
-        conn_parity(f"user/{u}", "GET", f"/api/connections/user/{u}", who=cv)
     if not pg:
-        # zengin alanlar (Steam/OAuth eşitlemesi Python'da yapılır): kullanıcı kaydına doğrudan yaz
+        # Elle bağlama kapalı (yalnız OAuth/Steam akışı bağlar): kayıtları kullanıcı dosyasına doğrudan yaz.
         import json as _json
         upath = tmp / "data" / "kullanicilar.json"
         doc = _json.loads(upath.read_text())
         for u in doc["users"]:
             if u["username"] == "ali":
-                for c in u["connections"]:
-                    c.update(avatar="https://a/x.png", profile_url="https://gh/ali", display_name="Ali G", recent_games=[{"n": i} for i in range(8)], steam_id="765", synced=True)
+                u["connections"] = [{"provider": "github", "handle": "ali-gh", "verified": True, "at": "2026-01-01T00:00:00+00:00", "avatar": "https://a/x.png", "profile_url": "https://gh/ali",
+                                     "display_name": "Ali G", "recent_games": [{"n": i} for i in range(8)], "steam_id": "765", "synced": True},
+                                    {"provider": "bogus", "handle": "x"}, {"provider": "kick", "handle": "ali kick", "verified": False}]
         upath.write_text(_json.dumps(doc, ensure_ascii=False))
         time.sleep(1.2)
-        st, b = conn_parity("status enriched", "GET", "/api/connections/status", who=ca, expect=200)
-        check("enriched fields", b["connections"][0]["avatar"] == "https://a/x.png" and b["connections"][0]["url"] == "https://gh/ali" and len(b["connections"][0]["recent_games"]) == 5 and b["connections"][0]["synced"] is True, b["connections"])
-        conn_parity("user enriched", "GET", "/api/connections/user/ali", who=cv, expect=200)
+    for who_nm, who in (("ali", ca), ("veli", cv), ("founder", cf)):
+        conn_parity(f"status {who_nm}", "GET", "/api/connections/status", who=who, expect=200)
+        conn_parity(f"games {who_nm}", "GET", "/api/connections/games", who=who, expect=200)
+        conn_parity(f"own {who_nm}", "GET", "/api/user/connections", who=who, expect=200)
+    st, b = conn_parity("status shape", "GET", "/api/connections/status", who=ca, expect=200)
+    check("status lists github+kick enriched", pg or ([r["provider"] for r in b["connections"]] == ["github", "kick"] and b["connections"][0]["avatar"] == "https://a/x.png" and b["connections"][0]["url"] == "https://gh/ali"
+          and len(b["connections"][0]["recent_games"]) == 5 and b["connections"][0]["synced"] is True and b["connections"][0]["display_name"] == "Ali G"), b["connections"])
+    check("status flags", set(b["oauth"]) == {"github", "epic", "riot", "twitch", "kick", "spotify"} and b["connectable"]["steam"] is True, b)
+    st, b = conn_parity("games catalog", "GET", "/api/connections/games", who=ca, expect=200)
+    check("games catalog loaded (file mode)", pg or len(b["games"]) >= 10, len(b["games"]))
+    for u in ("ali", "ALI", "boss", "veli", "yok-kimse", ""):
+        conn_parity(f"user/{u}", "GET", f"/api/connections/user/{u}", who=cv)
     st, b, _ = call("PATCH", "/api/account/connections", {"show": False}, cookie=ca)
     conn_parity("user hidden", "GET", "/api/connections/user/ali", who=cv, expect=200)
     conn_parity("own hidden flag", "GET", "/api/user/connections", who=ca, expect=200)
