@@ -1320,6 +1320,10 @@ let gameRoomGroup = null;
 let arcadeMachines = [];
 // Her atari makinesine özel oyun (Tab ile oyun kütüphanesine geçilebilir).
 const ARCADE_GAMES = ["plumber", "pacmaze", "shooter"];
+// Konsol TV'si (Oyun Odası, ön duvar): BCD Racing burada oynanır.
+let consoleTv = null;
+const CONSOLE_X = 2.2;
+const CONSOLE_Z = 8.55;
 let roomThemeName = "main";
 window.officeCurrentRoom = "main";
 const ROOM_SPAWNS = {
@@ -1592,6 +1596,7 @@ function clearGameRoom() {
     }
     scene.remove(gameRoomGroup);
     gameRoomGroup = null;
+    consoleTv = null;
     indexSeats();
   }
   Object.keys(gameTableMeta).forEach((key) => { delete gameTableMeta[key]; });
@@ -1946,7 +1951,8 @@ function buildGameRoom() {
   const rgb = [0xa855f7, 0x22d3ee, LOUNGE_GOLD, 0xa855f7];
   GAMING_SETUPS.forEach((x, index) => { makeGamingSetup(gameRoomGroup, x, rgb[index]).userData.desk = index; });
   // Ön duvar: konsol rafı ve iki arcade makinesi
-  makeConsoleShelf(gameRoomGroup, 2.2, 8.55);
+  makeConsoleShelf(gameRoomGroup, CONSOLE_X, CONSOLE_Z);
+  makeConsoleTv(gameRoomGroup, CONSOLE_X);
   // Atari köşesi: ön duvara yaslı 3 makine (≈0.95 m aralık), ekranlar odanın merkezine bakar; mavi / mor / turuncu ekran.
   arcadeMachines = buildArcadeRow({
     parent: gameRoomGroup, xs: [-7.95, -7.0, -6.05], z: 8.78, yaw: Math.PI,
@@ -4483,6 +4489,115 @@ function openArcade() {
   paintActionPill();
 }
 
+
+// Konsol rafının üstündeki duvar TV'si: bekleme ekranı + yarış. userData.desk = 13 (yayın kimliği).
+function consoleIdleTexture() {
+  return canvasTexture(1024, 560, (ctx, width, height) => {
+    const g = ctx.createLinearGradient(0, 0, 0, height);
+    g.addColorStop(0, "#1b0b2e");
+    g.addColorStop(1, "#06060d");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, width, height);
+    ctx.fillStyle = "rgba(251,113,133,0.9)";
+    ctx.beginPath();
+    ctx.moveTo(0, height * 0.72); ctx.lineTo(width, height * 0.6); ctx.lineTo(width, height); ctx.lineTo(0, height);
+    ctx.fill();
+    ctx.fillStyle = "#2a2540";
+    ctx.beginPath();
+    ctx.moveTo(width * 0.46, height * 0.6); ctx.lineTo(width * 0.54, height * 0.6); ctx.lineTo(width * 0.9, height); ctx.lineTo(width * 0.1, height);
+    ctx.fill();
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#fb7185";
+    ctx.font = "900 92px Inter, 'Segoe UI', sans-serif";
+    ctx.fillText("BCD RACING", width / 2, 180);
+    ctx.fillStyle = "#e9d5ff";
+    ctx.font = "600 34px Inter, 'Segoe UI', sans-serif";
+    ctx.fillText("4 pist · 4 araba · nitro · rakipler", width / 2, 238);
+    ctx.fillStyle = "#fde68a";
+    ctx.font = "800 40px Inter, 'Segoe UI', sans-serif";
+    ctx.fillText("[E] ile yarışa başla", width / 2, 330);
+  });
+}
+
+function makeConsoleTv(parent, x) {
+  const group = new THREE.Group();
+  group.position.set(x, 0, 8.78);
+  group.rotation.y = Math.PI;
+  const bezel = standard(0x0c0a12, { roughness: 0.4, metalness: 0.3 });
+  addMesh(group, new THREE.BoxGeometry(3.12, 1.8, 0.08), bezel, 0, 1.95, 0.02, false);
+  const idle = new THREE.MeshBasicMaterial({ map: consoleIdleTexture(), toneMapped: false });
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(2.96, 1.64), idle);
+  screen.position.set(0, 1.95, 0.065);
+  group.add(screen);
+  addMesh(group, new THREE.BoxGeometry(3.12, 0.02, 0.02), standard(0xfb7185, { emissive: 0xfb7185, emissiveIntensity: 1.4 }), 0, 1.03, 0.05, false);
+  const glow = new THREE.PointLight(0xfb7185, 0.9, 5, 1.6);
+  glow.position.set(0, 1.9, 1.1);
+  group.add(glow);
+  group.userData.kind = "console";
+  group.userData.desk = 13;
+  const tag = document.createElement("div");
+  tag.className = "game-table-label";
+  tag.textContent = "🏎️ BCD Racing";
+  const label = new HudLabel(tag);
+  label.position.set(0, 3.25, 0.3);
+  group.add(label);
+  parent.add(group);
+  consoleTv = { group, screen };
+}
+
+function nearConsole() {
+  if (!consoleTv || !founder || !gameRoomGroup || !gameRoomGroup.parent) return false;
+  return Math.hypot(founder.position.x - CONSOLE_X, founder.position.z - CONSOLE_Z) < 3.3;
+}
+
+const consoleCanvas = document.createElement("canvas");
+consoleCanvas.width = 1024;
+consoleCanvas.height = 560;
+
+function openConsole() {
+  if (!window.bcdMiniGames || window.bcdMiniGameOpen || !camera || !founder || !consoleTv) return;
+  if (pointerLocked()) releaseLook();
+  resetHeldKeys();
+  travel = null;
+  const tex = new THREE.CanvasTexture(consoleCanvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const face = consoleTv.screen;
+  const originals = [face.material];
+  face.material = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
+  const group = consoleTv.group;
+  const position = group.localToWorld(new THREE.Vector3(0, 1.75, 2.75));
+  const target = group.localToWorld(new THREE.Vector3(0, 1.95, 0.065));
+  monitor = { group, faces: [face], originals, textures: [tex], prevMode: camMode === "monitor" ? "third" : camMode, position, target, arcade: true };
+  glide = null;
+  followFounder = false;
+  if (controls) controls.enabled = false;
+  setFounderFirstPerson(true);
+  if (founder) founder.visible = false;
+  camMode = "monitor";
+  camBlend = { fromPos: camera.position.clone(), fromQuat: camera.quaternion.clone(), t: 0 };
+  document.body.classList.add("is-monitor-mode");
+  const ctx = consoleCanvas.getContext("2d");
+  let sentAt = 0;
+  window.bcdMiniGames.open({
+    canvas: monitorCanvas,
+    game: "racing",
+    onFrame: () => {
+      ctx.drawImage(monitorCanvas, 0, 0, 1024, 560, 0, 0, 1024, 560);
+      tex.needsUpdate = true;
+      const now = performance.now();
+      if (now - sentAt >= 60 && typeof window.onOfficePcGame === "function") {
+        sentAt = now;
+        window.onOfficePcGame({ desk: 13, scene: currentScene(), view: window.bcdMiniGames.snapshot() });
+      }
+    },
+    onClose: closeMonitor,
+    onStand: () => paintActionPill(),
+    onRecord: announceRecord,
+  });
+  paintCameraHud();
+  paintActionPill();
+}
+
 function closeMonitor() {
   const job = monitor;
   monitor = null;
@@ -4522,7 +4637,8 @@ function stopSpectate(desk) {
 function spectate(payload) {
   const desk = Number(payload && payload.desk);
   const arcade = arcadeMachines.find((item) => item.group.userData.desk === desk);
-  const group = arcade ? arcade.group : pcGroups.find((item) => item.userData.desk === desk);
+  const tv = consoleTv && consoleTv.group.userData.desk === desk ? consoleTv : null;
+  const group = arcade ? arcade.group : tv ? tv.group : pcGroups.find((item) => item.userData.desk === desk);
   if (!group || !window.bcdMiniGames) return;
   // Kendi oynadığımız masa/makine ya da farklı sahne: çizilmez.
   if ((monitor && monitor.group === group) || (payload.scene || "default") !== currentScene()) return;
@@ -4533,7 +4649,17 @@ function spectate(payload) {
   let entry = spectated.get(desk);
   if (!entry) {
     const canvas = document.createElement("canvas");
-    if (arcade) {
+    if (tv) {
+      // Konsol TV'si: motor tuvalinin sol yarısı (oyun) ekranda görünür.
+      const shown = document.createElement("canvas");
+      shown.width = 1024;
+      shown.height = 560;
+      const tex = new THREE.CanvasTexture(shown);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const originals = [tv.screen.material];
+      tv.screen.material = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
+      entry = { canvas, shown, textures: [tex], originals, faces: [tv.screen], tv: true };
+    } else if (arcade) {
       // Atari: tek kare ekran; motor tuvalinin sol yarısı üstte, sağ yarısı altta (openArcade ile aynı düzen).
       if (!arcade.screen) return;
       const shown = document.createElement("canvas");
@@ -4566,8 +4692,12 @@ function spectate(payload) {
   window.bcdMiniGames.renderRemote(entry.canvas, payload.view);
   if (entry.shown) {
     const sc = entry.shown.getContext("2d");
-    sc.drawImage(entry.canvas, 0, 0, 1024, 560, 0, 0, 640, 350);
-    sc.drawImage(entry.canvas, 1024, 0, 1024, 560, 0, 350, 640, 350);
+    if (entry.tv) {
+      sc.drawImage(entry.canvas, 0, 0, 1024, 560, 0, 0, 1024, 560);
+    } else {
+      sc.drawImage(entry.canvas, 0, 0, 1024, 560, 0, 0, 640, 350);
+      sc.drawImage(entry.canvas, 1024, 0, 1024, 560, 0, 350, 640, 350);
+    }
   }
   entry.textures.forEach((tex) => { tex.needsUpdate = true; });
 }
@@ -4597,6 +4727,7 @@ function actionState() {
   if (pose === "sit") return "sit";
   if (nearSeat()) return "near";
   if (coffeeCorner && founder && meetingGroup && meetingGroup.parent && coffeeCorner.near(founder.position.x, founder.position.z)) return "coffee";
+  if (nearConsole()) return "console";
   if (founder && gameRoomGroup && gameRoomGroup.parent && nearestArcade(arcadeMachines, founder.position.x, founder.position.z)) return "arcade";
   if (nearLibrary()) return "library";
   return "";
@@ -4631,6 +4762,7 @@ function paintActionPill() {
     sit: [chip("E", "Kalk", () => toggleSit())],
     near: [chip("E", "Otur", () => toggleSit())],
     coffee: [chip("E", "Kahve Al", () => takeCoffee())],
+    console: [chip("E", "Yarış Oyna", () => openConsole())],
     arcade: [chip("E", "Atari Oyna", () => openArcade())],
     library: [chip("E", "Kitap Oku", () => openLibraryReader())],
   }[state];
@@ -5764,6 +5896,11 @@ function handleHits(hits) {
       else sitOn(owner.userData.pcSeat);
       return;
     }
+    if (owner.userData.kind === "console") {
+      if (nearConsole()) openConsole();
+      else if (window.bcdToast) window.bcdToast("Yarış için TV'ye yaklaş ve E'ye bas.", "info");
+      return;
+    }
     if (owner.userData.kind === "bookshelf") {
       openLibraryReader();
       return;
@@ -5994,6 +6131,7 @@ window.addEventListener("keydown", (event) => {
         if (pose === "sit" && ownPcSeat()) openComputer();
         else playAvatarOnce(founder, "Interact");
       } else if (actionState() === "coffee") takeCoffee();
+      else if (actionState() === "console") openConsole();
       else if (actionState() === "arcade") openArcade();
       else if (actionState() === "library") openLibraryReader();
       else toggleSit();
