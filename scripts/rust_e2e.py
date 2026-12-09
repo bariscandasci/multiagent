@@ -750,7 +750,7 @@ try:
         st2, b2, _ = call(m, path, bd, cookie=c_, port=18000)
         check(f"parity {nm}", st == st2 and b == b2 and st >= 400, (st, b, st2, b2))
     def norm(v, a, b_):
-        return json.loads(json.dumps(v).replace(a, b_))
+        return json.loads(json.dumps(v, ensure_ascii=False).replace(a, b_))
     with ws_connect("ws://127.0.0.1:18080/ws/office", additional_headers={"Cookie": cv}, open_timeout=5) as wv:
         wv.send(json.dumps({"type": "hello", "name": "Veli B"})); wv.recv(timeout=5)
         st, b, _ = call("POST", "/api/channels", {"name": "Ofis Rust", "kind": "text"}, cookie=cf)
@@ -775,7 +775,7 @@ try:
         check("hub broadcast office channel_renamed + updated", {"channel_renamed", "channel_updated"} <= {m.get("type") for m in evs}, [m.get("type") for m in evs])
     st2, b2, _ = call("PATCH", "/api/channels/ofis-bes", pb, cookie=cf, port=18000)
     check("rust patch office channel", st == 200 and b["label"] == "Yeni Ofis" and b["max_users"] == 7 and b["bitrate"] == 256 and b["chat_enabled"] is False and b["is_locked"] is False and b["category_id"] == "", (st, b))
-    check("office patch parity", st2 == 200 and b == b2, (b, b2))
+    check("office patch parity", st2 == 200 and norm(b, "ofis-dort", "X") == norm(b2, "ofis-bes", "X"), (b, b2))
     check("python sees office patch", dch()["ofis-dort"]["label"] == "Yeni Ofis" and dch()["ofis-dort"]["bitrate"] == 256 and dch()["ofis-dort"]["chat_enabled"] is False, dch()["ofis-dort"])
     # geçici oda: oluşturucu + üye (veli)
     st, b, _ = call("POST", "/api/channels", {"name": "Oda Aç", "kind": "generator", "max_users": 3, "bitrate": 128}, cookie=cf)

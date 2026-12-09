@@ -1202,7 +1202,8 @@ pub async fn office_patch(cfg: &Config, db: &Db, account: &Value, name: &str, p:
     use crate::db::Arg;
     let (mut doc, rows) = office_ctx(cfg, db).await?;
     if !rows.iter().any(|c| s(c, "name") == name) { return Err(CErr(404, "Kanal bulunamadı.".into())); }
-    doc["channels"] = Value::Array(rows);
+    // Türetilmiş alanlar (`is_private`, `user_limit`, `key`) tabloda yok; kalırsa `access_view` eski kilidi geri getirir.
+    doc["channels"] = Value::Array(rows.into_iter().map(|mut r| { if let Some(o) = r.as_object_mut() { for k in ["is_private", "user_limit", "key", "category_id"] { o.remove(k); } } r }).collect());
     let public = patch_channel(&mut doc, account, name, p)?;
     let row = doc["channels"].as_array().and_then(|a| a.iter().find(|c| s(c, "name") == name)).cloned().ok_or_else(|| CErr(404, "Kanal bulunamadı.".into()))?;
     let roles = Value::Array(row["allowed_roles"].as_array().cloned().unwrap_or_default());
