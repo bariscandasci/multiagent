@@ -56,6 +56,11 @@ impl Hub {
         self.post("channel", json!({"event": event, "community_id": community_id, "row": row, "renamed": renamed, "access": access})).await;
     }
 
+    /// Ana topluluk kanalı, eski `/api/channels` uçları (topluluk yayını yapılmaz, oluşturma herkese bildirilir).
+    pub async fn channel_office(&self, event: &str, row: &Value, renamed: bool, access: bool) {
+        self.post("channel", json!({"event": event, "community_id": "bcd", "row": row, "renamed": renamed, "access": access, "office": true})).await;
+    }
+
     /// Topluluktan çıkarılan kullanıcının ofis/oturum durumu.
     pub async fn drop_member(&self, community_id: &str, username: &str) {
         self.post("drop", json!({"community_id": community_id, "username": username})).await;

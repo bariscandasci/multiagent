@@ -728,6 +728,76 @@ try:
     st, b, _ = call("POST", f"/api/channels/bcd:x/spawn-temp", None, cookie=ca)
     st2, b2, _ = call("POST", f"/api/channels/bcd:x/spawn-temp", None, cookie=ca, port=18000)
     check("default-community channel ops still python", st == st2 and b == b2, (st, b, st2, b2))
+    # ---- ana topluluk (bcd) kanal yazmaları: ofis veritabanı ----
+    cf = ck(hf)
+    def dch(port=18000):
+        return {c["name"]: c for c in call("GET", "/api/communities/bcd", cookie=cf, port=port)[1]["channels"]}
+    base_names = set(dch())
+    check("bcd has default channels", "room" in base_names and any(c["kind"] == "text" for c in dch().values()), base_names)
+    for nm, m, path, bd, c_ in (("o dup", "POST", "/api/channels", {"name": "room", "kind": "voice"}, cf), ("o bad kind", "POST", "/api/channels", {"name": "abcd", "kind": "robot"}, cf),
+                                ("o short", "POST", "/api/channels", {"name": "a"}, cf), ("o symbols", "POST", "/api/channels", {"name": "!!!"}, cf),
+                                ("o missing name", "POST", "/api/channels", {}, cf), ("o bad bool", "POST", "/api/channels", {"name": "boolx", "is_locked": "x"}, cf),
+                                ("o limit range", "POST", "/api/channels", {"name": "limitli", "max_users": 100}, cf), ("o no session", "POST", "/api/channels", {"name": "oturumsuz"}, None),
+                                ("o community dup", "POST", "/api/communities/bcd/channels", {"name": "room", "kind": "voice"}, cf), ("o community bad kind", "POST", "/api/communities/bcd/channels", {"name": "abcd", "kind": "robot"}, cf),
+                                ("o patch missing", "PATCH", "/api/channels/yok-kanal", {"label": "Yeni"}, cf), ("o patch empty", "PATCH", "/api/channels/room", {}, cf),
+                                ("o patch bad rate", "PATCH", "/api/channels/room", {"bitrate": 5}, cf), ("o patch bad role", "PATCH", "/api/channels/room", {"allowed_roles": ["yok-rol"]}, cf),
+                                ("o patch short label", "PATCH", "/api/channels/room", {"label": "a"}, cf), ("o patch range", "PATCH", "/api/channels/room", {"user_limit": -1}, cf),
+                                ("o patch bad cat", "PATCH", "/api/channels/room", {"category_id": "cat-yok"}, cf),
+                                ("o delete missing", "DELETE", "/api/channels/yok-kanal", None, cf), ("o delete room", "DELETE", "/api/channels/room", None, cf),
+                                ("o community delete room", "DELETE", "/api/communities/bcd/channels/room", None, cf), ("o community delete missing", "DELETE", "/api/communities/bcd/channels/yok", None, cf),
+                                ("o spawn plain", "POST", "/api/channels/room/spawn-temp", None, cv), ("o spawn missing", "POST", "/api/channels/yok-kanal/spawn-temp", None, cv)):
+        st, b, _ = call(m, path, bd, cookie=c_)
+        st2, b2, _ = call(m, path, bd, cookie=c_, port=18000)
+        check(f"parity {nm}", st == st2 and b == b2 and st >= 400, (st, b, st2, b2))
+    def norm(v, a, b_):
+        return json.loads(json.dumps(v).replace(a, b_))
+    with ws_connect("ws://127.0.0.1:18080/ws/office", additional_headers={"Cookie": cv}, open_timeout=5) as wv:
+        wv.send(json.dumps({"type": "hello", "name": "Veli B"})); wv.recv(timeout=5)
+        st, b, _ = call("POST", "/api/channels", {"name": "Ofis Rust", "kind": "text"}, cookie=cf)
+        st2, b2, _ = call("POST", "/api/channels", {"name": "Ofis Py", "kind": "text"}, cookie=cf, port=18000)
+        check("rust create office channel", st == 200 and b["key"] == "ofis-rust" and b["kind"] == "text" and b["category_id"] == "", (st, b))
+        check("create office parity", st == st2 == 200 and norm(b, "ofis-rust", "ofis-py") == norm(b2, "Ofis Rust", "Ofis Py") or norm(norm(b, "ofis-rust", "X"), "Ofis Rust", "Y") == norm(norm(b2, "ofis-py", "X"), "Ofis Py", "Y"), (b, b2))
+        evs = _drain(wv, lambda m: m.get("type") == "channel" and m["channel"].get("name") == "ofis-rust", 8)
+        check("hub broadcasts office channel create", any(m.get("type") == "channel" for m in evs), [m.get("type") for m in evs])
+    names = dch()
+    check("python sees rust office channel at once", "ofis-rust" in names and "ofis-py" in names, list(names))
+    names_r = dch(18080)
+    check("rust detail sees office channels", "ofis-rust" in names_r, list(names_r))
+    st, b, _ = call("POST", "/api/communities/bcd/channels", {"name": "Ofis Dört", "kind": "locked-voice", "max_users": 4, "bitrate": 128}, cookie=cf)
+    check("rust create via community route", st == 200 and b["kind"] == "voice" and b["is_locked"] is True and b["max_users"] == 4 and b["bitrate"] == 128 and b["key"] == "ofis-dort", (st, b))
+    st2, b2, _ = call("POST", "/api/communities/bcd/channels", {"name": "Ofis Bes", "kind": "locked-voice", "max_users": 4, "bitrate": 128}, cookie=cf, port=18000)
+    check("community-route create parity", st2 == 200 and norm(norm(b, "ofis-dort", "X"), "Ofis Dört", "Y") == norm(norm(b2, "ofis-bes", "X"), "Ofis Bes", "Y"), (b, b2))
+    pb = {"label": "# Yeni Ofis", "is_locked": False, "allowed_roles": [], "max_users": 7, "bitrate": 256, "chat_enabled": False}
+    with ws_connect("ws://127.0.0.1:18080/ws/office", additional_headers={"Cookie": cv}, open_timeout=5) as wv:
+        wv.send(json.dumps({"type": "hello", "name": "Veli B"})); wv.recv(timeout=5)
+        st, b, _ = call("PATCH", "/api/channels/ofis-dort", pb, cookie=cf)
+        evs = _drain(wv, lambda m: m.get("type") == "channel_updated", 8)
+        check("hub broadcast office channel_renamed + updated", {"channel_renamed", "channel_updated"} <= {m.get("type") for m in evs}, [m.get("type") for m in evs])
+    st2, b2, _ = call("PATCH", "/api/channels/ofis-bes", pb, cookie=cf, port=18000)
+    check("rust patch office channel", st == 200 and b["label"] == "Yeni Ofis" and b["max_users"] == 7 and b["bitrate"] == 256 and b["chat_enabled"] is False and b["is_locked"] is False and b["category_id"] == "", (st, b))
+    check("office patch parity", st2 == 200 and b == b2, (b, b2))
+    check("python sees office patch", dch()["ofis-dort"]["label"] == "Yeni Ofis" and dch()["ofis-dort"]["bitrate"] == 256 and dch()["ofis-dort"]["chat_enabled"] is False, dch()["ofis-dort"])
+    # geçici oda: oluşturucu + üye (veli)
+    st, b, _ = call("POST", "/api/channels", {"name": "Oda Aç", "kind": "generator", "max_users": 3, "bitrate": 128}, cookie=cf)
+    check("create generator", st == 200 and b["is_temp_generator"] is True, (st, b))
+    st, b, _ = call("POST", "/api/channels/oda-ac/spawn-temp", None, cookie=cv)
+    check("rust spawn office temp", st == 200 and b["is_temporary"] is True and b["owner_id"] == "veli" and b["max_users"] == 3 and b["bitrate"] == 128 and b["kind"] == "voice", (st, b))
+    tkey = b["key"]
+    st2, b2, _ = call("POST", "/api/channels/oda-ac/spawn-temp", None, cookie=cv, port=18000)
+    check("spawn office temp idempotent + parity", st2 == 200 and b == b2, (b, b2))
+    st, b, _ = call("PATCH", f"/api/channels/{tkey}", {"label": "Veli Odasi"}, cookie=cv)
+    check("temp owner patches own office room", st == 200 and b["label"] == "Veli Odasi", (st, b))
+    st, b, _ = call("DELETE", f"/api/channels/{tkey}", cookie=cv)
+    check("temp owner deletes own office room", st == 200 and b == {"deleted": True, "key": tkey}, (st, b))
+    # silme: mesaj geçmişi de gider; Rust ve Python aynı yanıt
+    st, b, _ = call("DELETE", "/api/channels/ofis-rust", cookie=cf)
+    st2, b2, _ = call("DELETE", "/api/channels/ofis-py", cookie=cf, port=18000)
+    check("rust delete office channel + parity", st == st2 == 200 and b == b2 == {"deleted": True, "key": "ofis-rust"} or (st == st2 == 200 and b == {"deleted": True, "key": "ofis-rust"} and b2 == {"deleted": True, "key": "ofis-py"}), (b, b2))
+    st, b, _ = call("DELETE", "/api/communities/bcd/channels/ofis-dort", cookie=cf)
+    check("rust delete via community route", st == 200 and b == {"deleted": True}, (st, b))
+    st, b, _ = call("DELETE", "/api/channels/ofis-bes", cookie=cf)
+    call("DELETE", "/api/channels/oda-ac", cookie=cf)
+    check("cleanup office channels", dch() .keys() == base_names and dch(18080).keys() == base_names, (list(dch()), list(dch(18080))))
     for bd in ({"notify": "mentions", "allow_dm": False}, {"show_activity": False}, {"notify": "bogus"}, {"notify": "x" * 17}, {}):
         st, b, _ = call("PATCH", f"{R}/me/settings", bd, cookie=ca)
         st2, b2, _ = call("PATCH", f"{R}/me/settings", bd, cookie=ca, port=18000)

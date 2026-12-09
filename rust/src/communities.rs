@@ -1118,6 +1118,120 @@ pub fn remove_channel(doc: &mut Value, account: &Value, name: &str) -> Result<Va
     Ok(row)
 }
 
+// ---- Ana topluluk kanalları: ofis veritabanı (`channels` / `office_channels`); Python `api/db.py` ----
+
+fn office_table(db: &Db) -> &'static str { if db.is_pg() { "office_channels" } else { "channels" } }
+fn pgb(db: &Db, n: usize) -> String { if db.is_pg() { format!("(${n}::bigint <> 0)") } else { format!("${n}") } }
+fn pgi(db: &Db, n: usize) -> String { if db.is_pg() { format!("${n}::bigint::int") } else { format!("${n}") } }
+fn dberr(e: String) -> CErr { CErr(500, e) }
+
+/// Python `list_channels` (önbelleksiz) + Python tarafı `load("bcd")` belgesi.
+pub async fn office_ctx(cfg: &Config, db: &Db) -> Result<(Value, Vec<Value>), CErr> {
+    let docs = all(cfg, Some(db)).await.map_err(dberr)?;
+    let doc = docs.into_iter().find(|d| d["id"].as_str() == Some(DEFAULT_ID)).ok_or_else(|| CErr(404, "Topluluk bulunamadı.".into()))?;
+    Ok((doc, office_channels(db).await.map_err(dberr)?))
+}
+
+fn office_public(row: &Value, key: &str) -> Value {
+    let mut r = row.clone();
+    r["category_id"] = json!("");
+    channel_public(&r, key)
+}
+
+/// `api.db.create_channel`: satır eklenir, Python ile aynı hata sırası.
+async fn office_insert(db: &Db, a: &NewChannel) -> Result<Value, CErr> {
+    use crate::db::Arg;
+    let (stored, k_locked, k_gen, k_stage) = parse_kind(&a.kind)?;
+    let lab: String = a.name.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(40).collect();
+    let sl = slug(&lab);
+    if sl.chars().count() < 2 { return Err(CErr(422, "Kanal adı en az 2 karakter olmalı.".into())); }
+    let limit = a.max_users.unwrap_or(0).clamp(0, 99);
+    let bitrate = match a.bitrate { Some(b) if b != 0 => b, _ => 64 };
+    let bitrate = if [64, 128, 256, 384].contains(&bitrate) { bitrate } else { 64 };
+    let locked = a.is_locked.unwrap_or(k_locked) || k_locked;
+    let (stage, gen, chat) = (a.is_stage.unwrap_or(k_stage), a.is_temp_generator.unwrap_or(k_gen), a.chat_enabled.unwrap_or(true));
+    let roles = Value::Array(a.allowed_roles.clone().unwrap_or_default());
+    let owner: String = a.owner_id.chars().take(64).collect();
+    let b = |v: bool| Arg::I(v as i64);
+    let sql = format!("insert into {} (name, label, kind, is_locked, allowed_roles, max_users, bitrate, is_stage, is_temp_generator, is_temporary, owner_id, chat_enabled) values ($1, $2, $3, {}, {}, {}, {}, {}, {}, {}, $11, {}) on conflict (name) do nothing",
+        office_table(db), pgb(db, 4), db.jsonin(5), pgi(db, 6), pgi(db, 7), pgb(db, 8), pgb(db, 9), pgb(db, 10), pgb(db, 12));
+    let n = db.exec(&sql, vec![Arg::S(sl.clone()), Arg::S(lab.clone()), Arg::S(stored.into()), b(locked), Arg::S(roles.to_string()), Arg::I(limit), Arg::I(bitrate),
+        b(stage), b(gen), b(a.is_temporary), Arg::S(owner.clone()), b(chat)]).await.map_err(dberr)?;
+    if n == 0 { return Err(CErr(409, "Bu kanal zaten var.".into())); }
+    let row = json!({"name": sl, "label": lab, "kind": stored, "is_locked": locked, "allowed_roles": roles, "max_users": limit, "bitrate": bitrate,
+        "is_stage": stage, "is_temp_generator": gen, "is_temporary": a.is_temporary, "owner_id": owner, "chat_enabled": chat});
+    Ok(office_public(&row, &sl))
+}
+
+pub async fn office_add(cfg: &Config, db: &Db, account: &Value, a: &NewChannel) -> Result<Value, CErr> {
+    let (doc, _) = office_ctx(cfg, db).await?;
+    require(&doc, account, Some("manage_channels"))?;
+    office_insert(db, a).await
+}
+
+pub async fn office_spawn(cfg: &Config, db: &Db, account: &Value, generator: &str) -> Result<Value, CErr> {
+    let (doc, rows) = office_ctx(cfg, db).await?;
+    if member_role(&doc, Some(account)).is_none() && s(account, "role") != "founder" { return Err(CErr(403, "Bu sunucuya üye değilsiniz.".into())); }
+    let username = s(account, "username").trim().to_string();
+    if username.is_empty() { return Err(CErr(401, "Oturum gerekli.".into())); }
+    let gen = rows.iter().find(|c| s(c, "name") == generator).cloned();
+    let Some(gen) = gen.filter(|g| truthy(g.get("is_temp_generator"))) else { return Err(CErr(404, "Özel oda oluşturucu bulunamadı.".into())) };
+    if let Some(item) = rows.iter().find(|c| truthy(c.get("is_temporary")) && fold(s(c, "owner_id")) == fold(&username)) {
+        return Ok(office_public(item, s(item, "name")));
+    }
+    let display = { let n = s(account, "name").trim(); if n.is_empty() { username.clone() } else { n.to_string() } };
+    let base: String = format!("{display}'nın Odası").chars().take(40).collect();
+    let actor = if can(&doc, Some(account), "manage_channels") { account.clone() } else { json!({"username": s(&doc, "owner"), "role": "founder"}) };
+    require(&doc, &actor, Some("manage_channels"))?;
+    let chat = gen.get("chat_enabled").map(crate::auth::truthy).unwrap_or(true);
+    for attempt in 1..48 {
+        let lab: String = if attempt == 1 { base.clone() } else { format!("Özel Oda #{attempt}").chars().take(40).collect() };
+        let a = NewChannel { name: lab, kind: "voice".into(), max_users: Some(gen["max_users"].as_i64().unwrap_or(0)), bitrate: gen["bitrate"].as_i64(),
+            chat_enabled: Some(chat), is_temporary: true, owner_id: username.clone(), ..Default::default() };
+        match office_insert(db, &a).await {
+            Ok(row) => return Ok(row),
+            Err(CErr(409, _)) => continue,
+            Err(e) => return Err(e),
+        }
+    }
+    Err(CErr(403, "Geçici oda oluşturulamadı.".into()))
+}
+
+/// Ana topluluk: `patch_channel` kuralları aynı; satır ofis tablosuna yazılır. Kategori doğrulanır ama saklanmaz.
+pub async fn office_patch(cfg: &Config, db: &Db, account: &Value, name: &str, p: &ChPatch) -> Result<Value, CErr> {
+    use crate::db::Arg;
+    let (mut doc, rows) = office_ctx(cfg, db).await?;
+    if !rows.iter().any(|c| s(c, "name") == name) { return Err(CErr(404, "Kanal bulunamadı.".into())); }
+    doc["channels"] = Value::Array(rows);
+    let public = patch_channel(&mut doc, account, name, p)?;
+    let row = doc["channels"].as_array().and_then(|a| a.iter().find(|c| s(c, "name") == name)).cloned().ok_or_else(|| CErr(404, "Kanal bulunamadı.".into()))?;
+    let roles = Value::Array(row["allowed_roles"].as_array().cloned().unwrap_or_default());
+    let b = |k: &str| Arg::I(truthy(row.get(k)) as i64);
+    let sql = format!("update {} set label = $1, is_locked = {}, allowed_roles = {}, max_users = {}, bitrate = {}, is_stage = {}, is_temp_generator = {}, chat_enabled = {} where name = $9",
+        office_table(db), pgb(db, 2), db.jsonin(3), pgi(db, 4), pgi(db, 5), pgb(db, 6), pgb(db, 7), pgb(db, 8));
+    let n = db.exec(&sql, vec![Arg::S(s(&row, "label").to_string()), b("is_locked"), Arg::S(roles.to_string()), Arg::I(row["max_users"].as_i64().unwrap_or(0)),
+        Arg::I(row["bitrate"].as_i64().unwrap_or(64)), b("is_stage"), b("is_temp_generator"), b("chat_enabled"), Arg::S(name.to_string())]).await.map_err(dberr)?;
+    if n == 0 { return Err(CErr(404, "Kanal bulunamadı.".into())); }
+    let mut out = public;
+    out["category_id"] = json!("");
+    Ok(out)
+}
+
+pub async fn office_remove(cfg: &Config, db: &Db, account: &Value, name: &str) -> Result<Value, CErr> {
+    use crate::db::Arg;
+    let (doc, rows) = office_ctx(cfg, db).await?;
+    let existing = rows.iter().find(|c| s(c, "name") == name).cloned().ok_or_else(|| CErr(404, "Kanal bulunamadı.".into()))?;
+    if !may_patch(&doc, account, &existing) && !can(&doc, Some(account), "manage_channels") { return Err(CErr(403, "Bu kanalı silme yetkiniz yok.".into())); }
+    if name == "room" { return Err(CErr(422, "Varsayılan sesli kanal silinemez; adını değiştirebilirsiniz.".into())); }
+    if s(&existing, "kind") == "text" && !rows.iter().any(|c| s(c, "kind") == "text" && s(c, "name") != name) { return Err(CErr(422, "En az bir metin kanalı kalmalı.".into())); }
+    let msgs = if db.is_pg() { "office_messages" } else { "messages" };
+    db.exec(&format!("delete from {msgs} where channel = $1"), vec![Arg::S(name.to_string())]).await.map_err(dberr)?;
+    db.exec(&format!("delete from {} where name = $1", office_table(db)), vec![Arg::S(name.to_string())]).await.map_err(dberr)?;
+    let mut row = existing;
+    row["key"] = json!(name);
+    Ok(row)
+}
+
 pub async fn delete_channel_messages(db: Option<&Db>, key: &str) {
     let Some(db) = db else { return };
     let table = if db.is_pg() { "office_messages" } else { "messages" };

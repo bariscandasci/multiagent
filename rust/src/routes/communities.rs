@@ -46,6 +46,7 @@ pub fn write_router() -> Router<AppState> {
         .route("/api/communities/{cid}/channels", post(add_ch).fallback(fb))
         .route("/api/communities/{cid}/channels/{name}", delete(del_ch).fallback(fb))
         .route("/api/communities/{cid}/channels/{name}/spawn-temp", post(spawn_ch).fallback(fb))
+        .route("/api/channels", post(create_office).fallback(fb))
         .route("/api/channels/{channel}", patch(patch_ch).delete(del_ch_key).fallback(fb))
         .route("/api/channels/{channel}/spawn-temp", post(spawn_ch_key).fallback(fb))
         .route("/api/communities/{cid}/me/settings", patch(my_settings).fallback(fb))
@@ -448,8 +449,23 @@ fn new_channel(b: &Value) -> Result<cx::NewChannel, Response> {
 
 fn is_default(cid: &str) -> bool { cid == cx::DEFAULT_ID }
 
+async fn emit(st: &AppState, event: &str, cid: &str, row: &Value, renamed: bool, access: bool, office: bool) {
+    if office { hub(st).channel_office(event, row, renamed, access).await } else { hub(st).channel(event, cid, row, renamed, access).await }
+}
+
+async fn create_office(State(st): State<AppState>, req: Request) -> Res { add_default(st, req, true).await }
+
+async fn add_default(st: AppState, req: Request, office: bool) -> Res {
+    let (h, _, b) = read_body(req).await?;
+    let a = new_channel(&b)?;
+    let acc = me(&st, &h).await?;
+    let row = cx::office_add(&st.cfg, st.db.as_deref().expect("db"), &acc, &a).await.map_err(ce)?;
+    emit(&st, "created", cx::DEFAULT_ID, &row, false, false, office).await;
+    Ok(Json(row))
+}
+
 async fn add_ch(State(st): State<AppState>, Path(cid): Path<String>, req: Request) -> Res {
-    if is_default(&cid) { return Err(crate::proxy::forward(State(st), req).await); }
+    if is_default(&cid) { return add_default(st, req, false).await; }
     let (h, _, b) = read_body(req).await?;
     let a = new_channel(&b)?;
     let acc = me(&st, &h).await?;
@@ -458,50 +474,49 @@ async fn add_ch(State(st): State<AppState>, Path(cid): Path<String>, req: Reques
     Ok(Json(row))
 }
 
-async fn spawn(st: AppState, cid: String, name: String, h: HeaderMap) -> Res {
+async fn spawn(st: AppState, cid: String, name: String, h: HeaderMap, office: bool) -> Res {
     let acc = me(&st, &h).await?;
-    let row = cx::edit(&st.cfg, st.db.as_deref(), &cid, move |d| cx::spawn_temp(d, &acc, &name)).await.map_err(ce)?;
-    hub(&st).channel("spawned", &cid, &row, false, false).await;
+    let row = if is_default(&cid) { cx::office_spawn(&st.cfg, st.db.as_deref().expect("db"), &acc, &name).await.map_err(ce)? }
+        else { cx::edit(&st.cfg, st.db.as_deref(), &cid, move |d| cx::spawn_temp(d, &acc, &name)).await.map_err(ce)? };
+    emit(&st, "spawned", &cid, &row, false, false, office && is_default(&cid)).await;
     Ok(Json(row))
 }
 
 async fn spawn_ch(State(st): State<AppState>, Path((cid, name)): Path<(String, String)>, req: Request) -> Res {
-    if is_default(&cid) { return Err(crate::proxy::forward(State(st), req).await); }
-    spawn(st, cid, name, req.headers().clone()).await
+    spawn(st, cid, name, req.headers().clone(), false).await
 }
 
 async fn spawn_ch_key(State(st): State<AppState>, Path(key): Path<String>, req: Request) -> Res {
     let (cid, name) = cx::split_channel_key(&key);
-    if is_default(&cid) { return Err(crate::proxy::forward(State(st), req).await); }
-    spawn(st, cid, name, req.headers().clone()).await
+    spawn(st, cid, name, req.headers().clone(), true).await
 }
 
-async fn remove(st: AppState, cid: String, name: String, h: HeaderMap) -> Result<Value, Response> {
+async fn remove(st: AppState, cid: String, name: String, h: HeaderMap, office: bool) -> Result<Value, Response> {
     let acc = me(&st, &h).await?;
-    let row = cx::edit(&st.cfg, st.db.as_deref(), &cid, move |d| cx::remove_channel(d, &acc, &name)).await.map_err(ce)?;
-    cx::delete_channel_messages(st.db.as_deref(), s_(&row, "key")).await;
-    hub(&st).channel("removed", &cid, &row, false, false).await;
+    let row = if is_default(&cid) { cx::office_remove(&st.cfg, st.db.as_deref().expect("db"), &acc, &name).await.map_err(ce)? } else {
+        let row = cx::edit(&st.cfg, st.db.as_deref(), &cid, move |d| cx::remove_channel(d, &acc, &name)).await.map_err(ce)?;
+        cx::delete_channel_messages(st.db.as_deref(), s_(&row, "key")).await;
+        row
+    };
+    emit(&st, "removed", &cid, &row, false, false, office && is_default(&cid)).await;
     Ok(row)
 }
 
 async fn del_ch(State(st): State<AppState>, Path((cid, name)): Path<(String, String)>, req: Request) -> Res {
-    if is_default(&cid) { return Err(crate::proxy::forward(State(st), req).await); }
     let h = req.headers().clone();
-    remove(st, cid, name, h).await?;
+    remove(st, cid, name, h, false).await?;
     Ok(Json(json!({"deleted": true})))
 }
 
 async fn del_ch_key(State(st): State<AppState>, Path(key): Path<String>, req: Request) -> Res {
     let (cid, name) = cx::split_channel_key(&key);
-    if is_default(&cid) { return Err(crate::proxy::forward(State(st), req).await); }
     let h = req.headers().clone();
-    let row = remove(st, cid, name, h).await?;
+    let row = remove(st, cid, name, h, true).await?;
     Ok(Json(json!({"deleted": true, "key": row["key"]})))
 }
 
 async fn patch_ch(State(st): State<AppState>, Path(key): Path<String>, req: Request) -> Res {
     let (cid, name) = cx::split_channel_key(&key);
-    if is_default(&cid) { return Err(crate::proxy::forward(State(st), req).await); }
     let (h, _, b) = read_body(req).await?;
     let label = match b.get("label") { None | Some(Value::Null) => None, _ => Some(field(&b, "label", 1, 64, None).map_err(|e| json_err(422, json!([e])))?) };
     let max_users = ranged(&b, "max_users", 0, 99)?;
@@ -517,7 +532,8 @@ async fn patch_ch(State(st): State<AppState>, Path(key): Path<String>, req: Requ
         || p.is_stage.is_some() || p.is_temp_generator.is_some() || p.chat_enabled.is_some() || p.category_id.is_some();
     let renamed = p.label.is_some();
     let acc = me(&st, &h).await?;
-    let row = cx::edit(&st.cfg, st.db.as_deref(), &cid, move |d| cx::patch_channel(d, &acc, &name, &p)).await.map_err(ce)?;
-    hub(&st).channel("patched", &cid, &row, renamed, access).await;
+    let row = if is_default(&cid) { cx::office_patch(&st.cfg, st.db.as_deref().expect("db"), &acc, &name, &p).await.map_err(ce)? }
+        else { cx::edit(&st.cfg, st.db.as_deref(), &cid, move |d| cx::patch_channel(d, &acc, &name, &p)).await.map_err(ce)? };
+    emit(&st, "patched", &cid, &row, renamed, access, is_default(&cid)).await;
     Ok(Json(row))
 }

@@ -54,6 +54,7 @@ class ChannelEventBody(BaseModel):
     row: dict
     renamed: bool = False
     access: bool = False
+    office: bool = False  # eski /api/channels uçları: topluluk yayını yok, oluşturma herkese bildirilir
 
 
 @router.post("/channel")
@@ -63,9 +64,16 @@ async def channel_event(body: ChannelEventBody, x_internal_token: str | None = H
     hub = _hub()
     row = body.row
     key = str(row.get("key") or "")
+    if body.community_id == "bcd":
+        # Ana topluluk kanalları ofis veritabanında; Rust yazdı, Python kataloğu önbellekte tutuyor.
+        from api.db import reset_channel_cache
+
+        reset_channel_cache()
     if body.event == "created":
         if row.get("kind") == "text":
             hub.ensure_text_channel(key)
+        if body.office:
+            await hub.broadcast({"type": "channel", "channel": row})
     elif body.event == "spawned":
         await hub.broadcast({"type": "channel", "channel": row}, audience=hub._channel_audience(key))
     elif body.event == "patched":
@@ -75,7 +83,8 @@ async def channel_event(body: ChannelEventBody, x_internal_token: str | None = H
             await hub.channel_updated(row)
     elif body.event == "removed":
         await hub.channel_removed(row, body.community_id)
-    await hub.broadcast_community(body.community_id)
+    if not body.office:
+        await hub.broadcast_community(body.community_id)
     return {"ok": True}
 
 
