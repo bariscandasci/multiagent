@@ -11,7 +11,7 @@ import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 const BAG_URL = "/static/models/furniture/beanbag.glb";
 const PAD_URL = "/static/models/furniture/controller.glb";
 export const BAG_WIDTH = 1.15; // m
-export const PAD_WIDTH = 0.16; // m (iki sapın arası)
+export const PAD_WIDTH = 0.26; // m (iki sapın arası; oturanın iki avucu arası)
 // Oturan kalçanın zeminden yüksekliği (m): koltuk çukuru ≈ 0.23 m, kalça eklemi bunun ~0.1 m üstünde.
 export const LOUNGE_HIP = 0.34;
 // Oturma noktasının koltuk merkezine göre ön kayması: kalça çukura, sırtlık omuz hizasına gelir.
