@@ -16,6 +16,10 @@ ROOT = Path(__file__).resolve().parent
 OPENAI_DEFAULT_BASE_URL = "https://api.openai.com/v1"
 GEMINI_DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
 GEMINI_DEFAULT_MODEL = "gemini-2.5-flash-lite"
+OLLAMA_DEFAULT_BASE_URL = "http://localhost:11434"
+OLLAMA_DEFAULT_MODEL = "llama3.1"
+OLLAMA_DEFAULT_TIMEOUT = 180.0  # yerel model ilk yüklemede yavaş olabilir
+PROVIDERS = ("openai", "gemini", "ollama")
 # Paylaşılan tavan, ücretsiz katmanın dakikalık limitinin altında kalır.
 DEFAULT_RPM = 4.0
 DEFAULT_FALLBACK_RPM = 15.0
@@ -57,6 +61,9 @@ class Settings:
     allow_public_proxy: bool
     team_invite_code: str
     database_url: str = ""
+    ollama_base_url: str = OLLAMA_DEFAULT_BASE_URL
+    ollama_model: str = OLLAMA_DEFAULT_MODEL
+    ollama_timeout: float = OLLAMA_DEFAULT_TIMEOUT
 
     @property
     def configured(self) -> bool:
@@ -64,18 +71,24 @@ class Settings:
 
     @property
     def api_key(self) -> str:
+        if self.provider == "ollama":
+            return "ollama"  # yerel sunucu anahtar istemez; SDK boş olmayan bir değer ister
         if self.provider == "gemini":
             return self.gemini_api_keys[0] if self.gemini_api_keys else ""
         return self.openai_api_key
 
     @property
     def base_url(self) -> str:
+        if self.provider == "ollama":
+            return self.ollama_base_url.rstrip("/") + "/v1"  # Ollama'nın OpenAI uyumlu ucu
         if self.provider == "gemini":
             return self.gemini_base_url
         return self.openai_base_url
 
     @property
     def model(self) -> str:
+        if self.provider == "ollama":
+            return self.ollama_model
         if self.provider == "gemini":
             return self.gemini_model
         return self.openai_model
@@ -146,7 +159,7 @@ def get_settings() -> Settings:
     """`.env` dosyasını okur. Süreçte zaten duran değişkenlerin üzerine yazmaz."""
     _load_env_once()
     provider = os.getenv("LLM_PROVIDER", "openai").strip().lower()
-    if provider not in {"openai", "gemini"}:
+    if provider not in PROVIDERS:
         provider = "openai"
     return Settings(
         provider=provider,
@@ -171,6 +184,9 @@ def get_settings() -> Settings:
         allow_public_proxy=_flag_env("ALLOW_PUBLIC_PROXY") or cloud_mode(),
         team_invite_code=os.getenv("TEAM_INVITE_CODE", "BCD-2026").strip() or "BCD-2026",
         database_url=os.getenv("DATABASE_URL", "").strip(),
+        ollama_base_url=os.getenv("OLLAMA_BASE_URL", OLLAMA_DEFAULT_BASE_URL).strip() or OLLAMA_DEFAULT_BASE_URL,
+        ollama_model=os.getenv("OLLAMA_MODEL", OLLAMA_DEFAULT_MODEL).strip() or OLLAMA_DEFAULT_MODEL,
+        ollama_timeout=_positive_env("OLLAMA_TIMEOUT", OLLAMA_DEFAULT_TIMEOUT),
     )
 
 
@@ -454,8 +470,13 @@ def get_chat_model(
     temperature: float | None = None,
     model_name: str | None = None,
     fallback_limiter: bool = False,
+    agent: str = "",
 ):
-    """OpenAI SDK uyumlu sohbet modeli. Gemini aynı uçta, Gemini kurallarıyla konuşur."""
+    """OpenAI SDK uyumlu sohbet modeli. Gemini aynı uçta, Gemini kurallarıyla konuşur.
+
+    Ollama (LLM_PROVIDER=ollama) yerel sunucuda çalışır: anahtar ve hız sınırı yoktur.
+    Eğitim verisi toplama açıksa (TRAINING_DATA=1) her başarılı üretim kaydedilir.
+    """
     settings = settings or get_settings()
     if not settings.configured:
         raise RuntimeError("LLM api anahtarı tanımlı değil.")
@@ -470,6 +491,17 @@ def get_chat_model(
     )
     # SDK'nın kendi tekrar denemesi with_retry ile çarpılmasın.
     base_url = settings.base_url
+    callbacks = _training_callbacks(settings, agent, name, chosen)
+    if settings.provider == "ollama":
+        return ChatOpenAI(
+            model=name,
+            api_key=settings.api_key,
+            base_url=base_url,
+            temperature=chosen,
+            timeout=settings.ollama_timeout,
+            max_retries=0,
+            callbacks=callbacks,
+        )
     if settings.provider == "gemini":
         base_url = base_url.rstrip("/") + "/"
         model_cls = _gemini_chat_model()
@@ -482,6 +514,7 @@ def get_chat_model(
             max_retries=0,
             rate_limiter=limiter,
             use_responses_api=False,
+            callbacks=callbacks,
         )
     return ChatOpenAI(
         model=name,
@@ -491,7 +524,18 @@ def get_chat_model(
         timeout=settings.timeout,
         max_retries=0,
         rate_limiter=limiter,
+        callbacks=callbacks,
     )
+
+
+def _training_callbacks(settings: Settings, agent: str, model: str, temperature: float) -> list | None:
+    """Eğitim verisi toplama kapalıysa (varsayılan) hiçbir şey eklenmez; açıkken hata üretimi bozmaz."""
+    try:
+        from tools.training_data import training_callbacks
+
+        return training_callbacks(provider=settings.provider, model=model, agent=agent, temperature=temperature)
+    except Exception:
+        return None
 
 
 def resilient_chain(primary, fallbacks: Sequence = ()):
@@ -511,6 +555,7 @@ def bind_agent_model(
     *,
     tools: list | None = None,
     schema: type | None = None,
+    agent: str = "",
 ):
     """Ajan çağrısı: kayıtlı sıcaklık, hız sınırı, yeniden deneme ve yedek model."""
     settings = settings or get_settings()
@@ -525,6 +570,7 @@ def bind_agent_model(
             temperature=temperature,
             model_name=name,
             fallback_limiter=index > 0,
+            agent=agent,
         )
         if tools is not None:
             model = model.bind_tools(tools, strict=None)

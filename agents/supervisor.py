@@ -20,6 +20,7 @@ from memory.conversations import load_session
 from agents.state import AgentState
 from config import bind_agent_model, describe_llm_error, get_settings
 from tools.common import contains_term, fold
+from tools.training_data import agent_scope
 from tools.github_tools import fetch_github_repo, parse_repo_url
 
 logger = logging.getLogger(__name__)
@@ -210,12 +211,13 @@ def _llm_route(query: str, previous: str) -> str | None:
         agent_temperature("supervisor"),
         schema=DepartmentRoute,
     )
-    result = model.invoke(
-        [
-            SystemMessage(content=prompt),
-            HumanMessage(content=f"Önceki akış: {previous or 'yok'}\nİstek: {query}"),
-        ]
-    )
+    with agent_scope("supervisor_router"):
+        result = model.invoke(
+            [
+                SystemMessage(content=prompt),
+                HumanMessage(content=f"Önceki akış: {previous or 'yok'}\nİstek: {query}"),
+            ]
+        )
     if isinstance(result, DepartmentRoute):
         return _parse_route(result.route)
     if isinstance(result, dict):

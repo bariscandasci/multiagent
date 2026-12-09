@@ -20,6 +20,7 @@ from agents.rnd_agent import plan_rnd_calls
 from agents.runtime import last_user_text, llm_answer, render_mock
 from agents.state import AgentState
 from config import describe_llm_error, get_settings
+from tools.training_data import agent_scope
 from tools.analysis import build_market_section, build_rnd_section
 from tools.common import COMPANY, DISCLAIMER
 from tools.finance_tools import FINANCE_TOOLS
@@ -38,7 +39,8 @@ def _llm_section(
     settings = get_settings()
     if settings.configured:
         try:
-            answer, used = llm_answer(settings, prompt, tools, messages, temperature)
+            with agent_scope("brief"):
+                answer, used = llm_answer(settings, prompt, tools, messages, temperature)
         except Exception as exc:
             logger.warning("LLM bölümü başarısız, kayıtlara düşüldü: %s", describe_llm_error(exc))
         else:
