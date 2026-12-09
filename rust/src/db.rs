@@ -63,6 +63,31 @@ CREATE TABLE IF NOT EXISTS social_notes (
 CREATE TABLE IF NOT EXISTS user_blocks (
     blocker TEXT NOT NULL, blocked TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (blocker, blocked)
+);
+CREATE TABLE IF NOT EXISTS universities (
+    id TEXT PRIMARY KEY, name TEXT NOT NULL, slug TEXT NOT NULL UNIQUE, city TEXT NOT NULL DEFAULT '', logo_url TEXT NOT NULL DEFAULT '', domain TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS university_departments (
+    id TEXT PRIMARY KEY, university_id TEXT NOT NULL, faculty_name TEXT NOT NULL DEFAULT '', department_name TEXT NOT NULL DEFAULT '', source_url TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS uni_dept_uni ON university_departments (university_id);
+CREATE TABLE IF NOT EXISTS university_professors (
+    id TEXT PRIMARY KEY, department_id TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', full_name TEXT NOT NULL DEFAULT '', photo_url TEXT NOT NULL DEFAULT '',
+    email TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', profile_url TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS uni_prof_dept ON university_professors (department_id);
+CREATE TABLE IF NOT EXISTS university_courses (
+    id TEXT PRIMARY KEY, professor_id TEXT NOT NULL, course_name TEXT NOT NULL DEFAULT '', years TEXT NOT NULL DEFAULT '', source_url TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS uni_course_prof ON university_courses (professor_id, course_name);
+CREATE TABLE IF NOT EXISTS academic_materials (
+    id TEXT PRIMARY KEY, professor_id TEXT NOT NULL, course_name TEXT NOT NULL DEFAULT '', material_type TEXT NOT NULL DEFAULT 'not', exam_term TEXT NOT NULL DEFAULT 'Genel',
+    academic_year TEXT NOT NULL DEFAULT '', title TEXT NOT NULL DEFAULT '', file_url TEXT NOT NULL DEFAULT '', uploader_id TEXT NOT NULL DEFAULT '',
+    upvotes INTEGER NOT NULL DEFAULT 0, downloads INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS uni_mat_prof ON academic_materials (professor_id, created_at DESC);
+CREATE TABLE IF NOT EXISTS academic_material_votes (
+    material_id TEXT NOT NULL, username TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT '', PRIMARY KEY (material_id, username)
 );";
 
 impl Db {

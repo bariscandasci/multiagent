@@ -31,6 +31,14 @@ _cm.STORE = Path({str(tmp / 'data' / 'kanal_meta.json')!r})
 _comm.DIR = Path({str(tmp / 'data' / 'topluluklar')!r})
 _db.DB_PATH = Path({str(tmp / 'data' / 'bcd_ofis.db')!r})
 auth.USERS_PATH = Path({str(tmp / 'data' / 'kullanicilar.json')!r})
+import tools.universities as _u
+def _usqlite():
+    import sqlite3
+    c = sqlite3.connect(Path({str(tmp / 'data' / 'bcd_ofis.db')!r}), timeout=5)
+    c.row_factory = sqlite3.Row
+    c.executescript(_u._SQLITE_SCHEMA)
+    return c
+_u._sqlite = _usqlite
 import uvicorn
 from api.app import app
 uvicorn.run(app, host="127.0.0.1", port=18000, log_level="warning")
@@ -1021,6 +1029,69 @@ try:
         with ws_connect("ws://127.0.0.1:18080/ws/office", additional_headers={"Cookie": ca}, open_timeout=5) as w:
             w.send(json.dumps({"type": "hello", "name": "Ali A"}))
             check("normal client after limits", json.loads(w.recv(timeout=5)).get("type") is not None, "")
+    # ---- üniversite kataloğu ----
+    def seed_catalog():
+        rows = {"u": ("uni-kbu", "Karabük Üniversitesi", "karabuk-universitesi", "Karabük", "", "karabuk.edu.tr"),
+                "d": [(f"dep-{i}", "uni-kbu", ["Mühendislik Fakültesi", "Edebiyat Fakültesi", ""][i % 3], f"Bölüm {i}", "") for i in range(6)],
+                "p": [(f"prof-{i}", f"dep-{i % 6}", "Prof. Dr.", f"Hoca Ğüşöç {i:03d}", "", f"h{i}@x.edu" if i < 60 else "", "", f"https://x/{i}") for i in range(80)],
+                "c": [(f"crs-{i}", f"prof-{i % 40}", f"Ders {i}", "2023", "") for i in range(120)],
+                "m": [("mat-1", "prof-0", "Ders 0", "not", "Vize", "2023", "Not A", "/f/a", "ali", 0, 0), ("mat-2", "prof-0", "Ders 0", "cikmis", "Final", "2023", "Çıkmış B", "/f/b", "veli", 2, 5),
+                      ("mat-3", "prof-0", "", "slayt", "Genel", "", "Slayt C", "/f/c", "ali", 0, 0), ("mat-4", "prof-0", "Ders 9", "garip", "Genel", "", "D", "/f/d", "ali", 0, 0)]}
+        qs = [("insert into universities (id,name,slug,city,logo_url,domain) values (%s,%s,%s,%s,%s,%s)", [rows["u"]]),
+              ("insert into university_departments (id,university_id,faculty_name,department_name,source_url) values (%s,%s,%s,%s,%s)", rows["d"]),
+              ("insert into university_professors (id,department_id,title,full_name,photo_url,email,phone,profile_url) values (%s,%s,%s,%s,%s,%s,%s,%s)", rows["p"]),
+              ("insert into university_courses (id,professor_id,course_name,years,source_url) values (%s,%s,%s,%s,%s)", rows["c"]),
+              ("insert into academic_materials (id,professor_id,course_name,material_type,exam_term,academic_year,title,file_url,uploader_id,upvotes,downloads,created_at) values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'2026-01-02T03:04:05+00:00')", rows["m"])]
+        if pg:
+            import psycopg
+            with psycopg.connect(env["DATABASE_URL"]) as c:
+                for q, rs in qs:
+                    c.cursor().executemany(q, rs)
+        else:
+            import sqlite3
+            with sqlite3.connect(tmp / "data" / "bcd_ofis.db") as c:
+                for q, rs in qs:
+                    c.executemany(q.replace("%s", "?"), rs)
+    seed_catalog()
+    def uni_parity(nm, path, who=None, expect=None):
+        import urllib.parse
+        path = urllib.parse.quote(path, safe="/?&=:")
+        st, b, _ = call("GET", path, cookie=who); st2, b2, _ = call("GET", path, cookie=who, port=18000)
+        check(f"uni parity {nm}", st == st2 and b == b2 and (expect is None or st == expect), (st, str(b)[:300], st2, str(b2)[:300]))
+        return st, b
+    st, b = uni_parity("list", "/api/universities", ca, 200)
+    check("uni list counts", b["universities"][0]["counts"] == {"departments": 6, "professors": 80, "materials": 4}, b)
+    st, b = uni_parity("get", "/api/universities/karabuk-universitesi", ca, 200)
+    check("uni faculties grouped", [f["name"] for f in b["faculties"]] == sorted({"Mühendislik Fakültesi", "Edebiyat Fakültesi", "Diğer"}, key=lambda x: [f["name"] for f in b["faculties"]].index(x)) and len(b["faculties"]) == 3, b["faculties"])
+    uni_parity("get alias", "/api/universities/karabuk", ca, 404)
+    uni_parity("get missing", "/api/universities/yok", ca, 404)
+    for q in ("", "?limit=5&offset=3", "?q=hoca", "?q=ğÜŞ", "?q=mühendislik", "?q=bölüm 2", "?department_id=dep-1", "?department_id=dep-1&q=007", "?limit=0", "?limit=999", "?limit=-4", "?offset=-5", "?offset=500",
+              "?limit=abc", "?offset=1.5", "?limit=", "?q=yokyokyok"):
+        uni_parity(f"professors {q}", f"/api/universities/karabuk-universitesi/professors{q}", ca)
+    uni_parity("professors alias", "/api/universities/kbu/professors?limit=3", ca, 200)
+    uni_parity("professors missing uni", "/api/universities/yok/professors", ca, 404)
+    for q in ("", "?type=cikmis", "?type=slayt", "?type=bogus"):
+        uni_parity(f"materials {q}", f"/api/professors/prof-0/materials{q}", ca, 200)
+    uni_parity("materials prof w/o materials", "/api/professors/prof-5/materials", ca, 200)
+    uni_parity("materials missing prof", "/api/professors/yok/materials", ca, 404)
+    st, b, _ = call("POST", "/api/materials/mat-1/upvote")
+    st2, b2, _ = call("POST", "/api/materials/mat-1/upvote", port=18000)
+    check("upvote unauth parity", st == st2 and st in (401, 403), (st, b, st2, b2))
+    st, b, _ = call("POST", "/api/materials/mat-1/upvote", cookie=ca)
+    check("rust upvote", st == 200 and b["voted"] is True and b["material"]["upvotes"] == 1 and b["material"]["id"] == "mat-1", (st, b))
+    st2, b2, _ = call("POST", "/api/materials/mat-1/upvote", cookie=ca, port=18000)
+    check("upvote idempotent + parity", st2 == 200 and b2 == b, (b, b2))
+    st, b, _ = call("POST", "/api/materials/mat-1/upvote", cookie=cv)
+    check("upvote by second user", st == 200 and b["material"]["upvotes"] == 2, (st, b))
+    st, b, _ = call("POST", "/api/materials/yok/upvote", cookie=ca); st2, b2, _ = call("POST", "/api/materials/yok/upvote", cookie=ca, port=18000)
+    check("upvote missing parity", st == st2 == 404 and b == b2, (st, b, st2, b2))
+    st, b, _ = call("POST", "/api/materials/mat-2/download", cookie=ca)
+    st2, b2, _ = call("POST", "/api/materials/mat-2/download", cookie=ca, port=18000)
+    check("download bumps (rust then python)", st == 200 and b["material"]["downloads"] == 6 and b2["material"]["downloads"] == 7 and {**b["material"], "downloads": 0} == {**b2["material"], "downloads": 0}, (b, b2))
+    st, b, _ = call("POST", "/api/materials/yok/download", cookie=ca); st2, b2, _ = call("POST", "/api/materials/yok/download", cookie=ca, port=18000)
+    check("download missing parity", st == st2 == 404 and b == b2, (st, b, st2, b2))
+    uni_parity("list after votes", "/api/universities", ca, 200)
+    uni_parity("materials after votes", "/api/professors/prof-0/materials", ca, 200)
     # Rust, istemci kapanınca yukarı akışı da kapatır (kişi çevrimdışı olur)
     time.sleep(0.5)
     st, b, _ = call("GET", "/api/social", cookie=ca)
