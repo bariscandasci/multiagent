@@ -197,17 +197,19 @@ pub fn opt_bool(b: &Value, n: &str, errs: &mut Vec<Value>) -> Option<bool> {
 }
 
 async fn create(State(st): State<AppState>, req: Request) -> Res {
-    let (h, b) = body_or_proxy(&st, req, &["icon"]).await?;
+    let (h, b) = body_or_proxy(&st, req, &[]).await?;
     let mut errs = vec![];
     let name = field(&b, "name", 1, 60, None).map_err(|e| errs.push(e)).unwrap_or_default();
-    field(&b, "icon", 0, 40, Some("")).map_err(|e| errs.push(e)).ok();
+    let icon = field(&b, "icon", 0, 40, Some("")).map_err(|e| errs.push(e)).unwrap_or_default();
     if !errs.is_empty() { return Err(json_err(422, Value::Array(errs))); }
     let store = st.users.load().await.map_err(|e| json_err(500, json!(e)))?;
     let a = auth::effective_account(&st.cfg, &store, &h).ok_or_else(|| json_err(401, json!("Oturum yok.")))?;
     if s_(&a, "username").is_empty() { return Err(json_err(401, json!("Topluluklar için giriş yapın."))); }
-    let seed = cx::new_doc(&a, &name).map_err(ce)?;
+    let mut seed = cx::new_doc(&a, &name).map_err(ce)?;
     let docs = cx::all(&st.cfg, st.db.as_deref()).await.map_err(|e| json_err(500, json!(e)))?;
     if cx::owned_count(&docs, &a) >= cx::MAX_PER_USER { return Err(json_err(403, json!("En fazla 10 topluluk oluşturabilirsiniz."))); }
+    let images = cx::image_ids(&st.store, &[&icon]).await.map_err(ce)?;
+    seed["icon"] = json!(cx::clean_icon(&icon, &images).map_err(ce)?);
     let doc = cx::create_doc(&st.cfg, st.db.as_deref(), seed).await.map_err(ce)?;
     Ok(Json(cx::summary(&st.cfg, &store, &doc, Some(&a))))
 }
@@ -215,7 +217,7 @@ async fn create(State(st): State<AppState>, req: Request) -> Res {
 fn s_<'a>(v: &'a Value, k: &str) -> &'a str { v.get(k).and_then(Value::as_str).unwrap_or("") }
 
 async fn update(State(st): State<AppState>, Path(cid): Path<String>, req: Request) -> Res {
-    let (h, b) = body_or_proxy(&st, req, &["icon", "banner_url"]).await?;
+    let (h, b) = body_or_proxy(&st, req, &[]).await?;
     let mut errs = vec![];
     let name = opt_str(&b, "name", 60, &mut errs);
     let icon = opt_str(&b, "icon", 40, &mut errs);
@@ -227,8 +229,9 @@ async fn update(State(st): State<AppState>, Path(cid): Path<String>, req: Reques
     let store = st.users.load().await.map_err(|e| json_err(500, json!(e)))?;
     let a = auth::effective_account(&st.cfg, &store, &h).ok_or_else(|| json_err(401, json!("Oturum yok.")))?;
     let acct = a.clone();
+    let images = cx::image_ids(&st.store, &[icon.as_deref().unwrap_or(""), banner.as_deref().unwrap_or("")]).await.map_err(ce)?;
     let doc = cx::edit(&st.cfg, st.db.as_deref(), &cid, move |d| {
-        cx::update(d, &acct, &cx::Patch { name: name.as_deref(), icon: icon.as_deref(), is_public, category: category.as_deref(), description: description.as_deref(), banner_url: banner.as_deref() })?;
+        cx::update(d, &acct, &cx::Patch { name: name.as_deref(), icon: icon.as_deref(), is_public, category: category.as_deref(), description: description.as_deref(), banner_url: banner.as_deref(), images: &images })?;
         Ok(d.clone())
     }).await.map_err(ce)?;
     hub(&st).community(&cid).await;

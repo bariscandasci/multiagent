@@ -581,6 +581,28 @@ pub fn owned_count(docs: &[Value], account: &Value) -> usize {
 pub struct Patch<'a> {
     pub name: Option<&'a str>, pub icon: Option<&'a str>, pub is_public: Option<bool>,
     pub category: Option<&'a str>, pub description: Option<&'a str>, pub banner_url: Option<&'a str>,
+    /// Görsel olduğu doğrulanmış ek kimlikleri (`_icon`: ek kaydı `kind == "image"`).
+    pub images: &'a HashSet<String>,
+}
+
+/// Python `_icon`: boş ya da görsel ek kimliği.
+pub fn clean_icon(v: &str, images: &HashSet<String>) -> Result<String, CErr> {
+    let t = v.trim();
+    if t.is_empty() { return Ok(String::new()); }
+    if images.contains(t) { Ok(t.to_string()) } else { Err(CErr(422, "İkon bir görsel olmalı.".into())) }
+}
+
+/// Verilen değerlerden görsel olanların kimlikleri (ek meta belgesine bakar).
+pub async fn image_ids(store: &crate::store::Store, vals: &[&str]) -> Result<HashSet<String>, CErr> {
+    let mut out = HashSet::new();
+    for v in vals {
+        let t = v.trim();
+        if t.is_empty() || out.contains(t) { continue; }
+        if let Some(rec) = store.attachment(t).await.map_err(|e| CErr(500, e))? {
+            if rec.get("kind").and_then(Value::as_str) == Some("image") { out.insert(t.to_string()); }
+        }
+    }
+    Ok(out)
 }
 
 pub fn update(doc: &mut Value, account: &Value, p: &Patch) -> Result<(), CErr> {
@@ -589,13 +611,13 @@ pub fn update(doc: &mut Value, account: &Value, p: &Patch) -> Result<(), CErr> {
         if s(doc, "id") == DEFAULT_ID { return Err(CErr(403, "Ana topluluğun adı değiştirilemez.".into())); }
         doc["name"] = json!(label(n, "Topluluk adı", 2, 40)?);
     }
-    if let Some(i) = p.icon { doc["icon"] = json!(i.trim()); }
+    if let Some(i) = p.icon { doc["icon"] = json!(clean_icon(i, p.images)?); }
     if let Some(c) = p.category {
         if !CATEGORIES.contains(&c) { return Err(CErr(422, "Geçersiz kategori.".into())); }
         doc["category"] = json!(c);
     }
     if let Some(d) = p.description { doc["description"] = json!(d.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(300).collect::<String>()); }
-    if let Some(b) = p.banner_url { doc["banner_url"] = json!(b.trim()); }
+    if let Some(b) = p.banner_url { doc["banner_url"] = json!(clean_icon(b, p.images)?); }
     if let Some(pub_) = p.is_public {
         if pub_ && s(doc, "description").chars().count() < 10 { return Err(CErr(422, "Keşfet'te yayınlamak için en az 10 karakterlik bir açıklama yazın.".into())); }
         doc["is_public"] = json!(pub_);

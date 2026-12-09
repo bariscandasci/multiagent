@@ -87,6 +87,24 @@ impl Store {
         }
     }
 
+    /// Ek meta belgesi (`tools/attachments.py`: dosya `data/ekler/<id>.json`, Postgres anahtarı `ekler/<id>.json`).
+    pub async fn attachment(&self, id: &str) -> Result<Option<Value>, String> {
+        let ok = id.strip_prefix("att-").map(|h| h.len() == 24 && h.chars().all(|c| matches!(c, '0'..='9' | 'a'..='f'))).unwrap_or(false);
+        if !ok { return Ok(None); }
+        let v = match self {
+            Store::File { dir, .. } => match tokio::fs::read_to_string(dir.join("ekler").join(format!("{id}.json"))).await {
+                Ok(s) => serde_json::from_str(&s).map_err(|e| e.to_string())?,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Value::Null,
+                Err(e) => return Err(e.to_string()),
+            },
+            Store::Pg { pool, .. } => {
+                let row: Option<(Value,)> = sqlx::query_as("select body from documents where key = $1").bind(format!("ekler/{id}.json")).fetch_optional(pool).await.map_err(|e| e.to_string())?;
+                row.map(|r| r.0).unwrap_or(Value::Null)
+            }
+        };
+        Ok(v.is_object().then_some(v))
+    }
+
     /// `tools.json_store.list_json`: klasördeki belgeler (ad, içerik), eskiden yeniye.
     /// Dosya: `<data>/<klasör>/*.json` (mtime); Postgres: `documents` anahtarı `<klasör>/<ad>.json`.
     pub async fn list(&self, folder: &str) -> Result<Vec<(String, Value)>, String> {

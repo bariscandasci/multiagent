@@ -532,8 +532,38 @@ try:
         st, b, _ = call("POST", "/api/communities", bad, cookie=ca)
         st2, b2, _ = call("POST", "/api/communities", bad, cookie=ca, port=18000)
         check(f"create validation parity {str(bad)[:25]}", st == st2 and b == b2 and st in (403, 422), (st, b, st2, b2))
-    st, b, _ = call("POST", "/api/communities", {"name": "Ikonlu", "icon": "att-000000000000000000000000"}, cookie=ca)
-    check("create with icon forwarded to python (422 bad image)", st == 422 and b["detail"] == "İkon bir görsel olmalı.", (st, b))
+    def upload(name, data, cookie):
+        bd = "----e2eb"
+        body = (f"--{bd}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{name}\"\r\nContent-Type: application/octet-stream\r\n\r\n").encode() + data + f"\r\n--{bd}--\r\n".encode()
+        rq = urllib.request.Request("http://127.0.0.1:18000/api/attachments", data=body, method="POST", headers={"Content-Type": f"multipart/form-data; boundary={bd}", "Cookie": cookie})
+        with urllib.request.urlopen(rq, timeout=20) as r:
+            return json.loads(r.read())
+    png = upload("i.png", b"\x89PNG\r\n\x1a\n" + b"0" * 64, ca)
+    pdf = upload("d.pdf", b"%PDF-1.4 test", ca)
+    img_id, pdf_id = png["id"], pdf["id"]
+    for nm, bad in (("fake id", "att-000000000000000000000000"), ("pdf (not image)", pdf_id), ("garbage", "xyz"), ("padded fake", "  att-000000000000000000000000 ")):
+        st, b, _ = call("POST", "/api/communities", {"name": "Ikonlu", "icon": bad}, cookie=ca)
+        st2, b2, _ = call("POST", "/api/communities", {"name": "Ikonlu", "icon": bad}, cookie=ca, port=18000)
+        check(f"create bad icon parity ({nm})", st == st2 == 422 and b == b2 and b["detail"] == "İkon bir görsel olmalı.", (st, b, st2, b2))
+    st, b, _ = call("POST", "/api/communities", {"name": "Ikonlu", "icon": f" {img_id} "}, cookie=ca)
+    check("rust create with image icon", st == 200 and b["icon"] == img_id, (st, b))
+    icid = b["id"]
+    st2, b2, _ = call("GET", f"/api/communities/{icid}", cookie=ca, port=18000)
+    check("python sees icon", st2 == 200 and b2["icon"] == img_id, (st2, str(b2)[:200]))
+    for nm, bd in (("icon fake", {"icon": "att-000000000000000000000000"}), ("icon pdf", {"icon": pdf_id}), ("banner fake", {"banner_url": "att-111111111111111111111111"}), ("banner pdf", {"banner_url": pdf_id}),
+                   ("icon ok banner bad", {"icon": img_id, "banner_url": pdf_id}), ("name+bad icon", {"name": "Baska Ad", "icon": pdf_id})):
+        st, b, _ = call("PATCH", f"/api/communities/{icid}", bd, cookie=ca)
+        st2, b2, _ = call("PATCH", f"/api/communities/{icid}", bd, cookie=ca, port=18000)
+        check(f"patch parity {nm}", st == st2 == 422 and b == b2, (st, b, st2, b2))
+    st2, b2, _ = call("GET", f"/api/communities/{icid}", cookie=ca, port=18000)
+    check("failed patches change nothing", b2["name"] == "Ikonlu" and b2["icon"] == img_id, (b2["name"], b2["icon"]))
+    st, b, _ = call("PATCH", f"/api/communities/{icid}", {"icon": img_id, "banner_url": img_id}, cookie=ca)
+    check("rust patch icon+banner", st == 200 and b["icon"] == img_id and b["banner_url"] == img_id, (st, b))
+    st2, b2, _ = call("GET", f"/api/communities/{icid}", cookie=ca, port=18000)
+    check("python sees banner", st2 == 200 and b2["banner_url"] == img_id, (st2, str(b2)[:200]))
+    st, b, _ = call("PATCH", f"/api/communities/{icid}", {"icon": "", "banner_url": ""}, cookie=ca)
+    check("rust clears icon+banner", st == 200 and b["icon"] == "" and b["banner_url"] == "", (st, b))
+    call("DELETE", f"/api/communities/{icid}", cookie=ca)
     R = f"/api/communities/{rc}"
     st, b, _ = call("PATCH", R, {"name": "Yeni Isim", "description": "  Yeterince   uzun bir açıklama  ", "category": "Gaming", "is_public": True}, cookie=ca)
     check("rust patch community", st == 200 and b["name"] == "Yeni Isim" and b["is_public"] is True and b["description"] == "Yeterince uzun bir açıklama" and b["category"] == "Gaming", (st, b))
