@@ -9,7 +9,7 @@ from tools.github_tools import format_project, save_project
 
 def _record() -> dict:
     return {
-        "company": "BCD TECHNOLOGIES",
+        "company": "ComWit",
         "owner": "bariscandasci",
         "repo": "ankaras",
         "slug": "bariscandasci__ankaras",
@@ -37,7 +37,7 @@ def test_single_turn_reads_the_finance_ledger():
     result = graph.invoke({"messages": [HumanMessage(content="Aylık sabit giderleri çıkar")]})
     assert result["department"] == "finance"
     assert "get_monthly_expenses" in result["tools_used"]
-    assert "BCD TECHNOLOGIES" in result["messages"][-1].content
+    assert "ComWit" in result["messages"][-1].content
     assert "45.000 TL" in result["messages"][-1].content
 
 
@@ -88,7 +88,7 @@ def test_github_link_coordinates_one_executive_report(monkeypatch):
     assert "read_project" in result["tools_used"]
     assert "get_monthly_expenses" in result["tools_used"]
     assert "simulate_project_budget" in result["tools_used"]
-    assert "BCD TECHNOLOGIES — Yönetici Raporu" in result["answer"]
+    assert "ComWit — Yönetici Raporu" in result["answer"]
     assert "Kamu ve yerel yönetimler" in result["answer"]
     assert "Ar-Ge yol haritası" in result["answer"]
     assert "45.000 TL" in result["answer"]

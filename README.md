@@ -1,4 +1,4 @@
-# BCD TECHNOLOGIES Çoklu Ajan
+# ComWit Çoklu Ajan
 
 Yönetici ajan gelen isteği üç uzmana ayırır: Operasyon ve Pazar Geliştirme, Muhasebe ve Finans, Teknik ve Ar-Ge. Bir GitHub adresi verildiğinde depo önce okunur; üç uzman aynı kayıt üzerinden tek yönetici raporunda birleşir.
 

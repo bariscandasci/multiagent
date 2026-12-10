@@ -703,7 +703,7 @@
   function communityName(id) {
     const list = window.bcdCommunities && window.bcdCommunities.list ? window.bcdCommunities.list() : [];
     const found = list.find((item) => item.id === id);
-    return (found && found.name) || (id === "bcd" ? "BCD Technologies" : "Topluluk");
+    return (found && found.name) || (id === "bcd" ? "ComWit" : "Topluluk");
   }
 
   async function openFromNotice(key) {
@@ -2297,7 +2297,7 @@
       if (owner) {
         const list = window.bcdCommunities && window.bcdCommunities.list ? window.bcdCommunities.list() : [];
         const community = list.find((item) => item.id === owner);
-        where.textContent = voiceLabel + " / " + ((community && community.name) || "BCD TECHNOLOGIES");
+        where.textContent = voiceLabel + " / " + ((community && community.name) || "ComWit");
       } else if (isDmVoice(voiceChannel)) {
         const peer = dmCallPeer(voiceChannel);
         const kind = /görüntülü/i.test(voiceLabel) ? "Görüntülü Arama" : "Sesli Arama";

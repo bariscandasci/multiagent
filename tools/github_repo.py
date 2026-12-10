@@ -24,7 +24,7 @@ BUNDLE_CHARS = 14000
 READ_ORDER = ("index.html", "app.js", "candidates.js", "Code.gs", "server.py")
 
 SUMMARY_PROMPT = (
-    "BCD TECHNOLOGIES için bir yazılım deposunu okuyorsun. "
+    "ComWit için bir yazılım deposunu okuyorsun. "
     "Yalnızca verilen README ve kod parçalarına dayan. "
     "aciklama: kartta görünecek tek cümle; projenin ne iş yaptığını söylesin. "
     "is_ozeti: 2-3 cümle; hangi problemi çözdüğünü de yaz. "

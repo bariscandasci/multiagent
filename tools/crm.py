@@ -1,4 +1,4 @@
-"""BCD TECHNOLOGIES satış hunisi. Fırsatlar data/crm.json içinde durur."""
+"""ComWit satış hunisi. Fırsatlar data/crm.json içinde durur."""
 
 from __future__ import annotations
 

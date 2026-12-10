@@ -144,6 +144,7 @@ COMWIT_LOGO = ROOT / "static" / "comwit-logo.png"
 WALL_LOGO = ROOT / "static" / "images" / "bcd-logo.png"
 WALL_LOGO_HEX = ROOT / "static" / "images" / "bcd-logo-hex.jpg"
 WALL_LOGO_CUT = ROOT / "static" / "images" / "bcd-logo-cut.png"
+WALL_COMWIT_MARK = ROOT / "static" / "images" / "comwit-mark.png"
 INSTALLER_NAME = "BCD-Ofis-Setup.exe"
 INSTALLER = ROOT / "static" / "downloads" / INSTALLER_NAME
 # Masaüstü uygulamasının otomatik güncellemesi (electron-updater, generic sağlayıcı).
@@ -186,7 +187,7 @@ def _ledger(message: str = "") -> LedgerResponse:
     totals = ledger_totals(payload)
     income = [_row(item) for item in payload.get("income") or []]
     return LedgerResponse(
-        company=str(payload.get("company") or "BCD TECHNOLOGIES"),
+        company=str(payload.get("company") or "ComWit"),
         currency=str(payload.get("currency") or "TRY"),
         fixed_monthly=fixed,
         project_costs=projects,
@@ -359,7 +360,7 @@ class AdminAuthMiddleware:
                 "status": 401,
                 "headers": [
                     [b"content-type", b"text/plain; charset=utf-8"],
-                    [b"www-authenticate", b'Basic realm="BCD TECHNOLOGIES"'],
+                    [b"www-authenticate", b'Basic realm="ComWit"'],
                     [b"content-length", str(len(body)).encode()],
                 ],
             }
@@ -589,7 +590,7 @@ def _release_redirect(name: str) -> Response | None:
 
 def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     app = FastAPI(
-        title="BCD TECHNOLOGIES — Çoklu Ajan Komuta Merkezi",
+        title="ComWit — Çoklu Ajan Komuta Merkezi",
         version=APP_VERSION,
         summary="Yönetici ajan GitHub deposunu pazar, Ar-Ge ve finans uzmanlarıyla tek raporda toplar.",
     )
@@ -867,6 +868,10 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     @app.get("/images/bcd-logo-cut.png", include_in_schema=False)
     def wall_logo_cut() -> FileResponse:
         return FileResponse(WALL_LOGO_CUT, media_type="image/png", headers={"Cache-Control": "no-cache"})
+
+    @app.get("/images/comwit-mark.png", include_in_schema=False)
+    def wall_comwit_mark() -> FileResponse:
+        return FileResponse(WALL_COMWIT_MARK, media_type="image/png", headers={"Cache-Control": "no-cache"})
 
     @app.get("/favicon.ico", include_in_schema=False)
     def favicon() -> FileResponse:

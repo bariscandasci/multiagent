@@ -190,7 +190,7 @@ def _parse_route(text: str) -> str | None:
 
 
 ROUTING_PROMPT = (
-    "Sen BCD TECHNOLOGIES içindeki yönlendiricisin. İsteği tek bir route değerine ayır.\n"
+    "Sen ComWit içindeki yönlendiricisin. İsteği tek bir route değerine ayır.\n"
     "market: sektör, müşteri, satış stratejisi.\n"
     "finance: gider, maliyet, fiyat, kâr.\n"
     "rnd: kod, kütüphane, Ar-Ge yol haritası.\n"
@@ -249,7 +249,7 @@ def general_reply(reason: str) -> str:
     elif reason == "github_error":
         opening = "GitHub deposu okunamadı."
     else:
-        opening = "Ben BCD TECHNOLOGIES çoklu ajan yöneticisiyim. Depo, pazar, Ar-Ge ve finans işlerini ilgili uzmana alırım."
+        opening = "Ben ComWit çoklu ajan yöneticisiyim. Depo, pazar, Ar-Ge ve finans işlerini ilgili uzmana alırım."
     lines = [opening, ""]
     for agent in AGENTS:
         if agent["id"] == "supervisor":

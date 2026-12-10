@@ -1,4 +1,4 @@
-"""BCD TECHNOLOGIES araçları."""
+"""ComWit araçları."""
 
 from tools.finance_tools import FINANCE_TOOLS
 from tools.github_tools import GITHUB_TOOLS

@@ -695,7 +695,7 @@
     try { await Notification.requestPermission(); } catch (error) { /* eski tarayıcı */ }
     paintPermission();
     if ("Notification" in window && Notification.permission === "granted") {
-      try { new Notification("BCD Command Center", { body: "Masaüstü bildirimleri açık.", silent: true }); } catch (error) { /* gösterilemedi */ }
+      try { new Notification("ComWit", { body: "Masaüstü bildirimleri açık.", silent: true }); } catch (error) { /* gösterilemedi */ }
     }
   });
   wireSwitch("notify-unread", "unreadBadges");

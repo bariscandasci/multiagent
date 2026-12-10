@@ -1,4 +1,4 @@
-"""BCD TECHNOLOGIES kurumsal teklif PDF'i. Türkçe metin gömülü DejaVu ile yazılır."""
+"""ComWit kurumsal teklif PDF'i. Türkçe metin gömülü DejaVu ile yazılır."""
 
 from __future__ import annotations
 

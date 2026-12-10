@@ -2,7 +2,7 @@
 
 Her topluluk bir belgedir: `data/topluluklar/<id>.json` (DATABASE_URL doluysa
 communities / community_roles / community_members / community_channels tabloları).
-Varsayılan topluluk "bcd" (BCD TECHNOLOGIES): mevcut kanallar ona aittir, kurucu
+Varsayılan topluluk "bcd" (ComWit): mevcut kanallar ona aittir, kurucu
 hesabı onun sahibidir ve kayıtlı her çalışan otomatik olarak üyesidir.
 
 Yetki kuralları:
@@ -27,7 +27,7 @@ DIR = ROOT / "data" / "topluluklar"
 # all_communities() için bilinen topluluk kimlikleri (ilk çağrıda okunur).
 _known_ids: set[str] | None = None
 DEFAULT_ID = "bcd"
-DEFAULT_NAME = "BCD TECHNOLOGIES"
+DEFAULT_NAME = "ComWit"
 ID_RE = re.compile(r"^(bcd|c-[a-f0-9]{10})$")
 CHANNEL_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
 SEPARATOR = ":"
@@ -169,7 +169,13 @@ def reset_cache() -> None:
         _known_ids = None
 
 
+LEGACY_DEFAULT_NAMES = {"bcd technologies", "bcd technologies resmi"}
+
+
 def _normalize(doc: dict) -> dict:
+    # Ana topluluğun eski kayıtlı adı (BCD TECHNOLOGIES) yeni ürün adıyla değişir; başka toplulukların adlarına dokunulmaz.
+    if doc.get("id") == DEFAULT_ID and str(doc.get("name") or "").strip().casefold() in LEGACY_DEFAULT_NAMES:
+        doc["name"] = DEFAULT_NAME
     doc.setdefault("roles", [])
     doc.setdefault("members", [])
     doc.setdefault("channels", [])
@@ -870,10 +876,10 @@ def discover(account: dict | None, online: set[str] | None = None) -> dict:
     cards = [_card(doc, account, online) for doc in all_communities() if doc.get("is_public") or doc["id"] == DEFAULT_ID]
     official = next((card for card in cards if card["id"] == DEFAULT_ID), None)
     if official:
-        official["name"] = "BCD Technologies Resmi"
+        official["name"] = "ComWit Resmi"
         official["category"] = "Science & Technology"
         official["description"] = official["description"] or (
-            "BCD TECHNOLOGIES resmi topluluğu: duyurular, AI ajanlarıyla çalışma, sesli toplantılar ve 3D ofis."
+            "ComWit resmi topluluğu: duyurular, AI ajanlarıyla çalışma, sesli toplantılar ve 3D ofis."
         )
         official["banner"] = "linear-gradient(135deg, #1e1f22, #5865f2)"
     if len(cards) < SHOWCASE_MIN:

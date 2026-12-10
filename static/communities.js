@@ -422,13 +422,13 @@
       logo.classList.toggle("is-on", state.active === DEFAULT_ID);
       logo.setAttribute("role", "button");
       logo.tabIndex = 0;
-      logo.setAttribute("aria-label", "BCD TECHNOLOGIES");
+      logo.setAttribute("aria-label", "ComWit");
       logo.oncontextmenu = (event) => {
         event.preventDefault();
         openContextMenu(event.clientX, event.clientY, DEFAULT_ID);
       };
       logo.onmouseenter = () => {
-        const item = state.list.find((row) => row.id === DEFAULT_ID) || { id: DEFAULT_ID, name: "BCD TECHNOLOGIES", member_count: 1 };
+        const item = state.list.find((row) => row.id === DEFAULT_ID) || { id: DEFAULT_ID, name: "ComWit", member_count: 1 };
         if (tipTimer) window.clearTimeout(tipTimer);
         tipTimer = window.setTimeout(() => showTip(logo, item), 180);
       };
@@ -1008,7 +1008,7 @@
     const box = document.getElementById("community-channels");
     const detail = state.detail;
     const isDefault = state.active === DEFAULT_ID;
-    // BCD TECHNOLOGIES (bcd) eskiden sabit HTML idi → sıralama yoktu. Artık diğerleri gibi dinamik.
+    // ComWit (bcd) eskiden sabit HTML idi → sıralama yoktu. Artık diğerleri gibi dinamik.
     const rawChannels = detail && Array.isArray(detail.channels) ? detail.channels : [];
     const useDynamic = Boolean(detail) && (!isDefault || rawChannels.length > 0);
     if (defaults) defaults.hidden = useDynamic || !isDefault;
@@ -1556,7 +1556,7 @@
   function paintBrand() {
     const name = document.getElementById("community-name");
     const settings = document.getElementById("community-settings");
-    if (name) name.textContent = state.detail ? state.detail.name : "BCD TECHNOLOGIES";
+    if (name) name.textContent = state.detail ? state.detail.name : "ComWit";
     const canManage = has("manage_server") || has("manage_roles");
     const canLeave = state.active !== DEFAULT_ID && state.detail && state.detail.role && state.detail.role.id !== "owner";
     const founder = window.officeRole === "founder" && state.active !== DEFAULT_ID;

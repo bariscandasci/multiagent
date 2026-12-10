@@ -38,7 +38,7 @@ def test_login_page_and_install_files_stay_public(monkeypatch, tmp_path):
     assert logo_png.status_code == 200 and logo_png.content[:8] == b"\x89PNG\r\n\x1a\n"
     # ComWit logosu girişsiz de gelir (giriş ekranında kullanılır); giriş sayfası ürün adını gösterir.
     assert comwit.status_code == 200 and comwit.content[:8] == b"\x89PNG\r\n\x1a\n"
-    assert 'src="/static/comwit-logo.png"' in page.text and "ComWit" in page.text and "BCD TECHNOLOGIES" in page.text
+    assert 'src="/static/comwit-logo.png"' in page.text and "ComWit" in page.text and "ComWit" in page.text
     assert "Hesap oluştur" in page.text
     assert "Tekrar hoş geldiniz" in page.text
     assert "E-posta ile giriş yap" in page.text
@@ -459,3 +459,12 @@ def test_archive_materials_are_attached_to_the_right_professors_once(monkeypatch
     assert len(dropbox) == 71 and all(len(m["file_url"]) <= 400 for m in dropbox)
     terms = {m["exam_term"] for m in dropbox if m["material_type"] == "cikmis"}
     assert terms == {"Vize", "Final", "Büt"}
+
+
+def test_default_community_legacy_name_is_renamed_to_the_product_name():
+    from tools import communities
+
+    legacy = communities._normalize({"id": "bcd", "name": "BCD TECHNOLOGIES"})
+    other = communities._normalize({"id": "c-0123456789", "name": "BCD TECHNOLOGIES"})
+    assert legacy["name"] == communities.DEFAULT_NAME == "ComWit"
+    assert other["name"] == "BCD TECHNOLOGIES"  # başka topluluğun adına dokunulmaz

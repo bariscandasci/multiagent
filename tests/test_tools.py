@@ -9,7 +9,7 @@ from tools.github_tools import download_repo, format_project, parse_repo_url, re
 
 def test_monthly_total_and_project_profit():
     listing = get_monthly_expenses.invoke({})
-    assert "BCD TECHNOLOGIES" in listing
+    assert "ComWit" in listing
     assert "Ofis ve altyapı" in listing
     assert "45.000 TL" in listing
 
@@ -31,7 +31,7 @@ def test_repo_url_and_saved_summary_drive_market_and_rnd():
     assert parse_repo_url("https://github.com/bariscandasci/ankaras.git") == ("bariscandasci", "ankaras")
     assert parse_repo_url("bariscandasci/ankaras") == ("bariscandasci", "ankaras")
     record = {
-        "company": "BCD TECHNOLOGIES",
+        "company": "ComWit",
         "owner": "bariscandasci",
         "repo": "ankaras",
         "slug": "bariscandasci__ankaras",
@@ -83,4 +83,4 @@ def test_download_repo_reads_readme_tree_and_dependencies(monkeypatch):
     assert record["dependencies"]["requirements.txt"] == "fastapi"
     assert "app.py" in record["tree"]
     saved = format_project(record)
-    assert "BCD TECHNOLOGIES proje kaydı" in saved
+    assert "ComWit proje kaydı" in saved

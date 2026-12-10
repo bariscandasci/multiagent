@@ -42,7 +42,7 @@ def offline_llm(monkeypatch, tmp_path):
     projects.mkdir()
     ledger = tmp_path / "finans" / "giderler.json"
     ledger_seed = {
-        "company": "BCD TECHNOLOGIES",
+        "company": "ComWit",
         "currency": "TRY",
         "fixed_monthly": [
             {"id": "ofis", "name": "Ofis ve altyapı", "category": "sabit", "amount": 45000}

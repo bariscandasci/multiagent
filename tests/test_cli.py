@@ -25,7 +25,7 @@ def test_demo_command_prints_each_department():
     )
     assert completed.returncode == 0, completed.stderr
     output = completed.stdout
-    assert "BCD TECHNOLOGIES" in output
+    assert "ComWit" in output
     assert "Ofis ve altyapı" in output
     assert "Operasyon & Pazar Geliştirme" in output
     assert "Teknik & Ar-Ge" in output

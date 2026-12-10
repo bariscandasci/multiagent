@@ -16,7 +16,7 @@ def _client() -> TestClient:
 
 def _record() -> dict:
     return {
-        "company": "BCD TECHNOLOGIES",
+        "company": "ComWit",
         "owner": "bariscandasci",
         "repo": "ankaras",
         "slug": "bariscandasci__ankaras",
@@ -53,7 +53,7 @@ def test_office_scene_script_is_served():
     assert response.status_code == 200
     assert "OrbitControls" in response.text
     assert "PCFSoftShadowMap" in response.text
-    assert "BCD TECHNOLOGIES" in response.text
+    assert "ComWit" in response.text
     assert "Raycaster" in response.text
     assert "Barış (Kurucu)" in response.text
     assert "peer.userId" in response.text
@@ -171,7 +171,7 @@ def test_chat_returns_the_finance_ledger():
     body = response.json()
     assert body["department"] == "finance"
     assert body["mode"] == "mock"
-    assert "BCD TECHNOLOGIES" in body["answer"]
+    assert "ComWit" in body["answer"]
     assert "45.000 TL" in body["answer"]
     assert "45.000 TL" in body["sections"]["finance"]
     assert body["session_id"] == "demo"
@@ -232,7 +232,7 @@ def test_expense_post_updates_the_ledger():
         listing = client.get("/api/expenses")
         rejected = client.post("/api/expenses", json={"name": "Eksi", "amount": -5, "category": "sabit"})
     assert created.status_code == 200
-    assert created.json()["message"].startswith("BCD TECHNOLOGIES")
+    assert created.json()["message"].startswith("ComWit")
     assert any(row["name"] == "Harita API" for row in listing.json()["project_costs"])
     assert rejected.status_code == 422
 
@@ -240,7 +240,7 @@ def test_expense_post_updates_the_ledger():
 def test_report_splitter_keeps_the_four_panels():
     answer = "\n\n".join(
         [
-            "BCD TECHNOLOGIES — Yönetici Raporu",
+            "ComWit — Yönetici Raporu",
             "Proje kaydı: ornek",
             "## Pazar ve satış",
             "Kamu alıcısı.",
@@ -350,7 +350,7 @@ def test_pdf_export_is_a_turkish_proposal():
             json={
                 "project_name": "İstanbul Belediyesi",
                 "sections": {
-                    "executive": "BCD TECHNOLOGIES — Yönetici özeti\nMüşteri değeri yüksek.",
+                    "executive": "ComWit — Yönetici özeti\nMüşteri değeri yüksek.",
                     "market": "Sektör: kamu ve yerel yönetimler.",
                     "rnd": "Ar-Ge yol haritası hazır.",
                     "finance": "Sabit gider toplamı 45.000 TL.",
@@ -363,7 +363,7 @@ def test_pdf_export_is_a_turkish_proposal():
     assert "bcd-istanbul-belediyesi.pdf" in disposition
     payload = response.content
     assert payload.startswith(b"%PDF")
-    assert b"BCD TECHNOLOGIES" in payload
+    assert b"ComWit" in payload
     assert b"DejaVu" in payload
     # Alt küme yazı tipinin Unicode eşlemesi kullanılan Türkçe harfleri taşır.
     assert b"0130" in payload
@@ -388,7 +388,7 @@ def test_draft_email_uses_the_saved_analysis_offline():
     assert body["model"] == ""
     assert "ankaras" in body["subject"]
     assert "belediye bilgi işlem müdürlüğü" in body["body"]
-    assert "BCD TECHNOLOGIES" in body["body"]
+    assert "ComWit" in body["body"]
     assert "Kamu alıcısına satış stratejisi." in body["body"]
     assert blank.status_code == 422
 
@@ -398,7 +398,7 @@ def test_draft_email_prefers_the_configured_model(monkeypatch):
         def invoke(self, messages):
             from langchain_core.messages import AIMessage
 
-            return AIMessage(content='{"subject":"Ankara demosu","body":"Sayın ekip,\\n\\nBCD TECHNOLOGIES demo talep eder."}')
+            return AIMessage(content='{"subject":"Ankara demosu","body":"Sayın ekip,\\n\\nComWit demo talep eder."}')
 
     class _Settings:
         configured = True
@@ -416,7 +416,7 @@ def test_draft_email_prefers_the_configured_model(monkeypatch):
     assert body["mode"] == "llm"
     assert body["model"] == "gemini-3.8-flash"
     assert body["subject"] == "Ankara demosu"
-    assert "BCD TECHNOLOGIES" in body["body"]
+    assert "ComWit" in body["body"]
 
 
 def test_ssl_flags_require_both_files():

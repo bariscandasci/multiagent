@@ -71,7 +71,7 @@ const STATIONS = {
   // İstasyon 4 — Sağ Arka: Satış & CRM
   market: stationAt(STATION_X, -STATION_Z, -Math.PI / 2 + STATION_TILT, 0x1c4d56, 0x7dd3fc),
 };
-// Toplantı köşesi: arka duvardaki BCD TECHNOLOGIES panosunun önünde U-şekilli koltuk grubu.
+// Toplantı köşesi: arka duvardaki ComWit panosunun önünde U-şekilli koltuk grubu.
 // Açık ucu panoya bakar; koltuk sırtları alçak olduğu için panoyu kapatmaz.
 const MEETING = { x: 0.2, z: -6.3 };
 // Ayaklı lambaderler yalnız dört köşede; yanlarında saksı bitkisi.
@@ -226,7 +226,7 @@ function signTexture() {
     ctx.font = "700 64px Inter, Segoe UI, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("BCD TECHNOLOGIES", width / 2, height / 2 + 2);
+    ctx.fillText("ComWit", width / 2, height / 2 + 2);
   });
 }
 
@@ -253,7 +253,7 @@ function paintScreen() {
   ctx.strokeRect(28, 28, 1864, 1024);
   ctx.fillStyle = "#8ea0c8";
   ctx.font = "500 52px Inter, Segoe UI, sans-serif";
-  ctx.fillText("BCD TECHNOLOGIES", 96, 140);
+  ctx.fillText("ComWit", 96, 140);
   ctx.fillStyle = "#f6efe6";
   ctx.font = "700 168px JetBrains Mono, monospace";
   ctx.fillText(clock, 96, 360);
@@ -3531,7 +3531,7 @@ function buildShell() {
     addMesh(scene, new THREE.BoxGeometry(1.35, 3.15, 0.07), curtain, x, 2.55, -8.85, false).castShadow = false;
   });
 
-  // Arka duvar: yeni BCD TECHNOLOGIES logosu, koyu çerçeveli pano (eski tabela + yuvarlak logo kalktı).
+  // Arka duvar: yeni ComWit logosu, koyu çerçeveli pano (eski tabela + yuvarlak logo kalktı).
   addWallLogo(scene, 0.2);
   const signLight = new THREE.PointLight(0xe8c99a, 2.2, 8, 1.4);
   signLight.position.set(0.2, 3.6, -7.2);
@@ -3572,7 +3572,8 @@ function makeBigPlant(parent, x, z) {
 
 // Şirket logosu: arka duvarda tek parça, koyu çerçeveli pano. Görselin siyah zemini panonun rengiyle aynıdır
 // (koyu ceviz çerçeve + ince altın şerit), altın çizgiler hafif parlar; duvar yüzü z=-8.95'ten öne taşar, titremez.
-const WALL_LOGO_URL = "/images/bcd-logo-cut.png";
+const WALL_LOGO_URL = "/images/comwit-mark.png?v=1";
+const WALL_LOGO_ASPECT = 464 / 780; // yükseklik / genişlik (CW işareti)
 const WALL_LOGO_SIZE = 2.9;
 const WALL_LOGO_CENTER_Y = 3.05;
 const WALL_FACE_Z = -8.95;
@@ -3580,13 +3581,13 @@ const WALL_FACE_Z = -8.95;
 function addWallLogo(parent, x) {
   const group = new THREE.Group();
   group.position.set(x, WALL_LOGO_CENTER_Y, WALL_FACE_Z + 0.03);
-  const w = WALL_LOGO_SIZE * 1.22;
-  const h = w * (907 / 960);
+  const w = WALL_LOGO_SIZE * 1.02;
+  const h = w * WALL_LOGO_ASPECT;
   // Koyu yumuşak hale: altın çizgiler açık duvarda da net görünür (sert kare pano yok).
   const haloTex = canvasTexture(256, 256, (ctx, width, height) => {
     const g = ctx.createRadialGradient(width / 2, height / 2, 10, width / 2, height / 2, width / 2);
-    g.addColorStop(0, "rgba(14,9,6,0.9)");
-    g.addColorStop(0.62, "rgba(14,9,6,0.74)");
+    g.addColorStop(0, "rgba(14,9,6,0.34)");
+    g.addColorStop(0.62, "rgba(14,9,6,0.22)");
     g.addColorStop(1, "rgba(18,11,7,0)");
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, width, height);
