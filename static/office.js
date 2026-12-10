@@ -33,6 +33,7 @@ import { CSS3DObject, CSS3DRenderer } from "three/addons/renderers/CSS3DRenderer
 import { buildCoffeeCorner, preloadCoffeeModels } from "/static/modules/coffee_corner.js?v=20261202-1";
 import { buildLoungeSofa, preloadSofaModel } from "/static/modules/sofa.js?v=20261202-1";
 import { buildBeanbags, createPadProp, preloadBeanbagModels, LOUNGE_HIP } from "/static/modules/beanbag.js?v=20261209-2";
+import { makeGiftCluster, makeTree, makeSnow, disposeShared } from "/static/modules/newyear3d.js?v=20261210-1";
 import { buildArcadeRow, nearestArcade, preloadArcadeModel, ARCADE_SCREEN } from "/static/modules/arcade.js?v=20261202-1";
 import { createOkey101Rack } from "/okey101_3d.js?v=20261203-2";
 import { createPisti3D, createTavla3D } from "/table3d_games.js?v=20261129-1";
@@ -2213,6 +2214,137 @@ function applyOfficeTheme(name) {
   if (typeof window.bcdRepublishPeers === "function") window.bcdRepublishPeers();
 }
 
+// ---- Yılbaşı teması (Ayarlar > Temalar > Yılbaşı, id: new-year) ----
+// Tema aktifken Ana Ofis ve Oyun Odası'nda: köşelere çam ağacı + hediye kutuları (çarpışmalı, yürüme yollarını kesmez),
+// oda hacminde THREE.Points kar ve sıcak amber ışık. Tema kapanınca her şey sökülür, ışıklar eski haline döner.
+let festive = null; // { kind, root, tree, snow, colliders, lowLights }
+const NEW_YEAR_SPOTS = {
+  office: {
+    tree: [[9.5, 2.8], [9.5, -3.2], [-9.6, -3.2], [-9.6, 3.0], [7.6, 3.2]],
+    gifts: [[9.4, -3.4], [-9.5, 2.8], [-9.5, -3.0], [8.2, 2.0], [-8.0, 3.6], [6.4, -3.4], [-6.2, -3.6], [3.6, 7.0], [-3.4, 7.0]],
+  },
+  game: {
+    tree: [[9.6, 0.2], [-9.4, -4.4], [-9.4, 3.8], [9.6, -1.0]],
+    gifts: [[-9.4, -4.4], [-9.4, 3.8], [9.2, -1.6], [9.9, 1.9], [-0.9, 5.6], [4.8, 5.6], [-4.2, 4.2], [0.6, -4.2], [3.4, -4.2], [-1.8, -3.0], [-7.4, -4.8], [-3.0, -4.9]],
+  },
+};
+function newYearOn() {
+  return document.documentElement.dataset.theme === "new-year";
+}
+function newYearSnowCount() {
+  const q = document.documentElement.dataset.gfx;
+  return q === "low" ? 90 : q === "medium" ? 200 : 300;
+}
+// Dekor yeri: odanın içinde, engellerin ve oturma / doğma noktalarının dışında.
+function festiveFree(x, z, r) {
+  if (x < ROOM.minX + 0.5 || x > ROOM.maxX - 0.5 || z < ROOM.minZ + 0.5 || z > ROOM.maxZ - 0.5) return false;
+  if (hitsBlock(x, z)) return false;
+  for (let i = 0; i < 10; i += 1) {
+    const a = (i / 10) * Math.PI * 2;
+    if (hitsBlock(x + Math.sin(a) * (r + 0.2), z + Math.cos(a) * (r + 0.2))) return false;
+  }
+  const spawns = SPAWN_POINTS.concat(Object.values(ROOM_SPAWNS).map((spot) => [spot.x, spot.z]));
+  if (spawns.some(([sx, sz]) => Math.hypot(sx - x, sz - z) < 1.4 + r)) return false;
+  if (SEAT_POSITIONS.some((seat) => Math.hypot(seat.x - x, seat.z - z) < 1.2 + Math.min(r, 0.5))) return false;
+  return true;
+}
+function festiveTint(on) {
+  if (!officeAmbient) return;
+  if (on) {
+    officeAmbient.color.set(0xffe2b8);
+    if (officeHemi) { officeHemi.color.set(0xffd9a8); officeHemi.groundColor.set(0x4a2c18); }
+    if (officeSun) officeSun.color.set(0xffc27a);
+    if (officeRim) officeRim.color.set(0xffd2a0);
+  } else {
+    officeAmbient.color.set(0xfff4e6);
+    if (officeHemi) { officeHemi.color.set(0xfff1de); officeHemi.groundColor.set(0x6b4428); }
+    if (officeRim) officeRim.color.set(0xbfd0ff);
+    applyGameLighting(roomThemeName === "game"); // güneş rengi ve şiddetleri odaya göre eski haline
+  }
+}
+function festiveClear() {
+  if (!festive) return;
+  const old = festive;
+  festive = null;
+  scene.remove(old.root);
+  old.snow.dispose();
+  disposeShared(old.root);
+  old.colliders.forEach((item) => {
+    const index = obstacles.indexOf(item);
+    if (index >= 0) obstacles.splice(index, 1);
+  });
+}
+function festiveBuild(kind) {
+  const spots = NEW_YEAR_SPOTS[kind];
+  const lowLights = document.documentElement.dataset.gfx === "low";
+  const root = new THREE.Group();
+  root.name = "new-year";
+  const colliders = [];
+  const taken = [];
+  const place = (x, z, r, rot) => {
+    taken.push([x, z, r]);
+    return { x, z, rot };
+  };
+  const clear = (x, z, r) => festiveFree(x, z, r) && taken.every(([tx, tz, tr]) => Math.hypot(tx - x, tz - z) > tr + r + 0.3);
+  let tree = null;
+  for (const [x, z] of spots.tree) {
+    if (!clear(x, z, 1.15)) continue;
+    tree = makeTree({ lights: !lowLights });
+    const at = place(x, z, 1.15);
+    tree.group.position.set(at.x, 0, at.z);
+    tree.group.rotation.y = Math.atan2(-at.x, -at.z); // yüzü odanın ortasına
+    root.add(tree.group);
+    const item = { x: at.x, z: at.z, r: 0.7, festive: true };
+    obstacles.push(item);
+    colliders.push(item);
+    break;
+  }
+  let seed = 0;
+  for (const [x, z] of spots.gifts) {
+    if (seed >= 6 || !clear(x, z, 0.85)) continue;
+    const cluster = makeGiftCluster(seed, 3 + (seed % 3));
+    const at = place(x, z, 0.85);
+    cluster.group.position.set(at.x, 0, at.z);
+    cluster.group.rotation.y = seed * 1.3;
+    root.add(cluster.group);
+    const item = { x: at.x, z: at.z, r: 0.55, festive: true };
+    obstacles.push(item);
+    colliders.push(item);
+    seed += 1;
+  }
+  const snow = makeSnow({ minX: ROOM.minX + 0.5, maxX: ROOM.maxX - 0.5, minZ: ROOM.minZ + 0.5, maxZ: ROOM.maxZ - 0.5, height: WALL_HEIGHT - 0.4 }, newYearSnowCount());
+  root.add(snow.points);
+  scene.add(root);
+  festive = { kind, root, tree, snow, colliders, lowLights };
+}
+function festiveSync() {
+  if (!scene || !officeAmbient) return;
+  if (!newYearOn()) {
+    if (festive) {
+      festiveClear();
+      festiveTint(false);
+    }
+    return;
+  }
+  const kind = roomThemeName === "game" ? "game" : "office";
+  const lowLights = document.documentElement.dataset.gfx === "low";
+  if (festive && festive.kind === kind && festive.lowLights === lowLights) {
+    festive.snow.setCount(newYearSnowCount());
+    festiveTint(true);
+    return;
+  }
+  festiveClear();
+  festiveBuild(kind);
+  festiveTint(true);
+}
+function festiveTick(dt, time) {
+  if (!festive) return;
+  if (festive.tree) festive.tree.update(time);
+  festive.snow.update(dt, time);
+}
+window.addEventListener("bcd:theme", festiveSync);
+window.addEventListener("bcd:perf", festiveSync);
+
 function applySceneTheme(name) {
   const next = normalizeRoomId(name);
   const wasGame = roomThemeName === "game";
@@ -2231,6 +2363,7 @@ function applySceneTheme(name) {
     if (wasGame) setGameRoomAgentsHidden(false);
   }
   if (scene && scene.fog) scene.fog.color.set(ROOM_FOG[next] || ROOM_FOG.main);
+  festiveSync();
 }
 
 function openGameTableSetup(slotId, label, chair) {
@@ -8665,6 +8798,7 @@ function frame(now) {
   const dt = Math.min(0.05, lastFrame ? (now - lastFrame) / 1000 : 0.016);
   updateFounder(time, reduced, dt);
   stepRemotes(time, reduced, dt);
+  festiveTick(dt, time);
   lastFrame = now;
   if (camMode === "third" || camMode === "free" || camMode === "first" || camMode === "table" || camMode === "monitor" || camBlend) {
     updateCameraRig(dt, reduced);
@@ -8842,6 +8976,7 @@ async function bootOffice() {
   safely("medya çubuğu", bindMediaBar);
   safely("karakter", buildFounder);
   safely("koltuklar", indexSeats);
+  safely("yılbaşı", festiveSync);
   safely("youtube katmanı", () => buildYoutubeLayer(host, canvas));
   safely("girdi", () => bindOfficeInput(canvas));
   // WebGL bağlamı kaybolursa (GPU sıfırlama, donanım ivmesi değişimi) döngü durur, geri gelince kaldığı yerden sürer.

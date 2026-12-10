@@ -12,6 +12,7 @@
     developer: "Yazılım & Geliştirici",
     music: "Müzik & Sanat",
     education: "Eğitim & Odak",
+    seasonal: "Mevsimsel & Özel",
   };
   const THEMES = [
     {
@@ -208,6 +209,13 @@
     },
   ];
 
+  // Yılbaşı: çam yeşili / altın / kırmızı palet; 3D odalarda ağaç, hediye ve kar (office.js) ve arayüzde kar katmanı (snow.js).
+  THEMES.splice(1, 0, {
+    id: "new-year", name: "Yılbaşı", cat: "seasonal", icon: true, festive: true,
+    colors: ["#08110F", "#10211E", "#0B1614", "#DC2626"],
+    vars: { rail: "#08110F", side: "#10211E", main: "#0B1614", dock: "#0D1A17", raise: "#162B27", accent: "#DC2626", accent2: "#F59E0B", accentRgb: "220,38,38", line: "rgba(245,197,66,0.22)" },
+    pattern: "none",
+  });
   THEMES.push(...DOODLE_THEMES);
   // Geriye dönük
   THEMES.push(
@@ -310,7 +318,7 @@
     root.style.setProperty("--bcd-raise", vars.raise);
     root.style.setProperty("--bcd-line", vars.line);
     root.style.setProperty("--bcd-accent", vars.accent);
-    root.style.setProperty("--bcd-accent-2", vars.accent);
+    root.style.setProperty("--bcd-accent-2", vars.accent2 || vars.accent);
     root.style.setProperty("--bcd-accent-soft", "rgba(" + vars.accentRgb + ",0.16)");
     root.style.setProperty("--bcd-accent-rgb", vars.accentRgb);
     if (theme.doodle && theme.wallpaper) {
@@ -322,11 +330,20 @@
     }
   }
 
+  let announcedTheme = "";
+  function announceTheme() {
+    const id = document.documentElement.dataset.theme || "";
+    if (id === announcedTheme) return;
+    announcedTheme = id;
+    window.dispatchEvent(new CustomEvent("bcd:theme", { detail: { id } }));
+  }
+
   function applyAll() {
     const root = document.documentElement;
     const body = document.body;
     applyZoom();
     applyThemeVars(themeById(prefs.theme));
+    announceTheme();
     if (prefs.chatFont) root.style.setProperty("--chat-font-size", prefs.chatFont + "px");
     else root.style.removeProperty("--chat-font-size");
     if (!body) return;
@@ -553,12 +570,13 @@
     "doodle-library": '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18h16v32H14z"/><path d="M30 18l18 6v26l-18-6z"/><path d="M18 18v32M26 18v32"/><path d="M40 12l6 3v8l-6-3z"/></svg>',
     "doodle-space": '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="32" cy="30" r="12"/><path d="M16 34c10-6 22-6 32 0-10 6-22 6-32 0z"/><path d="M44 14l4 10 2-4"/><circle cx="18" cy="16" r="2"/><circle cx="50" cy="48" r="1.5"/><path d="M28 48l-4 8h8l4-8"/></svg>',
     "doodle-coffee": '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 22h28v18a12 12 0 0 1-12 12h-4a12 12 0 0 1-12-12V22z"/><path d="M44 28h8a6 6 0 0 1 0 12h-8"/><path d="M24 14c2 3 2 5 0 8M32 12c2 3 2 6 0 10"/><ellipse cx="30" cy="54" rx="16" ry="3"/></svg>',
+    "new-year": '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M32 8l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z" fill="currentColor" fill-opacity="0.35"/><path d="M32 22l-10 12h6l-9 11h26l-9-11h6z"/><path d="M30 45v7h4v-7"/><circle cx="27" cy="38" r="1.6" fill="currentColor"/><circle cx="37" cy="42" r="1.6" fill="currentColor"/><path d="M12 12v.01M52 18v.01M50 8v.01M14 28v.01" stroke-width="3"/></svg>',
     "doodle-origami": '<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 40L32 12l20 28-20 12z"/><path d="M32 12v40M12 40l20-8 20 8"/><path d="M44 20l10-4-2 12"/></svg>',
   };
 
   function themePreview(theme) {
     const preview = document.createElement("div");
-    preview.className = "theme-preview pattern-" + (theme.pattern || "none") + (theme.doodle ? " has-doodle" : "");
+    preview.className = "theme-preview pattern-" + (theme.pattern || "none") + (theme.doodle ? " has-doodle" : "") + (theme.festive ? " has-festive" : "");
     preview.style.setProperty("--tp-rail", theme.colors[0]);
     preview.style.setProperty("--tp-side", theme.colors[1]);
     preview.style.setProperty("--tp-main", theme.colors[2]);
@@ -572,7 +590,7 @@
       '<div class="tp-msg me"><span></span><p><strong></strong><i></i></p></div>' +
       '<div class="tp-msg"><span></span><p><strong></strong><i></i></p></div>' +
       "</main>";
-    if (theme.doodle && DOODLE_FOCUS[theme.id]) {
+    if ((theme.doodle || theme.icon) && DOODLE_FOCUS[theme.id]) {
       const focus = document.createElement("div");
       focus.className = "tp-focus";
       focus.setAttribute("aria-hidden", "true");

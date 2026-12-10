@@ -875,6 +875,7 @@ THEMES = (
     "terminal-matrix", "gece-ide", "lofi-studio", "synthwave-80", "odak-kutuphane",
     "doodle-espor", "doodle-arcade", "doodle-code", "doodle-pcb", "doodle-rhythm",
     "doodle-jazz", "doodle-library", "doodle-space", "doodle-coffee", "doodle-origami",
+    "new-year",
     "acik", "mor-lounge",  # geriye dönük uyumluluk
 )
 MAX_CSS = 20000
