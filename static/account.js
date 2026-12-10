@@ -262,7 +262,12 @@
     figure.dataset.backpack = look.backpack || "none";
     figure.dataset.cape = look.cape || "none";
     figure.dataset.mark = look.face_mark || "none";
+    // 3D önizleme (modules/avatar_preview.js): odadaki gerçek karakter bileşeniyle; yoksa yukarıdaki SVG kalır.
+    if (window.bcdAvatarPreview) window.bcdAvatarPreview.update(look);
   }
+
+  // Önizleme modülü (ES modülü) bu betikten sonra yüklenir: hazır olunca son görünüm hemen çizilir.
+  window.addEventListener("bcd:avatar-preview-ready", () => paintCharacter());
 
   function renderCharacter() {
     const box = $("acc-look-controls");

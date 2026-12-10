@@ -7351,3 +7351,8 @@ html[data-theme="new-year"] :is(.stage-bar, .dm-bar)::before {
   background-image: radial-gradient(circle at 18% 22%, #f8fafc 0 1.2px, transparent 1.6px), radial-gradient(circle at 62% 14%, #f8fafc 0 1px, transparent 1.4px), radial-gradient(circle at 84% 46%, #f8fafc 0 1.2px, transparent 1.6px), radial-gradient(circle at 38% 70%, #f8fafc 0 1px, transparent 1.4px);
 }
 .theme-preview.has-festive .tp-focus { color: #f59e0b; opacity: 0.75; }
+
+/* Karakter önizlemesi: odadaki gerçek avatar (3D). Yüklenince eski SVG gizlenir. */
+.acc-figure-canvas { display: block; position: relative; z-index: 1; max-width: 100%; cursor: grab; touch-action: none; border-radius: 12px; }
+.acc-figure-canvas:active { cursor: grabbing; }
+.acc-figure-stage.has-3d .acc-figure { display: none; }
