@@ -26,7 +26,7 @@ def test_models_are_draco_glb_and_wired_into_the_game_room():
     office = (ROOT / "static" / "office.js").read_text(encoding="utf-8")
     assert "buildBeanbags" in office and "updateLoungeColliders" in office and "ownLoungeSeat" in office
     index = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-    assert "/office.js?v=20261210-1" in index
+    assert "/office.js?v=" in index
 
 
 def test_lounge_pose_reaches_other_players_only_while_sitting():

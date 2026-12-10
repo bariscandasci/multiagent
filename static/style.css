@@ -7302,3 +7302,52 @@ body.no-private #pane-universities .uni-pane-soon {
   display: inline-block; margin: 0.5rem 0 0; padding: 0.15rem 0.55rem; border-radius: 999px; font-size: 0.68rem; font-weight: 800;
   letter-spacing: 0.06em; text-transform: uppercase; color: #fde68a; background: rgba(250, 204, 21, 0.14);
 }
+
+/* ---- Yılbaşı teması (id: new-year) ----
+   Palet: çam yeşili #0B1614 / #10211E, kartlar #162B27 + ince altın kenar, kırmızı #DC2626 + altın #F59E0B vurgu,
+   kar beyazı #F8FAFC metin. Kar katmanı snow.js'de, 3D ağaç / hediye / kar office.js + modules/newyear3d.js'de. */
+html[data-theme="new-year"] {
+  --bcd-rail: #08110f; --bcd-side: #10211e; --bcd-main: #0b1614; --bcd-dock: #0d1a17; --bcd-raise: #162b27;
+  --bcd-line: rgba(245, 197, 66, 0.22);
+  --bcd-accent: #dc2626; --bcd-accent-2: #ef4444; --bcd-accent-soft: rgba(220, 38, 38, 0.18); --bcd-accent-rgb: 220, 38, 38;
+  --bcd-gold: #f59e0b; --ny-snow: #f8fafc; --ny-ice: #cbd5e1;
+  --text-muted: #cbd5e1;
+}
+html[data-theme="new-year"] body { color: #f8fafc; }
+html[data-theme="new-year"] .text-slate-400, html[data-theme="new-year"] .text-gray-400, html[data-theme="new-year"] .text-slate-500 { color: #cbd5e1; }
+html[data-theme="new-year"] .stage-bar, html[data-theme="new-year"] .dm-bar { background: rgba(16, 33, 30, 0.9); border-bottom-color: rgba(245, 197, 66, 0.22); }
+html[data-theme="new-year"] :is(.glass, .settings-card, .acc-card, .float-pop, .modal-card, .room-chat, .agent-card, .peer-card, .stage-card, .theme-showcase-card) {
+  background-color: #162b27; border: 1px solid rgba(245, 197, 66, 0.22);
+}
+html[data-theme="new-year"] .settings-shell, html[data-theme="new-year"] .settings-body { background: #0b1614; }
+html[data-theme="new-year"] :is(.community-primary, .btn-primary, .send-btn) { background: #dc2626; color: #f8fafc; }
+html[data-theme="new-year"] :is(.community-primary, .btn-primary, .send-btn):hover { background: #ef4444; }
+html[data-theme="new-year"] .nav-btn.is-on { background: rgba(220, 38, 38, 0.2); box-shadow: inset 2px 0 0 #f59e0b; color: #f8fafc; }
+html[data-theme="new-year"] .theme-showcase-card.is-on { border-color: #f59e0b; box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.45); }
+html[data-theme="new-year"] .theme-showcase-badge { color: #f59e0b; }
+html[data-theme="new-year"] ::selection { background: rgba(220, 38, 38, 0.5); }
+/* Üst çubuk ve sohbet başlığı: altında ince ışıklı çelenk, sağ köşede çam dalı (göz yormayan, tıklamayı engellemez). */
+html[data-theme="new-year"] :is(.stage-bar, .dm-bar) { position: relative; }
+html[data-theme="new-year"] :is(.stage-bar, .dm-bar)::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: -9px; height: 10px; z-index: 6; pointer-events: none; opacity: 0.7;
+  background:
+    radial-gradient(circle at 14px 5px, #dc2626 0 2.2px, transparent 2.6px),
+    radial-gradient(circle at 42px 6px, #f59e0b 0 2.2px, transparent 2.6px),
+    radial-gradient(circle at 70px 5px, #22c55e 0 2.2px, transparent 2.6px),
+    radial-gradient(circle at 98px 6px, #f8fafc 0 2px, transparent 2.5px);
+  background-size: 112px 10px; background-repeat: repeat-x;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
+}
+html[data-theme="new-year"] :is(.stage-bar, .dm-bar)::before {
+  content: ""; position: absolute; right: 0; top: 0; width: 92px; height: 100%; z-index: -1; pointer-events: none; opacity: 0.5;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='92' height='48' viewBox='0 0 92 48'%3E%3Cg fill='none' stroke='%2322c55e' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M92 6C74 8 58 14 44 24M80 8l-6 8M68 12l-4 9M56 18l-2 8M84 8l-1 9M72 12l1 9M60 17l3 8'/%3E%3C/g%3E%3Ccircle cx='62' cy='19' r='3' fill='%23dc2626'/%3E%3Ccircle cx='76' cy='12' r='2.6' fill='%23f59e0b'/%3E%3Ccircle cx='50' cy='23' r='2.4' fill='%23f8fafc'/%3E%3C/svg%3E") right top / auto 100% no-repeat;
+}
+/* Kar katmanı: tıklamaları engellemez, popover'ların altında kalır. */
+#snow-overlay { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 28; }
+#snow-overlay[hidden] { display: none; }
+.theme-preview.has-festive::after {
+  content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; opacity: 0.85;
+  background-image: radial-gradient(circle at 18% 22%, #f8fafc 0 1.2px, transparent 1.6px), radial-gradient(circle at 62% 14%, #f8fafc 0 1px, transparent 1.4px), radial-gradient(circle at 84% 46%, #f8fafc 0 1.2px, transparent 1.6px), radial-gradient(circle at 38% 70%, #f8fafc 0 1px, transparent 1.4px);
+}
+.theme-preview.has-festive .tp-focus { color: #f59e0b; opacity: 0.75; }
