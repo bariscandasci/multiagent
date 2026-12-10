@@ -1,7 +1,7 @@
 {
-  "name": "BCD Ofis",
-  "short_name": "BCD Ofis",
-  "description": "Sesli odalar, 3D ofis, masa oyunları ve oyun algılama ile BCD Ofis",
+  "name": "ComWit",
+  "short_name": "ComWit",
+  "description": "Sesli odalar, 3D ofis, masa oyunları ve oyun algılama ile ComWit",
   "start_url": "/app",
   "scope": "/",
   "display": "standalone",

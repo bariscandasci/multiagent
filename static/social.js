@@ -1012,7 +1012,7 @@
         });
       });
       if (!activities.length) {
-        activities.push({ person: null, name: "BCD Ofis 3D", text: "Ofise girilebilir · canlı oda" });
+        activities.push({ person: null, name: "ComWit 3D", text: "Ofise girilebilir · canlı oda" });
         activities.push({ person: null, name: "Müzik Botu", text: "Çalma listesi & birlikte dinle" });
       }
       activities.slice(0, 8).forEach((item) => {

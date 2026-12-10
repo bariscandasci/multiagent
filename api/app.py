@@ -95,6 +95,7 @@ PUBLIC_PATHS = {
     "/bcd-logo.jpeg",
     "/static/bcd-logo.jpeg",
     "/static/bcd-logo.png",
+    "/static/comwit-logo.png",
     "/static/downloads/BCD-Ofis-Setup.exe",
     "/favicon.ico",
     "/api/auth/login",
@@ -139,6 +140,7 @@ ICON_192 = ROOT / "static" / "icon-192.png"
 ICON_512 = ROOT / "static" / "icon-512.png"
 LOGO = ROOT / "static" / "bcd-logo.jpeg"
 LOGO_PNG = ROOT / "static" / "bcd-logo.png"
+COMWIT_LOGO = ROOT / "static" / "comwit-logo.png"
 WALL_LOGO = ROOT / "static" / "images" / "bcd-logo.png"
 WALL_LOGO_HEX = ROOT / "static" / "images" / "bcd-logo-hex.jpg"
 WALL_LOGO_CUT = ROOT / "static" / "images" / "bcd-logo-cut.png"
@@ -874,6 +876,10 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     def logo_png() -> FileResponse:
         return FileResponse(LOGO_PNG, media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
 
+    @app.get("/static/comwit-logo.png", include_in_schema=False)
+    def comwit_logo() -> FileResponse:
+        return FileResponse(COMWIT_LOGO, media_type="image/png", headers={"Cache-Control": "no-cache"})
+
     @app.get("/bcd-logo.jpeg", include_in_schema=False)
     @app.get("/static/bcd-logo.jpeg", include_in_schema=False)
     def company_logo() -> FileResponse:
@@ -1147,7 +1153,7 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
         return {
             "version": version,
             "download_url": "/download/windows",
-            "release_notes": "BCD Ofis masaüstü istemcisinin yeni kurulumu hazır.",
+            "release_notes": "ComWit masaüstü istemcisinin yeni kurulumu hazır.",
         }
 
     def _screen_office(request: Request) -> str:

@@ -1,4 +1,4 @@
-/* BCD Ofis — özel onay modalı ve toast bildirimleri (confirm/alert yerine). */
+/* ComWit — özel onay modalı ve toast bildirimleri (confirm/alert yerine). */
 (function () {
   const STYLE_ID = "bcd-ui-styles";
   let openDialog = null;
