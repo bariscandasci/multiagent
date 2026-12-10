@@ -27,6 +27,11 @@ const SPLASH_FADE_MS = 280;
 Menu.setApplicationMenu(null);
 // Windows bildirimlerinin (toast) uygulama adıyla görünmesi için.
 if (process.platform === "win32") app.setAppUserModelId("com.bcdtechnologies.ofis");
+// Uygulama adı ComWit oldu; mevcut kullanıcıların oturumu ve ayarları eski "BCD Ofis" veri klasöründe kalır.
+try {
+  const legacyData = path.join(app.getPath("appData"), "BCD Ofis");
+  if (require("fs").existsSync(legacyData)) app.setPath("userData", legacyData);
+} catch (error) { /* yeni kurulum: varsayılan klasör */ }
 
 // Chromium bayrakları app ready öncesi (paketli exe = npm start).
 try {

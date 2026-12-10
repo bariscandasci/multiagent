@@ -30,7 +30,7 @@ def test_first_start_imports_once_and_never_overwrites(monkeypatch, tmp_path):
 
     source = tmp_path / "kaynak"
     (source / "finans").mkdir(parents=True)
-    ledger = {"company": "BCD TECHNOLOGIES", "currency": "TRY", "fixed_monthly": [{"id": "ofis", "name": "Ofis", "category": "sabit", "amount": 10}], "project_costs": []}
+    ledger = {"company": "ComWit", "currency": "TRY", "fixed_monthly": [{"id": "ofis", "name": "Ofis", "category": "sabit", "amount": 10}], "project_costs": []}
     (source / "finans" / "giderler.json").write_text(json.dumps(ledger), encoding="utf-8")
     postgres.truncate_all(TEST_DATABASE_URL)
     assert "1 kayıt aktarıldı" in bootstrap.prepare_database(source)

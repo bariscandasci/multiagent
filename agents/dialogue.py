@@ -18,7 +18,7 @@ logger = logging.getLogger(__name__)
 CHAT_TEMPERATURE = 0.6
 _ADDRESS = re.compile(r"\bbana\s+(.+?)\s+de\b", re.IGNORECASE)
 CHAT_DIRECTIVE = (
-    "Sen BCD TECHNOLOGIES kurucusu Barış'ın sağ kolu ve Genel Müdürüsün. "
+    "Sen ComWit kurucusu Barış'ın sağ kolu ve Genel Müdürüsün. "
     "Onunla kasıntı kurumsal şablonlarla veya madde işaretli robotik kalıplarla değil, "
     "zeki, pratik ve doğal bir iş ortağı gibi sohbet et. "
     "'Nasılsın' dediğinde hal hatır sor, fikir sorduğunda gerçekten düşünerek yorum yap, "

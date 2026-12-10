@@ -15,7 +15,7 @@ def test_discover_publish_and_join_public(monkeypatch):
         empty = deniz.get("/api/communities/discover").json()
         assert "Science & Technology" in empty["categories"]
         cards = empty["communities"]
-        assert cards[0]["id"] == "bcd" and cards[0]["name"] == "BCD Technologies Resmi" and cards[0]["joined"]
+        assert cards[0]["id"] == "bcd" and cards[0]["name"] == "ComWit Resmi" and cards[0]["joined"]
         examples = [card for card in cards if card["example"]]
         assert examples and all(card["verified"] and card["members"] > 0 for card in examples)
 

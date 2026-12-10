@@ -33,16 +33,16 @@
       "legal.community": "Topluluk Kuralları", "legal.communityBody": "Saygılı olun, spam yapmayın, başkalarının gizliliğine dikkat edin. Moderasyon yetkisi topluluk yöneticilerindedir; ciddi ihlallerde erişim kısıtlanabilir.",
       "legal.kvkk": "KVKK Aydınlatma Metni", "legal.kvkkBody": "6698 sayılı KVKK kapsamında kimlik, iletişim ve kullanım verileriniz; üyelik, güvenlik ve ürün geliştirme amaçlarıyla işlenebilir. Haklarınız için hello@bcd.tech.",
       "legal.security": "Güvenlik", "legal.securityBody": "Oturum çerezleri, yetki kontrollü API’ler ve isteğe bağlı 2FA ile hesabınız korunur. Şüpheli etkinlikte şifrenizi değiştirin ve bize bildirin.",
-      "legal.about": "Hakkımızda", "legal.aboutBody": "ComWit, BCD TECHNOLOGIES tarafından geliştirilen topluluk ve ekip çalışma uygulamasıdır. Sohbet, ses, 3D odalar ve AI ajanlarını tek yerde birleştirir.",
+      "legal.about": "Hakkımızda", "legal.aboutBody": "ComWit; sohbet, ses, 3D odalar ve AI ajanlarını tek yerde sunan topluluk ve ekip çalışma uygulamasıdır. Sohbet, ses, 3D odalar ve AI ajanlarını tek yerde birleştirir.",
     },
     en: {
       "nav.rooms": "3D Rooms", "nav.mobile": "Mobile", "nav.games": "Games", "nav.download": "Download", "nav.faq": "FAQ", "nav.cta": "Get Windows",
-      "hero.eyebrow": "BCD Office", "hero.title": "Everyone in the same room.", "hero.lead": "Voice channels, a 3D office, table games and live presence — one place to work, chat and play.",
+      "hero.eyebrow": "ComWit", "hero.title": "Everyone in the same room.", "hero.lead": "Voice channels, a 3D office, table games and live presence — one place to work, chat and play.",
       "hero.windows": "Download for Windows (.exe)", "hero.mobile": "Mobile App (Android / iOS)",
       "feat1.title": "Join a voice room and talk.", "feat1.body": "Meet in the 3D office, share screens, watch together on the YouTube wall.", "feat1.c1": "Voice channels", "feat1.c2": "Screen share", "feat1.c3": "YouTube wall",
       "feat2.title": "Always with you on mobile.", "feat2.body": "On iOS and Android without a store wait: drawers, bottom nav, Add to Home Screen.", "feat2.c1": "PWA install", "feat2.c2": "Bottom navigation", "feat2.c3": "Channel drawer",
       "feat3.title": "Show what you’re playing.", "feat3.body": "The Windows tray app detects Steam and PC games. Play 101 Okey, Pişti and Backgammon together.", "feat3.c1": "Rich Presence", "feat3.c2": "101 Okey", "feat3.c3": "Pişti & Backgammon",
-      "dl.title": "Download BCD Office", "dl.sub": "Windows installer or mobile app — both start here.", "dl.win": "Download for Windows", "dl.winMeta": "Setup.exe — real installer",
+      "dl.title": "Download ComWit", "dl.sub": "Windows installer or mobile app — both start here.", "dl.win": "Download for Windows", "dl.winMeta": "Setup.exe — real installer",
       "dl.android": "Google Play / PWA", "dl.androidMeta": "Add to Home Screen in one tap", "dl.ios": "App Store / iOS", "dl.iosMeta": "Safari → Share → Add to Home Screen", "dl.web": "Open in browser", "dl.webMeta": "Start instantly, no install",
       "faq.title": "FAQ", "faq.sub": "Short answers about install, mobile and game detection.",
       "faq.q1": "Do I have to download the app?", "faq.a1": "Windows is for game detection and tray; mobile PWA is for home-screen convenience. Both install from this page.",
@@ -51,7 +51,7 @@
       "faq.q4": "Is it free?", "faq.a4": "Yes. Register with an invite code and open your room.",
       "cta.title": "Open a room, invite your friends.", "cta.windows": "Download for Windows (.exe)", "cta.mobile": "Install Mobile App", "cta.web": "Open in Browser",
       "foot.blurb": "A community and team workspace with chat, voice and 3D rooms.", "foot.explore": "Explore", "foot.rooms": "3D Rooms", "foot.table": "Table Games", "foot.communities": "Communities", "foot.watch": "Watch Together", "foot.voice": "Voice Chat", "foot.ai": "AI Agents",
-      "foot.product": "BCD Office", "foot.download": "Download", "foot.security": "Security", "foot.faq": "FAQ", "foot.about": "About", "foot.open": "Open in Browser",
+      "foot.product": "ComWit", "foot.download": "Download", "foot.security": "Security", "foot.faq": "FAQ", "foot.about": "About", "foot.open": "Open in Browser",
       "foot.legal": "Legal & Contact", "foot.terms": "Terms of Use", "foot.privacy": "Privacy Policy", "foot.rules": "Community Guidelines", "foot.kvkk": "KVKK Notice",
       "modal.close": "Close",
       "nav.sections": "Page sections",
@@ -59,36 +59,36 @@
       "mock.bot": "Music Bot", "mock.nowPlaying": "Now playing: Sancak — Gitme Kal Diyemedim", "mock.members": "Members — 4",
       "mock.online": "Online", "mock.idle": "Idle", "mock.roomCap": "Ops Room · 3 people", "mock.channels": "Channels",
       "ios.title": "Install on iPhone", "ios.s1": "Open this site in Safari.", "ios.s2": "Tap the Share button below.", "ios.s3": "Add to Home Screen → Add.",
-      "android.title": "Install on Android", "android.s1": "From Chrome menu: Install app / Add to Home Screen.", "android.s2": "If no prompt appears, try the button below.", "android.s3": "Once added, BCD Office opens like an app.", "android.install": "Install Now",
-      "legal.terms": "Terms of Use", "legal.termsBody": "BCD Office provides chat, voice rooms and 3D workspaces. You are responsible for your account. Illegal content, harassment and abuse are prohibited.",
+      "android.title": "Install on Android", "android.s1": "From Chrome menu: Install app / Add to Home Screen.", "android.s2": "If no prompt appears, try the button below.", "android.s3": "Once added, ComWit opens like an app.", "android.install": "Install Now",
+      "legal.terms": "Terms of Use", "legal.termsBody": "ComWit provides chat, voice rooms and 3D workspaces. You are responsible for your account. Illegal content, harassment and abuse are prohibited.",
       "legal.privacy": "Privacy Policy", "legal.privacyBody": "We process account, session and preference data to run the service. Message content stays in your community. Contact hello@bcd.tech to request deletion.",
       "legal.community": "Community Guidelines", "legal.communityBody": "Be respectful, avoid spam, respect privacy. Moderators manage communities; serious violations may restrict access.",
       "legal.kvkk": "KVKK Notice", "legal.kvkkBody": "Under Turkish KVKK, identity, contact and usage data may be processed for membership, security and product development. Contact hello@bcd.tech for your rights.",
       "legal.security": "Security", "legal.securityBody": "Session cookies, permissioned APIs and optional 2FA protect your account. Change your password and contact us if you notice suspicious activity.",
-      "legal.about": "About", "legal.aboutBody": "BCD Office is built by BCD TECHNOLOGIES — chat, voice, 3D rooms and AI agents in one place.",
+      "legal.about": "About", "legal.aboutBody": "ComWit — chat, voice, 3D rooms and AI agents in one place.",
     },
   };
 
   // Diğer diller İngilizce tabanı + kısa yerelleştirme
   I18N.es = Object.assign({}, I18N.en, {
     "hero.title": "Todos en la misma sala.", "nav.download": "Descargar", "nav.faq": "FAQ", "cta.title": "Abre una sala, invita a tus amigos.",
-    "dl.title": "Descargar BCD Office", "faq.title": "Preguntas frecuentes", "modal.close": "Cerrar", "foot.explore": "Explorar",
+    "dl.title": "Descargar ComWit", "faq.title": "Preguntas frecuentes", "modal.close": "Cerrar", "foot.explore": "Explorar",
   });
   I18N.de = Object.assign({}, I18N.en, {
     "hero.title": "Alle im selben Raum.", "nav.download": "Download", "cta.title": "Raum öffnen, Freunde einladen.",
-    "dl.title": "BCD Office herunterladen", "faq.title": "FAQ", "modal.close": "Schließen", "foot.explore": "Entdecken",
+    "dl.title": "ComWit herunterladen", "faq.title": "FAQ", "modal.close": "Schließen", "foot.explore": "Entdecken",
   });
   I18N.fr = Object.assign({}, I18N.en, {
     "hero.title": "Tout le monde dans la même salle.", "nav.download": "Télécharger", "cta.title": "Ouvrez une salle, invitez vos amis.",
-    "dl.title": "Télécharger BCD Office", "faq.title": "FAQ", "modal.close": "Fermer", "foot.explore": "Explorer",
+    "dl.title": "Télécharger ComWit", "faq.title": "FAQ", "modal.close": "Fermer", "foot.explore": "Explorer",
   });
   I18N.it = Object.assign({}, I18N.en, {
     "hero.title": "Tutti nella stessa stanza.", "nav.download": "Scarica", "cta.title": "Apri una stanza, invita gli amici.",
-    "dl.title": "Scarica BCD Office", "faq.title": "FAQ", "modal.close": "Chiudi", "foot.explore": "Esplora",
+    "dl.title": "Scarica ComWit", "faq.title": "FAQ", "modal.close": "Chiudi", "foot.explore": "Esplora",
   });
   I18N.ar = Object.assign({}, I18N.en, {
     "nav.rooms": "غرف ثلاثية الأبعاد", "nav.mobile": "الجوال", "nav.games": "ألعاب", "nav.download": "تحميل", "nav.faq": "أسئلة", "nav.cta": "تحميل ويندوز",
-    "hero.eyebrow": "BCD Office", "hero.title": "الجميع في نفس الغرفة.",
+    "hero.eyebrow": "ComWit", "hero.title": "الجميع في نفس الغرفة.",
     "hero.lead": "قنوات صوتية ومكتب ثلاثي الأبعاد وألعاب وحالة لعب مباشرة — مكان واحد للعمل والدردشة واللعب.",
     "hero.windows": "تحميل لويندوز (.exe)", "hero.mobile": "تطبيق الجوال (أندرويد / iOS)",
     "feat1.title": "ادخل غرفة صوتية وتحدث.", "feat1.body": "التقِ في المكتب ثلاثي الأبعاد، شارك الشاشة، وشاهد معاً على جدار يوتيوب.",
@@ -97,7 +97,7 @@
     "feat2.c1": "تثبيت PWA", "feat2.c2": "تنقل سفلي", "feat2.c3": "درج القنوات",
     "feat3.title": "أظهر ما تلعبه فوراً.", "feat3.body": "تطبيق ويندوز يكتشف ألعاب Steam والكمبيوتر. العب 101 أوكي وبيشتي وطاولة النرد معاً.",
     "feat3.c1": "Rich Presence", "feat3.c2": "101 أوكي", "feat3.c3": "بيشتي وطاولة",
-    "dl.title": "حمّل BCD Office", "dl.sub": "مثبت ويندوز أو تطبيق الجوال — كلاهما من هنا.",
+    "dl.title": "حمّل ComWit", "dl.sub": "مثبت ويندوز أو تطبيق الجوال — كلاهما من هنا.",
     "faq.title": "الأسئلة الشائعة", "faq.sub": "إجابات قصيرة عن التثبيت والجوال واكتشاف الألعاب.",
     "cta.title": "افتح غرفة وادعُ أصدقاءك.", "cta.windows": "تحميل لويندوز (.exe)", "cta.mobile": "تثبيت تطبيق الجوال", "cta.web": "افتح في المتصفح",
     "foot.blurb": "مساحة عمل للمجتمع والفريق مع الدردشة والصوت والغرف ثلاثية الأبعاد.",
@@ -107,7 +107,7 @@
     "mock.bot": "بوت الموسيقى", "mock.nowPlaying": "الآن: Sancak — Gitme Kal Diyemedim", "mock.members": "الأعضاء — 4",
     "mock.online": "متصل", "mock.idle": "خامل", "mock.roomCap": "غرفة الإدارة · 3 أشخاص", "mock.channels": "القنوات",
     "ios.title": "التثبيت على iPhone", "ios.s1": "افتح هذا الموقع في Safari.", "ios.s2": "اضغط زر المشاركة بالأسفل.", "ios.s3": "أضف إلى الشاشة الرئيسية → إضافة.",
-    "android.title": "التثبيت على Android", "android.s1": "من قائمة Chrome: تثبيت التطبيق / إضافة إلى الشاشة الرئيسية.", "android.s2": "إن لم يظهر طلب، جرّب الزر أدناه.", "android.s3": "بعد الإضافة يفتح BCD Office كتطبيق.", "android.install": "ثبّت الآن",
+    "android.title": "التثبيت على Android", "android.s1": "من قائمة Chrome: تثبيت التطبيق / إضافة إلى الشاشة الرئيسية.", "android.s2": "إن لم يظهر طلب، جرّب الزر أدناه.", "android.s3": "بعد الإضافة يفتح ComWit كتطبيق.", "android.install": "ثبّت الآن",
     "faq.a1": "ويندوز لاكتشاف الألعاب والشريط؛ PWA للجوال لإضافته للشاشة الرئيسية. كلاهما من هذه الصفحة.",
     "faq.a2": "على أندرويد استخدم تثبيت التطبيق / إضافة للشاشة الرئيسية. على iPhone: Safari → مشاركة → إضافة للشاشة الرئيسية.",
     "faq.a3": "يبقى تطبيق ويندوز في الشريط، يفحص عمليات الألعاب ويعرض «يلعب الآن» مع صور Steam.",
@@ -115,11 +115,11 @@
   });
   I18N.ja = Object.assign({}, I18N.en, {
     "hero.title": "みんなが同じ部屋に。", "nav.download": "ダウンロード", "cta.title": "部屋を開いて友達を呼ぼう。",
-    "dl.title": "BCD Office をダウンロード", "faq.title": "よくある質問", "modal.close": "閉じる", "foot.explore": "探す",
+    "dl.title": "ComWit をダウンロード", "faq.title": "よくある質問", "modal.close": "閉じる", "foot.explore": "探す",
   });
   I18N.ko = Object.assign({}, I18N.en, {
     "hero.title": "모두가 같은 방에.", "nav.download": "다운로드", "cta.title": "방을 열고 친구를 초대하세요.",
-    "dl.title": "BCD Office 다운로드", "faq.title": "자주 묻는 질문", "modal.close": "닫기", "foot.explore": "둘러보기",
+    "dl.title": "ComWit 다운로드", "faq.title": "자주 묻는 질문", "modal.close": "닫기", "foot.explore": "둘러보기",
   });
 
   function t(lang, key) {

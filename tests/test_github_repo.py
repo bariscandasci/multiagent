@@ -56,7 +56,7 @@ def test_saved_summary_replaces_the_empty_card(monkeypatch):
     )
     record = enrich_record(
         {
-            "company": "BCD TECHNOLOGIES",
+            "company": "ComWit",
             "owner": "bariscandasci",
             "repo": "ankaras",
             "slug": "bariscandasci__ankaras",

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import re
 
-COMPANY = "BCD TECHNOLOGIES"
-DISCLAIMER = "Kaynak: BCD TECHNOLOGIES finans defteri ve data/projeler altındaki kayıtlar."
+COMPANY = "ComWit"
+DISCLAIMER = "Kaynak: ComWit finans defteri ve data/projeler altındaki kayıtlar."
 
 _FOLDS = str.maketrans(
     {

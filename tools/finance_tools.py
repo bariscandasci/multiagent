@@ -1,4 +1,4 @@
-"""BCD TECHNOLOGIES finans defteri. Tutarlar data/finans/giderler.json içinden okunur."""
+"""ComWit finans defteri. Tutarlar data/finans/giderler.json içinden okunur."""
 
 from __future__ import annotations
 
@@ -192,7 +192,7 @@ def _update_expense_row(
 
 @tool
 def get_monthly_expenses() -> str:
-    """BCD TECHNOLOGIES aylık sabit giderlerini ve proje teknoloji maliyetlerini listeler."""
+    """ComWit aylık sabit giderlerini ve proje teknoloji maliyetlerini listeler."""
     ledger = load_ledger()
     lines = [f"{COMPANY} aylık gider defteri", ""]
     fixed_rows = list(ledger.get("fixed_monthly") or [])

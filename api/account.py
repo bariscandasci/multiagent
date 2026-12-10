@@ -121,7 +121,7 @@ PROVIDERS = {
 HANDLE = re.compile(r"^[A-Za-z0-9._-]{2,40}$")
 EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,24}$")
 USERNAME_COOLDOWN = timedelta(days=30)
-TOTP_ISSUER = "BCD Technologies"
+TOTP_ISSUER = "ComWit"
 
 
 # ---- Yardımcılar ----
