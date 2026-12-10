@@ -159,7 +159,7 @@ def test_admin_auth_protects_the_ui_and_the_sync_chat(monkeypatch):
     assert "Basic" in blocked.headers["www-authenticate"]
     assert wrong.status_code == 401
     assert page.status_code == 200
-    assert "BCD Ofis" in page.text or "AI Command Center" in page.text
+    assert "ComWit" in page.text or "AI Command Center" in page.text
     assert chat.status_code == 200
     assert chat.json()["department"] == "finance"
 

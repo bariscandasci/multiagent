@@ -616,8 +616,8 @@ function hideToTray() {
 }
 
 function trayTooltip() {
-  if (activeGame && activeGame.name) return "BCD Ofis · " + activeGame.name + " oynuyor";
-  return "BCD Ofis";
+  if (activeGame && activeGame.name) return "ComWit · " + activeGame.name + " oynuyor";
+  return "ComWit";
 }
 
 function refreshTrayMenu() {
@@ -625,7 +625,7 @@ function refreshTrayMenu() {
   const scanning = activityEnabled();
   tray.setToolTip(trayTooltip());
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: "BCD Ofis'i Aç", click: showMain },
+    { label: "ComWit'i Aç", click: showMain },
     {
       label: scanning ? "Oyun Taraması: Aktif" : "Oyun Taraması: Kapalı",
       type: "checkbox",
@@ -1289,7 +1289,7 @@ function createSplash() {
     hasShadow: true,
     skipTaskbar: false,
     icon: path.join(__dirname, "icon.ico"),
-    title: "BCD Ofis",
+    title: "ComWit",
     webPreferences: {
       preload: path.join(__dirname, "splash-preload.js"),
       contextIsolation: true,
@@ -1369,7 +1369,7 @@ function createWindow(options) {
     backgroundColor: "#0b0b10",
     icon: path.join(__dirname, "icon.ico"),
     autoHideMenuBar: true,
-    title: "BCD Ofis",
+    title: "ComWit",
     webPreferences: {
       preload: path.join(__dirname, "main-preload.js"),
       contextIsolation: true,

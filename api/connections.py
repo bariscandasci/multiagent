@@ -566,7 +566,7 @@ def _steam_done_html(*, status: str, redirect: str = _APP_RETURN) -> HTMLRespons
     safe_redirect = str(redirect or _APP_RETURN).replace("<", "").replace(">", "").replace('"', "")
     ok = safe_status in {"connected", "ok"}
     message = (
-        "Steam hesabınız bağlandı! Bu sekmeyi kapatıp BCD Ofis'e dönebilirsiniz."
+        "Steam hesabınız bağlandı! Bu sekmeyi kapatıp ComWit'e dönebilirsiniz."
         if ok
         else "Steam bağlantısı tamamlanamadı. Bu pencereyi kapatabilirsiniz."
     )
@@ -576,7 +576,7 @@ def _steam_done_html(*, status: str, redirect: str = _APP_RETURN) -> HTMLRespons
         "background:#0b0b10;color:#dbdee1;font:15px/1.5 system-ui,sans-serif;padding:1.5rem;text-align:center}"
         "p{max-width:28rem;opacity:.92}a{color:#66c0f4}</style>"
         f"</head><body><p>{message}</p>"
-        f"<p><a href=\"{safe_redirect}\">BCD Ofis'e dön</a></p>"
+        f"<p><a href=\"{safe_redirect}\">ComWit'e dön</a></p>"
         "<script>(function(){"
         f"var status={safe_status!r};var target={safe_redirect!r};"
         "try{if(window.opener&&!window.opener.closed){"
@@ -676,7 +676,7 @@ def _oauth_popup_html(*, provider: str, status: str, redirect: str) -> HTMLRespo
     ok = safe_status in {"connected", "ok", safe_provider}
     label = (OAUTH_PROVIDERS.get(safe_provider) or {}).get("name") or safe_provider
     message = (
-        f"{label} hesabınız bağlandı! Bu sekmeyi kapatıp BCD Ofis'e dönebilirsiniz."
+        f"{label} hesabınız bağlandı! Bu sekmeyi kapatıp ComWit'e dönebilirsiniz."
         if ok
         else "Bağlantı tamamlanamadı. Bu pencereyi kapatabilirsiniz."
     )
@@ -685,7 +685,7 @@ def _oauth_popup_html(*, provider: str, status: str, redirect: str) -> HTMLRespo
         "<style>body{margin:0;min-height:100vh;display:grid;place-items:center;"
         "background:#0b0b10;color:#dbdee1;font:15px/1.5 system-ui,sans-serif;padding:1.5rem;text-align:center}"
         "p{max-width:28rem;opacity:.92}a{color:#66c0f4}</style>"
-        f"</head><body><p>{message}</p><p><a href=\"{safe_redirect}\">BCD Ofis'e dön</a></p>"
+        f"</head><body><p>{message}</p><p><a href=\"{safe_redirect}\">ComWit'e dön</a></p>"
         "<script>(function(){"
         f"var status={safe_status!r};var provider={safe_provider!r};"
         "try{if(window.opener&&!window.opener.closed){"

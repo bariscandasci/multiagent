@@ -5,12 +5,12 @@
   const I18N = {
     tr: {
       "nav.rooms": "3D Odalar", "nav.mobile": "Mobil", "nav.games": "Oyunlar", "nav.download": "İndir", "nav.faq": "SSS", "nav.cta": "Windows İndir",
-      "hero.eyebrow": "BCD Ofis", "hero.title": "Herkes aynı odada.", "hero.lead": "Sesli kanallar, 3D ofis, masa oyunları ve canlı oyun durumu — ekibin bir arada çalıştığı, sohbet ettiği ve oynadığı tek alan.",
+      "hero.eyebrow": "ComWit", "hero.title": "Herkes aynı odada.", "hero.lead": "Sesli kanallar, 3D ofis, masa oyunları ve canlı oyun durumu — ekibin bir arada çalıştığı, sohbet ettiği ve oynadığı tek alan.",
       "hero.windows": "Windows için İndir (.exe)", "hero.mobile": "Mobil Uygulama (Android / iOS Yükle)",
       "feat1.title": "Sesli odaya gir, konuşmaya başla.", "feat1.body": "3D ofiste buluş, ekran paylaş, YouTube duvarında izle — ekip aynı mekânda kalır.", "feat1.c1": "Sesli kanallar", "feat1.c2": "Ekran paylaşımı", "feat1.c3": "YouTube duvarı",
       "feat2.title": "Telefonda da her an yanında.", "feat2.body": "iOS ve Android’de mağaza beklemeden: çekmeceler, alt menü, Ana Ekrana Ekle.", "feat2.c1": "PWA kurulum", "feat2.c2": "Alt navigasyon", "feat2.c3": "Kanal çekmecesi",
       "feat3.title": "Oynadığın oyunu anında göster.", "feat3.body": "Windows tepsi uygulaması Steam ve PC oyunlarını algılar. 101 Okey, Pişti ve Tavla aynı ofiste.", "feat3.c1": "Rich Presence", "feat3.c2": "101 Okey", "feat3.c3": "Pişti & Tavla",
-      "dl.title": "BCD Ofis'i İndir", "dl.sub": "Windows kurulumu veya mobil uygulama — ikisi de buradan.", "dl.win": "Windows için İndir", "dl.winMeta": "Setup.exe — gerçek kurulum dosyası",
+      "dl.title": "ComWit'i İndir", "dl.sub": "Windows kurulumu veya mobil uygulama — ikisi de buradan.", "dl.win": "Windows için İndir", "dl.winMeta": "Setup.exe — gerçek kurulum dosyası",
       "dl.android": "Google Play / PWA", "dl.androidMeta": "Tek dokunuşla Ana Ekrana Ekle", "dl.ios": "App Store / iOS", "dl.iosMeta": "Safari → Paylaş → Ana Ekrana Ekle", "dl.web": "Tarayıcıda aç", "dl.webMeta": "Kurulum olmadan hemen başla",
       "faq.title": "Sık sorulanlar", "faq.sub": "Kurulum, mobil yükleme ve oyun algılama hakkında kısa cevaplar.",
       "faq.q1": "Uygulamayı indirmem şart mı?", "faq.a1": "Windows uygulaması oyun algılama ve tepsi için; mobil PWA Ana Ekrana Ekle kolaylığı içindir. İkisi de bu sayfadan yüklenir.",
@@ -19,7 +19,7 @@
       "faq.q4": "Ücretsiz mi?", "faq.a4": "Evet. Davet koduyla kayıt olup odanı açabilirsin.",
       "cta.title": "Odayı aç, arkadaşlarını çağır.", "cta.windows": "Windows için İndir (.exe)", "cta.mobile": "Mobil Uygulama Yükle", "cta.web": "Tarayıcıda Aç",
       "foot.blurb": "Sohbet, ses ve 3D odalarla topluluk ve ekip çalışma uygulaması.", "foot.explore": "Keşfet", "foot.rooms": "3D Odalar", "foot.table": "Masa Oyunları", "foot.communities": "Topluluklar", "foot.watch": "Birlikte İzle", "foot.voice": "Sesli Sohbet", "foot.ai": "AI Ajanları",
-      "foot.product": "BCD Ofis", "foot.download": "İndir", "foot.security": "Güvenlik", "foot.faq": "Sık Sorulanlar", "foot.about": "Hakkımızda", "foot.open": "Tarayıcıda Aç",
+      "foot.product": "ComWit", "foot.download": "İndir", "foot.security": "Güvenlik", "foot.faq": "Sık Sorulanlar", "foot.about": "Hakkımızda", "foot.open": "Tarayıcıda Aç",
       "foot.legal": "Yasal & İletişim", "foot.terms": "Kullanım Koşulları", "foot.privacy": "Gizlilik Politikası", "foot.rules": "Topluluk Kuralları", "foot.kvkk": "KVKK Aydınlatma Metni",
       "modal.close": "Kapat",
       "nav.sections": "Sayfa bölümleri",
@@ -27,13 +27,13 @@
       "mock.bot": "Müzik Botu", "mock.nowPlaying": "Şimdi çalıyor: Sancak — Gitme Kal Diyemedim", "mock.members": "Üyeler — 4",
       "mock.online": "Çevrimiçi", "mock.idle": "Boşta", "mock.roomCap": "Yönetim Odası · 3 kişi", "mock.channels": "Kanallar",
       "ios.title": "iPhone’a yükle", "ios.s1": "Safari ile bu siteyi aç.", "ios.s2": "Alttaki Paylaş düğmesine dokun.", "ios.s3": "Ana Ekrana Ekle → Ekle.",
-      "android.title": "Android’e yükle", "android.s1": "Chrome menüsünden Uygulamayı yükle / Ana ekrana ekle.", "android.s2": "İstem gelmezse aşağıdaki düğmeyle yüklemeyi dene.", "android.s3": "Kısayol oluşunca BCD Ofis doğrudan uygulamayı açar.", "android.install": "Şimdi Yükle",
-      "legal.terms": "Kullanım Koşulları", "legal.termsBody": "BCD Ofis; sohbet, sesli odalar ve 3D çalışma alanları sunar. Hesabınızdan sorumlusunuz; yasa dışı içerik, taciz ve kötüye kullanım yasaktır. Hizmet “olduğu gibi” sunulur.",
+      "android.title": "Android’e yükle", "android.s1": "Chrome menüsünden Uygulamayı yükle / Ana ekrana ekle.", "android.s2": "İstem gelmezse aşağıdaki düğmeyle yüklemeyi dene.", "android.s3": "Kısayol oluşunca ComWit doğrudan uygulamayı açar.", "android.install": "Şimdi Yükle",
+      "legal.terms": "Kullanım Koşulları", "legal.termsBody": "ComWit; sohbet, sesli odalar ve 3D çalışma alanları sunar. Hesabınızdan sorumlusunuz; yasa dışı içerik, taciz ve kötüye kullanım yasaktır. Hizmet “olduğu gibi” sunulur.",
       "legal.privacy": "Gizlilik Politikası", "legal.privacyBody": "Hesap, oturum ve tercih verilerinizi hizmeti işletmek için işleriz. Mesaj içerikleri topluluğunuzda saklanır. Verilerinizi silme talebi için hello@bcd.tech adresine yazabilirsiniz.",
       "legal.community": "Topluluk Kuralları", "legal.communityBody": "Saygılı olun, spam yapmayın, başkalarının gizliliğine dikkat edin. Moderasyon yetkisi topluluk yöneticilerindedir; ciddi ihlallerde erişim kısıtlanabilir.",
       "legal.kvkk": "KVKK Aydınlatma Metni", "legal.kvkkBody": "6698 sayılı KVKK kapsamında kimlik, iletişim ve kullanım verileriniz; üyelik, güvenlik ve ürün geliştirme amaçlarıyla işlenebilir. Haklarınız için hello@bcd.tech.",
       "legal.security": "Güvenlik", "legal.securityBody": "Oturum çerezleri, yetki kontrollü API’ler ve isteğe bağlı 2FA ile hesabınız korunur. Şüpheli etkinlikte şifrenizi değiştirin ve bize bildirin.",
-      "legal.about": "Hakkımızda", "legal.aboutBody": "BCD Ofis, BCD TECHNOLOGIES tarafından geliştirilen topluluk ve ekip çalışma uygulamasıdır. Sohbet, ses, 3D odalar ve AI ajanlarını tek yerde birleştirir.",
+      "legal.about": "Hakkımızda", "legal.aboutBody": "ComWit, BCD TECHNOLOGIES tarafından geliştirilen topluluk ve ekip çalışma uygulamasıdır. Sohbet, ses, 3D odalar ve AI ajanlarını tek yerde birleştirir.",
     },
     en: {
       "nav.rooms": "3D Rooms", "nav.mobile": "Mobile", "nav.games": "Games", "nav.download": "Download", "nav.faq": "FAQ", "nav.cta": "Get Windows",
@@ -130,7 +130,7 @@
     const code = I18N[lang] ? lang : "tr";
     document.documentElement.lang = code;
     document.documentElement.dir = code === "ar" ? "rtl" : "ltr";
-    document.title = "BCD Ofis — " + t(code, "hero.title").replace(/\.$/, "");
+    document.title = "ComWit — " + t(code, "hero.title").replace(/\.$/, "");
     document.querySelectorAll("[data-i18n]").forEach((node) => {
       const key = node.getAttribute("data-i18n");
       if (!key) return;

@@ -633,7 +633,7 @@
     if ($("preview-handle")) $("preview-handle").textContent = handle;
     if ($("preview-mention")) $("preview-mention").textContent = handle;
     if ($("preview-pronouns")) $("preview-pronouns").textContent = look.pronouns || look.title || "";
-    if ($("preview-joined")) $("preview-joined").textContent = "Üyelik: " + (look.joined || "BCD Ofis");
+    if ($("preview-joined")) $("preview-joined").textContent = "Üyelik: " + (look.joined || "ComWit");
     [["preview-avatar-img", "preview-avatar-initial"]].forEach(([imgId, letterId]) => {
       const img = $(imgId);
       const letter = $(letterId);

@@ -115,7 +115,7 @@ def test_home_is_the_command_center():
     assert 'id="voice-activity"' not in response.text
     assert "Sesli sohbet bağlandı" in response.text
     assert 'class="user-initial"' in response.text
-    assert "BCD Ofis" in response.text
+    assert "ComWit" in response.text
     assert script.status_code == 200
     assert "bcdPaintDockAvatar" in script.text
     assert "paintDockAvatar" in script.text

@@ -7689,8 +7689,8 @@ function wallNeedsDesktopApp() {
   const hasTv = Boolean(api && (typeof api.openTvWindow === "function" || typeof api.wallPopoutOpen === "function"));
   // Masaüstü açık ama eski sürüm: TV IPC yok → güncelleme iste.
   const msg = hasShell && !hasTv
-    ? "BCD Ofis sürümün eski — Web TV için uygulamayı güncelle (BCD-Ofis-Setup ile yeniden kur / yeniden başlat)."
-    : "Web TV yalnız BCD Ofis masaüstü uygulamasında açılır (uygulama içi pencere → duvar). Tarayıcıda link açılmaz.";
+    ? "ComWit sürümün eski — Web TV için uygulamayı güncelle (BCD-Ofis-Setup ile yeniden kur / yeniden başlat)."
+    : "Web TV yalnız ComWit masaüstü uygulamasında açılır (uygulama içi pencere → duvar). Tarayıcıda link açılmaz.";
   screenNote(msg);
   if (window.bcdToast) window.bcdToast(msg, "error");
   return false;

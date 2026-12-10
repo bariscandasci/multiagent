@@ -36,7 +36,7 @@
     const title = $("mobile-channel-title");
     if (!title) return;
     const active = document.querySelector(".nav-btn.is-on, [data-channel-nav].is-on");
-    const text = (active && (active.textContent || "").replace(/\s+/g, " ").trim()) || "BCD Ofis";
+    const text = (active && (active.textContent || "").replace(/\s+/g, " ").trim()) || "ComWit";
     title.textContent = text.slice(0, 28);
   }
 
