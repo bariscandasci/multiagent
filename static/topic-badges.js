@@ -18,10 +18,10 @@
     "3D Ofis": { bg: "rgba(148,163,184,0.16)", fg: "#cbd5e1", ring: "rgba(148,163,184,0.4)" },
   };
 
-  function svg(body, size) {
+  function svg(body, size, view) {
     const s = size || 18;
     return (
-      '<svg class="topic-svg" width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" ' +
+      '<svg class="topic-svg" width="' + s + '" height="' + s + '" viewBox="' + (view || "0 0 24 24") + '" fill="none" ' +
       'xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' + body + "</svg>"
     );
   }
@@ -60,19 +60,25 @@
       '<path d="M9.3 19l2.7-5.8L14.7 19" stroke="#0b0e14" stroke-width="1.3" stroke-linejoin="round"/>',
       s
     ),
-    // CS2: siyah rozet, turuncu CS yazısı
+    // CS2: siyah rozet, solda kalın C, sağda blok S. Üst üste binmez.
     CS2: (s) => svg(
-      '<rect x="1" y="1" width="22" height="22" rx="5" fill="#14110c"/>' +
-      '<path d="M11.2 6.6A5.5 5.5 0 1 0 11.3 17.4" stroke="#f5a524" stroke-width="2.25" fill="none" stroke-linecap="butt"/>' +
-      '<path d="M12.6 7.1H19.7L13.2 12h6.1L12.5 16.9H19.8" stroke="#ffc14d" stroke-width="2.05" fill="none" stroke-linecap="square" stroke-linejoin="miter"/>',
-      s
+      '<rect width="32" height="32" rx="7" fill="#14110c"/>' +
+      '<path fill="#f5a524" d="M15.2 6.4A9.4 9.4 0 0 0 15.2 25.6V21.6A5.2 5.2 0 0 1 15.2 10.4Z"/>' +
+      '<rect x="17.6" y="7.2" width="11" height="3.3" rx="0.4" fill="#f5a524"/>' +
+      '<rect x="17.6" y="14.3" width="11" height="3.3" rx="0.4" fill="#f5a524"/>' +
+      '<rect x="17.6" y="21.4" width="11" height="3.3" rx="0.4" fill="#f5a524"/>' +
+      '<rect x="17.6" y="9.8" width="3.3" height="5.2" fill="#f5a524"/>' +
+      '<rect x="25.3" y="16.9" width="3.3" height="5.2" fill="#f5a524"/>',
+      s,
+      "0 0 32 32"
     ),
-    // LoL: lacivert madalyon, sağa bakan altın profil arması
+    // LoL: lacivert madalyon, sağa bakan altın profil (saç ucu, burun, taban).
     LoL: (s) => svg(
-      '<circle cx="12" cy="12" r="11" fill="#091428"/>' +
-      '<circle cx="12" cy="12" r="10.15" fill="none" stroke="#c8aa6e" stroke-width="0.65"/>' +
-      '<path fill="#e0c36a" d="M7.2 18.6h9.2v-2.3h-2.8l.6-1.5 1.6-1.2-.6-.8 1.8-1.2-1.6-1.4.4-1.4-2-1.6L11.2 4.2 9.4 6.4 8.2 9.2 8 12.4l1.2 2.8.8 1.1H7.2v2.1z"/>',
-      s
+      '<circle cx="16" cy="16" r="15" fill="#091428"/>' +
+      '<circle cx="16" cy="16" r="14.15" fill="none" stroke="#c8aa6e" stroke-width="0.85"/>' +
+      '<path fill="#e4c56a" d="M7.8 26H23.5V23.2H18.2l1-1.8 2.2-1.2-2-.8 5.2-2.6-5.4-2.2.9-1.6-3-1.6-2.4-3.8L12.6 5.6 11.4 8.6 10.2 12.8 10 17.2l1.4 4H7.8V26z"/>',
+      s,
+      "0 0 32 32"
     ),
     Oyun: (s) => svg(
       '<rect x="2.4" y="7.2" width="19.2" height="10.8" rx="4.4" fill="#7c3aed"/>' +
