@@ -301,3 +301,51 @@ def test_custom_bot_publish_and_reply(monkeypatch, tmp_path):
             assert "Echo OK" in (reply.get("text") or "") + (reply.get("embed") or {}).get("description", "")
     finally:
         ada.__exit__(None, None, None)
+
+
+def test_bot_runs_only_in_selected_text_channels(monkeypatch, tmp_path):
+    _lock(monkeypatch, tmp_path)
+    app = create_app(Orchestrator())
+    ada = _person(app, "ada")
+    deniz = _person(app, "deniz")
+    try:
+        club = ada.post("/api/communities", json={"name": "Randevu Kulübü"}).json()
+        cid = club["id"]
+        genel = f"{cid}:genel"
+        made = ada.post(f"/api/communities/{cid}/channels", json={"name": "Randevu", "kind": "text"})
+        assert made.status_code == 200, made.text
+        randevu = made.json()["key"]
+        assert ada.post("/api/bots/install", json={"community_id": cid, "bot_id": "bcd-level"}).status_code == 200
+        assert bots.bot_runs_in(cid, "bcd-level", genel) and bots.bot_runs_in(cid, "bcd-level", randevu)
+
+        saved = ada.patch(f"/api/bots/install/{cid}/bcd-level", json={"channels": [randevu]})
+        assert saved.status_code == 200, saved.text
+        assert saved.json()["bot"]["channels"] == [randevu]
+        assert saved.json()["bot"]["all_channels"] is False
+        assert bots.bot_runs_in(cid, "bcd-level", randevu)
+        assert not bots.bot_runs_in(cid, "bcd-level", genel)
+        assert deniz.patch(f"/api/bots/install/{cid}/bcd-level", json={"enabled": False}).status_code == 403
+
+        off = ada.patch(f"/api/bots/install/{cid}/bcd-level", json={"enabled": False})
+        assert off.status_code == 200 and off.json()["bot"]["enabled"] is False
+        assert not bots.bot_runs_in(cid, "bcd-level", randevu)
+        assert ada.patch(f"/api/bots/install/{cid}/bcd-level", json={"enabled": True}).status_code == 200
+
+        with ada.websocket_connect("/ws/office") as ws:
+            ws.send_json({"type": "hello", "name": "Ada"})
+            ws.receive_json()
+            ws.send_json({"type": "chat", "channel": genel, "text": "/seviye"})
+            ws.send_json({"type": "chat", "channel": randevu, "text": "/seviye"})
+            seen = []
+            for _ in range(16):
+                event = ws.receive_json()
+                if event.get("type") == "chat":
+                    seen.append(event)
+                if any(row.get("name") == "BCD Seviye" and row.get("channel") == randevu for row in seen):
+                    break
+        assert any(row.get("channel") == genel and row.get("text") == "/seviye" for row in seen)
+        assert not any(row.get("name") == "BCD Seviye" and row.get("channel") == genel for row in seen)
+        assert any(row.get("name") == "BCD Seviye" and row.get("channel") == randevu for row in seen)
+    finally:
+        ada.__exit__(None, None, None)
+        deniz.__exit__(None, None, None)

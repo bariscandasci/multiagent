@@ -67,6 +67,11 @@ class InstallBody(BaseModel):
     bot_id: str = Field(min_length=2, max_length=40)
 
 
+class BotAccessBody(BaseModel):
+    enabled: bool | None = None
+    channels: list[str] | None = None
+
+
 class CustomBody(BaseModel):
     name: str = Field(min_length=2, max_length=32)
     description: str = Field(default="", max_length=400)
@@ -130,6 +135,22 @@ async def install(body: InstallBody, request: Request) -> dict:
             },
         )
     await hub.broadcast_community(body.community_id)
+    return result
+
+
+@router.patch("/install/{community_id}/{bot_id}")
+async def configure_install(community_id: str, bot_id: str, body: BotAccessBody, request: Request) -> dict:
+    result = _call(
+        bots.configure_bot,
+        effective_account(request.scope),
+        community_id,
+        bot_id,
+        enabled=body.enabled,
+        channels=body.channels,
+    )
+    from api.presence import get_hub
+
+    await get_hub().broadcast_community(community_id)
     return result
 
 
@@ -306,6 +327,8 @@ async def barber_request(community_id: str, body: BarberRequestBody, request: Re
     account, username, _ = _barber_ctx(community_id, request)
     display = str(account.get("name") or username)
     channel = body.channel or bots.first_text_channel(community_id)
+    if channel and not bots.bot_runs_in(community_id, BARBER_ID, channel):
+        raise HTTPException(status_code=403, detail="Berber Randevu bu metin kanalında kapalı.")
     row = _barber_call(barber.create, community_id, username, display, body.date, body.time, body.service, body.note, channel, body.phone, body.room)
     hub = get_hub()
     if channel:
@@ -371,6 +394,15 @@ async def maybe_private_command(hub, peer_id: str, message: dict[str, Any]) -> b
     if BARBER_ID not in bots.installed_ids(community_id):
         return False
     nonce = str(message.get("nonce") or "")[:40]
+    if not bots.bot_runs_in(community_id, BARBER_ID, channel):
+        await bot_whisper(
+            hub, channel, {username}, "Berber Randevu", BARBER_ID,
+            "Bu kanalda Berber Randevu kapalı.",
+            {"kind": "barber_status", "title": "Bot bu kanalda kapalı",
+             "description": "Yönetici bu botu yalnız seçtiği metin kanallarında açmış."},
+            nonce,
+        )
+        return True
     if lacks_permission(hub, peer_id, community_id, "use_bot_commands") or _timed_out(hub, peer_id, community_id):
         await bot_whisper(hub, channel, {username}, "Berber Randevu", BARBER_ID, "Bot komutlarını kullanma yetkiniz yok.",
                           {"kind": "barber_status", "title": "🔒 Yetkisiz", "description": "Rolünüzde bot komutlarını kullanma yetkisi yok."}, nonce)
@@ -480,7 +512,7 @@ async def _handle_chat(hub, peer_id: str, chat: dict[str, Any]) -> None:
     username, role = hub._viewer(peer_id)
     display = str(chat.get("name") or username or "Üye")
 
-    installed = bots.installed_ids(community_id)
+    installed = bots.active_ids(community_id, channel)
     if not installed:
         return
     if text.startswith(("/", "!")) and (lacks_permission(hub, peer_id, community_id, "use_bot_commands") or _timed_out(hub, peer_id, community_id)):
