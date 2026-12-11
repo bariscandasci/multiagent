@@ -3923,6 +3923,33 @@ button.settings-chip.is-on { border-color: var(--bcd-accent, #5865f2); backgroun
 .acc-look-row input[type="color"] { width: 44px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: none; cursor: pointer; }
 .acc-chips { display: flex; flex-wrap: wrap; gap: 0.3rem; justify-content: flex-end; }
 .acc-look-row.is-stack .acc-chips { justify-content: flex-start; }
+.acc-look-tabs { display: flex; gap: 0.25rem; flex-wrap: wrap; padding: 0.25rem; border-radius: 12px; background: var(--bcd-raise); position: sticky; top: 0; z-index: 2; }
+.acc-look-tab { flex: 1 1 auto; border: 0; border-radius: 9px; padding: 0.42rem 0.7rem; background: transparent; color: var(--text-secondary); font: inherit; font-size: 0.8rem; font-weight: 650; cursor: pointer; }
+.acc-look-tab:hover { color: #fff; }
+.acc-look-tab.is-on { background: var(--bcd-accent, #5865f2); color: #fff; }
+.acc-look-body { display: flex; flex-direction: column; gap: 0.9rem; }
+.acc-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 0.4rem; }
+.acc-tile { display: flex; flex-direction: column; align-items: center; gap: 0.2rem; padding: 0.3rem 0.25rem 0.35rem; border-radius: 12px; border: 2px solid transparent; background: var(--bcd-raise); color: var(--text-secondary); font: inherit; font-size: 0.7rem; font-weight: 650; cursor: pointer; transition: transform 0.12s, border-color 0.12s, background 0.12s; }
+.acc-tile:hover { transform: translateY(-2px); background: var(--bcd-side); }
+.acc-tile.is-on { border-color: var(--bcd-accent, #5865f2); background: var(--bcd-accent-soft, rgba(88,101,242,0.16)); color: #fff; }
+.acc-tile-pic { width: 64px; height: 64px; border-radius: 9px; display: grid; place-items: center; background: radial-gradient(circle at 50% 35%, rgba(255,255,255,0.1), rgba(255,255,255,0.02)); overflow: hidden; }
+.acc-tile-pic img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.acc-tile-pic.is-none { font-size: 1.5rem; color: var(--text-muted); }
+.acc-tile-name { line-height: 1.1; text-align: center; }
+.acc-look-colors { display: flex; flex-direction: column; gap: 0.3rem; padding: 0.5rem 0.65rem; border-radius: 10px; background: var(--bcd-raise); }
+.acc-look-colors-title { font-size: 0.78rem; color: var(--text-secondary); font-weight: 650; }
+.acc-swatches { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; }
+.acc-swatch { width: 24px; height: 24px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.18); padding: 0; cursor: pointer; transition: transform 0.1s; color: var(--text-secondary); font-size: 0.7rem; font-weight: 800; }
+.acc-swatch:hover { transform: scale(1.15); }
+.acc-swatch.is-on { border-color: #fff; box-shadow: 0 0 0 2px var(--bcd-accent, #5865f2); }
+.acc-swatch.is-auto { background: var(--bcd-side); }
+.acc-swatch-picker { width: 30px; height: 26px; padding: 0; border: 0; border-radius: 6px; background: none; cursor: pointer; }
+.acc-presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 0.5rem; }
+.acc-preset { display: flex; flex-direction: column; gap: 0.4rem; align-items: flex-start; padding: 0.7rem; border-radius: 12px; border: 1px solid transparent; background: var(--bcd-raise); color: var(--text-secondary); font: inherit; font-weight: 700; cursor: pointer; }
+.acc-preset:hover { border-color: var(--bcd-accent, #5865f2); color: #fff; }
+.acc-preset-chips { display: flex; gap: 0.2rem; }
+.acc-preset-chips i { width: 18px; height: 18px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.2); }
+.acc-look-tools { display: flex; gap: 0.5rem; flex-wrap: wrap; }
 .acc-look > .settings-button { align-self: flex-start; }
 .acc-figure-wrap {
   display: flex; flex-direction: column; align-items: center; gap: 0.45rem;

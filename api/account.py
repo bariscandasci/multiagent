@@ -86,15 +86,19 @@ APPEARANCE_DEFAULT = {
     "face": "#f0c2a0", "hair": "#1f1610", "top": "#2563eb", "bottom": "#262a36", "shoes": "#17120e",
     "hat": "none", "glasses": "none", "outfit": "hoodie", "headphones": "none",
     "hair_style": "short", "backpack": "none", "cape": "none", "face_mark": "none",
+    "beard": "none", "eyes": "#2c2018", "accent": "", "trim": "",
 }
-APPEARANCE_COLORS = ("face", "hair", "top", "bottom", "shoes")
+APPEARANCE_COLORS = ("face", "hair", "top", "bottom", "shoes", "eyes")
+# Boş bırakılabilen renkler: boşsa parçanın kendi varsayılan rengi kullanılır.
+APPEARANCE_OPTIONAL_COLORS = ("accent", "trim")
 APPEARANCE_MODELS = {
-    "hat": ("none", "cap", "beanie", "crown", "halo", "horns"),
-    "glasses": ("none", "round", "shades", "visor"),
+    "hat": ("none", "cap", "beanie", "bucket", "tophat", "fedora", "cowboy", "wizard", "headband", "crown", "halo", "horns"),
+    "glasses": ("none", "round", "shades", "square", "aviator", "monocle", "goggles", "visor"),
     # 3D odadaki modern avatarın kıyafet tarzı ve kulaklığı (static/office.js).
-    "outfit": ("hoodie", "jacket", "tee", "suit", "vest"),
-    "headphones": ("none", "on", "neon"),
-    "hair_style": ("short", "long", "bun", "fade", "spikes"),
+    "outfit": ("hoodie", "jacket", "tee", "suit", "vest", "polo", "sweater", "bomber"),
+    "headphones": ("none", "on", "neon", "gaming", "cat"),
+    "hair_style": ("short", "long", "bun", "fade", "spikes", "bald", "crop", "buzz", "quiff", "undercut", "mohawk", "afro", "curly", "bob", "ponytail", "braid"),
+    "beard": ("none", "stubble", "mustache", "goatee", "full", "chinstrap"),
     "backpack": ("none", "pack", "sling"),
     "cape": ("none", "short", "long"),
     "face_mark": ("none", "blush", "freckles", "scar"),
@@ -203,6 +207,9 @@ def clean_appearance(value: object) -> dict:
     for key in APPEARANCE_COLORS:
         if HEX.fullmatch(str(raw.get(key) or "")):
             result[key] = str(raw[key]).lower()
+    for key in APPEARANCE_OPTIONAL_COLORS:
+        text = str(raw.get(key) or "")
+        result[key] = text.lower() if HEX.fullmatch(text) else ""
     for key, options in APPEARANCE_MODELS.items():
         if raw.get(key) in options:
             result[key] = raw[key]
@@ -405,6 +412,10 @@ class AppearanceBody(BaseModel):
     backpack: str | None = None
     cape: str | None = None
     face_mark: str | None = None
+    beard: str | None = None
+    eyes: str | None = None
+    accent: str | None = None
+    trim: str | None = None
 
 
 @router.patch("/appearance")
@@ -412,6 +423,8 @@ async def update_appearance(body: AppearanceBody, request: Request) -> dict:
     account = _require(request)
     wanted = {key: value for key, value in body.model_dump().items() if value is not None}
     for key, value in wanted.items():
+        if key in APPEARANCE_OPTIONAL_COLORS and value and not HEX.fullmatch(value):
+            _fail(422, "Renk #rrggbb biçiminde olmalı.")
         if key in APPEARANCE_COLORS and not HEX.fullmatch(value):
             _fail(422, "Renk #rrggbb biçiminde olmalı.")
         if key in APPEARANCE_MODELS and value not in APPEARANCE_MODELS[key]:
