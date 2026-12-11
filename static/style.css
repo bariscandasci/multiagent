@@ -1361,7 +1361,9 @@ body.room-live.office-channels-off .office-channels-toggle { right: 12.5rem; }
 }
 .theme-preview .tp-focus svg { width: 100%; height: 100%; display: block; }
 .community-channel { position: relative; display: flex; align-items: center; }
-.community-channel .nav-btn { flex: 1; min-width: 0; }
+.community-channel .nav-btn { flex: 1; min-width: 0; width: auto; max-width: 100%; }
+#community-channels .community-channel .nav-btn:hover,
+#pane-team .community-channel .nav-btn:hover { transform: none; }
 .community-channel-remove {
   flex: none; width: 22px; height: 22px; margin-right: 0.3rem; border: 0; border-radius: 6px; background: transparent;
   color: var(--text-muted); cursor: pointer; opacity: 0; transition: opacity 120ms ease;
@@ -6776,6 +6778,7 @@ body[data-view="feed"] .discover-pane,
   color: #f5c85a;
 }
 .channel-drag-handle {
+  position: relative; z-index: 4;
   flex: none; display: inline-grid; place-items: center;
   width: 22px; height: 28px; margin-left: 2px; border-radius: 6px;
   color: #949ba4; font-size: 12px; letter-spacing: -2px; line-height: 1;
@@ -7804,10 +7807,11 @@ body.room-live .office-channels-toggle, body.room-live.office-channels-off .offi
 /* Kanal satırında ayar dişlisi */
 .channel-row-wrap { position: relative; }
 .ch-settings-btn {
-  position: static; flex: none; z-index: 2;
+  position: relative; flex: none; z-index: 4;
   width: 22px; height: 22px; margin: 0 2px 0 0; padding: 0; border: 0; border-radius: 4px;
   display: grid; place-items: center; transform: none;
   background: transparent; color: #b5bac1; cursor: pointer; opacity: 1;
+  pointer-events: auto;
 }
 .community-channel .ch-settings-btn { right: auto; }
 .ch-settings-btn:hover { color: #fff; background: rgba(255,255,255,0.1); }
