@@ -1728,7 +1728,9 @@
     const choice = (icon, text, hint, go, wide) => {
       const button = el("button", "community-choice" + (wide ? " is-wide" : ""));
       button.type = "button";
-      button.append(el("span", "community-choice-icon", icon), el("strong", "", text), el("small", "", hint));
+      const badge = el("span", "community-choice-icon");
+      badge.innerHTML = icon;
+      button.append(badge, el("strong", "", text), el("small", "", hint));
       button.addEventListener("click", go);
       return button;
     };
@@ -1746,8 +1748,8 @@
       error.textContent = "";
       const grid = el("div", "community-choices");
       grid.append(
-        choice("🏠", "Topluluk oluştur", "Kendi alanını kur", showCreate),
-        choice("🔗", "Topluluğa katıl", "Davet bağlantısı veya kodla", showJoin),
+        choice(`<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 19.5c0-3.2 2.7-5.5 6-5.5s6 2.3 6 5.5"/><circle cx="17.2" cy="9.2" r="2.4" opacity=".7"/><path d="M17.5 14c2.2.2 3.9 1.8 3.9 4.2" opacity=".7"/><path d="M19 2.5v4M17 4.5h4" stroke-width="2"/></svg>`, "Topluluk oluştur", "Kendi alanını kur", showCreate),
+        choice(`<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>`, "Topluluğa katıl", "Davet bağlantısı veya kodla", showJoin),
       );
       stage.replaceChildren(el("p", "community-lead", "Yeni bir topluluk oluşturun veya mevcut bir topluluğa katılın."), grid);
     };
