@@ -3639,7 +3639,16 @@
     );
     // Yazarın rol rengi (özel ad stili yoksa): üye listesindekiyle aynı renk.
     const roleColor = !item.agent && !item.bot && window.bcdRoleColorOf ? window.bcdRoleColorOf(item.user) : "";
-    if (roleColor && !who.style.backgroundImage && !who.style.color) who.style.color = roleColor;
+    if (roleColor && !who.style.backgroundImage && !who.style.color) {
+      const roleStyle = window.bcdRoleStyleOf ? window.bcdRoleStyleOf(item.user) : null;
+      if (roleStyle && roleStyle.color2) {
+        who.style.backgroundImage = "linear-gradient(90deg, " + roleStyle.color + ", " + roleStyle.color2 + ")";
+        who.style.webkitBackgroundClip = who.style.backgroundClip = "text";
+        who.style.webkitTextFillColor = "transparent";
+      } else {
+        who.style.color = roleColor;
+      }
+    }
     const time = document.createElement("time");
     time.textContent = window.bcdChat ? window.bcdChat.stamp(item.at) : clock(item.at);
     time.dateTime = item.at || "";
@@ -4075,6 +4084,16 @@
   // ---- Ekler: seçme, yapıştırma, önizleme, yükleme ----
   const ATTACH_MAX = 4;
   const ATTACH_BYTES = 10 * 1024 * 1024;
+  // Dosya sınırı sunucunun takviye seviyesine göre (25 / 25 / 50 / 100 MB); sunucu da aynı sınırı uygular.
+  function activeCommunityId() { return channel && channel !== "room" ? (String(channel).includes(":") ? String(channel).split(":")[0] : "bcd") : ""; }
+  function attachLimit() {
+    const id = activeCommunityId();
+    return id && window.bcdCommunities && window.bcdCommunities.uploadLimit ? window.bcdCommunities.uploadLimit(id) : ATTACH_BYTES;
+  }
+  function uploadQuery() {
+    const id = activeCommunityId();
+    return id ? "?community=" + encodeURIComponent(id) : "";
+  }
   const pendingFiles = [];
 
   function paintTray() {
@@ -4123,7 +4142,7 @@
     form.append("file", entry.file, entry.file.name);
     entry.abort = new AbortController();
     try {
-      const response = await fetch("/api/attachments", { method: "POST", body: form, credentials: "same-origin", signal: entry.abort.signal });
+      const response = await fetch("/api/attachments" + uploadQuery(), { method: "POST", body: form, credentials: "same-origin", signal: entry.abort.signal });
       const body = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(body.detail || "Yüklenemedi.");
       entry.uploaded = body;
@@ -4143,9 +4162,9 @@
         return;
       }
       const entry = { file, state: "uploading", preview: "", uploaded: null, error: "" };
-      if (file.size > ATTACH_BYTES) {
+      if (file.size > attachLimit()) {
         entry.state = "error";
-        entry.error = "10 MB sınırını aşıyor";
+        entry.error = Math.round(attachLimit() / 1048576) + " MB sınırını aşıyor";
       } else if (/^image\/(png|jpeg|webp|gif)$/.test(file.type)) {
         entry.preview = URL.createObjectURL(file);
       }
@@ -4724,6 +4743,15 @@
     } catch (error) { /* tercih isteğe bağlı */ }
   }
 
+  // Topluluk sesli kanalında ses / yayın kalitesi sunucunun takviye seviyesine bağlıdır (64-384 kbps, 480p-1080p).
+  function voiceCaps() {
+    const base = { audio: AUDIO_MAX_BPS, share: SHARE_MAX_BPS, fps: 30 };
+    if (!voiceOn || isDmVoice(voiceChannel) || voiceChannel === "room" || !window.bcdCommunities || !window.bcdCommunities.perks) return base;
+    const perks = window.bcdCommunities.perks(voiceChannel.includes(":") ? voiceChannel.split(":")[0] : "bcd");
+    if (!perks) return base;
+    return { audio: (perks.audio_kbps || 64) * 1000, share: (perks.share_kbps || 1500) * 1000, fps: perks.fps || 30 };
+  }
+
   // RTCRtpSender.setParameters: ses / kamera / ekran için bitrate tavanı.
   function applySenderParams(pc) {
     if (!pc) return;
@@ -4733,17 +4761,18 @@
       const params = sender.getParameters();
       if (!params.encodings || !params.encodings.length) params.encodings = [{}];
       const enc = params.encodings[0];
+      const caps = voiceCaps();
       if (track.kind === "audio") {
-        enc.maxBitrate = AUDIO_MAX_BPS;
+        enc.maxBitrate = caps.audio;
         enc.priority = "high";
       } else {
         const isCamera = track === cameraTrack;
-        enc.maxBitrate = isCamera ? CAMERA_MAX_BPS : SHARE_MAX_BPS;
+        enc.maxBitrate = isCamera ? CAMERA_MAX_BPS : caps.share;
         if (isCamera) {
           enc.maxFramerate = 24;
           params.degradationPreference = "balanced";
         } else {
-          enc.maxFramerate = 30;
+          enc.maxFramerate = caps.fps;
           params.degradationPreference = "maintain-framerate";
           if ("contentHint" in track) track.contentHint = "motion";
         }

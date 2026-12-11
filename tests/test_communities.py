@@ -234,11 +234,17 @@ def test_admins_add_and_remove_room_bots(monkeypatch):
         for client in (ada, deniz):
             client.__exit__(None, None, None)
 
-def test_community_boost_levels_and_progress(monkeypatch):
+def test_community_boost_levels_and_progress(monkeypatch, tmp_path):
+    from tools import boost_wallet
+
+    monkeypatch.setattr(boost_wallet, "PATH", tmp_path / "wallet.json")
     _lock(monkeypatch)
     app = create_app(Orchestrator())
     ada = _person(app, "ada")
     try:
+        for _ in range(4):
+            assert ada.post("/api/communities/boost/wallet", json={"kind": "slot", "amount": 3}).status_code == 200
+        assert ada.post("/api/communities/boost/wallet", json={"kind": "plus"}).json()["slots"] == 14  # 12 + 2 (Plus)
         club = ada.post("/api/communities", json={"name": "Boost Kulubu"}).json()
         cid = club["id"]
         detail = ada.get(f"/api/communities/{cid}").json()

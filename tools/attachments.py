@@ -153,11 +153,12 @@ def read_blob(record: dict) -> bytes | None:
     return None
 
 
-def save_attachment(filename: str, payload: bytes, uploader: str = "") -> dict:
+def save_attachment(filename: str, payload: bytes, uploader: str = "", max_bytes: int = 0) -> dict:
     if not payload:
         raise AttachmentError("Dosya boş.")
-    if len(payload) > MAX_BYTES:
-        raise AttachmentError("Dosya 10 MB sınırını aşıyor.")
+    limit = max_bytes or MAX_BYTES
+    if len(payload) > limit:
+        raise AttachmentError(f"Dosya {limit // (1024 * 1024)} MB sınırını aşıyor.")
     name = _clean_name(filename)
     ext = Path(name).suffix.lower()
     if ext in IMAGE_TYPES:
