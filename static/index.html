@@ -261,7 +261,7 @@
       .iso-bob, .iso-arm, .iso-screen, .role-dot { animation: none !important; }
     }
   </style>
-  <link rel="stylesheet" href="/style.css?v=20261211-2">
+  <link rel="stylesheet" href="/style.css?v=20261211-4">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Comic+Neue:wght@700&family=Figtree:wght@500;600;700&family=Orbitron:wght@700&family=Pacifico&family=Permanent+Marker&family=Press+Start+2P&family=Roboto+Mono:wght@700&family=Syne:wght@700;800&family=UnifrakturCook:wght@700&display=swap">
 </head>
 <body data-mode="team" class="members-off no-private">
@@ -1290,14 +1290,27 @@
               <button id="dm-reply-cancel" type="button" aria-label="Yanıtı iptal et">×</button>
             </div>
             <div id="dm-attach-tray" class="attach-tray" hidden></div>
-            <form id="dm-form" class="dm-composer" hidden>
-              <button id="dm-attach" class="dm-icon-btn dm-attach" type="button" title="Dosya / Görsel Ekle" aria-label="Dosya / Görsel Ekle">+</button>
-              <input id="dm-file" type="file" multiple hidden>
-              <input id="dm-text" maxlength="2000" placeholder="Mesaj yaz" aria-label="Özel mesaj" autocomplete="off">
-              <button id="dm-emoji" class="dm-icon-btn" type="button" title="Emoji" aria-label="Emoji seç" aria-expanded="false">😊</button>
-              <button class="dm-send" type="submit" title="Gönder" aria-label="Gönder"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/></svg></button>
-              <div id="dm-emoji-pop" class="dm-emoji-pop" hidden></div>
-            </form>
+            <div class="composer-wrap dm-composer-wrap">
+              <form id="dm-form" class="composer" hidden>
+                <button id="dm-attach" class="composer-plus" type="button" aria-label="Dosya veya görsel ekle" title="Dosya veya görsel ekle">+</button>
+                <input id="dm-file" type="file" multiple hidden>
+                <input id="dm-text" maxlength="2000" placeholder="Mesaj yaz" aria-label="Özel mesaj" autocomplete="off">
+                <div class="composer-tools" role="toolbar" aria-label="Mesaj araçları">
+                  <button id="dm-tool-gif" class="composer-tool" type="button" aria-label="GIF'ler" data-tip="GIF'ler" data-keys="Ctrl + G"><i data-lucide="image" class="h-4 w-4"></i></button>
+                  <button id="dm-tool-media" class="composer-tool" type="button" aria-label="Medya" data-tip="Medya" data-keys="Ctrl + M"><i data-lucide="paperclip" class="h-4 w-4"></i></button>
+                  <button id="dm-tool-sticker" class="composer-tool" type="button" aria-label="Çıkartmalar" data-tip="Çıkartmalar" data-keys="Ctrl + S"><i data-lucide="sticky-note" class="h-4 w-4"></i></button>
+                  <button id="dm-tool-emoji" class="composer-tool" type="button" aria-label="Emojiler" data-tip="Emojiler" data-keys="Ctrl + E"><i data-lucide="smile" class="h-4 w-4"></i></button>
+                </div>
+                <button type="submit">Gönder</button>
+              </form>
+              <div id="dm-composer-pop" class="composer-pop hidden" hidden>
+                <div class="composer-pop-head">
+                  <strong id="dm-composer-pop-title">Araçlar</strong>
+                  <button id="dm-composer-pop-close" type="button" aria-label="Kapat">×</button>
+                </div>
+                <div id="dm-composer-pop-body" class="composer-pop-body"></div>
+              </div>
+            </div>
           </div>
           <aside id="dm-profile" class="dm-profile" hidden aria-label="Kullanıcı profili">
             <div class="dm-profile-banner"></div>
@@ -3917,7 +3930,7 @@
   <script src="/sounds.js?v=20261128-1"></script>
   <script src="/chatflow.js?v=20261209-1"></script>
   <script src="/topic-badges.js?v=20261130-3"></script>
-  <script src="/collab.js?v=20261211-1"></script>
+  <script src="/collab.js?v=20261211-2"></script>
   <script src="/mobile.js?v=20261128-1"></script>
   <script src="/mentions.js?v=20261127-1"></script>
   <script src="/communities.js?v=20261210-1"></script>
@@ -3929,7 +3942,7 @@
   <script src="/okey101_drag.js?v=20261129-1"></script>
   <script src="/okey101.js?v=20261203-2"></script>
   <script src="/games.js?v=20261209-1"></script>
-  <script src="/social.js?v=20261211-2"></script>
+  <script src="/social.js?v=20261211-4"></script>
   <script src="/feed.js?v=20261130-9"></script>
   <script src="/universities.js?v=20261209-1"></script>
   <script src="/sharepop.js?v=20261201-8"></script>

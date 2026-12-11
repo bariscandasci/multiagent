@@ -288,6 +288,8 @@
 
   function previewText(text) {
     const attachment = parseAttachment(text);
+    const rich = richOf(text);
+    if (rich) return rich.kind === "gif" ? "GIF" : "Çıkartma " + rich.value;
     if (attachment) return attachment.kind === "image" ? "📷 Görsel" : attachment.kind === "video" ? "🎬 Video" : "📎 " + attachment.name;
     return String(text || "").replace(/\s+/g, " ");
   }
@@ -370,7 +372,6 @@
   // ---- Mesaj akışı: tarih ayracı, gruplama, yanıt, tepkiler, düzenle / sil ----
   const GROUP_MS = 3 * 60 * 1000;
   const REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🔥"];
-  const EMOJIS = ["😀", "😂", "😊", "😍", "😎", "🤔", "😢", "😡", "👍", "👎", "🙏", "👏", "🔥", "🎉", "❤️", "💯", "✅", "❌", "👀", "🚀", "☕", "🍕", "🎮", "💼"];
   // [ek:<id>:<tür>:<boyut>:<ad>] — boyut isteğe bağlıdır (eski mesajlarda yok). Ad ":" ve "]" içermez (sunucu temizler).
   const ATTACH_RE = /^\[ek:(att-[a-f0-9]{24}):(image|file|video)(?::(\d{1,10}))?:([^\]]{0,120})\]$/;
   let replyTo = null;
@@ -379,6 +380,48 @@
   function parseAttachment(text) {
     const match = ATTACH_RE.exec(String(text || "").trim());
     return match ? { id: match[1], kind: match[2], size: match[3] ? Number(match[3]) : 0, name: match[4] || "dosya" } : null;
+  }
+
+  // GIF ve çıkartma: kanallarla aynı "gif:<url>" / "sticker:<emoji>" biçimi.
+  const STICKER_RE = /^sticker:([\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}])$/u;
+  const GIF_RE = /^gif:(https?:\/\/\S+)$/i;
+  function richOf(text) {
+    const value = String(text || "").trim();
+    let match = STICKER_RE.exec(value);
+    if (match) return { kind: "sticker", value: match[1] };
+    match = GIF_RE.exec(value);
+    return match ? { kind: "gif", value: match[1] } : null;
+  }
+
+  // Mesajdaki bağlantılar tıklanabilir: yalnız http(s) ve www.; sondaki noktalama bağlantıya dahil edilmez.
+  const LINK_RE = /\b(?:https?:\/\/|www\.)[^\s<>"']+/gi;
+  const IMAGE_LINK_RE = /\.(?:png|jpe?g|gif|webp)(?:\?[^\s]*)?$/i;
+  function linkify(text) {
+    const frag = document.createDocumentFragment();
+    const value = String(text || "");
+    let last = 0;
+    let match;
+    LINK_RE.lastIndex = 0;
+    while ((match = LINK_RE.exec(value))) {
+      let url = match[0];
+      const trail = /[.,;:!?)\]}'"]+$/.exec(url);
+      if (trail) url = url.slice(0, url.length - trail[0].length);
+      if (!url) continue;
+      if (match.index > last) frag.append(value.slice(last, match.index));
+      const href = /^www\./i.test(url) ? "https://" + url : url;
+      const link = el("a", "msg-link", url);
+      link.href = href;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      if (IMAGE_LINK_RE.test(url) && typeof window.bcdOpenImage === "function") {
+        link.addEventListener("click", (event) => { event.preventDefault(); window.bcdOpenImage(href, "Görsel"); });
+      }
+      frag.append(link);
+      last = match.index + url.length;
+      LINK_RE.lastIndex = last;
+    }
+    if (last < value.length) frag.append(value.slice(last));
+    return frag;
   }
 
   function formatBytes(size) {
@@ -493,8 +536,25 @@
   }
 
   function messageBody(item) {
+    const rich = richOf(item.text);
+    if (rich && rich.kind === "sticker") return el("span", "dm-sticker", rich.value);
+    if (rich) {
+      const frame = el("span", "dm-image dm-gif");
+      const gif = el("img");
+      gif.src = rich.value;
+      gif.alt = "GIF";
+      gif.loading = "lazy";
+      gif.decoding = "async";
+      gif.addEventListener("load", () => { if (nearBottom()) scrollDown(); }, { once: true });
+      frame.append(gif);
+      return frame;
+    }
     const attachment = parseAttachment(item.text);
-    if (!attachment) return el("p", "dm-text", item.text);
+    if (!attachment) {
+      const paragraph = el("p", "dm-text");
+      paragraph.append(linkify(item.text));
+      return paragraph;
+    }
     const url = "/api/attachments/" + attachment.id;
     if (attachment.kind === "image") {
       const link = el("a", "dm-image");
@@ -569,7 +629,11 @@
     const body = messageBody(item);
     bubble.append(body);
     const media = parseAttachment(item.text);
-    if (media && (media.kind === "image" || media.kind === "video")) {
+    const rich = richOf(item.text);
+    if (rich && rich.kind === "sticker") {
+      bubble.classList.add("is-sticker");
+    }
+    if ((rich && rich.kind === "gif") || (media && (media.kind === "image" || media.kind === "video"))) {
       // Yalnız görsel / video: arkada renkli geniş balon yok; saat, görselin köşesinde rozet.
       bubble.classList.add("is-media");
       body.append(el("time", "dm-media-time", clock(item.at)));
@@ -628,7 +692,7 @@
     const bar = el("div", "dm-tools");
     bar.append(toolButton("Tepki ekle", "😊", (button) => openReactionPicker(item, button)));
     bar.append(toolButton("Yanıtla", "↩", () => startReply(item)));
-    if (mine && !parseAttachment(item.text)) bar.append(toolButton("Düzenle", "✎", () => startEdit(item)));
+    if (mine && !parseAttachment(item.text) && !richOf(item.text)) bar.append(toolButton("Düzenle", "✎", () => startEdit(item)));
     if (mine) bar.append(toolButton("Sil", "🗑", () => removeMessage(item), "is-danger"));
     return bar;
   }
@@ -1188,6 +1252,8 @@
     if (!face || !sub || !actions) return;
     if (!person) {
       face.hidden = true;
+      const idleInput = document.getElementById("dm-text");
+      if (idleInput) idleInput.placeholder = "Mesaj yaz";
       sub.textContent = "";
       actions.hidden = true;
       if (profile) profile.hidden = true;
@@ -1203,6 +1269,9 @@
     face.hidden = false;
     face.dataset.profileUser = person.username;
     document.getElementById("dm-title").textContent = person.name;
+    // Giriş kutusu, o an konuşulan kişinin kullanıcı adını gösterir (kanallarda "#Genel kanalına mesaj gönder" gibi).
+    const dmInput = document.getElementById("dm-text");
+    if (dmInput) dmInput.placeholder = "@" + person.username + " kullanıcısına mesaj gönder";
     const isTyping = typing.has(state.active);
     sub.className = "dm-sub" + (isTyping ? " is-typing" : " " + tone);
     sub.textContent = isTyping ? "Yazıyor…" : label;
@@ -1743,7 +1812,7 @@
       }
       // Boş kutuda ↑: son mesajını düzenle.
       if (event.key === "ArrowUp" && !input.value) {
-        const mine = (chats.get(state.active) || []).filter((row) => chatKey(row.sender) === me() && !row.pending && !parseAttachment(row.text));
+        const mine = (chats.get(state.active) || []).filter((row) => chatKey(row.sender) === me() && !row.pending && !parseAttachment(row.text) && !richOf(row.text));
         if (mine.length) {
           event.preventDefault();
           startEdit(mine[mine.length - 1]);
@@ -1754,38 +1823,37 @@
     if (log) log.addEventListener("scroll", () => { if (log.scrollTop < 80) loadOlder(); }, { passive: true });
     document.getElementById("dm-reply-cancel").addEventListener("click", cancelCompose);
 
-    // Emoji seçici
-    const emojiButton = document.getElementById("dm-emoji");
-    const emojiPop = document.getElementById("dm-emoji-pop");
-    emojiPop.replaceChildren(...EMOJIS.map((emoji) => {
-      const button = el("button", "", emoji);
-      button.type = "button";
-      button.addEventListener("click", () => {
-        const start = input.selectionStart ?? input.value.length;
-        const end = input.selectionEnd ?? input.value.length;
-        input.value = input.value.slice(0, start) + emoji + input.value.slice(end);
-        input.focus();
-        input.setSelectionRange(start + emoji.length, start + emoji.length);
-      });
-      return button;
-    }));
-    emojiButton.addEventListener("click", () => {
-      emojiPop.hidden = !emojiPop.hidden;
-      emojiButton.setAttribute("aria-expanded", emojiPop.hidden ? "false" : "true");
-    });
-    document.addEventListener("pointerdown", (event) => {
-      if (!emojiPop.hidden && !emojiPop.contains(event.target) && event.target !== emojiButton) {
-        emojiPop.hidden = true;
-        emojiButton.setAttribute("aria-expanded", "false");
-      }
-    }, true);
-
     // Dosya / görsel ekle: /api/attachments'a yüklenir, mesaj olarak ek bağlantısı gider.
     const fileInput = document.getElementById("dm-file");
     if (fileInput) {
       fileInput.multiple = true;
       fileInput.removeAttribute("accept"); // her dosya türü seçilebilir (kısıt yok)
     }
+    // Araç çubuğu (GIF / medya / çıkartma / emoji): topluluk kanallarıyla aynı pencereler (collab.js window.bcdComposerPop).
+    window.bcdDmPopCtx = {
+      pop: document.getElementById("dm-composer-pop"),
+      body: document.getElementById("dm-composer-pop-body"),
+      title: document.getElementById("dm-composer-pop-title"),
+      toolId: (mode) => "dm-tool-" + mode,
+      send: (text) => {
+        if (!state.active) return;
+        const reply = replyTo ? replyTo.mid : "";
+        cancelCompose();
+        sendText(text, reply);
+      },
+      input: () => document.getElementById("dm-text"),
+      form: () => document.getElementById("dm-form"),
+      pickFile: () => { if (fileInput) fileInput.click(); },
+    };
+    const openDmPop = (mode, title) => { if (window.bcdComposerPop) window.bcdComposerPop.open(mode, title, window.bcdDmPopCtx); };
+    [["gif", "GIF'ler"], ["sticker", "Çıkartmalar"], ["emoji", "Emojiler"]].forEach(([mode, title]) => {
+      const button = document.getElementById("dm-tool-" + mode);
+      if (button) button.addEventListener("click", () => openDmPop(mode, title));
+    });
+    const mediaTool = document.getElementById("dm-tool-media");
+    if (mediaTool && fileInput) mediaTool.addEventListener("click", () => { if (window.bcdComposerPop) window.bcdComposerPop.close(); fileInput.click(); });
+    const popClose = document.getElementById("dm-composer-pop-close");
+    if (popClose) popClose.addEventListener("click", () => { if (window.bcdComposerPop) window.bcdComposerPop.close(); });
     const attachBtn = document.getElementById("dm-attach");
     if (attachBtn && fileInput) {
       attachBtn.addEventListener("click", () => fileInput.click());
@@ -1883,7 +1951,7 @@
 
   // İyimser gönderim: mesaj hemen görünür, sunucu kaydı gelince gerçeğiyle değişir.
   async function sendText(text, reply) {
-    if (window.bcdChatPrefs && !parseAttachment(text)) text = window.bcdChatPrefs.transform(text);
+    if (window.bcdChatPrefs && !parseAttachment(text) && !richOf(text)) text = window.bcdChatPrefs.transform(text);
     const key = state.active;
     const person = friendOfActive();
     if (!person) return;
