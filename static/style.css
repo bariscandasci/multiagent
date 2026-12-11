@@ -7543,3 +7543,9 @@ html[data-theme="new-year"] :is(.stage-bar, .dm-bar)::before {
 .acc-figure-wrap { box-shadow: 0 20px 50px -24px rgba(0,0,0,0.8), inset 0 1px 0 rgba(255,255,255,0.06); }
 .acc-look-tools .settings-button { transition: transform 0.12s; }
 .acc-look-tools .settings-button:hover { transform: translateY(-1px); }
+
+/* Gizle düğmesi Oda Seçici ile aynı konumlama bağlamında (bölümün içinde) durur: masaüstü başlık çubuğunda kaymaz. */
+#view-office { position: relative; }
+body.room-live .office-channels-toggle, body.room-live.office-channels-off .office-channels-toggle {
+  position: absolute; top: 1rem; right: 18.75rem; z-index: var(--z-canvas-ui, 40);
+}
