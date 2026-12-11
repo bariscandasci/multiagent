@@ -3506,6 +3506,9 @@
       item.name || "Ekip",
       item.style || (ownMsg ? stylePayload(profile()) : authorPeer.style)
     );
+    // Yazarın rol rengi (özel ad stili yoksa): üye listesindekiyle aynı renk.
+    const roleColor = !item.agent && !item.bot && window.bcdRoleColorOf ? window.bcdRoleColorOf(item.user) : "";
+    if (roleColor && !who.style.backgroundImage && !who.style.color) who.style.color = roleColor;
     const time = document.createElement("time");
     time.textContent = window.bcdChat ? window.bcdChat.stamp(item.at) : clock(item.at);
     time.dateTime = item.at || "";

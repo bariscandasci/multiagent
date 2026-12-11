@@ -274,6 +274,12 @@ class PresenceHub:
             return "Bu sesli kanala katılamazsınız."
         if _community_key(channel) and not self.may_use(peer_id, channel):
             return "Bu sesli kanala katılamazsınız."
+        if channel != "room":
+            from api.bot_system import lacks_permission
+            from tools.communities import split_channel_key as _split
+
+            if lacks_permission(self, peer_id, _split(channel)[0], "connect_voice"):
+                return "Sesli kanallara katılma yetkiniz yok."
         if not _community_key(channel):
             from tools.communities import default_blocked
 
@@ -1550,9 +1556,14 @@ async def serve_office(websocket: WebSocket) -> None:
                 bot_spawn(handle_bot_action(hub, peer_id, message))
                 continue
             if isinstance(message, dict) and message.get("type") == "chat" and not message.get("agent"):
-                # /randevu gibi gizli bot komutları kanala yazılmaz; yanıt yalnız yazana gider.
-                from api.bot_system import maybe_private_command
+                from api.bot_system import lacks_permission, maybe_private_command
+                from tools.communities import split_channel_key
 
+                target = str(message.get("channel") or "")
+                if target and target != "room" and lacks_permission(hub, peer_id, split_channel_key(target)[0], "send_messages"):
+                    await websocket.send_json({"type": "bot_notice", "text": "Bu sunucuda mesaj gönderme yetkiniz yok.", "ok": False})
+                    continue
+                # /randevu gibi gizli bot komutları kanala yazılmaz; yanıt yalnız yazana gider.
                 if await maybe_private_command(hub, peer_id, message):
                     continue
             outcome = hub.apply(peer_id, message)
