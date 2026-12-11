@@ -8056,3 +8056,7 @@ html, body { height: 100%; overflow: hidden; }
 .member-muted-badge { margin-left: auto; font-size: 0.7rem; font-weight: 800; color: #f5c542; white-space: nowrap; }
 .member-timeout { max-width: 7.5rem; font-size: 0.74rem; }
 .member-ban { background: #ed4245 !important; color: #fff !important; }
+
+.uvm-mod { display: grid; gap: 0.35rem; margin-top: 0.5rem; padding-top: 0.5rem; border-top: 1px solid rgba(255,255,255,0.1); }
+.uvm-mod .uvm-reset.is-danger { color: #ff8587; }
+.uvm-move { width: 100%; font: inherit; font-size: 0.8rem; }

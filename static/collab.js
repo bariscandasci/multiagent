@@ -1081,6 +1081,28 @@
       applyMessageUpdate(payload);
       return;
     }
+    if (payload.type === "voice_forced") {
+      forcedMute = Boolean(payload.muted);
+      forcedDeaf = Boolean(payload.deaf);
+      if (forcedMute || forcedDeaf) micMuted = true;
+      if (forcedDeaf) { deaf = true; applyDeafState(); }
+      applyMicState();
+      paintDevices();
+      toast(forcedDeaf ? "Sunucu yöneticisi sizi sağırlaştırdı." : forcedMute ? "Sunucu yöneticisi sizi susturdu." : "Susturmanız kaldırıldı.", forcedMute || forcedDeaf ? "error" : "ok");
+      return;
+    }
+    if (payload.type === "voice_kicked") {
+      forcedMute = forcedDeaf = false;
+      leaveVoice();
+      toast(payload.reason || "Sesli kanaldan çıkarıldınız.", "error");
+      return;
+    }
+    if (payload.type === "voice_moved" && payload.channel) {
+      forcedMute = forcedDeaf = false;
+      joinVoice(payload.channel, channelLabel(payload.channel)).catch(() => {});
+      toast("Başka bir sesli kanala taşındınız.");
+      return;
+    }
     if (payload.type === "barber_update" || payload.type === "barber_slot") {
       window.dispatchEvent(new CustomEvent("bcd:barber", { detail: payload }));
       return;
@@ -1362,8 +1384,17 @@
     return Boolean(voiceOn && (micMuted || deaf));
   }
 
+  // Sesli kanal moderatörü (moderate_voice) susturabilir / sağırlaştırabilir; sunucu olayıyla gelir.
+  let forcedMute = false;
+  let forcedDeaf = false;
+  function forcedBlock() {
+    if (!forcedMute && !forcedDeaf) return false;
+    toast(forcedDeaf ? "Sunucu yöneticisi sizi sağırlaştırdı." : "Sunucu yöneticisi sizi susturdu.", "error");
+    return true;
+  }
+
   function applyMicState() {
-    const live = !(micMuted || deaf);
+    const live = !(micMuted || deaf || forcedMute || forcedDeaf);
     if (localStream) localStream.getAudioTracks().forEach((track) => { track.enabled = live; });
   }
 
@@ -1587,6 +1618,53 @@
     volumeMenu = null;
   }
 
+  // Sesli kanal moderasyonu (yalnız "moderate_voice" yetkisi olanlara, aynı kanaldaki kişi için).
+  function appendVoiceModeration(menu, peerId, peer) {
+    if (!voiceOn || !peer.voice || isDmVoice(voiceChannel) || voiceChannel === "room" || (peer.voiceChannel || "room") !== voiceChannel || peerId === selfId) return;
+    const community = voiceChannel.includes(":") ? voiceChannel.split(":")[0] : "bcd";
+    if (!window.bcdCommunities || !window.bcdCommunities.canIn || !window.bcdCommunities.canIn(community, "moderate_voice")) return;
+    const box = document.createElement("div");
+    box.className = "uvm-mod";
+    const title = document.createElement("p");
+    title.className = "uvm-hint";
+    title.textContent = "Sesli kanal moderasyonu";
+    box.append(title);
+    const act = (label, payload, danger) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "uvm-reset" + (danger ? " is-danger" : "");
+      btn.textContent = label;
+      btn.addEventListener("click", () => { send(Object.assign({ type: "voice_mod", target: peerId }, payload)); closeVolumeMenu(); });
+      box.append(btn);
+    };
+    act(peer.serverMuted ? "Susturmayı Kaldır" : "Seste Sustur", { action: peer.serverMuted ? "unmute" : "mute" });
+    act(peer.serverDeaf ? "Sağırlaştırmayı Kaldır" : "Sağırlaştır", { action: peer.serverDeaf ? "undeafen" : "deafen" });
+    const detail = window.bcdCommunities.detail && window.bcdCommunities.detail();
+    const voices = detail && detail.id === community ? (detail.channels || []).filter((row) => row.kind === "voice" && row.key !== voiceChannel) : [];
+    if (voices.length) {
+      const pick = document.createElement("select");
+      pick.className = "uvm-move";
+      const first = document.createElement("option");
+      first.value = "";
+      first.textContent = "Taşı…";
+      pick.append(first);
+      voices.forEach((row) => {
+        const option = document.createElement("option");
+        option.value = row.key;
+        option.textContent = row.label || row.name || row.key;
+        pick.append(option);
+      });
+      pick.addEventListener("change", () => {
+        if (!pick.value) return;
+        send({ type: "voice_mod", action: "move", target: peerId, channel: pick.value });
+        closeVolumeMenu();
+      });
+      box.append(pick);
+    }
+    act("Sesli Kanaldan At", { action: "disconnect" }, true);
+    menu.append(box);
+  }
+
   function openVolumeMenu(peerId, x, y, alignRight) {
     const peer = peers.get(peerId);
     if (!peer) return;
@@ -1654,6 +1732,7 @@
     hint.className = "uvm-hint";
     hint.textContent = "Yalnız sizin duyduğunuzu değiştirir.";
     menu.append(head, label, slider, muteRow, reset, hint);
+    appendVoiceModeration(menu, peerId, peer);
     document.body.append(menu);
     const width = menu.offsetWidth;
     const height = menu.offsetHeight;
@@ -4437,6 +4516,7 @@
   // kulaklığı da açar (aksi halde duyulmayan bir "açık mic" durumu kalır).
   async function toggleMic(event) {
     if (event && event.stopPropagation) event.stopPropagation();
+    if (forcedBlock()) return;
     if (deaf) {
       deaf = false;
       micMuted = false;
@@ -4498,6 +4578,7 @@
 
   function toggleDeafen(event) {
     if (event && event.stopPropagation) event.stopPropagation();
+    if (forcedDeaf) { forcedBlock(); return; }
     deaf = !deaf;
     // Kulaklık kapanınca mikrofon da kapanır; açılınca mic tercihi korunur (kapalı kalabilir).
     if (deaf) micMuted = true;
@@ -4693,7 +4774,18 @@
     youtubeState: window.officeYoutubeState ? window.officeYoutubeState() : null,
   });
 
+  // Ekran paylaşımı ve kamera: topluluk sesli kanalında rolde "share_screen" yetkisi gerekir (sunucu da denetler).
+  function mayShareMedia() {
+    if (!voiceOn || isDmVoice(voiceChannel) || voiceChannel === "room") return true;
+    const community = voiceChannel.includes(":") ? voiceChannel.split(":")[0] : "bcd";
+    const allowed = !window.bcdCommunities || !window.bcdCommunities.canIn || window.bcdCommunities.canIn(community, "share_screen");
+    if (!allowed) toast("Bu sunucuda ekran paylaşımı ve kamera yetkiniz yok.", "error");
+    return allowed;
+  }
+  window.bcdMayShare = mayShareMedia;
+
   async function toggleCamera() {
+    if (!cameraTrack && !mayShareMedia()) return;
     if (!window.isSecureContext || !navigator.mediaDevices) {
       note("Kamera için localhost veya Tailscale HTTPS/Serve adresi gerekir.");
       return;
@@ -5224,7 +5316,13 @@
       sampleRtcRtt().then(() => paintLatency());
     }, 4000);
   }
-  window.onOfficeShare = (stream) => { attachShare(stream); };
+  window.onOfficeShare = (stream) => {
+    if (!mayShareMedia()) {
+      if (stream) stream.getTracks().forEach((track) => track.stop());
+      return;
+    }
+    attachShare(stream);
+  };
   window.openChannel = openChannel;
   window.paintChannelNav = paintChannelNav;
 

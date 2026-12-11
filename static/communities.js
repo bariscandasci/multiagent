@@ -3665,6 +3665,12 @@
     },
     repaint: () => { paintChannels(); },
     can: (permission) => has(permission),
+    // Başka bir topluluktaki yetki (önbellekteki ayrıntıdan); bilinmiyorsa izin verilir, sunucu zaten denetler.
+    canIn: (communityId, permission) => {
+      const info = communityId === state.active ? state.detail : details.get(communityId);
+      if (!info || !info.role) return true;
+      return (info.permissions || []).includes(permission);
+    },
     renderChannels: paintChannelList,
     paintChannelList,
     refresh,

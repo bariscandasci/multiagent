@@ -235,6 +235,33 @@ def _community_key(channel: str) -> bool:
     return ":" in str(channel or "")
 
 
+
+def _sdp_sends_video(data: object) -> bool:
+    """Sinyaldeki SDP bir video akışı GÖNDERİYOR mu (kamera / ekran paylaşımı)? recvonly / inactive / port 0 sayılmaz."""
+    sdp = data.get("sdp") if isinstance(data, dict) else None
+    if isinstance(sdp, dict):
+        sdp = sdp.get("sdp")
+    if not isinstance(sdp, str) or "m=video" not in sdp:
+        return False
+    sends = False
+    in_video = False
+    disabled = False
+    direction = "sendrecv"
+    for line in sdp.splitlines():
+        if line.startswith("m="):  # yeni medya bölümü: öncekini değerlendir
+            if in_video and not disabled and direction in {"sendrecv", "sendonly"}:
+                sends = True
+            parts = line[2:].split()
+            in_video = bool(parts) and parts[0] == "video"
+            disabled = in_video and len(parts) > 1 and parts[1] == "0"
+            direction = "sendrecv"
+        elif in_video and line in {"a=sendrecv", "a=sendonly", "a=recvonly", "a=inactive"}:
+            direction = line[2:]
+    if in_video and not disabled and direction in {"sendrecv", "sendonly"}:
+        sends = True
+    return sends
+
+
 class PresenceHub:
     def _viewer(self, peer_id: str) -> tuple[str, str]:
         """Yetki denetimi için kullanıcı adı ve rol. Kimlik doğrulaması kapalıysa yerel kurucu."""
@@ -503,6 +530,8 @@ class PresenceHub:
             "voice": peer["voice"],
             "voiceChannel": str(peer.get("voice_channel") or "") if peer["voice"] else "",
             "camera": bool(peer.get("camera")) and peer["voice"],
+            "serverMuted": bool(peer.get("server_muted")) and peer["voice"],
+            "serverDeaf": bool(peer.get("server_deaf")) and peer["voice"],
             "role": str(peer.get("role") or ""),
             "office": str(peer.get("office") or DEFAULT_OFFICE),
             "roomId": _scene(peer.get("room_id") or peer.get("scene")),
@@ -759,12 +788,19 @@ class PresenceHub:
             else:
                 peer["voice_channel"] = ""
             peer["voice"] = wanted
-            peer["camera"] = wanted and bool(payload.get("camera"))
+            peer["camera"] = wanted and bool(payload.get("camera")) and not self.share_denied(peer_id)
             for field in ("muted", "deaf", "speaking"):
                 if field in payload:
                     peer[field] = bool(payload.get(field))
+            if wanted and previous != str(peer.get("voice_channel") or ""):
+                peer["server_muted"] = peer["server_deaf"] = False  # sunucu susturması kanal değişince sıfırlanır
+            if peer.get("server_muted"):
+                peer["muted"] = True
+            if peer.get("server_deaf"):
+                peer["deaf"] = peer["muted"] = True
             if not peer["voice"]:
                 peer["speaking"] = False
+                peer["server_muted"] = peer["server_deaf"] = False
             left = previous and (not wanted or previous != str(peer.get("voice_channel") or ""))
             if left:
                 self._schedule_temp_cleanup(previous)
@@ -848,8 +884,87 @@ class PresenceHub:
             # sesli kanalda olmayan biri odanın yayınını ve sesini hiçbir şekilde alamaz.
             if not self.same_voice_room(peer_id, target):
                 return None
+            if _sdp_sends_video(data) and self.share_denied(peer_id):
+                return {"type": "bot_notice", "text": "Bu sunucuda ekran paylaşımı ve kamera yetkiniz yok.", "ok": False, "_direct": True}
             return {"type": "signal", "to": target, "from": peer_id, "data": data}
+        if kind == "voice_mod":
+            return self._voice_mod(peer_id, payload)
         return None
+
+    def _voice_community(self, peer_id: str) -> str:
+        """Kişinin bulunduğu topluluk sesli kanalının topluluğu; DM / ofis odası için boş."""
+        peer = self.peers.get(peer_id) or {}
+        channel = str(peer.get("voice_channel") or "") if peer.get("voice") else ""
+        if not channel or channel == "room" or channel.startswith("dm:"):
+            return ""
+        from tools.communities import split_channel_key
+
+        return split_channel_key(channel)[0]
+
+    def share_denied(self, peer_id: str) -> bool:
+        """Rolünde 'ekran paylaşımı ve kamera' yetkisi yoksa True (yalnız topluluk sesli kanallarında)."""
+        community = self._voice_community(peer_id)
+        if not community:
+            return False
+        from tools.communities import lacks
+
+        username, role = self._viewer(peer_id)
+        return bool(username) and lacks(community, {"username": username, "role": role}, "share_screen")
+
+    def _voice_mod(self, peer_id: str, payload: dict[str, Any]) -> dict[str, Any] | None:
+        """Sesli kanal moderasyonu (moderate_voice): sustur / sağırlaştır / kanaldan at / taşı."""
+        from tools.communities import load, member_role, split_channel_key
+
+        def deny(text: str) -> dict[str, Any]:
+            return {"type": "bot_notice", "text": text, "ok": False, "_direct": True}
+
+        action = str(payload.get("action") or "")
+        target = str(payload.get("target") or "")
+        if action not in {"mute", "unmute", "deafen", "undeafen", "disconnect", "move"} or target == peer_id or target not in self.peers:
+            return None
+        community = self._voice_community(peer_id)
+        if not community or not self.same_voice_room(peer_id, target):
+            return deny("Önce aynı sesli kanalda olmalısınız.")
+        doc = load(community)
+        username, role = self._viewer(peer_id)
+        victim_name, victim_role = self._viewer(target)
+        actor = member_role(doc, {"username": username, "role": role}) if doc else None
+        victim = member_role(doc, {"username": victim_name, "role": victim_role}) if doc else None
+        if actor is None or "moderate_voice" not in (actor.get("permissions") or []) and actor.get("id") != "owner":
+            return deny("Sesli kanal moderasyonu yetkiniz yok.")
+        if victim is not None and (victim.get("id") == "owner" or int(victim.get("rank") or 0) >= int(actor.get("rank") or 0)):
+            return deny("Kendi rolünüze eşit ya da üstündeki birine uygulayamazsınız.")
+        peer = self.peers[target]
+        previous = str(peer.get("voice_channel") or "")
+        tell: dict[str, Any] | None = None
+        if action in {"mute", "unmute"}:
+            on = action == "mute"
+            peer["server_muted"] = on
+            if on:
+                peer["muted"] = True
+            tell = {"type": "voice_forced", "muted": on, "deaf": bool(peer.get("server_deaf"))}
+        elif action in {"deafen", "undeafen"}:
+            on = action == "deafen"
+            peer["server_deaf"] = on
+            if on:
+                peer["deaf"] = peer["muted"] = True
+            tell = {"type": "voice_forced", "muted": bool(peer.get("server_muted")) or on, "deaf": on}
+        elif action == "disconnect":
+            peer.update(voice=False, voice_channel="", camera=False, speaking=False, server_muted=False, server_deaf=False)
+            tell = {"type": "voice_kicked", "reason": "Sesli kanaldan çıkarıldınız."}
+        else:  # move
+            dest = str(payload.get("channel") or "")
+            if not dest or dest == previous or split_channel_key(dest)[0] != community:
+                return deny("Geçersiz hedef kanal.")
+            denied = self.voice_join_denied(target, dest)
+            if denied:
+                return deny(denied)
+            peer["voice_channel"] = dest
+            peer["server_muted"] = peer["server_deaf"] = False
+            tell = {"type": "voice_moved", "channel": dest}
+        if previous and (not peer.get("voice") or previous != str(peer.get("voice_channel") or "")):
+            self._schedule_temp_cleanup(previous)
+        return {"type": "peer", "peer": self.peer_view(target), "_tell": {"to": target, "event": tell}}
 
     def same_voice_room(self, one: str, two: str) -> bool:
         first, second = self.peers.get(one) or {}, self.peers.get(two) or {}
@@ -1577,6 +1692,9 @@ async def serve_office(websocket: WebSocket) -> None:
             outcome = hub.apply(peer_id, message)
             if not outcome:
                 continue
+            tell = outcome.pop("_tell", None)
+            if tell:
+                await hub.send_to(str(tell["to"]), tell["event"])
             fan = outcome.pop("_fanout", None)
             if fan:
                 await hub.fanout_game(str(fan))
