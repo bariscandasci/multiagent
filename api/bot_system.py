@@ -22,6 +22,16 @@ router = APIRouter(prefix="/api/bots", tags=["bot-sistemi"])
 _tasks: set[asyncio.Task] = set()
 
 
+def _audit_bot(community_id: str, request: Request, action: str, bot_id: str, verb: str) -> None:
+    from tools.communities import log_event
+
+    account = effective_account(request.scope) or {}
+    bot = bots.get_bot(bot_id) or {}
+    name = str(bot.get("name") or bot_id)
+    who = str(account.get("name") or account.get("username") or "Biri")
+    log_event(community_id, action, "settings", account, name, f"{who}, '{name}' botunu {verb}")
+
+
 def lacks_permission(hub, peer_id: str, community_id: str, permission: str) -> bool:
     """Üyenin rolünde yetki yoksa True (üye olmayanlar başka kontrollerle elenir)."""
     from tools.communities import lacks
@@ -104,6 +114,7 @@ def installed(community_id: str, request: Request) -> dict:
 @router.post("/install")
 async def install(body: InstallBody, request: Request) -> dict:
     result = _call(bots.install, effective_account(request.scope), body.community_id, body.bot_id)
+    _audit_bot(body.community_id, request, "bot_install", body.bot_id, "kurdu")
     from api.presence import get_hub
 
     hub = get_hub()
@@ -146,6 +157,7 @@ async def configure_install(community_id: str, bot_id: str, body: BotAccessBody,
 @router.delete("/install/{community_id}/{bot_id}")
 async def uninstall(community_id: str, bot_id: str, request: Request) -> dict:
     result = _call(bots.uninstall, effective_account(request.scope), community_id, bot_id)
+    _audit_bot(community_id, request, "bot_uninstall", bot_id, "kaldırdı")
     from api.presence import get_hub
 
     await get_hub().broadcast_community(community_id)

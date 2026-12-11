@@ -254,3 +254,144 @@ def test_voice_moderation_requires_permission_and_rank(monkeypatch):
     finally:
         ada.__exit__(None, None, None)
         deniz.__exit__(None, None, None)
+
+
+def _events(client, cid, **params):
+    return client.get(f"/api/communities/{cid}/audit", params=params).json()["events"]
+
+
+def test_audit_log_records_events_with_filters_and_permission(monkeypatch):
+    ada, deniz, cid, _ = _club(monkeypatch)
+    try:
+        role = ada.post(f"/api/communities/{cid}/roles", json={"name": "Berber", "color": "#f5c542", "permissions": ["view_members"], "rank": 30}).json()
+        ada.patch(f"/api/communities/{cid}/roles/{role['id']}", json={"permissions": ["view_members", "manage_bots"], "color": "#3b82f6"})
+        ada.patch(f"/api/communities/{cid}/members/deniz", json={"role": role["id"]})
+        ada.patch(f"/api/communities/{cid}/members/deniz", json={"role": "member"})
+        ada.post(f"/api/communities/{cid}/members/deniz/timeout", json={"minutes": 10})
+        ada.post(f"/api/communities/{cid}/members/deniz/ban", json={"reason": "spam"})
+        ada.delete(f"/api/communities/{cid}/bans/deniz")
+        ada.post(f"/api/communities/{cid}/invite")
+        ada.delete(f"/api/communities/{cid}/roles/{role['id']}")
+        actions = [e["action"] for e in _events(ada, cid)]
+        for expected in ("role_create", "role_update", "member_role", "member_mute", "member_ban", "member_unban", "invite_regenerate", "role_delete"):
+            assert expected in actions, expected
+        update = next(e for e in _events(ada, cid) if e["action"] == "role_update")
+        assert "yetkilerini güncelledi" in update["summary"] and update["actor"]["name"]
+        assert "Botları" not in str(update["details"]) and "yeni" in update["details"]["yetkiler"]
+        assert any("Bot ve randevu yönetimi" in name for name in update["details"]["yetkiler"]["yeni"])
+        # kategori filtresi ve arama
+        assert {e["category"] for e in _events(ada, cid, category="roles")} == {"roles"}
+        assert all(e["category"] == "members" for e in _events(ada, cid, category="members"))
+        assert _events(ada, cid, q="yasakladı") and not _events(ada, cid, q="olmayan-bir-sey")
+        # yetkisiz üye göremez
+        assert deniz.get(f"/api/communities/{cid}/audit").status_code in (401, 403)
+    finally:
+        ada.__exit__(None, None, None)
+        deniz.__exit__(None, None, None)
+
+
+def test_automod_settings_validation_and_audit(monkeypatch):
+    ada, deniz, cid, _ = _club(monkeypatch)
+    try:
+        assert deniz.put(f"/api/communities/{cid}/automod", json={"links": {"enabled": True}}).status_code == 403
+        got = ada.put(f"/api/communities/{cid}/automod", json={
+            "profanity": {"enabled": True, "action": "censor", "words": ["Kötü Kelime", "kötü kelime", ""]},
+            "spam": {"enabled": True, "slowmode": 999}, "links": {"enabled": True}, "verification": "medium",
+        }).json()
+        assert got["profanity"]["words"] == ["kötü kelime"] and got["spam"]["slowmode"] == 0  # geçersiz yavaş mod sıfırlanır
+        assert ada.get(f"/api/communities/{cid}").json()["automod"]["verification"] == "medium"
+        assert "automod" not in deniz.get(f"/api/communities/{cid}").json()  # yalnız yöneticiler görür
+        assert any(e["action"] == "automod_update" for e in _events(ada, cid))
+    finally:
+        ada.__exit__(None, None, None)
+        deniz.__exit__(None, None, None)
+
+
+def test_automod_rules_enforced_in_chat(monkeypatch):
+    import time
+
+    from tools import automod
+
+    ada, deniz, cid, _ = _club(monkeypatch)
+    channel = f"{cid}:genel"
+    automod.reset()
+    try:
+        ada.put(f"/api/communities/{cid}/automod", json={"profanity": {"enabled": True, "action": "block", "words": ["yasaklıkelime"]}, "links": {"enabled": True}})
+        with deniz.websocket_connect("/ws/office") as ws:
+            ws.send_json({"type": "hello", "name": "Deniz"})
+            ws.receive_json()
+
+            def send(text):
+                ws.send_json({"type": "chat", "channel": channel, "text": text})
+                for _ in range(20):
+                    event = ws.receive_json()
+                    if event.get("type") == "bot_notice":
+                        return event["text"]
+                    if event.get("type") == "chat" and event.get("text") == text:
+                        return "ok"
+                raise AssertionError("yanıt gelmedi: " + text)
+
+            assert "AutoMod" in send("bu yasaklıkelime mesajı")
+            assert "bağlantı" in send("bak https://ornek.com/x")
+            assert send("gif:https://ornek.com/a.gif") == "ok"  # GIF seçici bağlantı sayılmaz
+            assert send("normal mesaj") == "ok"
+            # yönetici muaf
+        with ada.websocket_connect("/ws/office") as ws2:
+            ws2.send_json({"type": "hello", "name": "Ada"})
+            ws2.receive_json()
+            ws2.send_json({"type": "chat", "channel": channel, "text": "yasaklıkelime ve https://ornek.com"})
+            for _ in range(20):
+                event = ws2.receive_json()
+                if event.get("type") == "chat" and "yasaklıkelime" in event.get("text", ""):
+                    break
+            else:
+                raise AssertionError("yönetici muaf olmalı")
+        blocks = [e for e in _events(ada, cid) if e["action"] == "automod_block"]
+        assert len(blocks) >= 2 and blocks[0]["actor"]["name"] == "AutoMod"
+    finally:
+        ada.__exit__(None, None, None)
+        deniz.__exit__(None, None, None)
+
+
+def test_automod_censor_spam_and_verification_units():
+    import time
+
+    from tools import automod, communities as cm
+
+    cm_doc = {"id": "x", "owner": "owner", "members": [{"username": "can", "role": "member", "joined_at": cm._now()}], "roles": [], "channels": [],
+              "automod": cm.clean_automod({"profanity": {"enabled": True, "action": "censor", "words": ["kötü"]}, "spam": {"enabled": True, "slowmode": 30}, "verification": "medium"})}
+    cm_doc = cm._normalize(cm_doc)
+    original = automod.load
+    automod.load = lambda cid: cm_doc
+    automod.reset()
+    try:
+        # yeni üye (az önce katıldı): orta doğrulama engeller
+        assert automod.check("x", "can", "employee", "x:genel", "merhaba")["rule"] == "verification"
+        cm_doc["members"][0]["joined_at"] = "2020-01-01T00:00:00+00:00"
+        censored = automod.check("x", "can", "employee", "x:genel", "bu KÖTÜ sözdür")
+        assert censored["verdict"] == "censor" and censored["text"] == "bu **** sözdür"
+        # sansürlü mesaj gittiği için yavaş mod sayacı işledi: hemen sonraki engellenir
+        assert "Yavaş mod" in automod.check("x", "can", "employee", "x:genel", "hemen")["reason"]
+        automod.reset()
+        # yavaş mod: ilk mesaj geçer, hemen ikincisi engellenir
+        assert automod.check("x", "can", "employee", "x:genel", "bir") is None
+        assert "Yavaş mod" in automod.check("x", "can", "employee", "x:genel", "iki")["reason"]
+        # tekrar eden mesaj
+        automod.reset()
+        cm_doc["automod"]["spam"]["slowmode"] = 0
+        results = [automod.check("x", "can", "employee", "x:genel", "aynı mesaj") for _ in range(4)]
+        assert results[2] is not None and results[2]["rule"] == "spam"
+    finally:
+        automod.load = original
+        automod.reset()
+
+
+def test_moderation_and_audit_panes_have_no_placeholders():
+    from pathlib import Path
+
+    js = (Path(__file__).resolve().parent.parent / "static" / "communities.js").read_text(encoding="utf-8")
+    for gone in ("yakında bu panele eklenecek", "bir sonraki sürümde canlı kayıtla gelecek", "const my = (detail.role && detail.role.permissions)"):
+        assert gone not in js
+    for needle in ("Rolleri Düzenle", "Küfür ve hakaret filtresi", "Spam ve hızlı mesaj koruması", "Davet ve dış bağlantı engeli",
+                   "Yeni üye doğrulama seviyesi", "Henüz kaydedilmiş bir sunucu etkinliği bulunmuyor", "Ayarlar & Botlar", "Üyeler & Moderasyon"):
+        assert needle in js

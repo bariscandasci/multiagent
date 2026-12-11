@@ -1111,6 +1111,12 @@ class PresenceHub:
         if not own and (decision is False or (decision is not True and not may_delete_message(channel, username, role))):
             return {"type": "error", "detail": "Bu mesajı silme yetkiniz yok.", "_direct": True}
         rows.remove(item)
+        if not own and username:
+            from tools.communities import log_event
+
+            author = str(item.get("user") or item.get("name") or "")
+            log_event(community_id, "message_delete", "members", {"username": username, "name": str((self.peers.get(peer_id) or {}).get("name") or username)}, "@" + author,
+                      f"{(self.peers.get(peer_id) or {}).get('name') or username}, @{author} kullanıcısının mesajını sildi (#{channel.split(':')[-1]})", {"kanal": channel})
         from api.db import delete_message
 
         store_later(delete_message, channel, mid)
@@ -1725,6 +1731,20 @@ async def serve_office(websocket: WebSocket) -> None:
                     if left > 0:
                         await websocket.send_json({"type": "bot_notice", "text": f"Susturuldunuz: {max(1, int(left // 60) + 1)} dk sonra yazabilirsiniz.", "ok": False})
                         continue
+                    from tools import automod
+                    from tools.communities import log_event
+
+                    verdict = automod.check(split_channel_key(target)[0], me_name, hub._viewer(peer_id)[1], target, str(message.get("text") or ""), bool(message.get("attachments"))) if me_name else None
+                    if verdict:
+                        shown = hub.peers.get(peer_id, {}).get("name") or me_name
+                        log_event(split_channel_key(target)[0], "automod_" + verdict["verdict"], "members", {"name": "AutoMod", "username": ""}, "@" + me_name,
+                                  f"AutoMod, @{me_name} kullanıcısının mesajını {'sansürledi' if verdict['verdict'] == 'censor' else 'engelledi'} ({verdict['rule']})",
+                                  {"kural": verdict["rule"], "kullanıcı": shown, "kanal": target})
+                        if verdict["verdict"] == "censor":
+                            message["text"] = verdict["text"]
+                        else:
+                            await websocket.send_json({"type": "bot_notice", "text": "AutoMod: " + verdict["reason"], "ok": False})
+                            continue
                 # /randevu gibi gizli bot komutları kanala yazılmaz; yanıt yalnız yazana gider.
                 if await maybe_private_command(hub, peer_id, message):
                     continue

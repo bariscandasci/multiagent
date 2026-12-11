@@ -8069,3 +8069,31 @@ html, body { height: 100%; overflow: hidden; }
 .uvm-mod { display: grid; gap: 0.35rem; margin-top: 0.5rem; padding-top: 0.5rem; border-top: 1px solid rgba(255,255,255,0.1); }
 .uvm-mod .uvm-reset.is-danger { color: #ff8587; }
 .uvm-move { width: 100%; font: inherit; font-size: 0.8rem; }
+
+/* ---- Moderasyon: yetki özeti + AutoMod; Etkinlik günlüğü ---- */
+.cs-mod-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.cs-state-badge { padding: 0.1rem 0.6rem; border-radius: 999px; font-size: 0.72rem; font-weight: 800; }
+.cs-state-badge.is-on { background: rgba(35,165,90,0.22); color: #57f287; }
+.cs-state-badge.is-off { background: rgba(255,255,255,0.08); color: var(--text-muted, #8b93a3); }
+.cs-automod-title { margin-top: 1.4rem; }
+.cs-automod-card { display: grid; gap: 0.5rem; margin-top: 0.7rem; padding: 0.9rem 1rem; border-radius: 12px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.07); }
+.cs-automod-card strong { color: var(--text-primary); }
+.cs-automod-words { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; font-size: 0.85rem; }
+.cs-audit-bar { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin-bottom: 0.8rem; }
+.cs-audit-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.cs-audit-chip { border: 1px solid rgba(255,255,255,0.12); background: transparent; color: var(--text-secondary); border-radius: 999px; padding: 0.25rem 0.75rem; font: inherit; font-size: 0.78rem; font-weight: 700; cursor: pointer; }
+.cs-audit-chip.is-on { background: var(--bcd-accent, #5865f2); border-color: var(--bcd-accent, #5865f2); color: #fff; }
+.cs-audit-bar input[type="search"] { flex: 1 1 200px; min-width: 0; }
+.cs-audit-item { border-radius: 10px; background: rgba(255,255,255,0.04); margin-bottom: 0.4rem; overflow: hidden; }
+.cs-audit-item.is-open { background: rgba(255,255,255,0.07); }
+.cs-audit-item .cs-audit-row { display: flex; align-items: center; gap: 0.7rem; width: 100%; padding: 0.6rem 0.8rem; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.cs-audit-text { display: flex; flex-direction: column; min-width: 0; }
+.cs-audit-text strong { color: var(--text-primary); font-size: 0.86rem; overflow-wrap: anywhere; }
+.cs-audit-text span { color: var(--text-muted, #8b93a3); font-size: 0.74rem; }
+.cs-audit-details { padding: 0.2rem 0.9rem 0.8rem 3.1rem; display: grid; gap: 0.3rem; }
+.cs-audit-details[hidden] { display: none; }
+.cs-audit-diff { display: flex; flex-wrap: wrap; gap: 0.2rem 0.8rem; font-size: 0.78rem; color: var(--text-secondary); }
+.cs-audit-diff b { color: var(--text-primary); text-transform: capitalize; }
+.cs-audit-diff .is-old { color: #ff8587; }
+.cs-audit-diff .is-new { color: #57f287; }
+.cs-member-face img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }

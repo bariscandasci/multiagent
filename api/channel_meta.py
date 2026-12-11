@@ -94,6 +94,13 @@ async def _broadcast_message_pins(channel: str, pins: list) -> None:
     await get_hub().broadcast(_pin_payload(channel, pins))
 
 
+def _audit_pin(channel: str, request: Request, action: str, verb: str) -> None:
+    account = effective_account(request.scope) or {}
+    community_id, name = communities_store.split_channel_key(channel)
+    who = str(account.get("name") or account.get("username") or "Biri")
+    communities_store.log_event(community_id, action, "channels", account, "#" + name, f"{who}, #{name} kanalında {verb}")
+
+
 @router.get("/{channel}/pins")
 async def get_pins(channel: str) -> dict:
     # Boş / geçersiz mid kayıtları store.list_pins içinde elenir.
@@ -124,6 +131,7 @@ async def add_pin(channel: str, body: PinBody, request: Request) -> dict:
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     await _broadcast_message_pins(channel, pins)
+    _audit_pin(channel, request, "pin_add", "mesajı sabitledi")
     return _pin_payload(channel, pins)
 
 
@@ -133,6 +141,7 @@ async def remove_pin(channel: str, mid: str, request: Request) -> dict:
     _username(request)
     pins = store.unpin_message(channel, mid)
     await _broadcast_message_pins(channel, pins)
+    _audit_pin(channel, request, "pin_remove", "sabitlenmiş mesajı kaldırdı")
     return _pin_payload(channel, pins)
 
 
@@ -190,6 +199,7 @@ async def put_layout(community_id: str, body: OrderBody, request: Request) -> di
     rows = [{"name": item.name, "category_id": item.category_id} for item in body.order]
     pinned = store.set_pinned_channels(community_id, rows)
     await _broadcast_layout(community_id)
+    communities_store.log_event(community_id, "channel_pin_layout", "channels", account, "Kanal sabitleme", f"{(account or {}).get('name') or (account or {}).get('username') or 'Biri'}, sabitlenen kanalları güncelledi")
     return {"community_id": community_id, "pinned": pinned}
 
 
