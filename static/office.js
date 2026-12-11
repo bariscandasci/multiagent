@@ -4157,8 +4157,6 @@ function addWallLogo(parent, x) {
   const logo = new THREE.Mesh(new THREE.PlaneGeometry(w, h), logoMat);
   logo.position.z = 0.02;
   group.add(shadow, logo);
-  // İnce pirinç resim lambası
-  addMesh(group, new THREE.BoxGeometry(w * 0.62, 0.05, 0.08), standard(0xc9a227, { roughness: 0.3, metalness: 0.8, emissive: 0xffd27a, emissiveIntensity: 0.9 }), 0, h / 2 + 0.28, 0.08, false);
   const spot = new THREE.PointLight(0xffd9a0, 0.9, 6, 1.6);
   spot.position.set(0, h / 2 + 0.1, 1.1);
   group.add(spot);
