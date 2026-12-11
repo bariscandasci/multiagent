@@ -5,7 +5,6 @@
   const ACTIVE_KEY = "bcd-community";
   const MUTE_KEY = "bcd-community-mutes";
   const HIDE_MUTED_KEY = "bcd-hide-muted-channels";
-  const BOOST_INV_KEY = "bcd-boost-inventory";
   const GLOBAL_MUTE_KEY = "bcd-communities-global-mute";
   const SETTINGS_CATEGORIES = ["Education", "Technology", "Gaming", "Community"];
   const BOOST_GOALS = [2, 7, 14];
@@ -1329,6 +1328,16 @@
   }
 
   // Sohbet mesajlarında yazarın rol rengi: kullanıcının rolü (en yüksek sıralı) hazır "Üye" dışındaysa.
+  window.bcdRoleStyleOf = (username) => {
+    const detail = state.detail;
+    if (!detail || !username) return null;
+    const key = String(username).toLocaleLowerCase("tr");
+    const member = (detail.members || []).find((row) => String(row.username).toLocaleLowerCase("tr") === key);
+    if (!member || member.role === "member") return null;
+    const role = (detail.roles || []).find((item) => item.id === member.role);
+    return role && role.color ? { color: role.color, color2: role.color2 || "" } : null;
+  };
+
   window.bcdRoleColorOf = (username) => {
     const detail = state.detail;
     if (!detail || !username) return "";
@@ -1390,6 +1399,11 @@
       body.append(line);
     }
     row.append(avatar, body);
+    if (member.booster) {
+      const badge = el("span", "member-booster", "💎" + (member.booster > 1 ? "×" + member.booster : ""));
+      badge.title = "Sunucu takviyecisi";
+      row.append(badge);
+    }
     const below = member.rank < myRank();
     if (!self && below && has("manage_roles") && member.role !== "owner") {
       const select = el("select", "member-role");
@@ -1480,12 +1494,6 @@
     return row;
   }
 
-  function boostInventory() {
-    try { return Math.max(0, Number(localStorage.getItem(BOOST_INV_KEY) || 0) || 0); } catch (_) { return 0; }
-  }
-  function setBoostInventory(n) {
-    try { localStorage.setItem(BOOST_INV_KEY, String(Math.max(0, n | 0))); } catch (_) { /* yok */ }
-  }
   function boostInfo(source) {
     const d = source || state.detail || {};
     const count = Math.max(0, Number(d.boost_count) || 0);
@@ -1548,106 +1556,93 @@
     requestAnimationFrame(() => card.classList.add("is-on"));
   }
 
-  function openBoostModal() {
+  async function openBoostModal(opts) {
     const info = boostInfo(state.detail);
-    const card = modal("Topluluk Takviye Avantajları");
+    const card = modal("Sunucuya Takviye Yap");
     card.classList.add("boost-modal-card");
     const wrap = el("div", "boost-modal");
+    let wallet = { slots: 0, plus: false };
+    try { wallet = await api("/api/communities/boost/wallet"); } catch (_) { /* giriş yok */ }
+    const mine = ((state.detail && state.detail.boosters) || []).find((row) => String(row.username).toLocaleLowerCase("tr") === String(window.officeIdentity && (window.officeIdentity.username || window.officeIdentity.userId) || "").toLocaleLowerCase("tr"));
 
     const summary = el("div", "boost-summary");
     const left = el("div", "boost-summary-left");
-    left.append(el("p", "boost-summary-kicker", "Sunucu seviyesi"));
-    left.append(el("strong", "boost-summary-level", levelTitle(info.level)));
+    left.append(el("p", "boost-summary-kicker", "Sunucu seviyesi"), el("strong", "boost-summary-level", levelTitle(info.level)));
     const right = el("div", "boost-summary-right");
-    right.append(el("i", "boost-crystal boost-crystal-lg"));
-    right.append(el("strong", "", info.count + " / " + info.next));
-    right.append(el("span", "", "takviye"));
+    right.append(el("i", "boost-crystal boost-crystal-lg"), el("strong", "", info.count + " / " + (info.level >= 3 ? info.count : info.next)), el("span", "", "takviye"));
     summary.append(left, right);
+    const track = el("div", "boost-summary-track");
+    const fill = el("span");
+    fill.style.width = Math.min(100, Math.round((info.count / (info.goals[info.goals.length - 1] || 14)) * 100)) + "%";
+    track.append(fill);
     const milestones = el("div", "boost-milestones");
     info.goals.forEach((goal, i) => {
-      const node = el("span", "boost-milestone" + (info.count >= goal ? " is-on" : ""));
-      node.textContent = String(goal);
+      const node = el("span", "boost-milestone" + (info.count >= goal ? " is-on" : ""), String(goal));
       node.title = "Seviye " + (i + 1);
       milestones.append(node);
     });
-    const track = el("div", "boost-summary-track");
-    const fill = el("span");
-    const maxGoal = info.goals[info.goals.length - 1] || 14;
-    fill.style.width = Math.min(100, Math.round((info.count / maxGoal) * 100)) + "%";
-    track.append(fill);
     summary.append(track, milestones);
     wrap.append(summary);
 
-    [1, 2, 3].forEach((lvl) => {
-      const section = el("section", "boost-level-card" + (info.level >= lvl ? " is-unlocked" : ""));
-      const head = el("header", "boost-level-head");
-      head.append(el("strong", "", "Seviye " + lvl));
-      head.append(el("span", "", BOOST_GOALS[lvl - 1] + " Takviye"));
-      section.append(head);
-      const grid = el("div", "boost-perk-grid");
-      (BOOST_PERKS[lvl] || []).forEach(([text, isNew]) => {
-        const item = el("div", "boost-perk");
-        item.append(el("span", "", text));
-        if (isNew) item.append(el("em", "boost-new", "YENİ"));
-        grid.append(item);
-      });
-      section.append(grid);
-      wrap.append(section);
-    });
+    const walletBox = el("div", "boost-wallet");
+    walletBox.append(
+      el("strong", "", "Takviye hakların: " + wallet.slots),
+      el("span", "", wallet.plus ? "ComWit Plus etkin" : "ComWit Plus etkin değil"),
+      el("small", "", "Ödeme altyapısı henüz yok: haklar şimdilik ücretsiz tanımlanır (demo)."),
+    );
+    wrap.append(walletBox);
 
+    const reload = async () => { await refresh(); openBoostModal(); };
+    const run = (fn) => async () => { try { await fn(); } catch (error) { toast(error.message); } };
     const actions = el("div", "boost-actions");
-    const manage = el("button", "boost-btn", "Takviyeleri yönet");
-    manage.type = "button";
-    manage.addEventListener("click", () => {
-      toast("Bu sunucu: " + info.count + " takviye · Seviye " + info.level
-        + (info.level < 3 ? (" · Sonraki: " + Math.max(0, info.next - info.count) + " kaldı") : " · Maksimum seviye"));
-    });
-    const buy = el("button", "boost-btn boost-btn-pink", "Takviye uygula");
-    buy.type = "button";
-    buy.addEventListener("click", async () => {
-      await applyBoostToServer(1, { grant: true });
-    });
-    const plus = el("button", "boost-btn boost-btn-ghost", "BCD Plus ile 2 takviye");
+    const boost = el("button", "boost-btn boost-btn-pink", "Takviye yap (1 hak)");
+    boost.type = "button";
+    boost.disabled = wallet.slots < 1;
+    boost.addEventListener("click", run(async () => { await applyBoostToServer(1); }));
+    const claim = el("button", "boost-btn", "Takviye hakkı al (+1)");
+    claim.type = "button";
+    claim.addEventListener("click", run(async () => { await api("/api/communities/boost/wallet", { method: "POST", body: { kind: "slot", amount: 1 } }); toast("1 takviye hakkı tanımlandı."); await reload(); }));
+    const plus = el("button", "boost-btn boost-btn-ghost", wallet.plus ? "ComWit Plus etkin" : "ComWit Plus'ı etkinleştir (+2 hak)");
     plus.type = "button";
-    plus.addEventListener("click", async () => {
-      await applyBoostToServer(2, { grant: true });
-    });
-    actions.append(manage, buy, plus);
+    plus.disabled = wallet.plus;
+    plus.addEventListener("click", run(async () => { await api("/api/communities/boost/wallet", { method: "POST", body: { kind: "plus" } }); toast("ComWit Plus etkinleşti, 2 takviye hakkı eklendi."); await reload(); }));
+    actions.append(boost, claim, plus);
+    if (mine) {
+      const back = el("button", "boost-btn boost-btn-ghost", "Takviyemi geri çek (" + mine.count + ")");
+      back.type = "button";
+      back.addEventListener("click", run(async () => { await withdrawBoost(mine.count); }));
+      actions.append(back);
+    }
     wrap.append(actions);
     card.append(wrap);
+    if (opts && opts.focus === "plus") plus.focus();
   }
 
-  async function applyBoostToServer(amount, opts) {
-    const grant = Boolean(opts && opts.grant);
-    const inv = boostInventory();
-    if (!grant && inv < 1) {
-      toast("Önce takviye uygulayın veya BCD Plus ile ekleyin.");
-      return;
-    }
+  async function applyBoostToServer(amount) {
+    const result = await api("/api/communities/" + state.active + "/boost", { method: "POST", body: { amount: Math.max(1, amount | 0) } });
+    adoptBoostResult(result);
+    if (result.leveled_up) toast(result.name + " Seviye " + result.boost_level + "'e yükseldi!");
+    else toast("Takviye uygulandı · " + result.boost_count + " / " + (result.boost_next || result.boost_count));
+    await refresh();
+    openBoostModal();
+  }
+
+  async function withdrawBoost(amount) {
     try {
-      const result = await api("/api/communities/" + state.active + "/boost", {
-        method: "POST",
-        body: { amount: Math.max(1, amount | 0) },
-      });
-      if (!grant) setBoostInventory(Math.max(0, inv - Math.max(1, amount | 0)));
-      state.detail = Object.assign({}, state.detail || {}, result);
-      details.set(state.active, state.detail);
-      const item = state.list.find((row) => row.id === state.active);
-      if (item) Object.assign(item, {
-        boost_count: result.boost_count,
-        boost_level: result.boost_level,
-        boost_next: result.boost_next,
-        boost_progress: result.boost_progress,
-      });
-      paintBoostBar();
-      if (result.leveled_up) {
-        if (window.bcdToast) window.bcdToast(result.name + " Seviye " + result.boost_level + "'e yükseldi!", "success");
-        else toast("Seviye " + result.boost_level + " açıldı!");
-      } else {
-        toast("Takviye uygulandı · " + result.boost_count + " / " + (result.boost_next || result.boost_count));
-      }
+      const result = await api("/api/communities/" + state.active + "/boost", { method: "DELETE", body: { amount: amount || null } });
+      adoptBoostResult(result);
+      toast("Takviyeniz geri çekildi, hak cüzdanınıza döndü.");
+      await refresh();
       openBoostModal();
     } catch (error) { toast(error.message); }
+  }
+
+  function adoptBoostResult(result) {
+    state.detail = Object.assign({}, state.detail || {}, result);
+    details.set(state.active, state.detail);
+    const item = state.list.find((row) => row.id === state.active);
+    if (item) Object.assign(item, { boost_count: result.boost_count, boost_level: result.boost_level, boost_next: result.boost_next, boost_progress: result.boost_progress });
+    paintBoostBar();
   }
 
   function paintBrand() {
@@ -3329,37 +3324,45 @@
     const wrap = el("div", "cs-pane cs-boosts");
     const info = boostInfo(detail);
     const remain = Math.max(0, (info.next || 0) - info.count);
+    const perks = detail.boost_perks || {};
     wrap.append(el("h3", "cs-section-title", "Takviyeler"));
     const hero = el("div", "cs-boost-hero");
-    const buy = el("button", "cs-btn is-accent", "Takviye satın al");
+    const buy = el("button", "cs-btn is-accent", "Sunucuya Takviye Yap");
     buy.type = "button";
     buy.addEventListener("click", () => openBoostModal());
-    const plus = el("button", "cs-btn", "Micup Plus edin");
+    const plus = el("button", "cs-btn", "ComWit Plus edin");
     plus.type = "button";
-    plus.addEventListener("click", () => toast("Micup Plus yakında."));
+    plus.addEventListener("click", () => openBoostModal({ focus: "plus" }));
+    const goal = info.level >= 3 ? info.count : info.next;
+    const meter = el("div", "cs-boost-progress");
+    const bar = el("span");
+    bar.style.width = (info.level >= 3 ? 100 : Math.min(100, Math.round((info.count / Math.max(1, goal)) * 100))) + "%";
+    meter.append(bar);
     hero.append(
       el("div", "cs-boost-hero-copy", [
-        el("strong", "", info.level ? ("Seviye " + info.level) : "Henüz seviye yok"),
-        el("p", "", info.level >= 3
-          ? "Maksimum seviyedesiniz."
-          : ((info.level + 1) + ". seviyeye " + remain + " takviye kaldı")),
+        el("strong", "", info.level ? ("Seviye " + info.level) : "Seviye 0 · Başlangıç"),
+        el("p", "", info.level >= 3 ? "Maksimum seviyedesiniz." : ((info.level + 1) + ". seviyeye " + remain + " takviye kaldı")),
         el("div", "cs-boost-hero-meter", [
           el("span", "cs-boost-diamond", "◆"),
-          el("span", "", info.count + " / " + (info.next || info.count)),
+          el("span", "", info.count + " / " + goal),
         ]),
-        el("p", "cs-hint", "Takviye hakkın yoksa satın alabilir veya Micup Plus ile devam edebilirsin."),
+        meter,
+        el("p", "cs-hint", "Şu an: " + (perks.upload_mb || 25) + " MB yükleme · " + (perks.audio_kbps || 64) + " kbps ses · " + (perks.video || "480p/30fps")),
+        el("p", "cs-hint", "Takviye hakkın yoksa hak alabilir veya ComWit Plus ile devam edebilirsin."),
       ]),
       el("div", "cs-boost-hero-actions", [buy, plus]),
     );
     wrap.append(hero);
     wrap.append(el("h3", "cs-section-title", "Seviyeler"));
-    const perks = el("div", "cs-boost-levels");
+    const levels = el("div", "cs-boost-levels");
     [1, 2, 3].forEach((level) => {
       const unlocked = info.level >= level;
-      const card = el("div", "cs-boost-level" + (unlocked ? " is-unlocked" : " is-locked"));
+      const active = info.level === level;
+      const card = el("div", "cs-boost-level" + (unlocked ? " is-unlocked" : " is-locked") + (active ? " is-active border-amber-400" : ""));
       const head = el("div", "cs-boost-level-head");
       head.append(el("h4", "", "Seviye " + level));
-      if (!unlocked) head.append(el("span", "cs-lock-pill", "Kilitli"));
+      if (active) head.append(el("span", "cs-active-pill", "Aktif Seviye"));
+      else if (!unlocked) head.append(el("span", "cs-lock-pill", "Kilitli"));
       card.append(head);
       const ul = el("ul", "cs-perk-list");
       (BOOST_PERKS[level] || []).forEach(([text, isNew]) => {
@@ -3369,13 +3372,37 @@
         ul.append(li);
       });
       card.append(ul);
-      perks.append(card);
+      levels.append(card);
     });
-    wrap.append(perks);
-    wrap.append(
-      el("h3", "cs-section-title", "Takviye yapanlar"),
-      el("p", "cs-empty-note", "Henüz takviye yok"),
-    );
+    wrap.append(levels);
+    wrap.append(el("h3", "cs-section-title", "Takviye yapanlar"));
+    const boosters = detail.boosters || [];
+    if (!boosters.length) {
+      wrap.append(el("p", "cs-empty-note", "Henüz takviye yok"));
+      return wrap;
+    }
+    const me = String(window.officeIdentity && (window.officeIdentity.username || window.officeIdentity.userId) || "").toLocaleLowerCase("tr");
+    const list = el("div", "cs-member-list");
+    boosters.forEach((row) => {
+      const face = el("span", "cs-member-face");
+      const url = row.avatar ? iconUrl(row.avatar) : "";
+      if (url) { const img = el("img"); img.src = url; img.alt = ""; face.append(img); }
+      else { face.textContent = initials(row.name || row.username); face.style.background = hue(row.name || row.username); }
+      const line = el("div", "cs-member-row");
+      line.append(face, el("div", "cs-member-meta", [
+        el("strong", "", (row.name || row.username) + "  ×" + row.count),
+        el("span", "", "@" + row.username + " · " + (row.at ? new Date(row.at).toLocaleDateString("tr") : "")),
+      ]));
+      line.append(el("span", "member-booster", "💎"));
+      if (me && String(row.username).toLocaleLowerCase("tr") === me) {
+        const back = el("button", "cs-btn", "Geri çek");
+        back.type = "button";
+        back.addEventListener("click", () => withdrawBoost(row.count));
+        line.append(back);
+      }
+      list.append(line);
+    });
+    wrap.append(list);
     return wrap;
   }
 
@@ -3474,6 +3501,24 @@
         palette.append(chip);
       });
       color.addEventListener("input", () => setColor(color.value));
+      // İkinci renk (gradyan): sunucu Seviye 2 ve üstündeyse açık.
+      const gradientOpen = Boolean(detail.boost_perks && detail.boost_perks.role_gradient);
+      const color2 = el("input", "cs-color-input");
+      color2.type = "color";
+      color2.value = selected.color2 || selected.color || "#9b84ee";
+      color2.disabled = locked || !gradientOpen;
+      color2.title = gradientOpen ? "İkinci renk (gradyan)" : "İki renkli rol gradyanı için sunucunun Seviye 2'ye ulaşması gerekir";
+      let useSecond = Boolean(selected.color2);
+      const clear2 = el("button", "cs-btn", useSecond ? "Gradyanı kaldır" : "Gradyan ekle");
+      clear2.type = "button";
+      clear2.disabled = locked || !gradientOpen;
+      clear2.addEventListener("click", () => {
+        useSecond = !useSecond;
+        selected.color2 = useSecond ? color2.value : "";
+        clear2.textContent = useSecond ? "Gradyanı kaldır" : "Gradyan ekle";
+      });
+      color2.addEventListener("input", () => { if (useSecond) selected.color2 = color2.value; });
+      const gradientRow = el("div", "cs-color-row", [color2, clear2, el("span", "cs-perm-info", gradientOpen ? "İki renkli rol gradyanı" : "🔒 Seviye 2 gerekir")]);
       const colorRow = el("div", "cs-color-row", [palette, color, hex]);
 
       const tabs = el("div", "cs-role-tabs");
@@ -3518,6 +3563,7 @@
         try {
           const permissions = Object.keys(boxes).filter((key) => boxes[key].checked);
           const body = { name: name.value, color: color.value, rank: Number(rank.value), permissions };
+          if (gradientOpen) body.color2 = useSecond ? color2.value : "";
           if (!isNew()) {
             await api(roleUrl(selected.id), { method: "PATCH", body });
           } else {
@@ -3554,6 +3600,7 @@
       editor.append(
         field("Rol adı", name),
         field("Renk", colorRow),
+        field("Gradyan", gradientRow),
         field("Sıra", rank),
         el("h3", "", "İzinler"),
         groups,
@@ -3689,6 +3736,28 @@
     actions.append(copy, renew);
     card.append(el("h3", "", "Davet Kodu"), code, link, actions);
     wrap.append(card);
+    // Özel kalıcı davet kodu: sunucu Seviye 3'te açılır.
+    const customOpen = Boolean(detail.boost_perks && detail.boost_perks.custom_invite) && state.active !== DEFAULT_ID;
+    const customBox = el("div", "cs-invite-card");
+    customBox.append(el("strong", "", "Özel kalıcı davet kodu"));
+    const customInput = el("input");
+    customInput.placeholder = "ÖRN. KULUBUM-2026";
+    customInput.maxLength = 24;
+    customInput.disabled = !customOpen;
+    const customSave = el("button", "community-primary", "Kaydet");
+    customSave.type = "button";
+    customSave.disabled = !customOpen;
+    customSave.addEventListener("click", async () => {
+      try {
+        const next = (await api("/api/communities/" + state.active + "/invite", { method: "PUT", body: { code: customInput.value } })).invite_code;
+        code.textContent = next;
+        link.textContent = window.location.origin + "/app?invite=" + encodeURIComponent(next);
+        await refresh();
+        toast("Özel davet kodu kaydedildi.");
+      } catch (failure) { fail(failure); }
+    });
+    customBox.append(customInput, customSave, el("p", "cs-perm-info", customOpen ? "4-24 karakter: harf, rakam ve tire." : "🔒 Özel davet kodu için sunucunun Seviye 3'e ulaşması gerekir."));
+    wrap.append(customBox);
     return wrap;
   }
 
@@ -3894,6 +3963,15 @@
     },
     repaint: () => { paintChannels(); },
     can: (permission) => has(permission),
+    // Seviyeye göre avantajlar (sunucu tablosu): yükleme sınırı, ses / yayın kalitesi...
+    perks: (communityId) => {
+      const info = communityId === state.active ? state.detail : details.get(communityId);
+      return (info && info.boost_perks) || null;
+    },
+    uploadLimit: (communityId) => {
+      const info = communityId === state.active ? state.detail : details.get(communityId);
+      return ((info && info.boost_perks && info.boost_perks.upload_mb) || 25) * 1024 * 1024;
+    },
     // Başka bir topluluktaki yetki (önbellekteki ayrıntıdan); bilinmiyorsa izin verilir, sunucu zaten denetler.
     canIn: (communityId, permission) => {
       const info = communityId === state.active ? state.detail : details.get(communityId);

@@ -66,6 +66,7 @@ class BoostBody(BaseModel):
 class RoleBody(BaseModel):
     name: str = Field(min_length=1, max_length=24)
     color: str = Field(default="", max_length=7)
+    color2: str = Field(default="", max_length=7)
     permissions: list[str] = Field(default_factory=list)
     rank: int | None = None
 
@@ -194,6 +195,59 @@ async def boost_community(community_id: str, body: BoostBody, request: Request) 
     return result
 
 
+class BoostWithdrawBody(BaseModel):
+    amount: int | None = Field(default=None, ge=1, le=14)
+
+
+class WalletClaimBody(BaseModel):
+    kind: str = Field(default="slot", max_length=8)  # slot | plus
+    amount: int = Field(default=1, ge=1, le=3)
+
+
+class CustomInviteBody(BaseModel):
+    code: str = Field(min_length=4, max_length=24)
+
+
+@router.delete("/{community_id}/boost")
+async def withdraw_boost(community_id: str, request: Request, body: BoostWithdrawBody | None = None) -> dict:
+    result = _call(store.withdraw_boost, effective_account(request.scope), community_id, body.amount if body else None)
+    await _notify(community_id)
+    return result
+
+
+@router.get("/boost/wallet")
+def boost_wallet_state(request: Request) -> dict:
+    from tools import boost_wallet
+
+    account = effective_account(request.scope)
+    if not account or not account.get("username"):
+        raise HTTPException(status_code=401, detail="Giriş yapın.")
+    return boost_wallet.get(account["username"])
+
+
+@router.post("/boost/wallet")
+def boost_wallet_claim(body: WalletClaimBody, request: Request) -> dict:
+    """Takviye hakkı al ya da ComWit Plus'ı etkinleştir (ödeme altyapısı yok: şimdilik ücretsiz demo)."""
+    from tools import boost_wallet
+
+    account = effective_account(request.scope)
+    if not account or not account.get("username"):
+        raise HTTPException(status_code=401, detail="Giriş yapın.")
+    try:
+        if body.kind == "plus":
+            return boost_wallet.activate_plus(account["username"])
+        return boost_wallet.claim(account["username"], body.amount)
+    except boost_wallet.WalletError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.detail) from exc
+
+
+@router.put("/{community_id}/invite")
+async def custom_invite(community_id: str, body: CustomInviteBody, request: Request) -> dict:
+    code = _call(store.set_custom_invite, effective_account(request.scope), community_id, body.code)
+    await _notify(community_id)
+    return {"invite_code": code}
+
+
 @router.post("/{community_id}/invite")
 def regenerate_invite(community_id: str, request: Request) -> dict:
     return {"invite_code": _call(store.regenerate_invite, effective_account(request.scope), community_id)}
@@ -311,7 +365,7 @@ async def remove_channel(community_id: str, name: str, request: Request) -> dict
 
 @router.post("/{community_id}/roles")
 async def add_role(community_id: str, body: RoleBody, request: Request) -> dict:
-    role = _call(store.add_role, effective_account(request.scope), community_id, body.name, body.color, body.permissions, body.rank)
+    role = _call(store.add_role, effective_account(request.scope), community_id, body.name, body.color, body.permissions, body.rank, body.color2)
     await _notify(community_id)
     return role
 
@@ -402,6 +456,7 @@ async def timeout_member(community_id: str, username: str, body: TimeoutBody, re
 class RoleUpdateBody(BaseModel):
     name: str | None = Field(default=None, max_length=24)
     color: str | None = Field(default=None, max_length=7)
+    color2: str | None = Field(default=None, max_length=7)
     permissions: list[str] | None = None
     rank: int | None = None
 
@@ -417,6 +472,7 @@ async def patch_role(community_id: str, role_id: str, body: RoleUpdateBody, requ
         body.color,
         body.permissions,
         body.rank,
+        body.color2,
     )
     await _notify(community_id)
     return role

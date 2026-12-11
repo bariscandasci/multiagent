@@ -51,6 +51,28 @@ def boost_level_for(count: int) -> int:
     return min(level, MAX_BOOST_LEVEL)
 
 
+# Seviyeye göre gerçek avantajlar (sunucu ve istemci aynı tabloyu kullanır).
+BOOST_PERKS = {
+    0: {"upload_mb": 25, "audio_kbps": 64, "video": "480p/30fps", "video_height": 480, "fps": 30, "share_kbps": 1500, "animated_icon": False, "role_gradient": False, "office_pack": False, "animated_banner": False, "custom_invite": False},
+    1: {"upload_mb": 25, "audio_kbps": 128, "video": "720p/60fps", "video_height": 720, "fps": 60, "share_kbps": 3000, "animated_icon": True, "role_gradient": False, "office_pack": False, "animated_banner": False, "custom_invite": False},
+    2: {"upload_mb": 50, "audio_kbps": 256, "video": "1080p/60fps", "video_height": 1080, "fps": 60, "share_kbps": 6000, "animated_icon": True, "role_gradient": True, "office_pack": True, "animated_banner": False, "custom_invite": False},
+    3: {"upload_mb": 100, "audio_kbps": 384, "video": "1080p/60fps", "video_height": 1080, "fps": 60, "share_kbps": 8000, "animated_icon": True, "role_gradient": True, "office_pack": True, "animated_banner": True, "custom_invite": True},
+}
+
+
+def perks_for_level(level: int) -> dict:
+    return dict(BOOST_PERKS[max(0, min(MAX_BOOST_LEVEL, int(level or 0)))])
+
+
+def perks_for(community_id: str) -> dict:
+    doc = load(community_id)
+    return perks_for_level(boost_level_for(int((doc or {}).get("boost_count") or 0)) if doc else 0)
+
+
+def boost_total(doc: dict) -> int:
+    return sum(max(0, int(row.get("count") or 0)) for row in (doc.get("boosts") or {}).values() if isinstance(row, dict))
+
+
 def boost_view(doc: dict) -> dict:
     count = max(0, int(doc.get("boost_count") or 0))
     level = boost_level_for(count)
@@ -64,7 +86,12 @@ def boost_view(doc: dict) -> dict:
         "boost_goals": list(BOOST_GOALS),
         "boost_next": next_goal if level < MAX_BOOST_LEVEL else None,
         "boost_progress": round(progress, 4),
-        "boosters": list(doc.get("boosters") or [])[-40:],
+        "boosters": sorted(
+            ({"username": row["username"], "name": row.get("name") or row["username"], "avatar": row.get("avatar") or "", "count": int(row.get("count") or 0), "at": row.get("at") or ""}
+             for row in (doc.get("boosts") or {}).values() if isinstance(row, dict) and int(row.get("count") or 0) > 0),
+            key=lambda row: row["at"], reverse=True,
+        )[:60],
+        "boost_perks": perks_for_level(level),
     }
 
 PERMISSION_GROUPS = (
@@ -206,10 +233,21 @@ def _normalize(doc: dict) -> dict:
     doc["restricted"] = [str(item) for item in (doc.get("restricted") or []) if str(item or "").strip()] if isinstance(doc.get("restricted"), list) else []
     doc.setdefault("member_settings", {})
     doc.setdefault("role_rules", {"join_role": "", "reactions": []})
-    try:
-        doc["boost_count"] = max(0, int(doc.get("boost_count") or 0))
-    except (TypeError, ValueError):
-        doc["boost_count"] = 0
+    boosts = doc.get("boosts") if isinstance(doc.get("boosts"), dict) else None
+    if boosts is None:  # eski kayıtlar: yalnız kullanıcı bazlı takviye olayları taşınır; sabit sayaç (örn. 55) yok sayılır
+        boosts = {}
+        for row in doc.get("boosters") if isinstance(doc.get("boosters"), list) else []:
+            if not isinstance(row, dict) or not str(row.get("username") or "").strip():
+                continue
+            key = str(row["username"]).casefold()
+            entry = boosts.setdefault(key, {"username": str(row["username"]), "name": str(row.get("name") or row["username"])[:60], "avatar": "", "count": 0, "at": str(row.get("at") or "")[:40]})
+            entry["count"] += max(1, int(row.get("amount") or 1))
+    doc["boosts"] = {
+        str(k): {"username": str(v.get("username") or k)[:40], "name": str(v.get("name") or v.get("username") or k)[:60], "avatar": str(v.get("avatar") or "")[:300],
+                 "count": max(0, int(v.get("count") or 0)), "at": str(v.get("at") or "")[:40]}
+        for k, v in boosts.items() if isinstance(v, dict) and int(v.get("count") or 0) > 0
+    }
+    doc["boost_count"] = boost_total(doc)
     doc["boost_level"] = boost_level_for(doc["boost_count"])
     boosters = doc.get("boosters") if isinstance(doc.get("boosters"), list) else []
     cleaned_boosters = []
@@ -236,6 +274,8 @@ def _normalize(doc: dict) -> dict:
         if patch:  # hazır rollerin renk / ad / yetki düzenlemeleri kalıcıdır
             if re.fullmatch(r"#[0-9a-fA-F]{6}", str(patch.get("color") or "")):
                 role["color"] = patch["color"]
+            if re.fullmatch(r"#[0-9a-fA-F]{6}", str(patch.get("color2") or "")):
+                role["color2"] = patch["color2"]
             if isinstance(patch.get("name"), str) and 2 <= len(patch["name"]) <= 24:
                 role["name"] = patch["name"]
             if isinstance(patch.get("permissions"), list):
@@ -740,7 +780,7 @@ def may_manage_channel_access(account: dict | None, community_id: str) -> bool:
 # ---- Görünüm ----
 
 def _role_view(role: dict) -> dict:
-    return {key: role.get(key) for key in ("id", "name", "color", "rank", "permissions", "builtin")}
+    return {key: role.get(key) for key in ("id", "name", "color", "color2", "rank", "permissions", "builtin")}
 
 
 def summary(doc: dict, account: dict | None) -> dict:
@@ -838,6 +878,11 @@ def detail(community_id: str, account: dict | None) -> dict:
         "role_rules": dict(doc.get("role_rules") or {"join_role": "", "reactions": []}),
     })
     now = time.time()
+    boost_by_user = {key: int(row.get("count") or 0) for key, row in (doc.get("boosts") or {}).items()}
+    for row in view["members"]:
+        count = boost_by_user.get(_fold(row.get("username")), 0)
+        if count:
+            row["booster"] = count
     if can(doc, account, "manage_server"):
         view["automod"] = dict(doc["automod"])
     if can(doc, account, "ban_members") or can(doc, account, "manage_server"):
@@ -933,6 +978,13 @@ def create(account: dict | None, name: str, icon: str = "") -> dict:
     return summary(doc, account)
 
 
+def _is_animated(attachment_ref: str) -> bool:
+    from tools.attachments import load_attachment
+
+    record = load_attachment(attachment_ref) or {}
+    return str(record.get("mime") or "").lower() == "image/gif" or str(record.get("name") or "").lower().endswith(".gif")
+
+
 def _icon(value: str) -> str:
     text = str(value or "").strip()
     if not text:
@@ -975,28 +1027,69 @@ def add_member(doc: dict, account: dict) -> None:
 
 
 def apply_boost(account: dict | None, community_id: str, amount: int = 1) -> dict:
-    """Üye takviye basar; seviye atlanırsa leveled_up=True döner."""
+    """Üye cüzdanındaki takviye hakkını bu topluluğa basar; seviye atlanırsa leveled_up=True döner."""
+    from tools import boost_wallet
+
     user = _require_account(account)
     doc, _ = _require(load(community_id), user)
     add = max(1, min(14, int(amount or 1)))
-    with json_lock(_path(doc["id"])):
-        doc = _normalize(load(community_id) or doc)
-        before = int(doc.get("boost_level") or 0)
-        doc["boost_count"] = max(0, int(doc.get("boost_count") or 0)) + add
-        doc["boost_level"] = boost_level_for(doc["boost_count"])
-        boosters = list(doc.get("boosters") or [])
-        boosters.append({
-            "username": user["username"],
-            "name": str(user.get("name") or user["username"]),
-            "at": datetime.now(timezone.utc).isoformat(),
-            "amount": add,
-        })
-        doc["boosters"] = boosters[-80:]
-        _save(doc)
+    try:
+        boost_wallet.take(user["username"], add)
+    except boost_wallet.WalletError as exc:
+        raise CommunityError(exc.status, exc.detail) from exc
+    try:
+        with json_lock(_path(doc["id"])):
+            doc = load(community_id) or doc
+            before = int(doc.get("boost_level") or 0)
+            row = doc["boosts"].setdefault(_fold(user["username"]), {"username": user["username"], "name": str(user.get("name") or user["username"]), "avatar": str(user.get("avatar") or ""), "count": 0, "at": ""})
+            row["count"] = int(row.get("count") or 0) + add
+            row["name"] = str(user.get("name") or user["username"])
+            row["avatar"] = str(user.get("avatar") or "")
+            row["at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+            doc["boost_count"] = boost_total(doc)
+            doc["boost_level"] = boost_level_for(doc["boost_count"])
+            _save(doc)
+    except Exception:
+        boost_wallet.give_back(user["username"], add)  # kayıt başarısızsa hak iade edilir
+        raise
+    log_event(community_id, "boost_add", "settings", user, "Takviye", f"{_by(user)}, sunucuya {add} takviye yaptı", {"adet": add, "toplam": doc["boost_count"]})
     view = summary(doc, user)
     view["leveled_up"] = doc["boost_level"] > before
     view["previous_level"] = before
     return view
+
+
+def withdraw_boost(account: dict | None, community_id: str, amount: int | None = None) -> dict:
+    """Üye kendi aktif takviyesini geri çeker (hak cüzdana döner); seviye düşebilir."""
+    from tools import boost_wallet
+
+    user = _require_account(account)
+    doc, _ = _require(load(community_id), user)
+    with json_lock(_path(doc["id"])):
+        doc = load(community_id) or doc
+        row = doc["boosts"].get(_fold(user["username"]))
+        have = int((row or {}).get("count") or 0)
+        if have <= 0:
+            raise CommunityError(404, "Bu sunucuda aktif takviyeniz yok.")
+        take = have if not amount else max(1, min(have, int(amount)))
+        row["count"] = have - take
+        if row["count"] <= 0:
+            doc["boosts"].pop(_fold(user["username"]), None)
+        doc["boost_count"] = boost_total(doc)
+        doc["boost_level"] = boost_level_for(doc["boost_count"])
+        _save(doc)
+    boost_wallet.give_back(user["username"], take)
+    log_event(community_id, "boost_remove", "settings", user, "Takviye", f"{_by(user)}, sunucudan {take} takviyesini geri çekti", {"adet": take, "toplam": doc["boost_count"]})
+    return summary(doc, user)
+
+
+def upload_limit_bytes(community_id: str | None) -> int:
+    """Topluluk seviyesine göre dosya yükleme sınırı (topluluk bağlamı yoksa genel sınır)."""
+    from tools.attachments import MAX_BYTES
+
+    if not community_id:
+        return MAX_BYTES
+    return int(perks_for(community_id)["upload_mb"]) * 1024 * 1024
 
 
 def update(
@@ -1016,7 +1109,10 @@ def update(
                 raise CommunityError(403, "Ana topluluğun adı değiştirilemez.")
             doc["name"] = _label(name, "Topluluk adı")
         if icon is not None:
-            doc["icon"] = _icon(icon)
+            new_icon = _icon(icon)
+            if new_icon and _is_animated(new_icon) and not perks_for_level(int(doc.get("boost_level") or 0))["animated_icon"]:
+                raise CommunityError(403, "Hareketli sunucu logosu için sunucunun Seviye 1'e ulaşması gerekir.")
+            doc["icon"] = new_icon
         if category is not None:
             if category not in CATEGORIES:
                 raise CommunityError(422, "Geçersiz kategori.")
@@ -1024,7 +1120,10 @@ def update(
         if description is not None:
             doc["description"] = " ".join(str(description).split())[:MAX_DESCRIPTION]
         if banner_url is not None:
-            doc["banner_url"] = _icon(banner_url)
+            new_banner = _icon(banner_url)
+            if new_banner and _is_animated(new_banner) and not perks_for_level(int(doc.get("boost_level") or 0))["animated_banner"]:
+                raise CommunityError(403, "Hareketli sunucu afişi için sunucunun Seviye 3'e ulaşması gerekir.")
+            doc["banner_url"] = new_banner
         if is_public is not None:
             if is_public and len(doc.get("description") or "") < 10:
                 raise CommunityError(422, "Keşfet'te yayınlamak için en az 10 karakterlik bir açıklama yazın.")
@@ -1684,8 +1783,21 @@ def _clean_permissions(values: object) -> list[str]:
     return [perm for perm in PERMISSIONS if isinstance(values, list) and perm in values]
 
 
-def add_role(account: dict | None, community_id: str, name: str, color: str = "", permissions: object = None, rank: object = None) -> dict:
+def _clean_color2(doc: dict, value: object) -> str:
+    """İkinci rol rengi (gradyan): yalnız Seviye 2 ve üstü sunucularda."""
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    if not re.fullmatch(r"#[0-9a-fA-F]{6}", text):
+        raise CommunityError(422, "İkinci renk geçersiz.")
+    if not perks_for_level(int(doc.get("boost_level") or 0))["role_gradient"]:
+        raise CommunityError(403, "İki renkli rol gradyanı için sunucunun Seviye 2'ye ulaşması gerekir.")
+    return text
+
+
+def add_role(account: dict | None, community_id: str, name: str, color: str = "", permissions: object = None, rank: object = None, color2: str = "") -> dict:
     doc, actor = _require(load(community_id), account, "manage_roles")
+    second = _clean_color2(doc, color2)
     label = _label(name, "Rol adı", 2, 24)
     try:
         wanted_rank = int(rank) if rank is not None else 30
@@ -1702,7 +1814,7 @@ def add_role(account: dict | None, community_id: str, name: str, color: str = ""
     with json_lock(_path(doc["id"])):
         if len([role for role in doc["roles"] if not role.get("builtin")]) >= MAX_ROLES:
             raise CommunityError(403, "Rol sınırına ulaşıldı.")
-        role = {"id": "r-" + secrets.token_hex(4), "name": label, "color": color_value, "rank": wanted_rank, "permissions": perms, "builtin": False, "basic_v": 1}
+        role = {"id": "r-" + secrets.token_hex(4), "name": label, "color": color_value, "color2": second, "rank": wanted_rank, "permissions": perms, "builtin": False, "basic_v": 1}
         doc["roles"].append(role)
         _save(doc)
     return _role_view(role)
@@ -1907,6 +2019,7 @@ def update_role(
     color: str | None = None,
     permissions: list[str] | None = None,
     rank: int | None = None,
+    color2: str | None = None,
 ) -> dict:
     doc, actor = _require(load(community_id), _require_account(account), "manage_roles")
     with json_lock(_path(doc["id"])):
@@ -1924,13 +2037,15 @@ def update_role(
             color_value = str(color or "").strip()
             if re.fullmatch(r"#[0-9a-fA-F]{6}", color_value):
                 role["color"] = color_value
+        if color2 is not None:
+            role["color2"] = _clean_color2(doc, color2)
         if permissions is not None:
             perms = _clean_permissions(permissions)
             if actor["id"] != "owner" and not set(perms) <= set(actor.get("permissions") or []):
                 raise CommunityError(403, "Sahip olmadığınız bir yetkiyi veremezsiniz.")
             role["permissions"] = perms
         if role.get("builtin"):  # hazır rol: düzenleme role_overrides içinde kalıcı tutulur
-            doc.setdefault("role_overrides", {})[role_id] = {key: role[key] for key in ("name", "color", "permissions")}
+            doc.setdefault("role_overrides", {})[role_id] = {key: role.get(key) or "" for key in ("name", "color", "color2")} | {"permissions": role["permissions"]}
         else:
             role["basic_v"] = 1
         if rank is not None and not role.get("builtin"):
@@ -2210,3 +2325,24 @@ def set_automod(account: dict | None, community_id: str, patch: dict) -> dict:
     if diff:
         log_event(community_id, "automod_update", "settings", account, "AutoMod", f"{_by(account)}, AutoMod ayarlarını güncelledi ({', '.join(diff)})", diff)
     return new
+
+
+def set_custom_invite(account: dict | None, community_id: str, code: str) -> str:
+    """Özel kalıcı davet kodu (Seviye 3): 4-24 karakter harf / rakam / tire, başka toplulukta kullanılmıyor olmalı."""
+    doc, _ = _require(load(community_id), _require_account(account), "manage_server")
+    if doc["id"] == DEFAULT_ID:
+        raise CommunityError(422, "Ana topluluğa katılım ekip davet koduyla yapılır.")
+    if not perks_for_level(int(doc.get("boost_level") or 0))["custom_invite"]:
+        raise CommunityError(403, "Özel kalıcı davet bağlantısı için sunucunun Seviye 3'e ulaşması gerekir.")
+    wanted = str(code or "").strip().upper()
+    if not re.fullmatch(r"[A-Z0-9-]{4,24}", wanted):
+        raise CommunityError(422, "Davet kodu 4-24 karakter; yalnız harf, rakam ve tire.")
+    other = find_by_invite(wanted)
+    if other is not None and other["id"] != doc["id"]:
+        raise CommunityError(409, "Bu davet kodu başka bir toplulukta kullanılıyor.")
+    with json_lock(_path(doc["id"])):
+        fresh = load(doc["id"]) or doc
+        fresh["invite_code"] = wanted
+        _save(fresh)
+    log_event(community_id, "invite_custom", "members", account, "Davet bağlantısı", f"{_by(account)}, özel davet kodunu ayarladı")
+    return wanted

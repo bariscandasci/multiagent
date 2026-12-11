@@ -1389,9 +1389,19 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
         return KnowledgeLibrary(documents=[KnowledgeDocument(**row) for row in list_documents()])
 
     @app.post("/api/attachments", tags=["sohbet"])
-    async def upload_attachment(request: Request, file: UploadFile = File(...)) -> dict:
-        from tools.attachments import MAX_BYTES, AttachmentError, public_view, save_attachment
+    async def upload_attachment(request: Request, file: UploadFile = File(...), community: str = "") -> dict:
+        from tools.attachments import AttachmentError, public_view, save_attachment
+        from tools.communities import upload_limit_bytes
 
+        # Topluluk bağlamında dosya sınırı sunucunun takviye seviyesine göre (25 / 25 / 50 / 100 MB); DM'de genel sınır.
+        MAX_BYTES = upload_limit_bytes(community.strip() or None)
+        if community.strip():
+            from tools.communities import load as _load_community, member_role as _member_role
+
+            doc = _load_community(community.strip())
+            who = identity_from_scope(request.scope)
+            if doc is None or _member_role(doc, who) is None:
+                MAX_BYTES = upload_limit_bytes(None)  # üye olmayan topluluk bağlamı kullanamaz
         chunks: list[bytes] = []
         total = 0
         while True:
@@ -1400,12 +1410,12 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
                 break
             total += len(chunk)
             if total > MAX_BYTES:
-                raise HTTPException(status_code=413, detail="Dosya 10 MB sınırını aşıyor.")
+                raise HTTPException(status_code=413, detail=f"Dosya {MAX_BYTES // (1024 * 1024)} MB sınırını aşıyor.")
             chunks.append(chunk)
         account = identity_from_scope(request.scope)
         uploader = str(account["username"]) if account else ""
         try:
-            record = await run_in_threadpool(save_attachment, file.filename or "dosya", b"".join(chunks), uploader)
+            record = await run_in_threadpool(save_attachment, file.filename or "dosya", b"".join(chunks), uploader, MAX_BYTES)
         except AttachmentError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         return public_view(record)
