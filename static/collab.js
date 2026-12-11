@@ -5267,9 +5267,22 @@
     Semboller: ["⭐", "🌟", "✨", "⚡", "🔥", "💥", "☀️", "🌤️", "⛅", "🌈", "☁️", "❄️", "💧", "🌊", "⚠️", "🚫", "⛔", "✔️", "✅", "❌", "❎", "➕", "➖", "➗", "✖️", "♾️", "‼️", "⁉️", "❓", "❔", "❕", "❗", "〰️", "💱", "💲", "⚕️", "♻️", "⚜️", "🔱", "📛", "🔰", "⭕", "✅", "☑️", "🔘", "🔴", "🟠", "🟡", "🟢", "🔵", "🟣", "⚫", "⚪", "🟤", "🔺", "🔻", "🔸", "🔹", "🔶", "🔷", "🔳", "🔲", "▪️", "▫️", "◾", "◽", "◼️", "◻️", "🟥", "🟧", "🟨", "🟩", "🟦", "🟪", "⬛", "⬜", "🟫", "🔈", "🔇", "🔉", "🔊", "🔔", "🔕", "📣", "📢", "🚩", "🏁", "🏳️", "🏴", "🏳️‍🌈", "🇹🇷", "🇺🇳"],
   };
   const COMPOSER_EMOJI_RECENT_KEY = "bcd-composer-emoji-recent";
-  const pop = document.getElementById("composer-pop");
-  const popBody = document.getElementById("composer-pop-body");
-  const popTitle = document.getElementById("composer-pop-title");
+  // Araç penceresi (GIF / çıkartma / emoji) kanal ve DM giriş kutusunda aynı kodla çalışır: bağlam (ctx) hangi pencereyi,
+  // gönderimi ve giriş kutusunu kullanacağını söyler (window.bcdComposerPop, social.js DM bağlamını verir).
+  const channelPopCtx = {
+    pop: document.getElementById("composer-pop"),
+    body: document.getElementById("composer-pop-body"),
+    title: document.getElementById("composer-pop-title"),
+    toolId: (mode) => "tool-" + mode,
+    send: (text) => say(channel, text),
+    input: () => document.getElementById("channel-text"),
+    form: () => document.getElementById("channel-form"),
+    pickFile: () => { const input = document.getElementById("attach-input"); if (input) input.click(); },
+  };
+  let popCtx = channelPopCtx;
+  let pop = channelPopCtx.pop;
+  let popBody = channelPopCtx.body;
+  let popTitle = channelPopCtx.title;
   let popMode = "";
 
   function closeComposerPop() {
@@ -5281,7 +5294,13 @@
     document.querySelectorAll(".composer-tool").forEach((btn) => btn.classList.remove("is-on"));
   }
 
-  function openComposerPop(mode, title) {
+  function openComposerPop(mode, title, ctx) {
+    const next = ctx || channelPopCtx;
+    if (pop && !pop.hidden && next.pop !== pop) closeComposerPop(); // başka giriş kutusunun penceresi açıksa kapat
+    popCtx = next;
+    pop = next.pop;
+    popBody = next.body;
+    popTitle = next.title;
     if (!pop || !popBody || !popTitle) return;
     if (popMode === mode && !pop.hidden) {
       closeComposerPop();
@@ -5291,7 +5310,7 @@
     popTitle.textContent = title;
     pop.hidden = false;
     pop.classList.remove("hidden");
-    document.querySelectorAll(".composer-tool").forEach((btn) => btn.classList.toggle("is-on", btn.id === "tool-" + mode));
+    document.querySelectorAll(".composer-tool").forEach((btn) => btn.classList.toggle("is-on", btn.id === popCtx.toolId(mode)));
     popBody.replaceChildren();
     if (mode === "gif") paintGifPop();
     if (mode === "sticker") paintStickerPop();
@@ -5363,7 +5382,7 @@
         tag.textContent = item.label;
         btn.append(img, tag);
         btn.addEventListener("click", () => {
-          say(channel, "gif:" + gifFullUrl(item.url));
+          popCtx.send("gif:" + gifFullUrl(item.url));
           closeComposerPop();
         });
         grid.append(btn);
@@ -5391,7 +5410,7 @@
     sendUrl.addEventListener("click", () => {
       const url = urlInput.value.trim();
       if (!/^https?:\/\//i.test(url)) return;
-      say(channel, "gif:" + url);
+      popCtx.send("gif:" + url);
       closeComposerPop();
     });
     urlRow.append(urlInput, sendUrl);
@@ -5411,7 +5430,7 @@
       btn.className = "is-sticker";
       btn.textContent = mark;
       btn.addEventListener("click", () => {
-        say(channel, "sticker:" + mark);
+        popCtx.send("sticker:" + mark);
         closeComposerPop();
       });
       grid.append(btn);
@@ -5422,7 +5441,7 @@
   }
 
   function insertComposerEmoji(mark) {
-    const input = document.getElementById("channel-text");
+    const input = popCtx.input();
     if (!input) return;
     const start = input.selectionStart || input.value.length;
     const end = input.selectionEnd || start;
@@ -5506,15 +5525,20 @@
   if (toolEmoji) toolEmoji.addEventListener("click", () => openComposerPop("emoji", "Emojiler"));
   const popClose = document.getElementById("composer-pop-close");
   if (popClose) popClose.addEventListener("click", closeComposerPop);
+  window.bcdComposerPop = { open: openComposerPop, close: closeComposerPop };
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") closeComposerPop();
     if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+    // Kısayollar, ekranda görünen giriş kutusuna (kanal ya da DM) uygulanır.
+    const visible = (ctx) => { const form = ctx && ctx.form && ctx.form(); return Boolean(form && form.offsetParent !== null); };
+    const ctx = visible(channelPopCtx) ? channelPopCtx : (visible(window.bcdDmPopCtx) ? window.bcdDmPopCtx : null);
+    if (!ctx) return;
     const key = event.key.toLowerCase();
-    const typing = document.activeElement && document.activeElement.id === "channel-text";
-    if (key === "g") { event.preventDefault(); openComposerPop("gif", "GIF'ler"); }
-    if (key === "m") { event.preventDefault(); closeComposerPop(); if (attachInput) attachInput.click(); }
-    if (key === "e") { event.preventDefault(); openComposerPop("emoji", "Emojiler"); }
-    if (key === "s" && typing) { event.preventDefault(); openComposerPop("sticker", "Çıkartmalar"); }
+    const typing = document.activeElement && ctx.input() === document.activeElement;
+    if (key === "g") { event.preventDefault(); openComposerPop("gif", "GIF'ler", ctx); }
+    if (key === "m") { event.preventDefault(); closeComposerPop(); ctx.pickFile(); }
+    if (key === "e") { event.preventDefault(); openComposerPop("emoji", "Emojiler", ctx); }
+    if (key === "s" && typing) { event.preventDefault(); openComposerPop("sticker", "Çıkartmalar", ctx); }
   });
   document.addEventListener("click", (event) => {
     if (!pop || pop.hidden) return;

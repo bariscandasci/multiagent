@@ -7394,3 +7394,15 @@ html[data-theme="new-year"] :is(.stage-bar, .dm-bar)::before {
 .dm-home-head p { flex: 1 1 18rem; min-width: 0; white-space: normal; overflow: visible; text-overflow: clip; }
 /* Sohbet seçili değilken başlıktaki boş avatar dairesi görünmez. */
 .dm-bar-avatar[hidden] { display: none !important; }
+
+/* DM giriş kutusu: topluluk kanallarıyla aynı çubuk (+ / araçlar / Gönder); GIF ve çıkartma mesajları */
+.dm-composer-wrap { flex: none; }
+.dm-bubble.is-sticker { padding: 0; background: none !important; box-shadow: none !important; }
+.dm-sticker { display: block; font-size: 3.4rem; line-height: 1.15; }
+.dm-image.dm-gif img { cursor: default; }
+
+/* DM mesajlarındaki bağlantılar */
+.dm-text a.msg-link { color: #9ec1ff; text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; word-break: break-word; cursor: pointer; }
+.dm-text a.msg-link:hover { color: #c7dcff; }
+.dm-msg.is-mine .dm-text a.msg-link { color: #fff; text-decoration-thickness: 1.5px; }
+.dm-msg.is-mine .dm-text a.msg-link:hover { color: #e8eeff; }
