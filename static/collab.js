@@ -2223,7 +2223,19 @@
     name.className = "tile-name";
     name.textContent = info.name || "Ekran paylaşımı";
     chip.append(name);
-    tile.append(video, chip);
+    // Tıklayınca odak / tam ekran; üzerine gelince büyüt ikonu görünür. ESC ya da tekrar tık geri döner.
+    const zoom = document.createElement("button");
+    zoom.type = "button";
+    zoom.className = "dm-share-zoom";
+    zoom.title = "Büyüt / Tam Ekran";
+    zoom.setAttribute("aria-label", "Ekran paylaşımını büyüt veya küçült");
+    zoom.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg>';
+    tile.classList.add("is-zoomable");
+    tile.addEventListener("click", (event) => {
+      if (event.target.closest(".dm-share-bar")) return;
+      toggleDmFocus();
+    });
+    tile.append(video, chip, zoom);
     video.play().catch(() => {});
     return tile;
   }
@@ -2320,10 +2332,8 @@
       share.setAttribute("aria-label", sharing ? "Ekran paylaşımını durdur" : "Ekran paylaş");
       share.setAttribute("aria-pressed", sharing ? "true" : "false");
     }
-    // Paylaşım sürerken ana kontrol çubuğunda da kırmızı "Durdur" ve "Değiştir" görünür.
-    const stop = document.getElementById("dm-call-share-stop");
+    // Paylaşım sürerken ana kontrol çubuğunda "Ekran Değiştir" görünür; "Durdur" sahnenin altındaki kırmızı butonda.
     const swap = document.getElementById("dm-call-share-switch");
-    if (stop) stop.hidden = !sharing;
     if (swap) swap.hidden = !sharing;
   }
 
@@ -5783,8 +5793,6 @@
   if (dmCallCam) dmCallCam.addEventListener("click", () => clickId("voice-camera"));
   const dmCallShare = document.getElementById("dm-call-share");
   if (dmCallShare) dmCallShare.addEventListener("click", () => { toggleDmScreenShare(); });
-  const dmCallShareStop = document.getElementById("dm-call-share-stop");
-  if (dmCallShareStop) dmCallShareStop.addEventListener("click", () => stopShareTracks("Ekran paylaşımı durduruldu."));
   const dmCallShareSwitch = document.getElementById("dm-call-share-switch");
   if (dmCallShareSwitch) dmCallShareSwitch.addEventListener("click", () => { switchDmScreenShare(); });
   const dmCallHang = document.getElementById("dm-call-hangup");
@@ -5793,34 +5801,36 @@
   if (dmCallCompact) {
     dmCallCompact.addEventListener("click", () => setDmCallMode(dmCallMode === "compact" ? "normal" : "compact"));
   }
-  const dmCallExpand = document.getElementById("dm-call-expand");
-  if (dmCallExpand) {
-    dmCallExpand.addEventListener("click", async () => {
-      const panel = document.getElementById("dm-call-panel");
-      if (!panel) return;
-      if (dmCallMode === "fullscreen" || document.fullscreenElement === panel) {
-        if (document.fullscreenElement) {
-          try { await document.exitFullscreen(); } catch (error) { /* yok */ }
-        }
-        setDmCallMode("normal");
-        return;
+  async function toggleDmFocus() {
+    const panel = document.getElementById("dm-call-panel");
+    if (!panel) return;
+    if (dmCallMode === "fullscreen" || document.fullscreenElement === panel) {
+      if (document.fullscreenElement) {
+        try { await document.exitFullscreen(); } catch (error) { /* yok */ }
       }
-      setDmCallMode("expanded");
-      if (panel.requestFullscreen) {
-        try {
-          await panel.requestFullscreen();
-          setDmCallMode("fullscreen");
-        } catch (error) {
-          setDmCallMode("expanded");
-        }
-      }
-    });
+      setDmCallMode("normal");
+      return;
+    }
+    // Tarayıcı tam ekranı reddederse sabit konumlu yedek tam ekran düzeni açılır.
+    setDmCallMode("fullscreen");
+    if (panel.requestFullscreen) {
+      try { await panel.requestFullscreen(); } catch (error) { /* yedek mod geçerli */ }
+    }
   }
+  window.bcdToggleDmFocus = toggleDmFocus;
+  const dmCallExpand = document.getElementById("dm-call-expand");
+  if (dmCallExpand) dmCallExpand.addEventListener("click", () => { toggleDmFocus(); });
   document.addEventListener("fullscreenchange", () => {
     const panel = document.getElementById("dm-call-panel");
     if (!panel) return;
     if (document.fullscreenElement === panel) setDmCallMode("fullscreen");
-    else if (dmCallMode === "fullscreen") setDmCallMode("expanded");
+    else if (dmCallMode === "fullscreen") setDmCallMode("normal");
+  });
+  // Tarayıcı tam ekranı kullanılamadığında (sabit konumlu yedek mod) ESC ile de normale dönülür.
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || dmCallMode !== "fullscreen") return;
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); // fullscreenchange normale döndürür
+    else setDmCallMode("normal");
   });
   // Başka ekrana geçilince panel gizlenir; DM sohbetine dönünce yeniden boyanır.
   new MutationObserver(() => paintDmCallPanel()).observe(document.body, { attributes: true, attributeFilter: ["data-view"] });
