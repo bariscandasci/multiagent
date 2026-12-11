@@ -575,11 +575,7 @@
           category_id: String(channel.category_id || ""),
         }, "overview");
       };
-      gear.addEventListener("pointerdown", openGear);
-      gear.addEventListener("click", (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-      });
+      gear.addEventListener("click", openGear);
       row.append(gear);
     }
     if (canDrag) {

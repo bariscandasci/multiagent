@@ -627,7 +627,10 @@
     nav.append(del);
     shell.append(nav, main);
     root.append(shell);
-    root.addEventListener("click", (event) => { if (event.target === root) close(); });
+    const openedAt = Date.now();
+    root.addEventListener("click", (event) => {
+      if (event.target === root && Date.now() - openedAt > 400) close();
+    });
     document.body.append(root);
     openRoot = root;
     show(current === "delete" ? "overview" : current);
