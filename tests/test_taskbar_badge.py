@@ -38,3 +38,17 @@ def test_single_unread_source_feeds_badge():
     assert "total()" in collab and "window.bcdUnread.total()" in collab
     assert "window.bcdDmUnread" in social
     assert '"99+"' in collab
+
+
+def test_main_process_behaviour_with_stubbed_electron():
+    """Ana süreç kodunu (rozet, yanıp sönme, iki anahtar) sahte pencereyle çalıştırır."""
+    import shutil
+    import subprocess
+
+    import pytest
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node yok")
+    result = subprocess.run([node, str(ROOT / "tests" / "js" / "taskbar_main.test.js")], capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0, result.stdout + result.stderr
