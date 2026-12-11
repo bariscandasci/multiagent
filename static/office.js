@@ -34,6 +34,7 @@ import { buildCoffeeCorner, preloadCoffeeModels } from "/static/modules/coffee_c
 import { buildLoungeSofa, preloadSofaModel } from "/static/modules/sofa.js?v=20261202-1";
 import { buildBeanbags, createPadProp, preloadBeanbagModels, LOUNGE_HIP } from "/static/modules/beanbag.js?v=20261209-2";
 import { makeGiftCluster, makeTree, makeSnow, disposeShared } from "/static/modules/newyear3d.js?v=20261210-1";
+import { createParts, hairMaterials } from "/static/modules/avatar_parts.js?v=20261211-2";
 import { buildArcadeRow, nearestArcade, preloadArcadeModel, ARCADE_SCREEN } from "/static/modules/arcade.js?v=20261202-1";
 import { createOkey101Rack } from "/okey101_3d.js?v=20261203-2";
 import { createPisti3D, createTavla3D } from "/table3d_games.js?v=20261129-1";
@@ -1050,15 +1051,23 @@ function buildGlbExtras(a, figure, look, palette) {
   bodyHolder.name = "extras-body";
   figure.add(headHolder, bodyHolder);
   const hat = look.hat && look.hat !== "none" ? look.hat : "none";
-  const phones = look.accessory === "headphones" || look.accessory === "headphones-neon";
+  const phones = /^headphones/.test(look.accessory || "");
+  const phoneKind = { "headphones-neon": "neon", "headphones-gaming": "gaming", "headphones-cat": "cat" }[look.accessory] || "on";
+  const accent = look.accent || null;
   const hairStyle = look.hairStyle || "short";
   const faceFront = REF_HEAD.front; // gözün ön yüzü (referans kafa)
 
-  if (hairStyle !== "short" && hairStyle !== "fade") headHolder.add(buildHairExtras(hairStyle, mats.hair));
+  const parts = createParts({
+    standard, shade,
+    faceZ: (x, y, fb) => surfaceZ(a, figure, metrics.origin[0] + x, metrics.origin[1] + y, 1, metrics.origin[2] + fb) - metrics.origin[2],
+  });
+  const hairMats = hairMaterials({ standard, shade }, look.hair, look.skin);
+  if (hairStyle !== "short") headHolder.add(parts.hair(hairStyle, hairMats, { covered: hat !== "none" && !["halo", "horns", "crown", "headband"].includes(hat) }));
+  if (look.beard && look.beard !== "none") headHolder.add(parts.beard(look.beard, hairMats));
   if (look.faceMark && look.faceMark !== "none") headHolder.add(buildFaceMarks(look.faceMark, a, figure, metrics.origin));
-  if (phones) headHolder.add(buildHeadphones(look.accessory === "headphones-neon", mats, hat));
-  if (hat !== "none") headHolder.add(buildHat(hat, phones, mats));
-  if (look.glasses && look.glasses !== "none") headHolder.add(buildGlasses(look.glasses, faceFront));
+  if (phones) headHolder.add(parts.headphones(phoneKind, { hat, hair: hairStyle, color: phoneKind === "neon" || phoneKind === "cat" || phoneKind === "gaming" ? accent : null }));
+  if (hat !== "none") headHolder.add(parts.hat(hat, { phones, color: accent }));
+  if (look.glasses && look.glasses !== "none") headHolder.add(parts.glasses(look.glasses, faceFront, accent));
 
   // ---- Gövde: Chest kemiğine göre; yüzeye ışınla oturtulur ----
   const chest = new THREE.Vector3();
@@ -1084,7 +1093,12 @@ function buildGlbExtras(a, figure, look, palette) {
       bodyHolder.add(strip);
     }
   };
-  if (outfit === "hoodie") {
+  if (["polo", "sweater", "hoodie", "jacket", "bomber", "suit", "vest"].includes(outfit)) {
+    parts.outfit(outfit, {
+      a, figure, bodyHolder, top: look.top, trim: look.trim || contrastShade(look.top, 0.14),
+      fz: (x, dy) => front(x, at(dy)), bz: (x, dy) => back(x, at(dy)),
+    });
+  } else if (false && outfit === "hoodie") {
     // Kapüşon enseye yığılmış (boyun önünü kapatmaz); karın cebi gövde yüzeyine oturur.
     ellipsoid(bodyHolder, mats.trim, 0, 0.12, back(0, at(0.12)) + 0.026, 0.078, 0.04, 0.03, 18);
     addStrips(mats.trim, -0.22, -0.31, 3, () => 0, () => 0.19, 0, 0.012);
@@ -1200,6 +1214,9 @@ function buildGlbFigure(root, figure, look) {
     node.material = owned.get(source.name);
   });
   figure.add(model);
+  // Taban modelin saçı (sakallı) yalnız "short" (Klasik) stilde görünür; diğer stiller prosedürel saç + sakal kullanır.
+  const baseHair = !look.hairStyle || look.hairStyle === "short";
+  model.traverse((node) => { if (node.isMesh && node.material && node.material.name === "Hair") node.visible = baseHair; });
   // Ayak kemikleri (FootL/R) IK tarzı: bacak zincirinin çocuğu değil. Bacak döndürülünce ayak yerinde kalıp
   // ayakkabı mesh'ini uzatır; bu yüzden bind pozunda baldır→ayak ofseti saklanır ve oturunca ayak baldıra taşınır.
   model.updateMatrixWorld(true);
@@ -1396,6 +1413,7 @@ const LOOK_DEFAULT = {
   face: "#f0c2a0", hair: "#1f1610", top: "#2563eb", bottom: "#262a36", shoes: "#17120e",
   hat: "none", glasses: "none", outfit: "hoodie", headphones: "none",
   hair_style: "short", backpack: "none", cape: "none", face_mark: "none",
+  eyes: "#2c2018", accent: "", trim: "", beard: "none",
 };
 
 function lookIsDefault(look) {
@@ -1406,8 +1424,8 @@ function lookFromAppearance(appearance, seed) {
   if (!appearance || typeof appearance !== "object" || lookIsDefault(appearance)) return avatarLook(null, seed);
   const pick = (value, fallback) => (/^#[0-9a-f]{6}$/i.test(value || "") ? value : fallback);
   const a = Object.assign({}, LOOK_DEFAULT, appearance);
-  const outfits = ["hoodie", "jacket", "tee", "suit", "vest"];
-  const phones = a.headphones === "neon" ? "headphones-neon" : (a.headphones === "on" ? "headphones" : "none");
+  const outfits = ["hoodie", "jacket", "tee", "suit", "vest", "polo", "sweater", "bomber"];
+  const phones = { neon: "headphones-neon", on: "headphones", gaming: "headphones-gaming", cat: "headphones-cat" }[a.headphones] || "none";
   return avatarLook({
     skin: pick(a.face, AVATAR_LOOK.skin), hair: pick(a.hair, AVATAR_LOOK.hair), top: pick(a.top, AVATAR_LOOK.top),
     pants: pick(a.bottom, AVATAR_LOOK.pants), shoes: pick(a.shoes, AVATAR_LOOK.shoes),
@@ -1418,6 +1436,10 @@ function lookFromAppearance(appearance, seed) {
     backpack: a.backpack || "none",
     cape: a.cape || "none",
     faceMark: a.face_mark || "none",
+    beard: a.beard || "none",
+    eye: pick(a.eyes, "#2c2018"),
+    accent: pick(a.accent, ""),
+    trim: pick(a.trim, ""),
   }, seed);
 }
 

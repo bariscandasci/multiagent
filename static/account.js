@@ -226,29 +226,62 @@
   }
 
   // ================= 3D Oda Karakteri =================
-  const LOOK_COLORS = [["face", "Yüz"], ["hair", "Saç"], ["top", "Üst"], ["bottom", "Alt"], ["shoes", "Ayakkabı"]];
+  const LOOK_COLORS = [["face", "Yüz"], ["hair", "Saç"], ["top", "Üst"], ["bottom", "Alt"], ["shoes", "Ayakkabı"], ["eyes", "Göz"]];
   const MODEL_LABEL = {
-    hat: { none: "Yok", cap: "Kep", beanie: "Bere", crown: "Taç", halo: "Hale", horns: "Boynuz" },
-    glasses: { none: "Yok", round: "Yuvarlak", shades: "Güneş", visor: "Vizör" },
-    outfit: { hoodie: "Kapüşonlu", jacket: "Ceket", tee: "Tişört", suit: "Takım", vest: "Yelek" },
-    headphones: { none: "Yok", on: "Klasik", neon: "Neon" },
-    hair_style: { short: "Kısa", long: "Uzun", bun: "Topuz", fade: "Fade", spikes: "Diken" },
+    hat: { none: "Yok", cap: "Kep", beanie: "Bere", bucket: "Balıkçı", tophat: "Silindir", fedora: "Fötr", cowboy: "Kovboy", wizard: "Büyücü", headband: "Bandana", crown: "Taç", halo: "Hale", horns: "Boynuz" },
+    glasses: { none: "Yok", round: "Yuvarlak", shades: "Güneş", square: "Kare", aviator: "Pilot", monocle: "Monokl", goggles: "Goggle", visor: "Vizör" },
+    outfit: { hoodie: "Kapüşonlu", jacket: "Ceket", tee: "Tişört", suit: "Takım", vest: "Yelek", polo: "Polo", sweater: "Kazak", bomber: "Bomber" },
+    headphones: { none: "Yok", on: "Klasik", neon: "Neon", gaming: "Oyuncu", cat: "Kedi kulak" },
+    hair_style: { short: "Kısa", bald: "Kel", crop: "Kırpık", fade: "Fade", buzz: "Sıfır", spikes: "Diken", quiff: "Kabarık", undercut: "Undercut", mohawk: "Mohawk", afro: "Afro", curly: "Kıvırcık", long: "Uzun", bob: "Küt", ponytail: "At kuyruğu", bun: "Topuz", braid: "Örgü" },
+    beard: { none: "Yok", stubble: "Tıraş izi", mustache: "Bıyık", goatee: "Keçi sakal", full: "Gür sakal", chinstrap: "Çene sakalı" },
     backpack: { none: "Yok", pack: "Sırt çantası", sling: "Çapraz" },
     cape: { none: "Yok", short: "Kısa pelerin", long: "Uzun pelerin" },
     face_mark: { none: "Yok", blush: "Allık", freckles: "Çiller", scar: "Yara izi" },
   };
   const MODEL_TITLE = {
-    hair_style: "Saç modeli", outfit: "Kıyafet", headphones: "Kulaklık", hat: "Başlık",
+    hair_style: "Saç modeli", beard: "Sakal / bıyık", outfit: "Kıyafet", headphones: "Kulaklık", hat: "Başlık",
     glasses: "Gözlük", backpack: "Çanta", cape: "Pelerin", face_mark: "Yüz detayı",
   };
-  const MODEL_ORDER = ["hair_style", "outfit", "headphones", "hat", "glasses", "backpack", "cape", "face_mark"];
+  const MODEL_FRAME = { hair_style: "head", beard: "head", hat: "head", glasses: "head", headphones: "head", face_mark: "head", outfit: "body", backpack: "back", cape: "back" };
+  const TABS = [
+    { id: "presets", label: "Hazır", models: [] },
+    { id: "hair", label: "Saç & Sakal", models: ["hair_style", "beard"], colors: ["hair"] },
+    { id: "face", label: "Yüz", models: ["face_mark", "glasses"], colors: ["face", "eyes"] },
+    { id: "outfit", label: "Kıyafet", models: ["outfit"], colors: ["top", "trim", "bottom", "shoes"] },
+    { id: "extras", label: "Aksesuar", models: ["hat", "headphones", "backpack", "cape"], colors: ["accent"] },
+  ];
+  const COLOR_LABEL = { face: "Ten rengi", hair: "Saç rengi", eyes: "Göz rengi", top: "Üst rengi", trim: "Detay / yaka rengi", bottom: "Alt rengi", shoes: "Ayakkabı rengi", accent: "Aksesuar rengi" };
+  const SWATCHES = {
+    face: ["#fde3cf", "#f6d2b4", "#f0c2a0", "#e0a97f", "#c68b5e", "#a06a42", "#7a4a2b", "#4e2e1b"],
+    hair: ["#0d0a08", "#1f1610", "#3a2418", "#5c3a21", "#8a5a2b", "#c28e4a", "#e8c98b", "#b8411f", "#9aa0a6", "#f1f1f1", "#2563eb", "#9333ea", "#ec4899", "#10b981"],
+    eyes: ["#2c2018", "#5b3a1e", "#3b6e9c", "#2f7d55", "#6b7280", "#7c3aed"],
+    top: ["#2563eb", "#0ea5e9", "#10b981", "#84cc16", "#f59e0b", "#ef4444", "#ec4899", "#8b5cf6", "#111827", "#f8fafc", "#6b7280", "#7c2d12"],
+    trim: ["#111827", "#f8fafc", "#ef4444", "#f59e0b", "#10b981", "#2563eb", "#8b5cf6", "#6b7280"],
+    bottom: ["#262a36", "#111827", "#374151", "#1e3a8a", "#78350f", "#4d7c0f", "#d6c7a1", "#f8fafc"],
+    shoes: ["#17120e", "#f1f1f1", "#ef4444", "#2563eb", "#f59e0b", "#10b981", "#6b7280", "#7c2d12"],
+    accent: ["#da373c", "#2563eb", "#10b981", "#f59e0b", "#ec4899", "#8b5cf6", "#111827", "#f8fafc"],
+  };
+  const OPTIONAL_COLORS = ["accent", "trim"];
+  const PRESETS = [
+    { name: "Ofis çalışanı", look: { top: "#f8fafc", trim: "#2563eb", bottom: "#1f2937", outfit: "suit", hair_style: "undercut", glasses: "square", beard: "none" } },
+    { name: "Yazılımcı", look: { top: "#111827", bottom: "#374151", shoes: "#f1f1f1", outfit: "hoodie", hair_style: "curly", beard: "stubble", headphones: "gaming", accent: "#10b981", glasses: "round" } },
+    { name: "Sanatçı", look: { top: "#ec4899", bottom: "#1e3a8a", outfit: "sweater", hair_style: "ponytail", hat: "beanie", face_mark: "freckles", accent: "#f59e0b" } },
+    { name: "Kovboy", look: { top: "#92400e", bottom: "#1e3a8a", shoes: "#3b2314", outfit: "jacket", hat: "cowboy", beard: "mustache", hair_style: "short" } },
+    { name: "Büyücü", look: { top: "#4c1d95", trim: "#f59e0b", bottom: "#1f2937", outfit: "sweater", hat: "wizard", beard: "full", hair: "#e5e7eb", hair_style: "long", cape: "long" } },
+    { name: "Sporcu", look: { top: "#ef4444", trim: "#f8fafc", bottom: "#111827", shoes: "#f8fafc", outfit: "bomber", hair_style: "buzz", glasses: "shades", headphones: "on" } },
+    { name: "Gezgin", look: { top: "#4d7c0f", bottom: "#78350f", outfit: "vest", hair_style: "braid", hat: "bucket", backpack: "pack", beard: "goatee" } },
+    { name: "Neon", look: { top: "#7c3aed", trim: "#22d3ee", bottom: "#0f172a", outfit: "jacket", hair_style: "mohawk", hair: "#22d3ee", glasses: "visor", headphones: "neon", accent: "#22d3ee" } },
+  ];
   const LOOK_DEFAULT_LOCAL = {
     face: "#f0c2a0", hair: "#1f1610", top: "#2563eb", bottom: "#262a36", shoes: "#17120e",
     hat: "none", glasses: "none", outfit: "hoodie", headphones: "none",
     hair_style: "short", backpack: "none", cape: "none", face_mark: "none",
+    beard: "none", eyes: "#2c2018", accent: "", trim: "",
   };
   let look = null;
   let lookTimer = 0;
+  let activeTab = "presets";
+  let thumbSeq = 0;
 
   function paintCharacter() {
     const figure = $("acc-figure");
@@ -267,45 +300,119 @@
   }
 
   // Önizleme modülü (ES modülü) bu betikten sonra yüklenir: hazır olunca son görünüm hemen çizilir.
-  window.addEventListener("bcd:avatar-preview-ready", () => paintCharacter());
+  window.addEventListener("bcd:avatar-preview-ready", () => { paintCharacter(); fillThumbs(); });
+
+  function colorRow(key) {
+    const optional = OPTIONAL_COLORS.includes(key);
+    const swatches = SWATCHES[key] || [];
+    const value = look[key] || "";
+    const row = el("div", { class: "acc-look-colors", "data-color-row": key }, [
+      el("span", { class: "acc-look-colors-title", text: COLOR_LABEL[key] || key }),
+      el("div", { class: "acc-swatches" }, [
+        optional ? el("button", { type: "button", class: "acc-swatch is-auto" + (value ? "" : " is-on"), title: "Otomatik", "aria-label": "Otomatik renk", "data-look-key": key, "data-swatch": "", onclick: () => changeLook(key, "") }, [el("span", { text: "A" })]) : null,
+        ...swatches.map((hex) => el("button", {
+          type: "button", class: "acc-swatch" + (value.toLowerCase() === hex ? " is-on" : ""), title: hex, "aria-label": hex,
+          style: "background:" + hex, "data-look-key": key, "data-swatch": hex, onclick: () => changeLook(key, hex),
+        })),
+        el("input", { type: "color", class: "acc-swatch-picker", value: value || swatches[0] || "#888888", "data-look-key": key, "aria-label": (COLOR_LABEL[key] || key) + " seç", oninput: (event) => changeLook(key, event.target.value) }),
+      ].filter(Boolean)),
+    ]);
+    return row;
+  }
+
+  function tile(key, model) {
+    const label = (MODEL_LABEL[key] && MODEL_LABEL[key][model]) || model;
+    return el("button", {
+      type: "button", role: "radio", class: "acc-tile" + (look[key] === model ? " is-on" : ""),
+      "aria-checked": look[key] === model ? "true" : "false",
+      "data-look-key": key, "data-look-model": model, title: label,
+      onclick: () => changeLook(key, model),
+    }, [
+      el("span", { class: "acc-tile-pic" + (model === "none" ? " is-none" : ""), "data-thumb-key": key, "data-thumb-model": model }, model === "none" ? [el("span", { text: "∅" })] : []),
+      el("span", { class: "acc-tile-name", text: label }),
+    ]);
+  }
+
+  // Küçük resimler: yalnız görünen sekme için, sırayla ve önbellekle çizilir (WebGL yoksa metin kutuları kalır).
+  async function fillThumbs() {
+    const seq = (thumbSeq += 1);
+    if (!window.bcdAvatarPreview || !window.bcdAvatarPreview.thumb || !look) return;
+    const pics = Array.from(document.querySelectorAll("[data-thumb-key]")).filter((pic) => pic.dataset.thumbModel !== "none" && !pic.dataset.thumbDone);
+    const base = Object.assign({}, look);
+    for (const pic of pics) {
+      if (seq !== thumbSeq) return;
+      const key = pic.dataset.thumbKey;
+      const variant = Object.assign({}, base, { [key]: pic.dataset.thumbModel });
+      if (variant.top === "#2563eb") variant.top = "#2564eb"; // varsayılan (orijinal boyalı) görünümle karışmasın
+      if (key === "hair_style" && variant.hat !== "none") variant.hat = "none";
+      const url = await window.bcdAvatarPreview.thumb(variant, MODEL_FRAME[key] || "full");
+      if (seq !== thumbSeq || !pic.isConnected) return;
+      if (url) {
+        pic.dataset.thumbDone = "1";
+        pic.replaceChildren(el("img", { src: url, alt: "", draggable: "false", loading: "lazy" }));
+      }
+    }
+  }
+
+  function applyPreset(values) {
+    Object.assign(look, LOOK_DEFAULT_LOCAL, values);
+    view.appearance = Object.assign({}, look);
+    renderCharacter();
+    queueLook();
+  }
+
+  function randomLook() {
+    const models = (view.appearance_options && view.appearance_options.models) || {};
+    const pickFrom = (list) => list[Math.floor(Math.random() * list.length)];
+    const next = Object.assign({}, LOOK_DEFAULT_LOCAL);
+    Object.keys(SWATCHES).forEach((key) => { if (key !== "accent" && key !== "trim") next[key] = pickFrom(SWATCHES[key]); });
+    Object.keys(models).forEach((key) => {
+      const list = models[key];
+      const rare = ["hat", "glasses", "headphones", "backpack", "cape", "face_mark", "beard"].includes(key);
+      next[key] = rare && Math.random() < 0.55 ? "none" : pickFrom(list.filter((item) => item !== "none" || !rare).length ? list.filter((item) => item !== "none" || !rare) : list);
+    });
+    if (Math.random() < 0.5) next.accent = pickFrom(SWATCHES.accent);
+    return next;
+  }
 
   function renderCharacter() {
     const box = $("acc-look-controls");
     if (!box || !view) return;
     look = Object.assign({}, LOOK_DEFAULT_LOCAL, view.appearance);
-    const colorBlock = el("div", { class: "acc-look-block" }, [
-      el("h4", { class: "acc-look-block-title", text: "Renkler" }),
-      ...LOOK_COLORS.map(([key, label]) => el("label", { class: "acc-look-row" }, [
-        el("span", { text: label }),
-        el("input", { type: "color", value: look[key], "data-look-key": key, "aria-label": label + " rengi", oninput: (event) => changeLook(key, event.target.value) }),
-      ])),
-    ]);
     const models = (view.appearance_options && view.appearance_options.models) || {};
-    const modelBlocks = MODEL_ORDER.filter((key) => models[key]).map((key) => el("div", { class: "acc-look-block" }, [
-      el("h4", { class: "acc-look-block-title", text: MODEL_TITLE[key] }),
-      el("div", { class: "acc-look-row is-stack" }, [
-        el("div", { class: "acc-chips", role: "radiogroup", "aria-label": MODEL_TITLE[key] }, models[key].map((model) => el("button", {
-          type: "button",
-          role: "radio",
-          class: "settings-chip" + (look[key] === model ? " is-on" : ""),
-          "aria-checked": look[key] === model ? "true" : "false",
-          "data-look-key": key,
-          "data-look-model": model,
-          text: (MODEL_LABEL[key] && MODEL_LABEL[key][model]) || model,
-          onclick: () => changeLook(key, model),
-        }))),
-      ]),
-    ]));
-    box.replaceChildren(colorBlock, ...modelBlocks, el("button", {
-      type: "button", class: "settings-button is-ghost", text: "Varsayılana döndür",
-      onclick: () => {
-        Object.assign(look, LOOK_DEFAULT_LOCAL);
-        view.appearance = Object.assign({}, look);
-        renderCharacter();
-        queueLook();
-      },
-    }));
+    const tabBar = el("div", { class: "acc-look-tabs", role: "tablist" }, TABS.map((tab) => el("button", {
+      type: "button", role: "tab", class: "acc-look-tab" + (tab.id === activeTab ? " is-on" : ""), "aria-selected": tab.id === activeTab ? "true" : "false",
+      "data-look-tab": tab.id, text: tab.label,
+      onclick: () => { activeTab = tab.id; renderCharacter(); },
+    })));
+    const current = TABS.find((tab) => tab.id === activeTab) || TABS[0];
+    let body;
+    if (current.id === "presets") {
+      body = el("div", { class: "acc-presets" }, PRESETS.map((preset) => el("button", {
+        type: "button", class: "acc-preset", "data-preset": preset.name, onclick: () => applyPreset(preset.look),
+      }, [
+        el("span", { class: "acc-preset-chips" }, ["top", "hair", "bottom"].map((key) => el("i", { style: "background:" + (preset.look[key] || LOOK_DEFAULT_LOCAL[key]) }))),
+        el("span", { class: "acc-preset-name", text: preset.name }),
+      ])));
+    } else {
+      body = el("div", { class: "acc-look-body" }, [
+        ...current.models.filter((key) => models[key]).map((key) => el("div", { class: "acc-look-block" }, [
+          el("h4", { class: "acc-look-block-title", text: MODEL_TITLE[key] }),
+          el("div", { class: "acc-tiles", role: "radiogroup", "aria-label": MODEL_TITLE[key] }, models[key].map((model) => tile(key, model))),
+        ])),
+        el("div", { class: "acc-look-block" }, [
+          el("h4", { class: "acc-look-block-title", text: "Renkler" }),
+          ...(current.colors || []).map(colorRow),
+        ]),
+      ]);
+    }
+    const tools = el("div", { class: "acc-look-tools" }, [
+      el("button", { type: "button", class: "settings-button is-ghost", "data-look-random": "", text: "🎲 Rastgele", onclick: () => applyPreset(randomLook()) }),
+      el("button", { type: "button", class: "settings-button is-ghost", "data-look-reset": "", text: "Varsayılana döndür", onclick: () => applyPreset({}) }),
+    ]);
+    box.replaceChildren(tabBar, body, tools);
     paintCharacter();
+    fillThumbs();
   }
 
   function changeLook(key, value) {
@@ -315,6 +422,10 @@
       chip.classList.toggle("is-on", on);
       chip.setAttribute("aria-checked", on ? "true" : "false");
     });
+    document.querySelectorAll('[data-swatch][data-look-key="' + key + '"]').forEach((sw) => {
+      sw.classList.toggle("is-on", sw.dataset.swatch.toLowerCase() === String(value).toLowerCase());
+    });
+    document.querySelectorAll('input[type="color"][data-look-key="' + key + '"]').forEach((input) => { if (value) input.value = value; });
     paintCharacter();
     queueLook();
   }
