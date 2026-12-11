@@ -3938,12 +3938,12 @@ button.settings-chip.is-on { border-color: var(--bcd-accent, #5865f2); backgroun
 .acc-tile-name { line-height: 1.1; text-align: center; }
 .acc-look-colors { display: flex; flex-direction: column; gap: 0.3rem; padding: 0.5rem 0.65rem; border-radius: 10px; background: var(--bcd-raise); }
 .acc-look-colors-title { font-size: 0.78rem; color: var(--text-secondary); font-weight: 650; }
-.acc-swatches { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; }
-.acc-swatch { width: 24px; height: 24px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.18); padding: 0; cursor: pointer; transition: transform 0.1s; color: var(--text-secondary); font-size: 0.7rem; font-weight: 800; }
-.acc-swatch:hover { transform: scale(1.15); }
-.acc-swatch.is-on { border-color: #fff; box-shadow: 0 0 0 2px var(--bcd-accent, #5865f2); }
-.acc-swatch.is-auto { background: var(--bcd-side); }
-.acc-swatch-picker { width: 30px; height: 26px; padding: 0; border: 0; border-radius: 6px; background: none; cursor: pointer; }
+.acc-dots { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; }
+.acc-dot { width: 24px; height: 24px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.18); padding: 0; cursor: pointer; transition: transform 0.1s; color: var(--text-secondary); font-size: 0.7rem; font-weight: 800; }
+.acc-dot:hover { transform: scale(1.15); }
+.acc-dot.is-on { border-color: #fff; box-shadow: 0 0 0 2px var(--bcd-accent, #5865f2); }
+.acc-dot.is-auto { background: var(--bcd-side); }
+.acc-dot-picker { width: 30px; height: 26px; padding: 0; border: 0; border-radius: 6px; background: none; cursor: pointer; }
 .acc-presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 0.5rem; }
 .acc-preset { display: flex; flex-direction: column; gap: 0.4rem; align-items: flex-start; padding: 0.7rem; border-radius: 12px; border: 1px solid transparent; background: var(--bcd-raise); color: var(--text-secondary); font: inherit; font-weight: 700; cursor: pointer; }
 .acc-preset:hover { border-color: var(--bcd-accent, #5865f2); color: #fff; }
@@ -7497,3 +7497,26 @@ html[data-theme="new-year"] :is(.stage-bar, .dm-bar)::before {
 .dm-call-panel.has-share .dm-call-grid .voice-tile .tile-avatar { width: 56px; height: 56px; font-size: 1.2rem; }
 .dm-call-panel.has-share .dm-call-media .dm-share-tile { height: min(30vh, 260px); min-height: 150px; }
 .dm-call-panel.has-share .dm-call-dock { position: sticky; bottom: 0; }
+
+/* ---- Profil süsleri & oda karakteri: premium cila ---- */
+.acc-slot { padding: 1rem 1.1rem 1.1rem; border-radius: 16px; background: linear-gradient(160deg, rgba(255,255,255,0.045), rgba(255,255,255,0.012)); border: 1px solid rgba(255,255,255,0.07); margin-bottom: 0.9rem; }
+.acc-slot-title { display: flex; align-items: center; gap: 0.5rem; letter-spacing: 0.01em; }
+.acc-slot-title::before { content: ""; width: 4px; height: 1em; border-radius: 3px; background: linear-gradient(180deg, #f5c542, #ef4444); }
+.acc-swatch.is-on .acc-swatch-art { box-shadow: 0 0 0 2px var(--bcd-accent, #5865f2), 0 0 22px -4px var(--bcd-accent, #5865f2); }
+.acc-swatch:not(.is-locked):hover .acc-swatch-art { box-shadow: 0 8px 22px -10px rgba(0,0,0,0.8); }
+.acc-heading { display: flex; align-items: center; gap: 0.6rem; }
+.acc-heading::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, rgba(255,255,255,0.18), transparent); }
+.acc-look-lead { color: var(--text-secondary); }
+.acc-look-split { padding: 0.9rem; border-radius: 20px; background: radial-gradient(120% 90% at 100% 0%, rgba(239,68,68,0.10), transparent 55%), linear-gradient(160deg, rgba(255,255,255,0.04), rgba(255,255,255,0.01)); border: 1px solid rgba(255,255,255,0.08); }
+.acc-look-tabs { backdrop-filter: blur(8px); border: 1px solid rgba(255,255,255,0.06); }
+.acc-look-tab.is-on { box-shadow: 0 6px 18px -8px var(--bcd-accent, #5865f2); }
+.acc-tile.is-on { box-shadow: 0 0 0 1px var(--bcd-accent, #5865f2), 0 10px 24px -12px var(--bcd-accent, #5865f2); }
+.acc-tile.is-on::after { content: "✓"; position: absolute; top: 4px; right: 6px; font-size: 0.7rem; color: #fff; background: var(--bcd-accent, #5865f2); width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; }
+.acc-tile { position: relative; }
+.acc-preset { position: relative; overflow: hidden; transition: transform 0.12s, border-color 0.12s; }
+.acc-preset:hover { transform: translateY(-2px); }
+.acc-preset::after { content: ""; position: absolute; inset: 0; background: linear-gradient(120deg, transparent 40%, rgba(255,255,255,0.08) 50%, transparent 60%); transform: translateX(-100%); transition: transform 0.5s; }
+.acc-preset:hover::after { transform: translateX(100%); }
+.acc-figure-wrap { box-shadow: 0 20px 50px -24px rgba(0,0,0,0.8), inset 0 1px 0 rgba(255,255,255,0.06); }
+.acc-look-tools .settings-button { transition: transform 0.12s; }
+.acc-look-tools .settings-button:hover { transform: translateY(-1px); }

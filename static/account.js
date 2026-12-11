@@ -308,13 +308,13 @@
     const value = look[key] || "";
     const row = el("div", { class: "acc-look-colors", "data-color-row": key }, [
       el("span", { class: "acc-look-colors-title", text: COLOR_LABEL[key] || key }),
-      el("div", { class: "acc-swatches" }, [
-        optional ? el("button", { type: "button", class: "acc-swatch is-auto" + (value ? "" : " is-on"), title: "Otomatik", "aria-label": "Otomatik renk", "data-look-key": key, "data-swatch": "", onclick: () => changeLook(key, "") }, [el("span", { text: "A" })]) : null,
+      el("div", { class: "acc-dots" }, [
+        optional ? el("button", { type: "button", class: "acc-dot is-auto" + (value ? "" : " is-on"), title: "Otomatik", "aria-label": "Otomatik renk", "data-look-key": key, "data-swatch": "", onclick: () => changeLook(key, "") }, [el("span", { text: "A" })]) : null,
         ...swatches.map((hex) => el("button", {
-          type: "button", class: "acc-swatch" + (value.toLowerCase() === hex ? " is-on" : ""), title: hex, "aria-label": hex,
+          type: "button", class: "acc-dot" + (value.toLowerCase() === hex ? " is-on" : ""), title: hex, "aria-label": hex,
           style: "background:" + hex, "data-look-key": key, "data-swatch": hex, onclick: () => changeLook(key, hex),
         })),
-        el("input", { type: "color", class: "acc-swatch-picker", value: value || swatches[0] || "#888888", "data-look-key": key, "aria-label": (COLOR_LABEL[key] || key) + " seç", oninput: (event) => changeLook(key, event.target.value) }),
+        el("input", { type: "color", class: "acc-dot-picker", value: value || swatches[0] || "#888888", "data-look-key": key, "aria-label": (COLOR_LABEL[key] || key) + " seç", oninput: (event) => changeLook(key, event.target.value) }),
       ].filter(Boolean)),
     ]);
     return row;
