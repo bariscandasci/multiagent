@@ -1220,7 +1220,7 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
             provider=settings.provider,
             model=settings.model,
             agents=[AgentInfo(**agent) for agent in AGENTS],
-            ui="20261211-21",
+            ui="20261211-22",
         )
 
     @app.get("/api/agents", response_model=list[AgentInfo], tags=["sistem"], dependencies=[Depends(_private_guard)])

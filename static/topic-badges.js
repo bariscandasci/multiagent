@@ -5,8 +5,8 @@
     Basketbol: { bg: "rgba(249,115,22,0.18)", fg: "#fb923c", ring: "rgba(249,115,22,0.45)" },
     Voleybol: { bg: "rgba(56,189,248,0.16)", fg: "#7dd3fc", ring: "rgba(56,189,248,0.45)" },
     Valorant: { bg: "rgba(255,70,85,0.16)", fg: "#ff6b7a", ring: "rgba(255,70,85,0.45)" },
-    CS2: { bg: "rgba(245,158,11,0.18)", fg: "#fbbf24", ring: "rgba(245,158,11,0.5)" },
-    LoL: { bg: "rgba(201,162,39,0.18)", fg: "#e8c547", ring: "rgba(96,165,250,0.4)" },
+    CS2: { bg: "rgba(42,28,10,0.92)", fg: "#f5a524", ring: "rgba(245,165,36,0.55)" },
+    LoL: { bg: "rgba(8,18,36,0.92)", fg: "#c8aa6e", ring: "rgba(200,170,110,0.5)" },
     Oyun: { bg: "rgba(168,85,247,0.18)", fg: "#c084fc", ring: "rgba(168,85,247,0.45)" },
     Müzik: { bg: "rgba(236,72,153,0.18)", fg: "#f472b6", ring: "rgba(236,72,153,0.45)" },
     "Dizi & Film": { bg: "rgba(239,68,68,0.18)", fg: "#f87171", ring: "rgba(239,68,68,0.45)" },
@@ -60,21 +60,18 @@
       '<path d="M9.3 19l2.7-5.8L14.7 19" stroke="#0b0e14" stroke-width="1.3" stroke-linejoin="round"/>',
       s
     ),
-    // CS2 nişangah / taktik rozet
+    // CS2: siyah rozet, turuncu CS yazısı
     CS2: (s) => svg(
-      '<circle cx="12" cy="12" r="9.5" fill="#1c1917" stroke="#f59e0b" stroke-width="1.4"/>' +
-      '<circle cx="12" cy="12" r="2.2" fill="#f59e0b"/>' +
-      '<path d="M12 3.4v3.4M12 17.2v3.4M3.4 12h3.4M17.2 12h3.4" stroke="#fbbf24" stroke-width="1.55" stroke-linecap="round"/>' +
-      '<path d="M7 7l1.8 1.8M15.2 15.2L17 17M17 7l-1.8 1.8M8.8 15.2L7 17" stroke="#f59e0b" stroke-width="1.2" stroke-linecap="round" opacity="0.85"/>' +
-      '<rect x="9" y="9" width="6" height="6" rx="1" stroke="#fbbf24" stroke-width="1" opacity="0.55"/>',
+      '<rect x="1" y="1" width="22" height="22" rx="5" fill="#14110c"/>' +
+      '<path d="M11.2 6.6A5.5 5.5 0 1 0 11.3 17.4" stroke="#f5a524" stroke-width="2.25" fill="none" stroke-linecap="butt"/>' +
+      '<path d="M12.6 7.1H19.7L13.2 12h6.1L12.5 16.9H19.8" stroke="#ffc14d" stroke-width="2.05" fill="none" stroke-linecap="square" stroke-linejoin="miter"/>',
       s
     ),
-    // LoL kılıç / kalkan amblemi
+    // LoL: lacivert madalyon, sağa bakan altın profil arması
     LoL: (s) => svg(
-      '<path d="M12 2.8l2.3 2.5 3.2.4-2.4 2.4.6 3.2L12 10l-3.7 1.3.6-3.2-2.4-2.4 3.2-.4L12 2.8z" fill="#c9a227"/>' +
-      '<path d="M7 13c0 3.4 2.1 5.7 5 6.8 2.9-1.1 5-3.4 5-6.8" stroke="#60a5fa" stroke-width="1.55" fill="rgba(96,165,250,0.12)" stroke-linecap="round"/>' +
-      '<path d="M9 14.2h6M12 13v6.2" stroke="#e8c547" stroke-width="1.25" stroke-linecap="round"/>' +
-      '<path d="M8.3 16c1.1.9 2.3 1.4 3.7 1.4s2.6-.5 3.7-1.4" stroke="#93c5fd" stroke-width="1.1" stroke-linecap="round"/>',
+      '<circle cx="12" cy="12" r="11" fill="#091428"/>' +
+      '<circle cx="12" cy="12" r="10.15" fill="none" stroke="#c8aa6e" stroke-width="0.65"/>' +
+      '<path fill="#e0c36a" d="M7.2 18.6h9.2v-2.3h-2.8l.6-1.5 1.6-1.2-.6-.8 1.8-1.2-1.6-1.4.4-1.4-2-1.6L11.2 4.2 9.4 6.4 8.2 9.2 8 12.4l1.2 2.8.8 1.1H7.2v2.1z"/>',
       s
     ),
     Oyun: (s) => svg(
