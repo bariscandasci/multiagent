@@ -13,7 +13,10 @@
   const ICON_UNLOCK = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.3-1.6"/></svg>';
 
   function canManage() {
-    return Boolean(window.bcdCanManageChannels && window.bcdCanManageChannels());
+    if (window.bcdCanManageChannels && window.bcdCanManageChannels()) return true;
+    if (window.officeRole === "founder") return true;
+    const role = window.bcdMyRoleId ? window.bcdMyRoleId() : "";
+    return role === "owner" || role === "admin";
   }
 
   function canPin() {
@@ -145,7 +148,7 @@
   menu.innerHTML =
     '<button type="button" role="menuitem" data-act="pin"><span class="ch-menu-pin" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M16.5 4.5l3 3-2.2 2.2 3.4 6.1-1.7 1.7-6.1-3.4-2.2 2.2-3-3 8.8-8.8zm-9.2 9.9l-1.8 4.6 4.6-1.8 3.3-3.3-2.8-2.8-3.3 3.3z"/></svg></span><span data-pin-label>Kanala sabitle</span></button>' +
     '<button type="button" role="menuitem" data-act="lock"><span data-lock-ico>' + ICON_LOCK + '</span><span data-lock-label>Odayı Kilitle</span></button>' +
-    '<button type="button" role="menuitem" data-act="access">' + ICON_GEAR + "<span>Kanal İzinleri</span></button>" +
+    '<button type="button" role="menuitem" data-act="access">' + ICON_GEAR + "<span>Kanal Ayarları</span></button>" +
     '<button type="button" role="menuitem" data-act="edit">' + ICON_EDIT + "<span>Kanal Adını Düzenle</span></button>" +
     '<button type="button" role="menuitem" data-act="delete" class="is-danger">' + ICON_TRASH + "<span>Kanalı Kapat / Sil</span></button>";
   document.body.append(menu);
@@ -204,7 +207,10 @@
     if (act.dataset.act === "edit") startEdit(info);
     else if (act.dataset.act === "delete") confirmDelete(info);
     else if (act.dataset.act === "lock") toggleLock(info);
-    else if (act.dataset.act === "access") openAccessModal(info);
+    else if (act.dataset.act === "access") {
+      if (window.bcdOpenChannelSettings) window.bcdOpenChannelSettings(info, "perms");
+      else openAccessModal(info);
+    }
     else if (act.dataset.act === "pin" && window.bcdSetChannelPinned) {
       const name = act.dataset.channelName || String(info.key || "").split(":").pop();
       window.bcdSetChannelPinned(name, act.dataset.pinned !== "1");
@@ -459,8 +465,45 @@
     }
   });
 
-  if (menu.querySelector('[data-act="access"]')) {
-    menu.querySelector('[data-act="access"]').innerHTML = ICON_GEAR + "<span>Kanalı Düzenle</span>";
+  window.bcdConfirmDeleteChannel = confirmDelete;
+
+  function ensureGear(button) {
+    if (!button || !canManage()) return;
+    let host = button.closest(".community-channel, .channel-row-wrap");
+    if (!host) {
+      host = document.createElement("div");
+      host.className = "channel-row-wrap";
+      button.parentNode.insertBefore(host, button);
+      host.append(button);
+    }
+    if (host.querySelector(":scope > .ch-settings-btn")) return;
+    const gear = document.createElement("button");
+    gear.type = "button";
+    gear.className = "ch-settings-btn";
+    gear.dataset.tip = "Kanal ayarları";
+    gear.setAttribute("aria-label", "Kanal ayarları");
+    gear.innerHTML = ICON_GEAR;
+    gear.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const info = channelOf(button);
+      if (info && window.bcdOpenChannelSettings) window.bcdOpenChannelSettings(info, "overview");
+    });
+    host.append(gear);
+  }
+
+  function decorateGears() {
+    if (!canManage()) return;
+    pane.querySelectorAll("button.nav-btn").forEach(ensureGear);
+  }
+
+  decorateGears();
+  pane.addEventListener("mouseover", (event) => {
+    const button = event.target.closest && event.target.closest("button.nav-btn");
+    if (button) ensureGear(button);
+  });
+  if (window.MutationObserver) {
+    new MutationObserver(decorateGears).observe(pane, { childList: true, subtree: true });
   }
 
   // ---- Silme onayı ----

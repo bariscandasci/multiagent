@@ -337,21 +337,85 @@
     }
   }
 
+  function readSet(key) {
+    try { return new Set(JSON.parse(localStorage.getItem(key) || "[]")); }
+    catch (_) { return new Set(); }
+  }
+
+  function writeSet(key, set) {
+    try { localStorage.setItem(key, JSON.stringify([...set])); } catch (_) {}
+  }
+
+  function isSaved(id) { return readSet("bcd.feed.saved").has(String(id || "")); }
+
   function mediaBlock(post) {
     if (!post.media_url) return null;
     if (post.media_kind === "video" || /\.(mp4|webm)(\?|$)/i.test(post.media_url)) {
       const video = el("video", "feed-media");
       video.src = post.media_url;
       video.controls = true;
+      video.playsInline = true;
       return video;
     }
     const img = el("img", "feed-media");
     img.src = post.media_url;
     img.alt = "";
     img.loading = "lazy";
-      img.decoding = "async";
-    img.addEventListener("click", () => openLightbox(post.media_url));
+    img.decoding = "async";
     return img;
+  }
+
+  function parsePoll(text) {
+    const lines = String(text || "").split("\n");
+    const idx = lines.findIndex((line) => /^\[anket\]$/i.test(line.trim()));
+    if (idx < 0) return null;
+    const options = lines.slice(idx + 1).map((line) => line.replace(/^[•\-\*]\s*/, "").trim()).filter(Boolean);
+    if (options.length < 2) return null;
+    return { intro: lines.slice(0, idx).join("\n").trim(), options };
+  }
+
+  let cardMenu = null;
+  function closeCardMenu() {
+    if (cardMenu) { cardMenu.remove(); cardMenu = null; }
+  }
+
+  function openCardMenu(anchor, post) {
+    closeCardMenu();
+    const menu = el("div", "feed-card-menu");
+    const copy = el("button", "", "Bağlantıyı kopyala");
+    copy.type = "button";
+    copy.addEventListener("click", async () => {
+      const url = location.origin + "/app?feed=" + encodeURIComponent(post.id);
+      try { await navigator.clipboard.writeText(url); toast("Bağlantı kopyalandı."); }
+      catch (_) { toast(url); }
+      closeCardMenu();
+    });
+    const hide = el("button", "is-danger", "Gönderiyi gizle");
+    hide.type = "button";
+    hide.addEventListener("click", () => {
+      const ids = readSet("bcd.feed.hidden");
+      ids.add(String(post.id));
+      writeSet("bcd.feed.hidden", ids);
+      closeCardMenu();
+      paintFeed();
+    });
+    menu.append(copy, hide);
+    const card = anchor.closest(".feed-card");
+    if (card) card.append(menu);
+    cardMenu = menu;
+    const close = (event) => {
+      if (menu.contains(event.target) || anchor.contains(event.target)) return;
+      closeCardMenu();
+      document.removeEventListener("pointerdown", close, true);
+    };
+    setTimeout(() => document.addEventListener("pointerdown", close, true), 0);
+  }
+
+  function heartBurst(frame) {
+    const pop = el("span", "feed-heart-pop");
+    pop.innerHTML = actionIcon("heartOn");
+    frame.append(pop);
+    pop.addEventListener("animationend", () => pop.remove());
   }
 
   function openLightbox(url) {
@@ -420,7 +484,9 @@
       heartOn: '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" stroke="currentColor" stroke-width="1.2"><path d="M19 14c1.5-1.4 2-3 2-4.7A4.7 4.7 0 0 0 12 6a4.7 4.7 0 0 0-9 3.3c0 1.7.5 3.3 2 4.7l7 6.5Z"/></svg>',
       comment: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>',
       share: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" x2="12" y1="2" y2="15"/></svg>',
-      eye: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>',
+      eye: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>',
+      bookmark: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h10a1 1 0 0 1 1 1v15l-6-3.5L6 20V5a1 1 0 0 1 1-1z"/></svg>',
+      bookmarkOn: '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" stroke="currentColor" stroke-width="1.2"><path d="M7 4h10a1 1 0 0 1 1 1v15l-6-3.5L6 20V5a1 1 0 0 1 1-1z"/></svg>',
     };
     return icons[kind] || "";
   }
@@ -434,8 +500,12 @@
     const who = el("button", "feed-card-who is-profile-link");
     who.type = "button";
     who.title = "Profili görüntüle";
-    who.append(el("strong", "", author.name || "Üye"));
-    who.append(el("span", "", "@" + (author.username || "?") + " · " + timeAgo(post.created_at)));
+    const idline = el("span", "feed-idline");
+    idline.append(el("strong", "", author.name || "Üye"));
+    idline.append(el("span", "feed-handle", "@" + (author.username || "?")));
+    idline.append(el("span", "feed-dot", "·"));
+    idline.append(el("span", "feed-time", timeAgo(post.created_at)));
+    who.append(idline);
     who.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
@@ -456,11 +526,57 @@
         loadSuggestions();
       } catch (error) { toast(error.message); }
     });
-    head.append(follow);
+    const more = el("button", "feed-more");
+    more.type = "button";
+    more.title = "Diğer";
+    more.setAttribute("aria-label", "Diğer");
+    more.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><circle cx="6" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18" cy="12" r="1.4"/></svg>';
+    more.addEventListener("click", (event) => {
+      event.stopPropagation();
+      if (cardMenu && more.closest(".feed-card") && cardMenu.parentElement === card) closeCardMenu();
+      else openCardMenu(more, post);
+    });
+    head.append(follow, more);
     card.append(head);
-    if (post.text) card.append(el("p", "feed-card-text", post.text));
+    const poll = parsePoll(post.text);
+    if (poll) {
+      if (poll.intro) card.append(el("p", "feed-card-text", poll.intro));
+      const box = el("div", "feed-poll");
+      poll.options.forEach((label) => box.append(el("span", "feed-poll-opt", label)));
+      card.append(box);
+    } else if (post.text) card.append(el("p", "feed-card-text", post.text));
+    const like = el("button", "feed-action is-like" + (post.liked ? " is-on" : ""));
+    like.type = "button";
+    like.title = "Beğen";
+    like.innerHTML = actionIcon(post.liked ? "heartOn" : "heart") + "<em>" + (post.likes || 0) + "</em>";
+    like.addEventListener("click", async () => {
+      try {
+        const result = await api("/api/feed/" + encodeURIComponent(post.id) + "/like", { method: "POST" });
+        post.liked = result.liked;
+        post.likes = result.likes;
+        like.innerHTML = actionIcon(post.liked ? "heartOn" : "heart") + "<em>" + post.likes + "</em>";
+        like.classList.toggle("is-on", post.liked);
+      } catch (error) { toast(error.message); }
+    });
     const media = mediaBlock(post);
-    if (media) card.append(media);
+    if (media) {
+      const frame = el("div", "feed-media-frame");
+      frame.append(media);
+      if (media.tagName === "IMG") {
+        let timer = 0;
+        media.addEventListener("click", () => {
+          clearTimeout(timer);
+          timer = window.setTimeout(() => openLightbox(post.media_url), 220);
+        });
+        media.addEventListener("dblclick", (event) => {
+          event.preventDefault();
+          window.clearTimeout(timer);
+          if (!post.liked) like.click();
+          heartBurst(frame);
+        });
+      }
+      card.append(frame);
+    }
     if (post.link_url) {
       const yt = youtubeEmbed(post.link_url);
       if (yt) card.append(yt);
@@ -476,27 +592,14 @@
     if (inv) card.append(inv);
 
     const bar = el("div", "feed-card-bar");
-    const like = el("button", "feed-action" + (post.liked ? " is-on" : ""));
-    like.type = "button";
-    like.title = "Beğen";
-    like.innerHTML = actionIcon(post.liked ? "heartOn" : "heart") + "<em>" + (post.likes || 0) + "</em>";
-    like.addEventListener("click", async () => {
-      try {
-        const result = await api("/api/feed/" + encodeURIComponent(post.id) + "/like", { method: "POST" });
-        post.liked = result.liked;
-        post.likes = result.likes;
-        like.innerHTML = actionIcon(post.liked ? "heartOn" : "heart") + "<em>" + post.likes + "</em>";
-        like.classList.toggle("is-on", post.liked);
-      } catch (error) { toast(error.message); }
-    });
-    const comment = el("button", "feed-action");
+    const comment = el("button", "feed-action is-reply");
     comment.type = "button";
     comment.title = "Yorumlar";
     comment.innerHTML = actionIcon("comment") + "<em>" + (post.comments || 0) + "</em>";
-    const share = el("button", "feed-action");
+    const share = el("button", "feed-action is-share");
     share.type = "button";
     share.innerHTML = actionIcon("share");
-    share.title = "Paylaş / bağlantı kopyala";
+    share.title = "Bağlantıyı kopyala";
     share.addEventListener("click", async () => {
       const url = location.origin + "/app?feed=" + encodeURIComponent(post.id);
       try {
@@ -508,7 +611,23 @@
     views.type = "button";
     views.disabled = true;
     views.innerHTML = actionIcon("eye") + "<em>" + formatCount(post.views || 0) + "</em>";
-    bar.append(like, comment, share, views);
+    const saved = isSaved(post.id);
+    const save = el("button", "feed-action is-save" + (saved ? " is-on" : ""));
+    save.type = "button";
+    save.title = saved ? "Kayıtlardan çıkar" : "Kaydet";
+    save.innerHTML = actionIcon(saved ? "bookmarkOn" : "bookmark");
+    save.addEventListener("click", () => {
+      const ids = readSet("bcd.feed.saved");
+      const key = String(post.id);
+      if (ids.has(key)) ids.delete(key);
+      else ids.add(key);
+      writeSet("bcd.feed.saved", ids);
+      const on = ids.has(key);
+      save.classList.toggle("is-on", on);
+      save.title = on ? "Kayıtlardan çıkar" : "Kaydet";
+      save.innerHTML = actionIcon(on ? "bookmarkOn" : "bookmark");
+    });
+    bar.append(comment, share, like, views, save);
     card.append(bar);
 
     const thread = el("div", "feed-comments");
@@ -577,12 +696,124 @@
     return item;
   }
 
+  function paintTrends(posts) {
+    const box = document.getElementById("feed-trends");
+    if (!box) return;
+    const counts = new Map();
+    posts.forEach((post) => {
+      const topic = String(post.topic || "");
+      if (!topic) return;
+      counts.set(topic, (counts.get(topic) || 0) + 1);
+    });
+    const ranked = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
+    const items = ranked.length
+      ? ranked.map(([id, n]) => ({ id, n }))
+      : TOPIC_ITEMS.slice(0, 6).map((topic) => ({ id: topic.id, n: 0 }));
+    box.hidden = false;
+    box.replaceChildren(el("span", "feed-trends-label", "Gündem"));
+    items.forEach(({ id, n }) => {
+      const btn = el("button", "feed-trend" + (state.topic === id ? " is-on" : ""));
+      btn.type = "button";
+      btn.append(el("strong", "", id));
+      if (n) btn.append(el("em", "", String(n)));
+      btn.addEventListener("click", () => setFeedTopic(id));
+      box.append(btn);
+    });
+  }
+
+  function paintExplore(posts) {
+    const box = document.getElementById("feed-explore");
+    if (!box) return;
+    const discover = state.tab === "all" && state.sort === "popular" && !state.mediaKind;
+    const tiles = posts.filter((post) => post.media_url).slice(0, 6);
+    if (!discover || tiles.length < 3) {
+      box.hidden = true;
+      box.replaceChildren();
+      return;
+    }
+    const head = el("div", "feed-explore-head");
+    head.append(el("strong", "", "Öne çıkanlar"));
+    head.append(el("span", "", "Görselli gönderiler"));
+    const grid = el("div", "feed-explore-grid");
+    tiles.forEach((post) => {
+      const btn = el("button", "feed-explore-tile");
+      btn.type = "button";
+      const isVideo = post.media_kind === "video" || /\.(mp4|webm)(\?|$)/i.test(post.media_url || "");
+      if (isVideo) {
+        const video = el("video");
+        video.src = post.media_url;
+        video.muted = true;
+        video.playsInline = true;
+        btn.append(video);
+      } else {
+        const img = el("img");
+        img.src = post.media_url;
+        img.alt = "";
+        img.loading = "lazy";
+        btn.append(img);
+      }
+      const meta = el("span", "feed-explore-meta");
+      meta.innerHTML = actionIcon("heartOn") + "<em>" + formatCount(post.likes || 0) + "</em>"
+        + actionIcon("comment") + "<em>" + formatCount(post.comments || 0) + "</em>";
+      btn.append(meta);
+      btn.addEventListener("click", () => {
+        const card = document.querySelector('.feed-card[data-id="' + (window.CSS && CSS.escape ? CSS.escape(String(post.id)) : String(post.id)) + '"]');
+        if (card) card.scrollIntoView({ behavior: "smooth", block: "center" });
+        else if (!isVideo) openLightbox(post.media_url);
+      });
+      grid.append(btn);
+    });
+    box.hidden = false;
+    box.replaceChildren(head, grid);
+  }
+
+  function followRail() {
+    const people = (state.suggestions.users || []).filter((user) => user && user.username && !user.following).slice(0, 3);
+    if (!people.length) return null;
+    const card = el("section", "feed-card feed-follow-rail");
+    const head = el("header", "feed-rail-head");
+    head.append(el("strong", "", "Senin için"));
+    head.append(el("span", "", "Takip edebileceğin kişiler"));
+    card.append(head);
+    people.forEach((user) => {
+      const row = el("div", "feed-suggest-row");
+      row.append(avatarNode(user, true));
+      const meta = el("button", "feed-suggest-meta is-profile-link");
+      meta.type = "button";
+      meta.append(el("strong", "", user.name || user.username));
+      meta.append(el("span", "", user.bio || user.title || "@" + user.username));
+      meta.addEventListener("click", (event) => {
+        event.preventDefault();
+        openAuthorProfile(user.username);
+      });
+      const follow = el("button", "feed-follow-btn", "Takip et");
+      follow.type = "button";
+      follow.addEventListener("click", async () => {
+        try {
+          await api("/api/feed/follow/" + encodeURIComponent(user.username), { method: "POST" });
+          user.following = true;
+          toast(user.name || user.username + " takip edildi.");
+          paintSuggestions();
+          paintFeed();
+        } catch (error) { toast(error.message); }
+      });
+      row.append(meta, follow);
+      card.append(row);
+    });
+    return card;
+  }
+
   function paintFeed() {
     const list = document.getElementById("feed-list");
     if (!list) return;
-    const posts = state.topic
+    closeCardMenu();
+    const scoped = state.topic
       ? state.posts.filter((post) => String(post.topic || "") === state.topic)
       : state.posts;
+    paintTrends(scoped);
+    const hidden = readSet("bcd.feed.hidden");
+    const posts = scoped.filter((post) => !hidden.has(String(post.id)));
+    paintExplore(posts);
     if (!posts.length) {
       list.replaceChildren(el(
         "p",
@@ -593,7 +824,15 @@
       ));
       return;
     }
-    list.replaceChildren(...posts.map(postCard));
+    const nodes = [];
+    posts.forEach((post, index) => {
+      nodes.push(postCard(post));
+      if (index === 1) {
+        const rail = followRail();
+        if (rail) nodes.push(rail);
+      }
+    });
+    list.replaceChildren(...nodes);
   }
 
   function paintTabs() {
@@ -1194,6 +1433,17 @@
       toast("Sağdaki Konular’dan ilgi alanını seç.");
     });
     document.getElementById("feed-publish")?.addEventListener("click", publish);
+    const composerText = document.getElementById("feed-composer-text");
+    const charCount = document.getElementById("feed-char");
+    if (composerText && charCount && !composerText.dataset.charBound) {
+      composerText.dataset.charBound = "1";
+      const paintChars = () => {
+        const n = composerText.value.length;
+        charCount.textContent = n ? String(n) : "";
+        charCount.classList.toggle("is-warn", n > 3600);
+      };
+      composerText.addEventListener("input", paintChars);
+    }
     document.getElementById("feed-media-btn")?.addEventListener("click", () => {
       document.getElementById("feed-media-input")?.click();
     });

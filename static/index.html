@@ -261,7 +261,7 @@
       .iso-bob, .iso-arm, .iso-screen, .role-dot { animation: none !important; }
     }
   </style>
-  <link rel="stylesheet" href="/style.css?v=20261211-13">
+  <link rel="stylesheet" href="/style.css?v=20261211-14">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Comic+Neue:wght@700&family=Figtree:wght@500;600;700&family=Orbitron:wght@700&family=Pacifico&family=Permanent+Marker&family=Press+Start+2P&family=Roboto+Mono:wght@700&family=Syne:wght@700;800&family=UnifrakturCook:wght@700&display=swap">
 </head>
 <body data-mode="team" class="members-off no-private">
@@ -995,7 +995,10 @@
                   <button id="feed-schedule-btn" class="feed-tool" type="button" data-tip="Zamanla" title="Zamanla" aria-label="Zamanla">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
                   </button>
-                  <button id="feed-publish" class="feed-publish" type="button">Paylaş</button>
+                  <span class="feed-composer-end">
+                    <span id="feed-char" class="feed-char"></span>
+                    <button id="feed-publish" class="feed-publish" type="button">Paylaş</button>
+                  </span>
                 </div>
                 <div id="feed-picker" class="feed-picker" hidden></div>
               </div>
@@ -1006,6 +1009,8 @@
                 </div>
                 <button id="feed-new-pill" class="feed-new-pill" type="button" hidden>Yeni gönderileri göster</button>
               </div>
+              <div id="feed-trends" class="feed-trends" hidden></div>
+              <div id="feed-explore" class="feed-explore" hidden></div>
               <div id="feed-list" class="feed-list" aria-live="polite"></div>
             </div>
             <div id="feed-notes-panel" class="feed-notes" hidden>
@@ -1680,6 +1685,7 @@
 
         <section class="settings-pane" data-settings-pane="customize" role="tabpanel" hidden>
           <h2>Profil</h2>
+          <p class="settings-lead">İsim, yazı tipi ve renkler canlı kartta anında görünür. Seçtiğin tip profil kartında ve sohbette kullanılır.</p>
           <div class="profile-editor">
             <div class="profile-editor-form">
               <div class="settings-field">Kullanıcı adı
@@ -1747,6 +1753,7 @@
                 <p id="preview-name" class="profile-preview-name">Barış Can Daşcı</p>
                 <p id="preview-handle" class="profile-preview-handle">@kullanici</p>
                 <p id="preview-pronouns" class="profile-preview-meta"></p>
+                <p id="preview-bio" class="profile-preview-bio" hidden></p>
                 <p id="preview-joined" class="profile-preview-meta">Üyelik: —</p>
                 <div class="profile-preview-msg">Mesaj <span id="preview-mention">@kullanici</span></div>
               </div>
@@ -1877,6 +1884,7 @@
 
         <section class="settings-pane" data-settings-pane="referral" role="tabpanel" hidden>
           <h2>Referans</h2>
+          <p class="settings-lead">Davet bağlantınla gelen her geçerli üye, profil süslerinin kilidini açar.</p>
           <div class="settings-field">Kişisel davet bağlantın
             <div class="acc-inline">
               <input id="acc-ref-link" readonly aria-label="Davet bağlantısı">
@@ -1897,6 +1905,7 @@
 
         <section class="settings-pane" data-settings-pane="privacy" role="tabpanel" hidden>
           <h2>Gizlilik</h2>
+          <p class="settings-lead">Profil kartının kimlere açılacağını ve kimlerin sana ulaşabileceğini seç.</p>
           <div class="settings-field">Profil görünürlüğü
             <div class="acc-radio-list" role="radiogroup" aria-label="Profil görünürlüğü">
               <label class="acc-radio"><input type="radio" name="acc-visibility" value="public"><span><strong>Herkese açık</strong><small>Profil kartını herkes görebilir.</small></span></label>
@@ -2163,16 +2172,60 @@
 
         <section class="settings-pane" data-settings-pane="chat" role="tabpanel" hidden>
           <h2>Sohbet</h2>
-          <label class="settings-switch"><input id="chat-link-previews" type="checkbox"> <span>Bağlantı ve medya önizlemelerini göster (görsel bağlantılar, GIF, ekler)</span></label>
-          <label class="settings-switch"><input id="chat-reactions" type="checkbox"> <span>Mesajlarda emoji tepkilerini göster</span></label>
-          <div class="settings-field">Spoiler içeriği <small class="settings-note">Mesajda ||böyle|| yazılan metin gizlenir.</small>
-            <div class="acc-chips is-left" role="radiogroup" aria-label="Spoiler içeriği">
-              <label class="settings-chip"><input type="radio" name="chat-spoilers" value="click"> Tıklayınca göster</label>
-              <label class="settings-chip"><input type="radio" name="chat-spoilers" value="always"> Her zaman göster</label>
+          <p class="settings-lead">Mesajların nasıl görüneceğini buradan ayarla. Önizlemeler, spoiler ve emoji dönüşümü anında sohbete yansır.</p>
+          <div class="chat-set-grid">
+            <label class="acc-feature-card">
+              <span class="acc-feature-icon" aria-hidden="true">🖼</span>
+              <span class="acc-feature-copy">
+                <strong>Bağlantı ve medya</strong>
+                <small>Görsel bağlantılar, GIF ve ekler mesajın altında önizlenir.</small>
+              </span>
+              <input id="chat-link-previews" type="checkbox" class="acc-feature-toggle">
+            </label>
+            <label class="acc-feature-card">
+              <span class="acc-feature-icon" aria-hidden="true">💬</span>
+              <span class="acc-feature-copy">
+                <strong>Emoji tepkileri</strong>
+                <small>Mesajların altında emoji tepkilerini göster.</small>
+              </span>
+              <input id="chat-reactions" type="checkbox" class="acc-feature-toggle">
+            </label>
+          </div>
+          <div class="chat-set-block">
+            <div class="acc-section-head">
+              <h3>Spoiler</h3>
+              <small>Mesajda ||böyle|| yazılan metin gizlenir.</small>
+            </div>
+            <div class="chat-spoiler-row" role="radiogroup" aria-label="Spoiler içeriği">
+              <label class="chat-choice">
+                <input type="radio" name="chat-spoilers" value="click">
+                <span>
+                  <strong>Tıklayınca göster</strong>
+                  <small>Metin bulanık kalır, tıklanınca açılır.</small>
+                  <em class="chat-spoiler-demo">cuma günü</em>
+                </span>
+              </label>
+              <label class="chat-choice">
+                <input type="radio" name="chat-spoilers" value="always">
+                <span>
+                  <strong>Her zaman göster</strong>
+                  <small>Spoiler metni doğrudan okunur.</small>
+                  <em class="chat-spoiler-demo is-open">cuma günü</em>
+                </span>
+              </label>
             </div>
           </div>
-          <label class="settings-switch"><input id="chat-emoticons" type="checkbox"> <span>Metin emotikonlarını gönderirken emojiye dönüştür</span></label>
-          <div id="chat-emoticon-table" class="emoticon-table" aria-label="Dönüştürülen emotikonlar"></div>
+          <div class="chat-set-block">
+            <label class="acc-feature-card">
+              <span class="acc-feature-icon" aria-hidden="true">:)</span>
+              <span class="acc-feature-copy">
+                <strong>Metin emotikonları</strong>
+                <small>Gönderirken :) gibi kısayollar emojiye dönüşür.</small>
+              </span>
+              <input id="chat-emoticons" type="checkbox" class="acc-feature-toggle">
+            </label>
+            <div id="chat-emoticon-table" class="emoticon-table" aria-label="Dönüştürülen emotikonlar"></div>
+          </div>
         </section>
 
         <section class="settings-pane" data-settings-pane="shortcuts" role="tabpanel" hidden>
@@ -3937,8 +3990,9 @@
   <script src="/collab.js?v=20261211-5"></script>
   <script src="/mobile.js?v=20261128-1"></script>
   <script src="/mentions.js?v=20261127-1"></script>
-  <script src="/communities.js?v=20261211-2"></script>
-  <script src="/channels.js?v=20261130-8"></script>
+  <script src="/communities.js?v=20261211-5"></script>
+  <script src="/channel-settings.js?v=20261211-4"></script>
+  <script src="/channels.js?v=20261211-5"></script>
   <script src="/chatshare.js?v=20261211-1"></script>
   <script src="/music.js?v=20261128-2"></script>
   <link rel="stylesheet" href="/okey101.css?v=20261209-1">
@@ -3947,11 +4001,11 @@
   <script src="/okey101.js?v=20261203-2"></script>
   <script src="/games.js?v=20261209-1"></script>
   <script src="/social.js?v=20261211-6"></script>
-  <script src="/feed.js?v=20261130-9"></script>
+  <script src="/feed.js?v=20261211-3"></script>
   <script src="/universities.js?v=20261209-1"></script>
   <script src="/sharepop.js?v=20261201-8"></script>
   <script src="/peercard.js?v=20261128-3"></script>
-  <script src="/settings.js?v=20261129-07"></script>
+  <script src="/settings.js?v=20261211-1"></script>
   <script src="/appsettings.js?v=20261210-2"></script>
   <script src="/static/modules/snow.js?v=20261210-1"></script>
   <script src="/account.js?v=20261211-3"></script>

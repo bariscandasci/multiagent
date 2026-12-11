@@ -548,6 +548,35 @@
       }
     });
     row.append(button);
+    if (canPinChannels()) {
+      const gear = el("button", "ch-settings-btn");
+      gear.type = "button";
+      gear.title = "Kanal ayarları";
+      gear.setAttribute("aria-label", "Kanal ayarları");
+      gear.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>';
+      gear.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!window.bcdOpenChannelSettings) return;
+        window.bcdOpenChannelSettings({
+          key: channel.key,
+          kind,
+          label: channel.label || name,
+          button,
+          is_locked: Boolean(channel.is_locked || channel.is_private),
+          allowed_roles: Array.isArray(channel.allowed_roles) ? channel.allowed_roles.slice() : [],
+          max_users: Number(channel.max_users != null ? channel.max_users : channel.user_limit) || 0,
+          bitrate: Number(channel.bitrate) || 64,
+          is_stage: Boolean(channel.is_stage),
+          is_temp_generator: Boolean(channel.is_temp_generator),
+          is_temporary: Boolean(channel.is_temporary),
+          owner_id: String(channel.owner_id || ""),
+          chat_enabled: channel.chat_enabled !== false,
+          category_id: String(channel.category_id || ""),
+        }, "overview");
+      });
+      row.append(gear);
+    }
     if (canDrag) {
       const handle = el("span", "channel-drag-handle");
       handle.title = pinned ? "Sabit sırayı sürükle (herkese)" : "Kişisel sıranı sürükle";
@@ -2641,18 +2670,30 @@
 
   function renderWebhooksPane(detail) {
     const wrap = el("div", "cs-pane");
+    const hooks = (window.bcdChannelWebhookList ? window.bcdChannelWebhookList() : [])
+      .filter((hook) => !detail || !detail.id || String(hook.channel || "").startsWith(detail.id + ":") || !String(hook.channel || "").includes(":"));
     wrap.append(
       el("h3", "cs-section-title", "Webhook’lar"),
       el("p", "cs-section-lead", "Topluluğunuzda yapılandırılmış tüm webhook’ları görüntüleyin ve yönetin."),
       el("div", "cs-info-card", [
         el("p", "", "Webhook oluşturmak için kanal ayarlarından ilgili metin kanalını açın. Tüm webhook’ları buradan izleyebilirsiniz."),
       ]),
-      el("div", "cs-empty-card", [
+    );
+    if (!hooks.length) {
+      wrap.append(el("div", "cs-empty-card", [
         el("div", "cs-empty-ico", "⌁"),
         el("strong", "", "Webhook yok"),
         el("p", "", "Bu topluluğun henüz webhook’u yok. Bir kanalın ayarlarından oluşturabilirsiniz."),
-      ]),
-    );
+      ]));
+    } else {
+      const list = el("div", "cs-mod-list");
+      hooks.forEach((hook) => {
+        const row = el("div", "cs-mod-row");
+        row.append(el("strong", "", hook.name || "Webhook"), el("span", "", hook.channel || ""));
+        list.append(row);
+      });
+      wrap.append(list);
+    }
     return wrap;
   }
 

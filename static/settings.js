@@ -590,7 +590,7 @@
         card.className = "font-style-card";
         card.dataset.font = id;
         card.style.fontFamily = family;
-        card.innerHTML = "Aa<small>" + label + "</small>";
+        card.innerHTML = "<b>Aa</b><em>Barış</em><small>" + label + "</small>";
         card.addEventListener("click", () => {
           grid.querySelectorAll(".font-style-card").forEach((node) => node.classList.toggle("is-on", node === card));
           draft = Object.assign(readEditor(), { font: id });
@@ -633,6 +633,12 @@
     if ($("preview-handle")) $("preview-handle").textContent = handle;
     if ($("preview-mention")) $("preview-mention").textContent = handle;
     if ($("preview-pronouns")) $("preview-pronouns").textContent = look.pronouns || look.title || "";
+    const bio = $("preview-bio");
+    if (bio) {
+      const text = String(look.bio || "").trim();
+      bio.hidden = !text;
+      bio.textContent = text;
+    }
     if ($("preview-joined")) $("preview-joined").textContent = "Üyelik: " + (look.joined || "ComWit");
     [["preview-avatar-img", "preview-avatar-initial"]].forEach(([imgId, letterId]) => {
       const img = $(imgId);
