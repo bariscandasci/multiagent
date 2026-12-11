@@ -509,6 +509,17 @@ def installed_ids(community_id: str) -> set[str]:
     return {str(item["id"]) for item in _ensure_installed(doc)}
 
 
+def _install_view(item: dict, bot: dict) -> dict[str, Any]:
+    channels = item.get("channels")
+    restricted = isinstance(channels, list)
+    view = {key: bot.get(key) for key in ("id", "name", "tag", "kind", "icon", "color", "short", "banner")}
+    view["installed_at"] = item.get("installed_at") or ""
+    view["enabled"] = item.get("enabled") is not False
+    view["channels"] = [str(key) for key in channels if str(key or "").strip()] if restricted else None
+    view["all_channels"] = not restricted
+    return view
+
+
 def installed_view(community_id: str) -> list[dict[str, Any]]:
     doc = load(community_id)
     if not doc:
@@ -518,10 +529,102 @@ def installed_view(community_id: str) -> list[dict[str, Any]]:
         bot = get_bot(str(item["id"]))
         if not bot:
             continue
-        view = {key: bot.get(key) for key in ("id", "name", "tag", "kind", "icon", "color", "short", "banner")}
-        view["installed_at"] = item.get("installed_at") or ""
-        out.append(view)
+        out.append(_install_view(item, bot))
     return out
+
+
+def text_channel_keys(doc: dict) -> list[str]:
+    """Bu topluluğun metin kanal anahtarları. Sesli kanallar bot kapsamına girmez."""
+    if doc.get("id") == DEFAULT_ID:
+        from api.db import list_channels
+
+        return [str(item["name"]) for item in list_channels() if item.get("kind") != "voice"]
+    keys = []
+    for item in doc.get("channels") or []:
+        if not isinstance(item, dict) or item.get("kind") == "voice" or not item.get("name"):
+            continue
+        keys.append(channel_key(doc["id"], item["name"]))
+    return keys
+
+
+def _same_channel(saved: str, channel: str) -> bool:
+    left, right = str(saved or ""), str(channel or "")
+    if not left or not right:
+        return False
+    if left == right:
+        return True
+    left_id, _, left_name = left.partition(":")
+    right_id, _, right_name = right.partition(":")
+    if not left_name:
+        left_name = left
+        left_id = ""
+    if not right_name:
+        right_name = right
+        right_id = ""
+    if left_name != right_name:
+        return False
+    return not left_id or not right_id or left_id == right_id
+
+
+def bot_runs_in(community_id: str, bot_id: str, channel: str) -> bool:
+    """Kurulu bot bu metin kanalında komut işler mi. Kayıt yoksa kısıt da yoktur."""
+    doc = load(community_id)
+    if not doc:
+        return True
+    row = next((item for item in _ensure_installed(doc) if str(item.get("id")) == str(bot_id)), None)
+    if row is None:
+        return True
+    if row.get("enabled") is False:
+        return False
+    channels = row.get("channels")
+    if not isinstance(channels, list):
+        return True
+    return any(_same_channel(str(key), channel) for key in channels)
+
+
+def active_ids(community_id: str, channel: str) -> set[str]:
+    return {bot_id for bot_id in installed_ids(community_id) if bot_runs_in(community_id, bot_id, channel)}
+
+
+def configure_bot(
+    account: dict | None,
+    community_id: str,
+    bot_id: str,
+    *,
+    enabled: bool | None = None,
+    channels: object = None,
+) -> dict[str, Any]:
+    """Botu kapatır veya yalnız seçilen metin kanallarında çalıştırır."""
+    doc = load(community_id)
+    if doc is None:
+        raise BotSystemError(404, "Topluluk bulunamadı.")
+    user = _require_account(account)
+    if not (can(doc, user, "manage_server") or can(doc, user, "manage_bots")):
+        raise BotSystemError(403, "Bot ayarlarını değiştirme yetkiniz yok.")
+    with json_lock(_path_for(doc["id"])):
+        fresh = load(doc["id"]) or doc
+        row = next((item for item in _ensure_installed(fresh) if str(item.get("id")) == str(bot_id)), None)
+        if row is None:
+            raise BotSystemError(404, "Bot bu sunucuda kurulu değil.")
+        if enabled is not None:
+            row["enabled"] = bool(enabled)
+        if channels is not None:
+            if not isinstance(channels, list):
+                raise BotSystemError(422, "Kanal listesi geçersiz.")
+            allowed = set(text_channel_keys(fresh))
+            cleaned = []
+            for raw in channels:
+                key = str(raw or "").strip()[:80]
+                if not key:
+                    continue
+                match = next((item for item in allowed if _same_channel(item, key)), "")
+                if match and match not in cleaned:
+                    cleaned.append(match)
+            row["channels"] = cleaned
+        fresh["installed_bots"] = _ensure_installed(fresh)
+        _save(fresh)
+        bot = get_bot(str(row.get("id") or bot_id)) or {"id": bot_id, "name": bot_id}
+    return {"bot": _install_view(row, bot), "community_id": community_id}
 
 
 def install(account: dict | None, community_id: str, bot_id: str) -> dict[str, Any]:

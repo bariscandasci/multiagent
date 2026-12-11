@@ -603,6 +603,71 @@
     return page;
   }
 
+  function sameChannel(saved, key) {
+    const left = String(saved || "");
+    const right = String(key || "");
+    if (!left || !right) return false;
+    if (left === right) return true;
+    const leftName = left.includes(":") ? left.split(":").slice(1).join(":") : left;
+    const rightName = right.includes(":") ? right.split(":").slice(1).join(":") : right;
+    return leftName === rightName;
+  }
+
+  function canManageBots() {
+    const can = window.bcdCommunities && window.bcdCommunities.can;
+    return Boolean(can && (can("manage_server") || can("manage_bots")));
+  }
+
+  function renderChannelBots(info, saved) {
+    const page = el("div", "chset-page");
+    page.append(el("h3", "chset-h", "Bu kanaldaki botlar"));
+    page.append(el("p", "chset-lead", "Açık olan botlar yalnız bu metin kanalında komut çalıştırır. Kapalı olanlar bu kanalda susar."));
+    const id = communityIdOf(info);
+    const detail = window.bcdCommunityDetail ? window.bcdCommunityDetail(id) : null;
+    const installed = (detail && detail.installed_bots) || [];
+    const texts = ((detail && detail.channels) || []).filter((channel) => channel.kind !== "voice");
+    if (!installed.length) {
+      page.append(el("p", "chset-lead", "Bu toplulukta kurulu sistem botu yok."));
+      return page;
+    }
+    installed.forEach((bot) => {
+      const row = el("div", "chset-bot");
+      const copy = el("div");
+      copy.append(el("strong", "", (bot.icon || "🤖") + " " + (bot.name || "Bot")));
+      const on = bot.enabled !== false && (!Array.isArray(bot.channels) || bot.channels.some((item) => sameChannel(item, info.key)));
+      copy.append(el("p", "", bot.enabled === false ? "Toplulukta kapalı" : (on ? "Bu kanalda çalışıyor" : "Bu kanalda kapalı")));
+      const input = el("input");
+      input.type = "checkbox";
+      input.checked = on;
+      input.addEventListener("change", async () => {
+        const keys = texts.map((channel) => channel.key || channel.name).filter(Boolean);
+        let next = Array.isArray(bot.channels) ? bot.channels.slice() : keys.slice();
+        next = next.filter((item) => !sameChannel(item, info.key));
+        if (input.checked) next.push(info.key);
+        try {
+          const response = await fetch("/api/bots/install/" + encodeURIComponent(id) + "/" + encodeURIComponent(bot.id), {
+            method: "PATCH",
+            credentials: "same-origin",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ enabled: input.checked ? true : bot.enabled !== false, channels: next }),
+          });
+          const data = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error((data && data.detail) || "Kaydedilemedi.");
+          if (data.bot) Object.assign(bot, data.bot);
+          copy.querySelector("p").textContent = bot.enabled === false ? "Toplulukta kapalı" : (input.checked ? "Bu kanalda çalışıyor" : "Bu kanalda kapalı");
+          saved();
+          toast(input.checked ? (bot.name || "Bot") + " bu kanalda açıldı." : (bot.name || "Bot") + " bu kanalda kapatıldı.");
+        } catch (error) {
+          input.checked = !input.checked;
+          toast(error.message, true);
+        }
+      });
+      row.append(copy, input);
+      page.append(row);
+    });
+    return page;
+  }
+
   function open(info, tab) {
     if (!info || !info.key) return;
     close();
@@ -646,7 +711,7 @@
     const show = (id) => {
       current = id;
       tabs.forEach((button) => button.classList.toggle("is-on", button.dataset.tab === id));
-      const titles = { overview: "Genel bakış", perms: "İzinler", invites: "Davetler", hooks: "Webhook'lar" };
+      const titles = { overview: "Genel bakış", perms: "İzinler", invites: "Davetler", hooks: "Webhook'lar", bots: "Botlar" };
       heading.textContent = titles[id] || "Kanal ayarları";
       prefs = prefsOf(info.key);
       inner.replaceChildren();
@@ -681,16 +746,19 @@
         paintRoles();
         layout.append(side, renderPerms(info, prefs, saved, roleId));
         inner.append(layout);
-      } else if (id === "invites") inner.append(renderInvites(info, prefs, saved));
+      }       else if (id === "invites") inner.append(renderInvites(info, prefs, saved));
+      else if (id === "bots") inner.append(renderChannelBots(info, saved));
       else inner.append(renderHooks(info, prefs, saved));
     };
 
-    [
+    const tabList = [
       ["overview", "Genel bakış"],
       ["perms", "İzinler"],
       ["invites", "Davetler"],
       ["hooks", "Webhook'lar"],
-    ].forEach(([id, label]) => {
+    ];
+    if (!voice && canManageBots()) tabList.push(["bots", "Botlar"]);
+    tabList.forEach(([id, label]) => {
       const btn = el("button", "chset-tab", label);
       btn.type = "button";
       btn.dataset.tab = id;

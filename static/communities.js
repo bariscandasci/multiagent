@@ -3549,8 +3549,88 @@
     return wrap;
   }
 
+  function sameBotChannel(saved, key) {
+    const left = String(saved || "");
+    const right = String(key || "");
+    if (!left || !right) return false;
+    if (left === right) return true;
+    const leftName = left.includes(":") ? left.split(":").slice(1).join(":") : left;
+    const rightName = right.includes(":") ? right.split(":").slice(1).join(":") : right;
+    return leftName === rightName;
+  }
+
+  function renderChannelBotManager(detail, fail) {
+    const box = el("div", "cs-bot-manage");
+    box.append(el("h3", "cs-section-title", "Kanal botları"));
+    box.append(el("p", "cs-hint", "Botu kapatabilir veya yalnız işaretlediğin metin kanallarında çalıştırabilirsin. Kapalı kanalda komutları işlemez."));
+    const installed = Array.isArray(detail.installed_bots) ? detail.installed_bots : [];
+    const texts = (detail.channels || []).filter((channel) => channel && channel.kind !== "voice");
+    if (!installed.length) {
+      box.append(el("p", "community-hint", "Bu toplulukta kurulu sistem botu yok. Bot vitrininden ekleyince burada görünür."));
+      return box;
+    }
+    const patch = async (bot, body) => {
+      const data = await api("/api/bots/install/" + encodeURIComponent(state.active) + "/" + encodeURIComponent(bot.id), {
+        method: "PATCH",
+        body,
+      });
+      if (data && data.bot) Object.assign(bot, data.bot);
+      return data;
+    };
+    installed.forEach((bot) => {
+      const card = el("div", "cs-toggle-card");
+      const head = el("div", "cs-toggle-row");
+      const copy = el("div", "cs-toggle-copy");
+      copy.append(el("strong", "", (bot.icon || "🤖") + "  " + (bot.name || "Bot")), el("p", "", bot.short || "Sistem botu"));
+      const enabled = el("input");
+      enabled.type = "checkbox";
+      enabled.checked = bot.enabled !== false;
+      enabled.addEventListener("change", async () => {
+        try {
+          await patch(bot, { enabled: enabled.checked });
+          card.querySelectorAll(".cs-bot-channel input").forEach((input) => { input.disabled = !enabled.checked; });
+          if (window.bcdToast) window.bcdToast(enabled.checked ? "Bot açıldı." : "Bot kapatıldı.", "success");
+        } catch (failure) {
+          enabled.checked = !enabled.checked;
+          fail(failure);
+        }
+      });
+      const sw = el("label", "cs-switch cs-switch-bare");
+      sw.append(enabled);
+      head.append(copy, sw);
+      const channels = el("div", "cs-bot-channels");
+      if (!texts.length) channels.append(el("p", "community-hint", "Metin kanalı yok."));
+      texts.forEach((channel) => {
+        const key = channel.key || channel.name;
+        const label = el("label", "cs-bot-channel");
+        const input = el("input");
+        input.type = "checkbox";
+        input.checked = bot.enabled !== false && (!Array.isArray(bot.channels) || bot.channels.some((item) => sameBotChannel(item, key)));
+        input.disabled = bot.enabled === false;
+        input.addEventListener("change", async () => {
+          const keys = texts.map((item) => item.key || item.name).filter(Boolean);
+          let next = Array.isArray(bot.channels) ? bot.channels.slice() : keys.slice();
+          next = next.filter((item) => !sameBotChannel(item, key));
+          if (input.checked) next.push(key);
+          try {
+            await patch(bot, { channels: next });
+          } catch (failure) {
+            input.checked = !input.checked;
+            fail(failure);
+          }
+        });
+        label.append(input, el("span", "", "# " + (channel.label || channel.name || key)));
+        channels.append(label);
+      });
+      card.append(head, channels);
+      box.append(card);
+    });
+    return box;
+  }
+
   function renderBotsPane(detail, fail) {
     const wrap = el("div", "cs-pane cs-bots-pane");
+    wrap.append(renderChannelBotManager(detail, fail));
     wrap.append(el("h3", "cs-section-title", "Topluluk botu"));
     const tabs = el("div", "cs-bot-tabs");
     ["Genel", "Hoş geldiniz", "Roller", "Seviyeler", "Otomoderasyon", "Uyarılar"].forEach((label, i) => {
