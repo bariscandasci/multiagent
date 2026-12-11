@@ -7574,3 +7574,5 @@ body.room-live .office-channels-toggle, body.room-live.office-channels-off .offi
 .community-ghost { border: 0; border-radius: 9px; padding: 0.55rem 0.9rem; background: var(--bcd-side); color: var(--text-primary); font: inherit; font-weight: 650; cursor: pointer; }
 .community-flow .community-primary { padding: 0.55rem 1rem; }
 .community-flow .community-primary:disabled { opacity: 0.45; cursor: not-allowed; }
+.community-choice-icon { color: #fff; }
+.community-choice-icon svg { width: 24px; height: 24px; }
