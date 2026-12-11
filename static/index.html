@@ -261,7 +261,7 @@
       .iso-bob, .iso-arm, .iso-screen, .role-dot { animation: none !important; }
     }
   </style>
-  <link rel="stylesheet" href="/style.css?v=20261211-4">
+  <link rel="stylesheet" href="/style.css?v=20261211-6">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Comic+Neue:wght@700&family=Figtree:wght@500;600;700&family=Orbitron:wght@700&family=Pacifico&family=Permanent+Marker&family=Press+Start+2P&family=Roboto+Mono:wght@700&family=Syne:wght@700;800&family=UnifrakturCook:wght@700&display=swap">
 </head>
 <body data-mode="team" class="members-off no-private">
@@ -1236,6 +1236,7 @@
               <input id="dm-find" type="search" placeholder="Bu sohbette ara" aria-label="Bu sohbette ara" autocomplete="off">
               <span id="dm-find-count" class="dm-find-count"></span>
             </div>
+            <section id="dm-incoming-card" class="dm-incoming-card" hidden aria-live="polite"></section>
             <section id="dm-call-panel" class="dm-call-panel" hidden aria-label="Doğrudan mesaj görüşmesi">
               <header class="dm-call-head">
                 <div class="dm-call-head-text">
@@ -1251,13 +1252,15 @@
                   </button>
                 </div>
               </header>
-              <div id="dm-call-grid" class="dm-call-grid" data-count="0"></div>
               <div id="dm-call-media" class="dm-call-media" hidden></div>
+              <div id="dm-call-grid" class="dm-call-grid" data-count="0"></div>
               <div class="dm-call-dock" role="toolbar" aria-label="Arama kontrolleri">
                 <button id="dm-call-mic" class="dm-call-btn" type="button" title="Mikrofon" aria-label="Mikrofonu aç/kapat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 11v1a7 7 0 0 1-14 0v-1"/><path d="M12 19v3"/></svg></button>
                 <button id="dm-call-camera" class="dm-call-btn" type="button" title="Kamera" aria-label="Kamerayı aç/kapat"><i data-lucide="video" class="h-4 w-4"></i></button>
                 <button id="dm-call-share" class="dm-call-btn" type="button" title="Ekran Paylaş" aria-label="Ekran paylaş"><i data-lucide="monitor-up" class="h-4 w-4"></i></button>
-                <button id="dm-call-hangup" class="dm-call-btn is-hangup" type="button" title="Aramayı Sonlandır" aria-label="Aramayı sonlandır"><i data-lucide="phone-off" class="h-4 w-4"></i></button>
+                <button id="dm-call-share-switch" class="dm-call-btn" type="button" hidden title="Ekran / Pencere Değiştir" aria-label="Ekran veya pencere değiştir"><i data-lucide="repeat" class="h-4 w-4"></i></button>
+                <button id="dm-call-share-stop" class="dm-call-btn is-stop" type="button" hidden title="Paylaşımı Durdur" aria-label="Ekran paylaşımını durdur"><i data-lucide="monitor-off" class="h-4 w-4"></i></button>
+                <button id="dm-call-hangup" class="dm-call-btn is-hangup" type="button" title="Aramadan Ayrıl" aria-label="Aramadan ayrıl"><i data-lucide="phone-off" class="h-4 w-4"></i></button>
               </div>
             </section>
             <div id="dm-empty" class="dm-empty dm-home">
@@ -3927,22 +3930,22 @@
     </div>
   </div>
   <script src="/ui.js?v=20261128-1"></script>
-  <script src="/sounds.js?v=20261128-1"></script>
+  <script src="/sounds.js?v=20261211-1"></script>
   <script src="/chatflow.js?v=20261209-1"></script>
   <script src="/topic-badges.js?v=20261130-3"></script>
-  <script src="/collab.js?v=20261211-2"></script>
+  <script src="/collab.js?v=20261211-4"></script>
   <script src="/mobile.js?v=20261128-1"></script>
   <script src="/mentions.js?v=20261127-1"></script>
   <script src="/communities.js?v=20261210-1"></script>
   <script src="/channels.js?v=20261130-8"></script>
-  <script src="/chatshare.js?v=20261128-4"></script>
+  <script src="/chatshare.js?v=20261211-1"></script>
   <script src="/music.js?v=20261128-2"></script>
   <link rel="stylesheet" href="/okey101.css?v=20261209-1">
   <script src="/okey101_rules.js?v=20261201-2"></script>
   <script src="/okey101_drag.js?v=20261129-1"></script>
   <script src="/okey101.js?v=20261203-2"></script>
   <script src="/games.js?v=20261209-1"></script>
-  <script src="/social.js?v=20261211-4"></script>
+  <script src="/social.js?v=20261211-5"></script>
   <script src="/feed.js?v=20261130-9"></script>
   <script src="/universities.js?v=20261209-1"></script>
   <script src="/sharepop.js?v=20261201-8"></script>
