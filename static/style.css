@@ -7831,7 +7831,7 @@ body.room-live .office-channels-toggle, body.room-live.office-channels-off .offi
 
 /* Kanal ayarları — Discord düzeni */
 .chset {
-  position: fixed; inset: 0; z-index: 90; display: flex; align-items: stretch; justify-content: center;
+  position: fixed; inset: 0; z-index: 200; display: flex; align-items: stretch; justify-content: center;
   padding: 0.45rem 0.7rem; background: rgba(0,0,0,0.72);
   font-family: "Figtree", "Segoe UI", sans-serif; color: #f2f3f5;
 }

@@ -95,6 +95,7 @@ class HealthResponse(BaseModel):
     provider: str
     model: str
     agents: list[AgentInfo]
+    ui: str = ""
 
 
 class ExpenseCreate(BaseModel):

@@ -664,8 +664,30 @@
     };
   }
 
-  document.addEventListener("click", (event) => {
-    const gear = event.target && event.target.closest && event.target.closest(".ch-settings-btn");
+  function gearAt(event) {
+    const target = event.target;
+    if (!target || !target.closest) return null;
+    const direct = target.closest(".ch-settings-btn");
+    if (direct) return direct;
+    const row = target.closest(".community-channel, .channel-row-wrap");
+    if (!row) return null;
+    const gear = row.querySelector(":scope > .ch-settings-btn");
+    if (!gear) return null;
+    const handle = row.querySelector(":scope > .channel-drag-handle");
+    if (handle && (target === handle || handle.contains(target))) return null;
+    const box = gear.getBoundingClientRect();
+    const rowBox = row.getBoundingClientRect();
+    const left = box.width > 2 ? box.left - 12 : rowBox.right - 58;
+    const right = box.width > 2 ? box.right + 10 : rowBox.right - 16;
+    const top = box.height > 2 ? box.top - 8 : rowBox.top;
+    const bottom = box.height > 2 ? box.bottom + 8 : rowBox.bottom;
+    if (event.clientX >= left && event.clientX <= right && event.clientY >= top && event.clientY <= bottom) return gear;
+    return null;
+  }
+
+  document.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    const gear = gearAt(event);
     if (!gear) return;
     event.preventDefault();
     event.stopPropagation();
