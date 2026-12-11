@@ -1542,6 +1542,25 @@
     } catch (error) { /* ses çalınamadı */ }
   }
 
+  // Sol sunucu çubuğu için: bir topluluktaki aktif sesli kanallar ve içindeki kişiler (kimse yoksa boş liste).
+  window.bcdVoiceChannelsOf = (communityId) => {
+    const inCommunity = (key) => {
+      if (!key || key.startsWith("dm:")) return false;
+      if (communityId === "bcd") return key === "room" || !key.includes(":");
+      return key.startsWith(communityId + ":");
+    };
+    const keys = new Set();
+    peers.forEach((peer) => {
+      if (peer && peer.voice && inCommunity(peer.voiceChannel || "room")) keys.add(peer.voiceChannel || "room");
+    });
+    if (voiceOn && inCommunity(voiceChannel)) keys.add(voiceChannel);
+    return Array.from(keys).map((key) => ({
+      key,
+      label: channelLabel(key),
+      people: voiceParticipants(key).map((row) => ({ name: row.name, avatar: row.avatar || "", self: Boolean(row.self) })),
+    })).filter((row) => row.people.length);
+  };
+
   function voiceParticipants(target) {
     const where = target || (voiceOn ? voiceChannel : "room");
     const rows = [];
