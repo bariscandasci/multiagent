@@ -8010,3 +8010,13 @@ html, body { height: 100%; overflow: hidden; }
 .barber-btn.is-approve { background: #23a55a; }
 .barber-btn.is-reject { background: #ed4245; }
 .barber-btn:disabled { opacity: 0.5; cursor: wait; }
+
+.barber-field { display: block; margin-top: 0.5rem; }
+.barber-field-label { display: block; font-size: 0.7rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-muted, #8b93a3); }
+.barber-field .barber-note { margin-top: 0.25rem; }
+.barber-note.is-bad { border-color: #ed4245; }
+.barber-row-main strong { color: var(--text-primary); }
+.barber-when { color: var(--text-secondary); }
+.barber-meta { display: flex; flex-wrap: wrap; gap: 0.2rem 0.8rem; margin-top: 0.2rem; font-size: 0.78rem; color: var(--text-secondary); }
+.barber-meta-item b { color: var(--text-muted, #8b93a3); font-weight: 700; }
+.barber-row-note { margin-top: 0.15rem; font-size: 0.76rem; color: var(--text-muted, #8b93a3); }
