@@ -283,7 +283,7 @@ async def _barber_broadcast(hub, community_id: str, row: dict[str, Any]) -> None
     private = {str(row.get("customer") or "")} | _barber_managers_online(hub, community_id)
     await hub.notify_users(list(private), {"type": "barber_update", "community": community_id, "appointment": barber.public(row, full=True)})
     channel = str(row.get("channel") or "")
-    if channel and row.get("status") != "pending":
+    if channel:  # bekleyen talep de saati tutar: kanaldaki diğer müşterilerin takvimi canlı kilitlenir (kimliksiz)
         folded = {name.casefold() for name in private if name}
 
         def others(peer_id: str) -> bool:

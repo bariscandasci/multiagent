@@ -25,7 +25,8 @@ SERVICES = ["Saç Kesimi", "Sakal", "Saç + Sakal"]
 DAYS_AHEAD = 7
 MAX_PENDING_PER_USER = 3
 STATUSES = ("pending", "approved", "rejected", "completed", "cancelled")
-BLOCKING = ("approved", "completed")  # saati dolu tutan durumlar
+BLOCKING = ("approved", "completed")  # onaylı: saati kesin dolu tutar
+SLOT_HOLD = ("pending",) + BLOCKING  # bekleyen talep de berber karar verene dek saati tutar; Reddet / iptal saati serbest bırakır
 PHONE_MIN_DIGITS = 7
 
 
@@ -121,13 +122,15 @@ def list_for(community_id: str, username: str, manager: bool) -> list[dict[str, 
     me = str(username or "").casefold()
     rows = []
     for row in _load(community_id)["appointments"]:
-        if str(row.get("date") or "") < today:
-            continue
         mine = str(row.get("customer") or "").casefold() == me
+        # Bekleyen talep, tarihi geçmiş olsa bile kaybolmaz: berber karar verene (Onayla / Reddet) ya da müşteri iptal edene dek listelenir.
+        past = str(row.get("date") or "") < today
+        if past and not (row.get("status") == "pending" and (manager or mine)):
+            continue  # geçmiş kayıtlar düşer; yalnız berber ve sahibi için bekleyen talep kalır
         if manager or mine:
             rows.append(public(row, full=True))
-        elif row.get("status") in BLOCKING:
-            rows.append(slot_view(row))  # başkasının dolu saati: yalnız tarih/saat, kimlik yok
+        elif row.get("status") in SLOT_HOLD:
+            rows.append(slot_view(row))  # başkasının tuttuğu saat: yalnız tarih/saat, kimlik yok
     rows.sort(key=lambda r: (r.get("date") or "", r.get("time") or ""))
     return rows
 
@@ -161,11 +164,11 @@ def create(community_id: str, customer: str, display: str, day: str, hhmm: str, 
     with json_lock(_path(community_id)):
         data = _load(community_id)
         rows = data["appointments"]
-        if any(r.get("date") == day and r.get("time") == hhmm and r.get("status") in BLOCKING for r in rows):
-            raise BarberError(409, "Bu saat dolu.")
         mine = [r for r in rows if str(r.get("customer") or "").casefold() == customer.casefold()]
         if any(r.get("date") == day and r.get("time") == hhmm and r.get("status") == "pending" for r in mine):
             raise BarberError(409, "Bu saat için zaten bekleyen talebiniz var.")
+        if any(r.get("date") == day and r.get("time") == hhmm and r.get("status") in SLOT_HOLD for r in rows):
+            raise BarberError(409, "Bu saat dolu ya da başka bir talep onay bekliyor.")
         if sum(1 for r in mine if r.get("status") == "pending") >= MAX_PENDING_PER_USER:
             raise BarberError(429, f"En fazla {MAX_PENDING_PER_USER} bekleyen talebiniz olabilir.")
         row = {
@@ -176,6 +179,11 @@ def create(community_id: str, customer: str, display: str, day: str, hhmm: str, 
         rows.append(row)
         _save(community_id, data)
     return row
+
+
+def pending_count(community_id: str) -> int:
+    """Karar bekleyen talep sayısı (berber / yönetici rozeti için); tarihi geçmiş olanlar dahil."""
+    return sum(1 for row in _load(community_id)["appointments"] if row.get("status") == "pending")
 
 
 def attach_message(community_id: str, appt_id: str, mid: str) -> None:

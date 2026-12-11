@@ -8158,3 +8158,15 @@ html, body { height: 100%; overflow: hidden; }
 .embed-roster-person { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.15rem 0.55rem 0.15rem 0.2rem; border-radius: 999px; background: rgba(255,255,255,0.07); font-size: 0.8rem; }
 .embed-roster-person .avatar { width: 20px; height: 20px; font-size: 0.55rem; }
 .msg-embed.embed-event_roster { border-left-color: #5865f2; }
+
+/* Bekleyen randevu talepleri rozeti (berber / yönetici) */
+.barber-pending-pill { display: block; margin: 0.35rem 0.6rem 0; padding: 0.3rem 0.75rem; border: 0; border-radius: 999px; background: #c2410c; color: #fff; font: inherit; font-size: 0.78rem; font-weight: 800; cursor: pointer; text-align: left; animation: barber-pulse 2.4s ease-in-out infinite; }
+.barber-pending-pill[hidden] { display: none; }
+@keyframes barber-pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(194,65,12,0.5); } 50% { box-shadow: 0 0 0 6px rgba(194,65,12,0); } }
+@media (prefers-reduced-motion: reduce) { .barber-pending-pill { animation: none; } }
+.barber-modal { position: fixed; inset: 0; z-index: 300; display: grid; place-items: center; background: rgba(8,10,14,0.6); }
+.barber-modal-card { width: min(520px, 94vw); max-height: 86vh; overflow: auto; padding: 1rem; border-radius: 14px; background: #1a1d24; border: 1px solid rgba(255,255,255,0.1); }
+.barber-modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.6rem; color: var(--text-primary); }
+.barber-modal-close { border: 0; background: transparent; color: var(--text-secondary); font-size: 1.4rem; cursor: pointer; }
+.barber-modal .barber-box { display: block; }
+.barber-modal .barber-panel { max-width: none; }

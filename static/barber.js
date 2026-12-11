@@ -46,7 +46,8 @@
     return store.loading;
   }
 
-  const taken = (store, date, time) => Array.from(store.appts.values()).some((row) => (row.status === "approved" || row.status === "completed") && row.date === date && row.time === time);
+  // Onaylı, tamamlanmış ve karar bekleyen (pending) talepler saati tutar; Reddet / iptal saati serbest bırakır.
+  const taken = (store, date, time) => Array.from(store.appts.values()).some((row) => (row.status === "approved" || row.status === "completed" || row.status === "pending") && row.date === date && row.time === time);
   const approvedList = (store) => Array.from(store.appts.values()).filter((row) => row.status === "approved").sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
   const validPhone = (text) => /^[0-9+()\-\s]{7,20}$/.test(text.trim()) && (text.match(/\d/g) || []).length >= 7;
   const validRoom = (text) => /^[\p{L}\p{N}\-\/. ]{1,12}$/u.test(text.trim());
@@ -323,7 +324,63 @@
   function refreshAll() {
     cards.forEach((item) => { if (!item.card.isConnected) cards.delete(item); else paintRequestCard(item); });
     panels.forEach((entry) => entry.render());
+    refreshPill();
   }
+
+  // ---- Bekleyen talepler rozeti: sunucuda kalıcı kayıttan gelir, kart / panel kapansa da yenilense de görünür ----
+  function ensurePill() {
+    let pill = document.getElementById("barber-pending-pill");
+    if (pill) return pill;
+    const anchor = document.getElementById("community-brand-btn");
+    if (!anchor) return null;
+    pill = el("button", "barber-pending-pill");
+    pill.id = "barber-pending-pill";
+    pill.type = "button";
+    pill.hidden = true;
+    pill.addEventListener("click", openPendingModal);
+    anchor.insertAdjacentElement("afterend", pill);
+    return pill;
+  }
+
+  function refreshPill() {
+    const pill = ensurePill();
+    const api = window.bcdCommunities;
+    if (!pill || !api || !api.detail) return;
+    const detail = api.detail();
+    const community = api.active ? api.active() : "bcd";
+    // barber_pending yalnız berber / yönetici için gelir ve bot kuruluyken vardır
+    if (!detail || typeof detail.barber_pending !== "number") { pill.hidden = true; return; }
+    const store = storeOf(community);
+    if (!store.loaded && !store.loading && detail.barber_pending > 0) load(community).then(refreshPill).catch(() => {});
+    const count = store.loaded && store.manager ? pendingList(store).length : detail.barber_pending;
+    pill.hidden = count < 1;
+    pill.textContent = "💈 Bekleyen Talepler (" + count + ")";
+    pill.title = "Onay bekleyen randevu talepleri";
+  }
+
+  function openPendingModal() {
+    const api = window.bcdCommunities;
+    const community = api && api.active ? api.active() : "bcd";
+    const overlay = el("div", "barber-modal");
+    const card = el("div", "barber-modal-card");
+    const head = el("div", "barber-modal-head");
+    const close = el("button", "barber-modal-close", "×");
+    close.type = "button";
+    close.setAttribute("aria-label", "Kapat");
+    head.append(el("strong", "", "💈 Berber Randevu"), close);
+    const box = el("div", "barber-box");
+    card.append(head, box);
+    overlay.append(card);
+    const dismiss = () => { overlay.remove(); refreshPill(); };
+    close.addEventListener("click", dismiss);
+    overlay.addEventListener("click", (event) => { if (event.target === overlay) dismiss(); });
+    overlay.addEventListener("keydown", (event) => { if (event.key === "Escape") dismiss(); });
+    document.body.append(overlay);
+    buildPanel(box, community, "", "pending");
+  }
+
+  window.setInterval(() => { if (!document.hidden) refreshPill(); }, 5000);
+  window.setTimeout(refreshPill, 1500);
 
   // Canlı güncelleme: yeni talep / onay / red.
   window.addEventListener("bcd:barber", (event) => {

@@ -880,6 +880,10 @@ def detail(community_id: str, account: dict | None) -> dict:
         "my_settings": my_settings,
         "role_rules": dict(doc.get("role_rules") or {"join_role": "", "reactions": []}),
     })
+    if can(doc, account, "manage_bots") and any(str(item.get("id")) == "bcd-barber" for item in doc.get("installed_bots", [])):
+        from tools import barber as _barber
+
+        view["barber_pending"] = _barber.pending_count(doc["id"])  # kalıcı bekleyen talepler (berber çevrimdışıyken gelenler dahil)
     now = time.time()
     boost_by_user = {key: int(row.get("count") or 0) for key, row in (doc.get("boosts") or {}).items()}
     for row in view["members"]:

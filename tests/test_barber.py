@@ -27,16 +27,41 @@ def test_bot_is_in_catalog_with_commands():
     assert "Randevu" in bots.catalog()["filters"]
 
 
-def test_pending_does_not_block_but_approved_does():
+def test_pending_holds_the_slot_until_decision():
     day = future()
     a = barber.create("c1", "ada", "Ada", day, "10:00", "Sakal", "", "c1:genel", PH, RM)
     assert a["status"] == "pending"
-    barber.create("c1", "can", "Can", day, "10:00", "Sakal", "", "c1:genel", PH, RM)  # bekleyen saat dolu sayılmaz
-    row, auto = barber.decide("c1", a["id"], "approve", "berber")
-    assert row["status"] == "approved" and len(auto) == 1 and auto[0]["customer"] == "can" and auto[0]["status"] == "rejected"
-    with pytest.raises(barber.BarberError) as exc:
-        barber.create("c1", "eda", "Eda", day, "10:00", "Sakal", "", "c1:genel", PH, RM)
+    with pytest.raises(barber.BarberError) as exc:  # bekleyen talep, berber karar verene dek saati tutar
+        barber.create("c1", "can", "Can", day, "10:00", "Sakal", "", "c1:genel", PH, RM)
     assert exc.value.status == 409
+    row, auto = barber.decide("c1", a["id"], "approve", "berber")
+    assert row["status"] == "approved" and auto == []
+    with pytest.raises(barber.BarberError):
+        barber.create("c1", "eda", "Eda", day, "10:00", "Sakal", "", "c1:genel", PH, RM)
+
+
+def test_reject_and_withdraw_release_a_held_slot():
+    day = future()
+    a = barber.create("c1", "ada", "Ada", day, "14:00", "Sakal", "", "c1:genel", PH, RM)
+    barber.decide("c1", a["id"], "reject", "berber")  # Reddet: saat yeniden müsait
+    b = barber.create("c1", "can", "Can", day, "14:00", "Sakal", "", "c1:genel", PH, RM)
+    barber.withdraw("c1", b["id"], "can")  # müşteri iptali de serbest bırakır
+    barber.create("c1", "eda", "Eda", day, "14:00", "Sakal", "", "c1:genel", PH, RM)
+
+
+def test_pending_never_expires_and_stays_visible_to_manager_even_if_date_passed(monkeypatch):
+    day = future()
+    a = barber.create("c1", "ada", "Ada", day, "09:30", "Sakal", "", "c1:genel", PH, RM)
+    assert barber.pending_count("c1") == 1
+    # tarih geçmiş olsa bile bekleyen talep silinmez, listelenir; geçmiş onaylı kayıtlar listelenmez
+    real_now = barber._now
+    monkeypatch.setattr(barber, "_now", lambda: real_now() + __import__("datetime").timedelta(days=30))
+    assert [r["id"] for r in barber.list_for("c1", "berber", True)] == [a["id"]]
+    assert [r["id"] for r in barber.list_for("c1", "ada", False)] == [a["id"]]  # müşteri kendi bekleyenini de görür
+    assert barber.list_for("c1", "can", False) == []  # başka müşteri: geçmiş tarih, kimliksiz de gelmez
+    assert barber.pending_count("c1") == 1
+    barber.decide("c1", a["id"], "reject", "berber")
+    assert barber.pending_count("c1") == 0
 
 
 def test_reject_frees_the_slot_and_double_decision_fails():
@@ -144,10 +169,10 @@ def test_others_see_only_taken_slots_without_identity():
     day = future()
     a = barber.create("c1", "ada", "Ada", day, "10:00", "Sakal", "özel", "c1:genel", PH, RM)
     barber.decide("c1", a["id"], "approve", "berber")
-    barber.create("c1", "ada", "Ada", day, "11:00", "Sakal", "", "c1:genel", PH, RM)  # bekleyen
+    barber.create("c1", "ada", "Ada", day, "11:00", "Sakal", "özel not", "c1:genel", PH, RM)  # bekleyen
     seen = barber.list_for("c1", "can", False)
-    assert [r["time"] for r in seen] == ["10:00"]  # başkasının bekleyen talebi hiç görünmez
-    assert set(seen[0]) == {"id", "date", "time", "status", "channel"}  # ad, telefon, oda, hizmet yok
+    assert [r["time"] for r in seen] == ["10:00", "11:00"]  # başkasının bekleyen talebi de saati tutar (dolu görünür)
+    assert all(set(r) == {"id", "date", "time", "status", "channel"} for r in seen)  # ama ad, telefon, oda, hizmet, not yok
     mine = barber.list_for("c1", "ada", False)
     assert {r["time"] for r in mine} == {"10:00", "11:00"} and all(r["phone"] for r in mine)
 
@@ -232,3 +257,44 @@ def test_approved_command_is_private_and_manager_only(monkeypatch):
     assert users == ["ada"] and "Yetkisiz" in event["embed"]["title"]
     assert api_bots.bots.parse_command("/onaylırandevular")[0] == "onaylirandevular"
     assert any(c["name"] == "/onaylirandevular" for c in bots.get_bot("bcd-barber")["commands"])
+
+
+def test_detail_shows_pending_badge_count_only_to_barber(monkeypatch):
+    from tests.test_bot_system import _lock, _person
+    from api.app import create_app
+    from memory.session import Orchestrator
+
+    _lock(monkeypatch, tmp_path := __import__("pathlib").Path(__import__("tempfile").mkdtemp()))
+    app = create_app(Orchestrator())
+    ada, deniz = _person(app, "ada"), _person(app, "deniz")
+    try:
+        cid = ada.post("/api/communities", json={"name": "Rozet Kulübü"}).json()["id"]
+        code = ada.get(f"/api/communities/{cid}").json()["invite_code"]
+        deniz.post("/api/communities/join", json={"invite_code": code})
+        assert "barber_pending" not in ada.get(f"/api/communities/{cid}").json()  # bot kurulu değilken yok
+        ada.post("/api/bots/install", json={"community_id": cid, "bot_id": "bcd-barber"})
+        assert ada.get(f"/api/communities/{cid}").json()["barber_pending"] == 0
+        day = ada.get(f"/api/bots/barber/{cid}/state").json()["config"]["dates"][1]
+        body = {"date": day, "time": "10:00", "service": "Sakal", "note": "", "phone": PH, "room": RM, "channel": f"{cid}:genel"}
+        assert deniz.post(f"/api/bots/barber/{cid}/request", json=body).status_code == 200
+        # aynı saate başka talep: bekleyen talep saati tutar
+        assert ada.post(f"/api/bots/barber/{cid}/request", json=body).status_code == 409
+        # berber (çevrimdışıydı) sonradan girince sayacı ve talebi görür; müşteri sayacı görmez
+        assert ada.get(f"/api/communities/{cid}").json()["barber_pending"] == 1
+        assert "barber_pending" not in deniz.get(f"/api/communities/{cid}").json()
+        pending = [r for r in ada.get(f"/api/bots/barber/{cid}/state").json()["appointments"] if r["status"] == "pending"]
+        assert len(pending) == 1 and pending[0]["customer"] == "deniz" and pending[0]["phone"] == PH
+        other = ada.get(f"/api/bots/barber/{cid}/state").json()
+        theirs = deniz.get(f"/api/bots/barber/{cid}/state").json()["appointments"]
+        assert theirs[0]["customer"] == "deniz"  # müşteri yalnız kendi kaydını tam görür
+    finally:
+        ada.__exit__(None, None, None)
+        deniz.__exit__(None, None, None)
+
+
+def test_client_has_persistent_pending_badge():
+    from pathlib import Path
+
+    js = (Path(__file__).resolve().parent.parent / "static" / "barber.js").read_text(encoding="utf-8")
+    for needle in ("barber-pending-pill", "Bekleyen Talepler (", "barber_pending", 'row.status === "pending") && row.date === date'):
+        assert needle in js
