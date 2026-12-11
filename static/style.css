@@ -2538,16 +2538,12 @@ a.msg-embed-title:hover { text-decoration: underline; }
 #member-toggle.is-active { background: rgba(88, 101, 242, 0.18); color: #fff; border-radius: 8px; }
 
 /* ---- Sesli sahnenin yanındaki sohbet çekmecesi: sade başlık + kapatma ---- */
-.chat-close { display: none; }
-body.chat-open[data-view="voice"] #view-channels .chat-close,
-body.chat-open[data-view="office"] #view-channels .chat-close { display: inline-flex; }
 body.chat-open[data-view="voice"] #view-channels .tool-bell, body.chat-open[data-view="voice"] #view-channels .tool-pin,
 body.chat-open[data-view="voice"] #view-channels #member-toggle,
 body.chat-open[data-view="office"] #view-channels .tool-bell, body.chat-open[data-view="office"] #view-channels .tool-pin,
 body.chat-open[data-view="office"] #view-channels #member-toggle { display: none; }
 body.chat-open[data-view="voice"] #view-channels #message-search,
 body.chat-open[data-view="office"] #view-channels #message-search { width: 130px; min-width: 0; }
-#view-channels .stage-tools .chat-close:hover { background: rgba(237, 66, 69, 0.16); color: #ff6b6e; }
 
 /* Mesajlar dar panelde yatay taşmaz: uzun kelime / bağlantı kırılır, görseller sığar */
 .channel-feed { overflow-x: hidden; }
