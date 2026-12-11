@@ -1505,11 +1505,22 @@
     if (!entry) return;
     const { person, video } = entry;
     dropIncoming(key, ""); // zil susar; arayan, katılımı sesli kanal üzerinden görür
-    await openChat(person.username);
-    if (window.joinVoice) await window.joinVoice(callChannel(person.username), (video ? "Görüntülü arama · " : "Sesli arama · ") + person.name);
-    if (window.bcdPaintDmCall) window.bcdPaintDmCall();
+    // Sohbeti (state.active + DM görünümü) hemen kur; geçmiş yüklemesi ve arama bağlantısı
+    // birbirini beklemez, biri takılsa ya da hata verse diğeri sürer.
+    try {
+      if (!state.friends.some((row) => chatKey(row.username) === key)) state.friends.push(person); // liste henüz gelmediyse
+      const chat = openChat(person.username);
+      const call = window.joinVoice
+        ? window.joinVoice(callChannel(person.username), (video ? "Görüntülü arama · " : "Sesli arama · ") + person.name)
+        : Promise.resolve();
+      const [chatResult, callResult] = await Promise.allSettled([chat, call]);
+      if (callResult.status === "rejected" && window.bcdToast) window.bcdToast("Aramaya bağlanılamadı.", "error");
+      if (chatResult.status === "rejected") await refresh().then(() => openChat(person.username)).catch(() => {});
+    } finally {
+      if (window.bcdPaintDmCall) window.bcdPaintDmCall();
+      paintIncoming();
+    }
     if (video) window.setTimeout(() => { const cam = document.getElementById("voice-camera"); if (cam) cam.click(); }, 600);
-    paintIncoming();
   }
 
   function stopOutgoing() {

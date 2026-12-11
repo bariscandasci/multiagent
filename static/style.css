@@ -7470,3 +7470,26 @@ html[data-theme="new-year"] :is(.stage-bar, .dm-bar)::before {
 .dm-call-panel.has-share .dm-call-grid .voice-tile .tile-avatar { width: 56px; height: 56px; font-size: 1.2rem; }
 .dm-call-panel.has-share .dm-call-media .dm-share-tile { height: min(30vh, 260px); min-height: 150px; }
 .dm-call-panel.has-share .dm-call-dock { position: sticky; bottom: 0; }
+
+/* ---- Odak / tam ekran: paylaşım alanı yüksekliğin ~%75'ini alır, kartlar kompakt, tek kontrol çubuğu ---- */
+.dm-share-tile.is-zoomable { cursor: pointer; }
+.dm-share-zoom {
+  position: absolute; top: 10px; right: 10px; z-index: 4; width: 36px; height: 36px; display: grid; place-items: center;
+  border: 0; border-radius: 10px; background: rgba(20,23,29,0.82); color: #fff; cursor: pointer;
+  opacity: 0; transition: opacity 0.15s;
+}
+.dm-share-tile:hover .dm-share-zoom, .dm-share-zoom:focus-visible { opacity: 1; }
+@media (hover: none) { .dm-share-zoom { opacity: 0.85; } }
+.dm-call-panel.is-fullscreen {
+  display: flex; flex-direction: column; height: 100vh; height: 100dvh; max-height: none; box-sizing: border-box; overflow: hidden;
+}
+.dm-call-panel.is-fullscreen .dm-call-media:not([hidden]) { flex: 1 1 0; min-height: 0; display: flex; }
+.dm-call-panel.is-fullscreen .dm-call-media .dm-share-tile { flex: 1 1 auto; width: 100%; height: 100% !important; min-height: 0; max-height: none; }
+.dm-call-panel.is-fullscreen .dm-call-media .dm-share-tile video.tile-video { width: 100%; height: 100%; object-fit: contain; }
+.dm-call-panel.is-fullscreen .dm-call-grid { flex: none; }
+.dm-call-panel.is-fullscreen.has-share .dm-call-grid .voice-tile { height: 84px; min-height: 76px; max-height: 96px; }
+.dm-call-panel.is-fullscreen .dm-call-dock { flex: none; position: static; }
+/* Paylaşım açıkken katılımcı kartları yatay ve kompakt (avatar solda, ad yanında). */
+.dm-call-panel.has-share .dm-call-grid .voice-tile { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 0.75rem; padding: 0 0.9rem; }
+.dm-call-panel.has-share .dm-call-grid .voice-tile .tile-chip { position: static; max-width: none; margin: 0; }
+.dm-call-panel.has-share .dm-call-grid .voice-tile .tile-more { position: static; margin-left: auto; }

@@ -34,7 +34,7 @@ def test_participant_count_uses_real_total_and_share_goes_to_stage():
 
 def test_share_stop_switch_and_leave_buttons_present():
     html = read("index.html")
-    for ident in ("dm-call-share-stop", "dm-call-share-switch", "dm-call-hangup", "dm-call-mic", "dm-call-camera"):
+    for ident in ("dm-call-share-switch", "dm-call-hangup", "dm-call-mic", "dm-call-camera"):
         assert f'id="{ident}"' in html
     js = read("collab.js")
     assert "switchDmScreenShare" in js and "replaceTrack(next)" in js
@@ -61,3 +61,20 @@ def test_call_end_route_requires_login():
     client = TestClient(app)
     response = client.post("/api/social/dm/biri/call/end", json={"reason": "declined"})
     assert response.status_code in (401, 403)
+
+
+def test_focus_mode_zoom_icon_esc_and_single_red_button():
+    js = read("collab.js")
+    assert "toggleDmFocus" in js and "dm-share-zoom" in js and "Büyüt / Tam Ekran" in js
+    assert 'event.key !== "Escape" || dmCallMode !== "fullscreen"' in js
+    html = read("index.html")
+    assert 'id="dm-call-share-stop"' not in html  # dock'ta tek kırmızı buton: Aramadan Ayrıl
+    css = read("style.css")
+    assert ".dm-call-panel.is-fullscreen .dm-call-media:not([hidden]) { flex: 1 1 0; min-height: 0;" in css
+    assert "object-fit: contain" in css
+
+
+def test_accept_runs_chat_and_call_in_parallel_with_cleanup():
+    social = read("social.js")
+    body = social.split("async function joinIncoming")[1].split("function stopOutgoing")[0]
+    assert "Promise.allSettled([chat, call])" in body and "finally" in body
