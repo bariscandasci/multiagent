@@ -628,14 +628,55 @@
     shell.append(nav, main);
     root.append(shell);
     const openedAt = Date.now();
-    root.addEventListener("click", (event) => {
-      if (event.target === root && Date.now() - openedAt > 400) close();
+    root.addEventListener("pointerdown", (event) => {
+      if (event.target === root && Date.now() - openedAt > 700) close();
     });
     document.body.append(root);
     openRoot = root;
     show(current === "delete" ? "overview" : current);
-    closeBtn.focus();
+    try { closeBtn.focus(); } catch (_) { /* odak yok */ }
   }
+
+  function infoFromGear(gear) {
+    const host = gear.closest(".community-channel, .channel-row-wrap");
+    const button = host ? host.querySelector("button.nav-btn") : null;
+    const key = gear.dataset.channelKey || (button && (button.dataset.channelNav || button.dataset.voiceNav)) || (button && button.id === "nav-office" ? "room" : "");
+    if (!key) return null;
+    const id = key.includes(":") ? key.split(":")[0] : (window.bcdActiveCommunity ? window.bcdActiveCommunity() : "bcd");
+    const detail = window.bcdCommunityDetail ? window.bcdCommunityDetail(id) : null;
+    const row = detail && (detail.channels || []).find((item) => item.key === key || item.name === key);
+    const kind = (row && row.kind) || gear.dataset.channelKind || (button && button.dataset.channelKind) || (button && button.dataset.voiceNav ? "voice" : "text");
+    return {
+      key: (row && row.key) || key,
+      kind: kind === "voice" ? "voice" : "text",
+      label: (row && (row.label || row.name)) || gear.dataset.channelLabel || key,
+      button,
+      is_locked: Boolean(row && (row.is_locked || row.is_private)),
+      allowed_roles: row && Array.isArray(row.allowed_roles) ? row.allowed_roles.slice() : [],
+      max_users: Number(row && (row.max_users != null ? row.max_users : row.user_limit)) || 0,
+      bitrate: Number(row && row.bitrate) || 64,
+      is_stage: Boolean(row && row.is_stage),
+      is_temp_generator: Boolean(row && row.is_temp_generator),
+      is_temporary: Boolean(row && row.is_temporary),
+      owner_id: String((row && row.owner_id) || ""),
+      chat_enabled: !row || row.chat_enabled !== false,
+      category_id: String((row && row.category_id) || ""),
+    };
+  }
+
+  document.addEventListener("click", (event) => {
+    const gear = event.target && event.target.closest && event.target.closest(".ch-settings-btn");
+    if (!gear) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const info = infoFromGear(gear);
+    if (!info) {
+      toast("Bu satırın kanal ayarı yok.", true);
+      return;
+    }
+    try { open(info, "overview"); }
+    catch (error) { toast(error && error.message ? error.message : "Kanal ayarları açılamadı.", true); }
+  }, true);
 
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && openRoot) {

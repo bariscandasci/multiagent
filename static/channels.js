@@ -81,11 +81,14 @@
   // Sürükle-bırak sırasında tıklama/sağ tık menüsü sürüklemeyi bozmasın.
   let dragGuardUntil = 0;
   pane.addEventListener("dragstart", (event) => {
-    const row = event.target && event.target.closest && event.target.closest(".community-channel, .channel-category-head");
+    const target = event.target;
+    if (target && target.closest && target.closest(".ch-settings-btn")) return;
+    const row = target && target.closest && target.closest(".community-channel, .channel-category-head");
     if (!row) return;
     dragGuardUntil = Date.now() + 500;
   }, true);
   pane.addEventListener("click", (event) => {
+    if (event.target && event.target.closest && event.target.closest(".ch-settings-btn")) return;
     if (Date.now() < dragGuardUntil) {
       event.preventDefault();
       event.stopPropagation();
@@ -468,7 +471,8 @@
   window.bcdConfirmDeleteChannel = confirmDelete;
 
   function ensureGear(button) {
-    if (!button || !canManage()) return;
+    const info = channelOf(button);
+    if (!button || !canManage() || !info) return;
     let host = button.closest(".community-channel, .channel-row-wrap");
     if (!host) {
       host = document.createElement("div");
@@ -481,6 +485,9 @@
     gear.type = "button";
     gear.className = "ch-settings-btn";
     gear.dataset.tip = "Kanal ayarları";
+    gear.dataset.channelKey = info.key;
+    gear.dataset.channelKind = info.kind;
+    gear.dataset.channelLabel = info.label;
     gear.setAttribute("aria-label", "Kanal ayarları");
     gear.innerHTML = ICON_GEAR;
     gear.addEventListener("click", (event) => {
