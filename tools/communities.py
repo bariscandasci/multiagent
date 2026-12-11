@@ -915,7 +915,18 @@ def detail(community_id: str, account: dict | None) -> dict:
     except Exception:
         view["installed_bots"] = []
     if managing:
-        view["invite_code"] = doc.get("invite_code") or ""
+        code = doc.get("invite_code") or ""
+        if doc["id"] == DEFAULT_ID:
+            # Ana topluluğun daveti ekip davet koludur (belgede saklanmaz).
+            from api.auth import current_invite_code
+
+            code = current_invite_code().strip()
+        elif not code:
+            # Kodu olmayan eski topluluğa tembelce yeni kod ver; böylece Davetler sayfası boş kalmaz.
+            with json_lock(_path(doc["id"])):
+                doc["invite_code"] = code = _invite()
+                _save(doc)
+        view["invite_code"] = code
     return view
 
 

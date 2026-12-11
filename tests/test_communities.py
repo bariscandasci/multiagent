@@ -261,3 +261,24 @@ def test_community_boost_levels_and_progress(monkeypatch, tmp_path):
         assert big["boost_next"] is None
     finally:
         ada.__exit__(None, None, None)
+
+
+def test_invite_code_shown_for_default_and_missing_code(monkeypatch):
+    _lock(monkeypatch)
+    app = create_app(Orchestrator())
+    founder = _founder(app)
+    try:
+        assert founder.get("/api/communities/bcd").json()["invite_code"] == "BCD-2026"
+        made = founder.post("/api/communities", json={"name": "Kulüp"}).json()
+        cid = made["id"]
+        # Kodu silinmiş eski topluluk: Davetler sayfası boş kalmaz, yeni kod verilir.
+        from tools import communities as store
+
+        doc = store.load(cid)
+        doc["invite_code"] = ""
+        store._save(doc)
+        code = founder.get("/api/communities/" + cid).json()["invite_code"]
+        assert code
+        assert founder.get("/api/communities/" + cid).json()["invite_code"] == code
+    finally:
+        founder.__exit__(None, None, None)
