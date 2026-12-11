@@ -4296,13 +4296,6 @@
 
   // ---- Sabitlenen mesaj rozetleri + sağ tık menüsü ----
   const pinnedCache = new Map(); // channel -> Set(mid)
-  let msgCtxMenu = null;
-
-  function closeMsgCtxMenu() {
-    if (msgCtxMenu) msgCtxMenu.remove();
-    msgCtxMenu = null;
-  }
-
   function validPinId(value) {
     const mid = String(value == null ? "" : value).trim();
     if (!mid || mid === "null" || mid === "undefined" || mid === "none") return "";
@@ -4400,53 +4393,17 @@
 
   document.addEventListener("contextmenu", (event) => {
     const row = event.target.closest && event.target.closest("#channel-log .msg[data-mid]");
-    if (!row) return;
-    event.preventDefault();
-    closeMsgCtxMenu();
+    if (!row || !window.bcdChat || event.target.closest("a, input, textarea, .msg-edit")) return;
     const mid = validPinId(row.dataset.mid);
     if (!mid) return;
-    const name = row.dataset.name || "";
-    const text = (row.querySelector(".msg-text") || {}).textContent || "";
-    const menu = document.createElement("div");
-    menu.className = "msg-ctx-menu";
-    menu.setAttribute("role", "menu");
-    const pinBtn = document.createElement("button");
-    pinBtn.type = "button";
-    const pinned = (pinnedCache.get(channel) || new Set()).has(mid);
-    pinBtn.textContent = pinned ? "Sabitlemeyi Kaldır" : "Mesajı Sabitle";
-    if (window.bcdChannelPerm && !window.bcdChannelPerm(channel, "pin")) pinBtn.hidden = true;
-    pinBtn.addEventListener("click", async () => {
-      closeMsgCtxMenu();
-      if (window.bcdChannelPerm && !window.bcdChannelPerm(channel, "pin")) {
-        toast("Bu kanalda mesaj sabitleme izniniz yok.", "error");
-        return;
-      }
-      if (window.bcdPinMessage) {
-        await window.bcdPinMessage({ mid, text, name, channel, at: "" });
-      }
-      refreshPinnedMarks();
+    const opts = (row.querySelector(".msg-actions") || {})._options || {};
+    window.bcdChat.contextMenu(event, {
+      row,
+      text: (row.querySelector(".msg-text") || {}).textContent || "",
+      link: window.location.origin + "/app?channel=" + encodeURIComponent(channel) + "&message=" + encodeURIComponent(mid),
+      onEdit: opts.onEdit,
+      onDelete: opts.onDelete,
     });
-    menu.appendChild(pinBtn);
-    document.body.appendChild(menu);
-    const z = window.bcdUiZoom ? window.bcdUiZoom() : 1;
-    const width = menu.offsetWidth || 200;
-    const height = menu.offsetHeight || 40;
-    menu.style.left = Math.max(8, Math.min(event.clientX / z, window.innerWidth / z - width - 8)) + "px";
-    menu.style.top = Math.max(8, Math.min(event.clientY / z, window.innerHeight / z - height - 8)) + "px";
-    msgCtxMenu = menu;
-    window.dispatchEvent(new CustomEvent("bcd:message-menu", {
-      detail: {
-        menu,
-        msg: { mid, text, name, channel },
-        close: closeMsgCtxMenu,
-      },
-    }));
-  });
-  document.addEventListener("pointerdown", (event) => {
-    if (msgCtxMenu && !msgCtxMenu.contains(event.target)) closeMsgCtxMenu();
-  }, true);
-  document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") closeMsgCtxMenu();
   });
 
   function paintChannelNav() {

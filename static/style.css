@@ -8170,3 +8170,8 @@ html, body { height: 100%; overflow: hidden; }
 .barber-modal-close { border: 0; background: transparent; color: var(--text-secondary); font-size: 1.4rem; cursor: pointer; }
 .barber-modal .barber-box { display: block; }
 .barber-modal .barber-panel { max-width: none; }
+
+/* Mesaj metni fareyle seçilebilir; sağ tık menüsünde silme kırmızı. */
+.msg-text, .dm-bubble, .dm-text { user-select: text; -webkit-user-select: text; }
+.msg-ctx-menu button.is-danger { color: #f87171; }
+.msg-ctx-menu button.is-danger:hover { background: rgba(248,113,113,0.12); }

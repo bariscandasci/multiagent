@@ -3874,11 +3874,11 @@
     const copy = el("button", "community-primary", "Kopyala");
     copy.type = "button";
     copy.addEventListener("click", async () => {
-      try {
-        await navigator.clipboard.writeText(detail.invite_code || link.textContent);
-        if (window.bcdToast) window.bcdToast("Davet kodu kopyalandı.", "success");
-        else toast("Davet kodu kopyalandı.");
-      } catch (_) { toast("Kopyalanamadı."); }
+      const ok = window.bcdChat ? await window.bcdChat.copyText(link.textContent) : false;
+      if (!ok) { toast("Kopyalanamadı."); return; }
+      copy.textContent = "Kopyalandı!";
+      window.setTimeout(() => { copy.textContent = "Kopyala"; }, 2000);
+      toast("Davet bağlantısı kopyalandı.");
     });
     const renew = el("button", "", "Yeni Kod Üret / Yenile");
     renew.type = "button";

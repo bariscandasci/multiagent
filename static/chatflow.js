@@ -490,14 +490,74 @@
     input.setSelectionRange(input.value.length, input.value.length);
   }
 
-  async function copy(text) {
+  // Pano: önce Clipboard API, izin/ortam yoksa gizli textarea + execCommand yedeği. true/false döner.
+  async function copyText(text) {
+    const value = String(text == null ? "" : text);
     try {
-      await navigator.clipboard.writeText(text);
-      if (window.bcdToast) window.bcdToast("Mesaj kopyalandı.");
-    } catch (error) {
-      /* pano izni yok */
-    }
+      await navigator.clipboard.writeText(value);
+      return true;
+    } catch (error) { /* izin yok: yedeğe geç */ }
+    const area = document.createElement("textarea");
+    area.value = value;
+    area.setAttribute("readonly", "");
+    area.style.cssText = "position:fixed;top:0;left:0;opacity:0;pointer-events:none";
+    document.body.appendChild(area);
+    area.select();
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch (error) { ok = false; }
+    area.remove();
+    return ok;
   }
 
-  window.bcdChat = { GROUP_MS, clock, dayLabel, stamp, regroup, tagRow, reactionBar, actionBar, editInline, copy, el, showPicker, openSheet };
+  async function copy(text, message) {
+    const ok = await copyText(text);
+    if (window.bcdToast) window.bcdToast(ok ? (message || "Mesaj kopyalandı.") : "Kopyalanamadı.", ok ? "success" : "error");
+    return ok;
+  }
+
+  // ---- Mesaj sağ tık menüsü (kanal + DM ortak) ----
+  // o: { row, text, link, onEdit, onDelete }. Seçili metin varsa yalnız o kopyalanır, yoksa mesajın tamamı.
+  let ctxMenu = null;
+  function closeContextMenu() {
+    if (ctxMenu) ctxMenu.remove();
+    ctxMenu = null;
+  }
+  document.addEventListener("pointerdown", (event) => {
+    if (ctxMenu && !ctxMenu.contains(event.target)) closeContextMenu();
+  }, true);
+  document.addEventListener("keydown", (event) => { if (event.key === "Escape") closeContextMenu(); });
+  window.addEventListener("scroll", closeContextMenu, true);
+  window.addEventListener("resize", closeContextMenu);
+  window.addEventListener("blur", closeContextMenu);
+
+  function contextMenu(event, o) {
+    event.preventDefault();
+    event.stopPropagation();
+    closeContextMenu();
+    const selection = window.getSelection ? window.getSelection() : null;
+    const picked = selection && !selection.isCollapsed && o.row && o.row.contains(selection.anchorNode) ? selection.toString() : "";
+    const menu = el("div", "msg-ctx-menu");
+    menu.setAttribute("role", "menu");
+    const add = (label, handler, extra) => {
+      const button = el("button", extra || "", label);
+      button.type = "button";
+      button.setAttribute("role", "menuitem");
+      button.addEventListener("click", () => { closeContextMenu(); handler(); });
+      menu.append(button);
+    };
+    if (o.text || picked) add("Metni Kopyala", () => copy(picked || o.text, picked ? "Seçili metin kopyalandı." : "Mesaj kopyalandı."));
+    if (o.link) add("Mesaj Bağlantısını Kopyala", () => copy(o.link, "Mesaj bağlantısı kopyalandı."));
+    if (o.onEdit) add("Düzenle", o.onEdit);
+    if (o.onDelete) add("Sil", o.onDelete, "is-danger");
+    if (!menu.children.length) return;
+    document.body.appendChild(menu);
+    const z = window.bcdUiZoom ? window.bcdUiZoom() : 1;
+    const width = menu.offsetWidth || 200;
+    const height = menu.offsetHeight || 40;
+    menu.style.left = Math.max(8, Math.min(event.clientX / z, window.innerWidth / z - width - 8)) + "px";
+    menu.style.top = Math.max(8, Math.min(event.clientY / z, window.innerHeight / z - height - 8)) + "px";
+    ctxMenu = menu;
+  }
+
+  window.bcdChat = { GROUP_MS, clock, dayLabel, stamp, regroup, tagRow, reactionBar, actionBar, editInline, copy, copyText, contextMenu, el, showPicker, openSheet };
 })();

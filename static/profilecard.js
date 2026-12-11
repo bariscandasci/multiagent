@@ -747,12 +747,12 @@
     return show(username, { getBoundingClientRect: () => point }, Object.assign({ pinned: true }, options || {}));
   }
 
-  // Sağ tık: kanal üye listesi, sesli kanal katılımcıları ve sohbet mesajlarındaki kişiler için profil
-  // kartı. Sesli kanaldaki kişide kartta "Ses Ayarları" da bulunur (eski sağ tık ses menüsü).
+  // Sağ tık: kanal üye listesi ve sesli kanal katılımcıları için profil kartı (mesaj satırında sağ tık
+  // mesaj menüsünü açar; mesajdaki profil yalnız ad/avatara sol tıkla açılır). Sesli kanaldaki kişide kartta "Ses Ayarları" da bulunur (eski sağ tık ses menüsü).
   document.addEventListener("contextmenu", (event) => {
     const node = event.target;
-    if (!node || !node.closest || node.closest("#profile-pop, input, textarea")) return;
-    const tagged = node.closest("[data-profile-user], [data-username], .msg[data-user]");
+    if (!node || !node.closest || node.closest("#profile-pop, input, textarea, .msg, .dm-msg")) return;
+    const tagged = node.closest("[data-profile-user], [data-username]");
     if (!tagged) return;
     const username = tagged.dataset.profileUser || tagged.dataset.username || tagged.dataset.user;
     if (!username) return;
