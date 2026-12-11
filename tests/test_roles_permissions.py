@@ -145,3 +145,112 @@ def test_timeout_blocks_chat_and_expires_or_clears(monkeypatch):
     finally:
         ada.__exit__(None, None, None)
         deniz.__exit__(None, None, None)
+
+
+def test_sdp_video_detection():
+    from api.presence import _sdp_sends_video as sends
+
+    audio_only_recv = "v=0\r\nm=audio 9 UDP 111\r\na=sendrecv\r\nm=video 9 UDP 96\r\na=recvonly\r\n"
+    camera = "v=0\r\nm=audio 9 UDP 111\r\na=sendrecv\r\nm=video 9 UDP 96\r\na=sendonly\r\n"
+    default_dir = "v=0\r\nm=video 9 UDP 96\r\na=rtpmap:96 VP8/90000\r\n"
+    rejected = "v=0\r\nm=video 0 UDP 96\r\na=sendonly\r\n"
+    assert sends({"sdp": {"type": "offer", "sdp": camera}}) is True
+    assert sends({"sdp": default_dir}) is True
+    assert sends({"sdp": {"type": "answer", "sdp": audio_only_recv}}) is False  # yalnız alır
+    assert sends({"sdp": rejected}) is False and sends({"candidate": "x"}) is False
+
+
+def _ws_ready(client, name):
+    ws = client.websocket_connect("/ws/office")
+    conn = ws.__enter__()
+    conn.send_json({"type": "hello", "name": name})
+    conn.receive_json()
+    return ws, conn
+
+
+def _peer_id(username):
+    from api.presence import get_hub
+
+    hub = get_hub()
+    return next(pid for pid, peer in hub.peers.items() if str(peer.get("user_id") or "").casefold() == username)
+
+
+def _drain_until(conn, kind, limit=40, **match):
+    for _ in range(limit):
+        event = conn.receive_json()
+        if event.get("type") == kind and all(event.get(k) == v for k, v in match.items()):
+            return event
+    raise AssertionError(kind + " gelmedi")
+
+
+def test_share_screen_and_camera_blocked_without_permission(monkeypatch):
+    ada, deniz, cid, _ = _club(monkeypatch)
+    voice = f"{cid}:sohbet"
+    try:
+        ws_a, a = _ws_ready(ada, "Ada")
+        ws_d, d = _ws_ready(deniz, "Deniz")
+        a.send_json({"type": "voice", "voice": True, "channel": voice})
+        d.send_json({"type": "voice", "voice": True, "channel": voice, "camera": True})
+        _drain_until(d, "peer", **{})
+        ada_id, deniz_id = _peer_id("ada"), _peer_id("deniz")
+        from api.presence import get_hub
+
+        hub = get_hub()
+        assert hub.peers[deniz_id]["camera"] is True  # yetki varken kamera açılır
+        # Üye rolünden ekran paylaşımı yetkisi alınır
+        assert ada.patch(f"/api/communities/{cid}/roles/member", json={"permissions": ["connect_voice", "send_messages"]}).status_code == 200
+        d.send_json({"type": "voice", "voice": True, "channel": voice, "camera": True})
+        _drain_until(d, "peer")
+        assert hub.peers[deniz_id]["camera"] is False
+        camera_sdp = {"type": "offer", "sdp": "v=0\r\nm=audio 9 UDP 111\r\na=sendrecv\r\nm=video 9 UDP 96\r\na=sendonly\r\n"}
+        d.send_json({"type": "signal", "to": ada_id, "data": {"sdp": camera_sdp}})
+        notice = _drain_until(d, "bot_notice")
+        assert "ekran paylaşımı" in notice["text"].lower()
+        audio_sdp = {"type": "offer", "sdp": "v=0\r\nm=audio 9 UDP 111\r\na=sendrecv\r\n"}
+        d.send_json({"type": "signal", "to": ada_id, "data": {"sdp": audio_sdp}})
+        relayed = _drain_until(a, "signal")
+        assert relayed["from"] == deniz_id
+        ws_a.__exit__(None, None, None)
+        ws_d.__exit__(None, None, None)
+    finally:
+        ada.__exit__(None, None, None)
+        deniz.__exit__(None, None, None)
+
+
+def test_voice_moderation_requires_permission_and_rank(monkeypatch):
+    ada, deniz, cid, _ = _club(monkeypatch)
+    voice = f"{cid}:sohbet"
+    try:
+        ws_a, a = _ws_ready(ada, "Ada")
+        ws_d, d = _ws_ready(deniz, "Deniz")
+        a.send_json({"type": "voice", "voice": True, "channel": voice})
+        d.send_json({"type": "voice", "voice": True, "channel": voice})
+        _drain_until(d, "peer")
+        ada_id, deniz_id = _peer_id("ada"), _peer_id("deniz")
+        from api.presence import get_hub
+
+        hub = get_hub()
+        # yetkisiz üye (deniz) kurucuya uygulayamaz
+        d.send_json({"type": "voice_mod", "action": "mute", "target": ada_id})
+        assert "yetkiniz yok" in _drain_until(d, "bot_notice")["text"]
+        # kurucu susturur: hedefe voice_forced gider, durum sunucuda kalıcı
+        a.send_json({"type": "voice_mod", "action": "mute", "target": deniz_id})
+        assert _drain_until(d, "voice_forced")["muted"] is True
+        assert hub.peers[deniz_id]["server_muted"] is True and hub.peers[deniz_id]["muted"] is True
+        # kullanıcı kendini "açık" bildirse de sunucu susturması sürer
+        d.send_json({"type": "voice", "voice": True, "channel": voice, "muted": False})
+        _drain_until(d, "peer")
+        assert hub.peers[deniz_id]["muted"] is True
+        a.send_json({"type": "voice_mod", "action": "unmute", "target": deniz_id})
+        assert _drain_until(d, "voice_forced")["muted"] is False
+        # sağırlaştır + kanaldan at
+        a.send_json({"type": "voice_mod", "action": "deafen", "target": deniz_id})
+        assert _drain_until(d, "voice_forced")["deaf"] is True
+        a.send_json({"type": "voice_mod", "action": "disconnect", "target": deniz_id})
+        assert _drain_until(d, "voice_kicked")
+        assert hub.peers[deniz_id]["voice"] is False and not hub.peers[deniz_id].get("server_deaf")
+        ws_a.__exit__(None, None, None)
+        ws_d.__exit__(None, None, None)
+    finally:
+        ada.__exit__(None, None, None)
+        deniz.__exit__(None, None, None)

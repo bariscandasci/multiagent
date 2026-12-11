@@ -7651,6 +7651,7 @@ function shareFailure(error) {
 async function startScreenShare(options) {
   const opts = options && typeof options === "object" ? options : {};
   if (!screenMesh) return false;
+  if (window.bcdMayShare && !window.bcdMayShare()) return false; // rolde ekran paylaşımı yetkisi yok
   if (!window.isSecureContext) {
     screenNote(SHARE_GUIDE);
     return false;
