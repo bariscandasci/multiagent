@@ -783,6 +783,10 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     def topic_badges_script() -> FileResponse:
         return FileResponse(ROOT / "static" / "topic-badges.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
 
+    @app.get("/channel-settings.js", include_in_schema=False)
+    def channel_settings_script() -> FileResponse:
+        return FileResponse(ROOT / "static" / "channel-settings.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
     @app.get("/communities.js", include_in_schema=False)
     def communities_script() -> FileResponse:
         return FileResponse(ROOT / "static" / "communities.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})

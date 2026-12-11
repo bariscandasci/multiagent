@@ -452,3 +452,14 @@ def test_desktop_update_feed_is_public_and_whitelisted(tmp_path, monkeypatch):
     assert "version: 1.1.0" in feed.text
     assert missing.status_code == 404
     assert other.status_code == 401
+
+
+def test_every_script_in_index_is_served():
+    """index.html'deki her /x.js betiği sunucudan 200 dönmeli (kanal ayarı gibi sessiz 404'ler olmasın)."""
+    import re
+    from pathlib import Path
+
+    html = (Path(__file__).resolve().parent.parent / "static" / "index.html").read_text(encoding="utf-8")
+    client = _client()
+    for path in re.findall(r'<script(?: type="module")? src="(/[^"?]+\.js)', html):
+        assert client.get(path).status_code == 200, path
