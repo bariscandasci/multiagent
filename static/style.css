@@ -8097,3 +8097,34 @@ html, body { height: 100%; overflow: hidden; }
 .cs-audit-diff .is-old { color: #ff8587; }
 .cs-audit-diff .is-new { color: #57f287; }
 .cs-member-face img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+
+/* Hover kartı: aktif sesli kanallar + avatar yığını; ikon üstünde aktif ses rozeti */
+.community-tip { max-width: 280px; z-index: 120; pointer-events: none; }
+.community-tip-voice { margin-top: 0.55rem; padding-top: 0.55rem; border-top: 1px solid rgba(255,255,255,0.1); display: grid; gap: 0.5rem; }
+.community-tip-vrow { display: grid; gap: 0.3rem; }
+.community-tip-vname { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.8rem; color: var(--text-primary); }
+.community-tip-vname b { font-weight: 700; }
+.community-tip-speaker { width: 14px; height: 14px; flex: none; background: var(--success); -webkit-mask: var(--spk) center / contain no-repeat; mask: var(--spk) center / contain no-repeat; --spk: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11 5 6 9H3v6h3l5 4z'/%3E%3Cpath d='M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13'/%3E%3C/svg%3E"); }
+.community-tip-vpeople { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
+.community-tip-vpeople small { color: var(--text-soft); font-size: 0.74rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.community-tip-stack { display: inline-flex; flex: none; }
+.community-tip-avatar { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; overflow: hidden; font-size: 0.55rem; font-weight: 800; color: #fff; box-shadow: 0 0 0 2px #111917; }
+.community-tip-avatar + .community-tip-avatar { margin-left: -6px; }
+.community-tip-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.community-tip-avatar.is-more { background: #2f3b37; font-size: 0.6rem; }
+.community-voice-badge {
+  position: absolute; top: -3px; right: -3px; width: 18px; height: 18px; border-radius: 50%; z-index: 2;
+  background: #0b1210; box-shadow: 0 0 0 2px var(--bcd-rail, #0b1210); display: grid; place-items: center;
+}
+.community-voice-badge[hidden] { display: none; }
+.community-voice-badge::before {
+  content: ""; width: 11px; height: 11px; background: #3ddc84;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11 5 6 9H3v6h3l5 4z'/%3E%3Cpath d='M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11 5 6 9H3v6h3l5 4z'/%3E%3Cpath d='M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.rail-logo { position: relative; }
+
+.rail-logo-wrap { position: relative; display: block; width: 42px; height: 42px; line-height: 0; }
+/* Rozet taşabilsin: köşe yuvarlama görsele devredilir */
+.community-bubble { overflow: visible; }
+.community-bubble img { border-radius: inherit; }

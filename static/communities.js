@@ -156,7 +156,42 @@
     tipNode.hidden = true;
   }
 
+  function voiceChannelsOf(communityId) {
+    try { return (window.bcdVoiceChannelsOf && window.bcdVoiceChannelsOf(communityId)) || []; } catch (_) { return []; }
+  }
+
+  // Avatar yığını: ilk 5 kişi hafifçe üst üste biner, fazlası +N rozetiyle gösterilir.
+  function avatarStack(people) {
+    const stack = el("span", "community-tip-stack");
+    people.slice(0, 5).forEach((person) => {
+      const face = el("span", "community-tip-avatar");
+      const url = person.avatar ? iconUrl(person.avatar) : "";
+      if (url) {
+        const img = el("img");
+        img.src = url;
+        img.alt = "";
+        face.append(img);
+      } else {
+        face.textContent = initials(person.name || "?");
+        face.style.background = hue(person.name || "?");
+      }
+      stack.append(face);
+    });
+    if (people.length > 5) stack.append(el("span", "community-tip-avatar is-more", "+" + (people.length - 5)));
+    return stack;
+  }
+
+  function nameSummary(people) {
+    const names = people.map((person) => (person.name || "").split(" ")[0]).filter(Boolean);
+    return names.length > 3 ? names.slice(0, 3).join(", ") + " +" + (names.length - 3) : names.join(", ");
+  }
+
+  let tipAnchor = null;
+  let tipItem = null;
+
   function showTip(anchor, item) {
+    tipAnchor = anchor;
+    tipItem = item;
     const tip = ensureTip();
     const counts = communityCounts(item);
     tip.replaceChildren(
@@ -174,12 +209,53 @@
         })(),
       ]),
     );
+    // Seste olan varsa: ince çizgi + kanal bazında avatar yığını ve isimler (kimse yoksa sade görünüm).
+    const live = voiceChannelsOf(item.id);
+    if (live.length) {
+      const box = el("div", "community-tip-voice");
+      live.forEach((channel) => {
+        const row = el("div", "community-tip-vrow");
+        row.append(el("span", "community-tip-vname", [el("i", "community-tip-speaker"), el("b", "", channel.label)]));
+        row.append(el("span", "community-tip-vpeople", [avatarStack(channel.people), el("small", "", nameSummary(channel.people))]));
+        box.append(row);
+      });
+      tip.append(box);
+    }
     tip.hidden = false;
     const rect = anchor.getBoundingClientRect();
     tip.style.left = Math.round(rect.right + 14) + "px";
-    tip.style.top = Math.round(rect.top + rect.height / 2 - 22) + "px";
+    const height = tip.offsetHeight || 60;
+    const top = Math.round(rect.top + rect.height / 2 - 22);
+    tip.style.top = Math.max(8, Math.min(top, window.innerHeight - height - 8)) + "px";  // ekran dışına taşmaz
     requestAnimationFrame(() => tip.classList.add("is-on"));
   }
+
+  // Sunucu ikonunda aktif ses rozeti: en az 1 kişi seste ise sağ üstte yeşil hoparlör.
+  function paintRailVoice() {
+    const mark = (node, communityId) => {
+      if (!node) return;
+      const live = voiceChannelsOf(communityId).length > 0;
+      let badge = node.querySelector(".community-voice-badge");
+      if (live && !badge) {
+        badge = el("span", "community-voice-badge");
+        badge.title = "Sesli sohbet aktif";
+        badge.setAttribute("aria-label", "Sesli sohbet aktif");
+        node.append(badge);
+      }
+      if (badge) badge.hidden = !live;
+    };
+    document.querySelectorAll("#community-rail .community-bubble[data-community]").forEach((node) => mark(node, node.dataset.community));
+    mark(document.querySelector(".rail-logo-wrap"), DEFAULT_ID);
+    if (tipNode && !tipNode.hidden && tipAnchor && tipItem && tipAnchor.isConnected) showTip(tipAnchor, tipItem);
+  }
+  let railVoiceTimer = 0;
+  const scheduleRailVoice = () => {
+    window.clearTimeout(railVoiceTimer);
+    railVoiceTimer = window.setTimeout(paintRailVoice, 250);
+  };
+  window.addEventListener("bcd:presence", scheduleRailVoice);
+  window.addEventListener("bcd:voice", scheduleRailVoice);
+  window.setInterval(() => { if (!document.hidden) paintRailVoice(); }, 3000);
 
   function closeContextMenu() {
     if (ctxNode) ctxNode.remove();
@@ -417,6 +493,7 @@
       button.addEventListener("mouseleave", hideTip);
       rail.append(button);
     });
+    paintRailVoice();
     const logo = document.querySelector(".rail-logo");
     if (logo) {
       logo.classList.toggle("is-on", state.active === DEFAULT_ID);
