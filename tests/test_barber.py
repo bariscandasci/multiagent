@@ -22,7 +22,7 @@ def future():
 def test_bot_is_in_catalog_with_commands():
     bot = bots.get_bot("bcd-barber")
     assert bot and bot["name"] == "Berber Randevu"
-    assert {c["name"] for c in bot["commands"]} == {"/randevu", "/randevularim"}
+    assert {c["name"] for c in bot["commands"]} == {"/randevu", "/randevularim", "/onaylirandevular"}
     assert bots.parse_command("/randevu")[0] == "randevu"
     assert "Randevu" in bots.catalog()["filters"]
 
@@ -207,3 +207,28 @@ def test_presence_hook_and_role_tabs_present():
     js = (root / "static" / "barber.js").read_text(encoding="utf-8")
     for label in ("Randevu Al", "Randevularım", "Bekleyen Talepler", "Onaylanan Randevular"):
         assert label in js
+
+
+def test_approved_command_is_private_and_manager_only(monkeypatch):
+    import asyncio
+
+    from api import bot_system as api_bots
+
+    monkeypatch.setattr(api_bots.bots, "installed_ids", lambda cid: {"bcd-barber"})
+    monkeypatch.setattr(api_bots, "load", lambda cid: {"id": cid})
+    msg = {"type": "chat", "channel": "c1:genel", "text": "/onaylirandevular", "nonce": "n9"}
+    # berber: panel onaylanan sekmede açılır, yalnız ona gider
+    monkeypatch.setattr(api_bots, "can", lambda doc, account, perm: True)
+    hub = FakeHub()
+    assert asyncio.run(api_bots.maybe_private_command(hub, "p1", msg)) is True
+    (users, event), = hub.sent
+    assert users == ["ada"] and event["ephemeral"] and event["embed"]["start_tab"] == "approved" and event["embed"]["auto_open"]
+    assert hub.channels == {}
+    # müşteri: komut tüketilir (kanala yazılmaz), yalnız yetkisiz uyarısı döner
+    monkeypatch.setattr(api_bots, "can", lambda doc, account, perm: False)
+    hub = FakeHub()
+    assert asyncio.run(api_bots.maybe_private_command(hub, "p1", msg)) is True
+    (users, event), = hub.sent
+    assert users == ["ada"] and "Yetkisiz" in event["embed"]["title"]
+    assert api_bots.bots.parse_command("/onaylırandevular")[0] == "onaylirandevular"
+    assert any(c["name"] == "/onaylirandevular" for c in bots.get_bot("bcd-barber")["commands"])

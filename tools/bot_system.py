@@ -119,6 +119,7 @@ OFFICIAL_BOTS: list[dict[str, Any]] = [
         commands=[
             {"name": "/randevu", "usage": "/randevu", "desc": "Randevu kartını açar.", "example": "💈 Berber Randevu — Randevu Al"},
             {"name": "/randevularim", "usage": "/randevularim", "desc": "Kendi randevu taleplerini listeler.", "example": "📅 12.12 Cuma 14:30 — Beklemede"},
+            {"name": "/onaylirandevular", "usage": "/onaylirandevular", "desc": "Onaylanan randevuları açar (yalnız berber / yönetici, yalnız ona görünür).", "example": "📅 Onaylanan Randevular (3)"},
         ],
     ),
     _bot(
@@ -991,6 +992,9 @@ def parse_command(text: str) -> tuple[str, str] | None:
         "yayin-ekle": "yayin-ekle",
         "randevu": "randevu",
         "randevularim": "randevularim",
+        "onaylirandevular": "onaylirandevular",
+        "onaylırandevular": "onaylirandevular",
+        "onaylanan": "onaylirandevular",
         "yayinlar": "yayinlar",
     }
     name = aliases.get(name, name)

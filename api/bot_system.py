@@ -334,7 +334,7 @@ async def maybe_private_command(hub, peer_id: str, message: dict[str, Any]) -> b
     if not text.startswith(("/", "!")):
         return False
     parsed = bots.parse_command(text)
-    if not parsed or parsed[0] not in {"randevu", "randevularim"}:
+    if not parsed or parsed[0] not in {"randevu", "randevularim", "onaylirandevular"}:
         return False
     channel = str(message.get("channel") or "")
     username, _ = hub._viewer(peer_id)
@@ -344,6 +344,23 @@ async def maybe_private_command(hub, peer_id: str, message: dict[str, Any]) -> b
     if BARBER_ID not in bots.installed_ids(community_id):
         return False
     nonce = str(message.get("nonce") or "")[:40]
+    if parsed[0] == "onaylirandevular":
+        # Berber komutu: onaylanan randevular yalnız yazan berbere / yöneticiye açılır.
+        doc = load(community_id)
+        _, role = hub._viewer(peer_id)
+        if doc is None or not can(doc, {"username": username, "role": role}, "manage_server"):
+            await bot_whisper(hub, channel, {username}, "Berber Randevu", BARBER_ID, "Bu komut yalnız berber / sunucu yetkilisi içindir.",
+                              {"kind": "barber_status", "title": "🔒 Yetkisiz", "description": "Onaylanan randevuları yalnız berber / sunucu yetkilisi görebilir."}, nonce)
+            return True
+        approved = [r for r in barber.list_for(community_id, username, True) if r.get("status") == "approved"]
+        await bot_whisper(
+            hub, channel, {username}, "Berber Randevu", BARBER_ID,
+            f"📅 Onaylanan randevular: {len(approved)}",
+            {"kind": "barber", "title": f"📅 Onaylanan Randevular ({len(approved)})", "auto_open": True, "start_tab": "approved",
+             "description": "Tarih ve saate göre sıralı. Bu liste yalnız sana görünür."},
+            nonce,
+        )
+        return True
     if parsed[0] == "randevularim":
         names = {"pending": "Beklemede", "approved": "Onaylandı", "rejected": "Reddedildi", "completed": "Tamamlandı", "cancelled": "İptal edildi"}
         mine = [r for r in barber.list_for(community_id, username, False) if str(r.get("customer") or "").casefold() == username.casefold()]

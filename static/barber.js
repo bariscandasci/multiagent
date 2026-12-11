@@ -309,7 +309,7 @@
     open.addEventListener("click", () => { if (box.hidden || box.dataset.tab !== "book") { box.dataset.tab = "book"; show("book"); } else show("close"); });
     chip.addEventListener("click", () => { if (box.hidden || box.dataset.tab !== "pending") { box.dataset.tab = "pending"; show("pending"); } else show("close"); });
     main.append(bar, box);
-    if (embed.auto_open) { box.dataset.tab = "book"; show("book"); }
+    if (embed.auto_open) { const tab = embed.start_tab || "book"; box.dataset.tab = tab; show(tab); }
     load(community).then((store) => {
       if (!store.manager) return;
       chip.hidden = false;
