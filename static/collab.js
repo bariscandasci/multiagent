@@ -1081,7 +1081,7 @@
       applyMessageUpdate(payload);
       return;
     }
-    if (payload.type === "barber_update") {
+    if (payload.type === "barber_update" || payload.type === "barber_slot") {
       window.dispatchEvent(new CustomEvent("bcd:barber", { detail: payload }));
       return;
     }
@@ -3565,6 +3565,13 @@
         card.dataset.mid = item.mid;
       }
       body.append(card);
+      if (item.ephemeral) {
+        row.classList.add("is-ephemeral");
+        const hint = document.createElement("div");
+        hint.className = "msg-ephemeral-hint";
+        hint.textContent = "👁 Yalnızca sen görebilirsin";
+        body.append(hint);
+      }
       if (item.bot || item.bot_id) {
         avatar.classList.add("system-bot-avatar");
         const icons = { "bcd-mod": "🛡️", "bcd-level": "📈", "bcd-giveaway": "🎉", "bcd-ai": "🤖", "bcd-music": "🎵", "bcd-support": "🎫", "bcd-role": "🎭", "bcd-barber": "💈" };

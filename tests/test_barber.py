@@ -22,7 +22,7 @@ def future():
 def test_bot_is_in_catalog_with_commands():
     bot = bots.get_bot("bcd-barber")
     assert bot and bot["name"] == "Berber Randevu"
-    assert {c["name"] for c in bot["commands"]} == {"/randevu", "/randevularim"}
+    assert {c["name"] for c in bot["commands"]} == {"/randevu", "/randevularim", "/onaylirandevular"}
     assert bots.parse_command("/randevu")[0] == "randevu"
     assert "Randevu" in bots.catalog()["filters"]
 
@@ -138,3 +138,97 @@ def test_complete_and_cancel_flow():
     cancelled, _ = barber.decide("c1", b["id"], "cancel", "berber")
     assert cancelled["status"] == "cancelled"
     barber.create("c1", "eda", "Eda", day, "17:00", "Sakal", "", "c1:genel", PH, RM)  # iptal saati serbest bırakır
+
+
+def test_others_see_only_taken_slots_without_identity():
+    day = future()
+    a = barber.create("c1", "ada", "Ada", day, "10:00", "Sakal", "özel", "c1:genel", PH, RM)
+    barber.decide("c1", a["id"], "approve", "berber")
+    barber.create("c1", "ada", "Ada", day, "11:00", "Sakal", "", "c1:genel", PH, RM)  # bekleyen
+    seen = barber.list_for("c1", "can", False)
+    assert [r["time"] for r in seen] == ["10:00"]  # başkasının bekleyen talebi hiç görünmez
+    assert set(seen[0]) == {"id", "date", "time", "status", "channel"}  # ad, telefon, oda, hizmet yok
+    mine = barber.list_for("c1", "ada", False)
+    assert {r["time"] for r in mine} == {"10:00", "11:00"} and all(r["phone"] for r in mine)
+
+
+def test_customer_can_withdraw_only_own_and_slot_is_freed():
+    day = future()
+    a = barber.create("c1", "ada", "Ada", day, "12:00", "Sakal", "", "c1:genel", PH, RM)
+    barber.decide("c1", a["id"], "approve", "berber")
+    with pytest.raises(barber.BarberError) as exc:
+        barber.withdraw("c1", a["id"], "can")
+    assert exc.value.status == 404
+    assert barber.withdraw("c1", a["id"], "ada")["status"] == "cancelled"
+    barber.create("c1", "can", "Can", day, "12:00", "Sakal", "", "c1:genel", PH, RM)
+    with pytest.raises(barber.BarberError):
+        barber.withdraw("c1", a["id"], "ada")  # iptal edilen yeniden iptal edilemez
+
+
+class FakeHub:
+    def __init__(self):
+        self.sent = []
+        self.channels = {}
+
+    def _viewer(self, peer_id):
+        return "ada", "member"
+
+    def may_use(self, peer_id, channel):
+        return True
+
+    async def notify_users(self, usernames, event):
+        self.sent.append((sorted(usernames), event))
+
+
+def test_slash_command_is_private_and_not_stored(monkeypatch):
+    import asyncio
+
+    from api import bot_system as api_bots
+
+    monkeypatch.setattr(api_bots.bots, "installed_ids", lambda cid: {"bcd-barber"})
+    hub = FakeHub()
+    consumed = asyncio.run(api_bots.maybe_private_command(hub, "p1", {"type": "chat", "channel": "c1:genel", "text": "/randevu", "nonce": "n1"}))
+    assert consumed is True
+    assert hub.channels == {}  # kanal geçmişine yazılmadı
+    (users, event), = hub.sent
+    assert users == ["ada"] and event["ephemeral"] is True and event["nonce"] == "n1" and event["embed"]["auto_open"] is True
+    # bot kurulu değilse ya da başka komutsa mesaj normal akar
+    monkeypatch.setattr(api_bots.bots, "installed_ids", lambda cid: set())
+    assert asyncio.run(api_bots.maybe_private_command(hub, "p1", {"type": "chat", "channel": "c1:genel", "text": "/randevu"})) is False
+    monkeypatch.setattr(api_bots.bots, "installed_ids", lambda cid: {"bcd-barber"})
+    assert asyncio.run(api_bots.maybe_private_command(hub, "p1", {"type": "chat", "channel": "c1:genel", "text": "merhaba"})) is False
+
+
+def test_presence_hook_and_role_tabs_present():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    assert "maybe_private_command" in (root / "api" / "presence.py").read_text(encoding="utf-8")
+    js = (root / "static" / "barber.js").read_text(encoding="utf-8")
+    for label in ("Randevu Al", "Randevularım", "Bekleyen Talepler", "Onaylanan Randevular"):
+        assert label in js
+
+
+def test_approved_command_is_private_and_manager_only(monkeypatch):
+    import asyncio
+
+    from api import bot_system as api_bots
+
+    monkeypatch.setattr(api_bots.bots, "installed_ids", lambda cid: {"bcd-barber"})
+    monkeypatch.setattr(api_bots, "load", lambda cid: {"id": cid})
+    msg = {"type": "chat", "channel": "c1:genel", "text": "/onaylirandevular", "nonce": "n9"}
+    # berber: panel onaylanan sekmede açılır, yalnız ona gider
+    monkeypatch.setattr(api_bots, "can", lambda doc, account, perm: True)
+    hub = FakeHub()
+    assert asyncio.run(api_bots.maybe_private_command(hub, "p1", msg)) is True
+    (users, event), = hub.sent
+    assert users == ["ada"] and event["ephemeral"] and event["embed"]["start_tab"] == "approved" and event["embed"]["auto_open"]
+    assert hub.channels == {}
+    # müşteri: komut tüketilir (kanala yazılmaz), yalnız yetkisiz uyarısı döner
+    monkeypatch.setattr(api_bots, "can", lambda doc, account, perm: False)
+    hub = FakeHub()
+    assert asyncio.run(api_bots.maybe_private_command(hub, "p1", msg)) is True
+    (users, event), = hub.sent
+    assert users == ["ada"] and "Yetkisiz" in event["embed"]["title"]
+    assert api_bots.bots.parse_command("/onaylırandevular")[0] == "onaylirandevular"
+    assert any(c["name"] == "/onaylirandevular" for c in bots.get_bot("bcd-barber")["commands"])

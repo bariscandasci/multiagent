@@ -170,7 +170,7 @@ class BarberRequestBody(BaseModel):
 
 
 class BarberDecideBody(BaseModel):
-    decision: str = Field(min_length=6, max_length=8)
+    decision: str = Field(min_length=6, max_length=8)  # approve|reject|complete|cancel|withdraw
 
 
 def _barber_ctx(community_id: str, request: Request) -> tuple[dict, str, bool]:
@@ -198,12 +198,54 @@ def _barber_call(func, *args, **kwargs):
         raise HTTPException(status_code=exc.status, detail=exc.detail) from exc
 
 
+def _barber_managers_online(hub, community_id: str) -> set[str]:
+    """Çevrimiçi berber / sunucu yetkilileri (manage_server)."""
+    doc = load(community_id)
+    names: set[str] = set()
+    if doc is None:
+        return names
+    for peer_id in list(hub.peers):
+        username, role = hub._viewer(peer_id)
+        if username and can(doc, {"username": username, "role": role}, "manage_server"):
+            names.add(username)
+    return names
+
+
+async def bot_whisper(
+    hub, channel: str, usernames, name: str, bot_id: str, text: str,
+    embed: dict[str, Any] | None = None, nonce: str = "",
+) -> None:
+    """Kanala yazılmaz, kaydedilmez: yalnız verilen hesapların açık sekmelerine gider (ephemeral)."""
+    from api.presence import _now
+
+    item = {
+        "channel": channel, "id": f"bot:{bot_id}", "name": name[:48], "text": (text or "")[:500],
+        "mentions": [], "user_mentions": {}, "agent": True, "bot": True, "bot_id": bot_id,
+        "at": _now(), "mid": secrets.token_hex(8), "user": "", "ephemeral": True,
+    }
+    if embed:
+        item["embed"] = embed
+    if nonce:
+        item["nonce"] = nonce  # yazanın bekleyen satırı yerine geçer
+    await hub.notify_users(list(usernames), {"type": "chat", **item})
+
+
 async def _barber_broadcast(hub, community_id: str, row: dict[str, Any]) -> None:
-    event = {"type": "barber_update", "community": community_id, "appointment": barber.public(row, full=False)}
+    """Müşteri + berber tam kaydı alır; kanaldaki diğerleri yalnız kimliksiz 'saat dolu / boş' bilgisini."""
+    private = {str(row.get("customer") or "")} | _barber_managers_online(hub, community_id)
+    await hub.notify_users(list(private), {"type": "barber_update", "community": community_id, "appointment": barber.public(row, full=True)})
     channel = str(row.get("channel") or "")
-    if channel:
-        await hub.broadcast(event, audience=hub._channel_audience(channel))
-    await hub.notify_users([str(row.get("customer") or "")], {**event, "appointment": barber.public(row, full=True)})
+    if channel and row.get("status") != "pending":
+        folded = {name.casefold() for name in private if name}
+
+        def others(peer_id: str) -> bool:
+            username, _ = hub._viewer(peer_id)
+            if not username or username.casefold() in folded:
+                return False
+            check = hub._channel_audience(channel)
+            return True if check is None else check(peer_id)
+
+        await hub.broadcast({"type": "barber_slot", "community": community_id, "appointment": barber.slot_view(row)}, audience=others)
 
 
 def _barber_embed(row: dict[str, Any]) -> dict[str, Any]:
@@ -240,13 +282,13 @@ async def barber_request(community_id: str, body: BarberRequestBody, request: Re
     row = _barber_call(barber.create, community_id, username, display, body.date, body.time, body.service, body.note, channel, body.phone, body.room)
     hub = get_hub()
     if channel:
-        item = await bot_say(
-            hub, channel, "Berber Randevu", BARBER_ID,
+        # Talep kartı yalnız müşteriye ve çevrimiçi berbere gider; kanalın akışına yazılmaz.
+        audience = {username} | _barber_managers_online(hub, community_id)
+        await bot_whisper(
+            hub, channel, audience, "Berber Randevu", BARBER_ID,
             f"💈 {display} randevu talep etti: {barber.format_when(row['date'], row['time'])} · {row['service']} (Beklemede)",
             _barber_embed(row),
         )
-        barber.attach_message(community_id, row["id"], str(item.get("mid") or ""))
-        row["mid"] = item.get("mid") or ""
     await _barber_broadcast(hub, community_id, row)
     return {"appointment": barber.public(row, full=True)}
 
@@ -256,30 +298,84 @@ async def barber_decide(community_id: str, appt_id: str, body: BarberDecideBody,
     from api.presence import get_hub
 
     _, username, manager = _barber_ctx(community_id, request)
-    if not manager:
-        raise HTTPException(status_code=403, detail="Yalnız berber / sunucu yetkilisi onaylayabilir.")
-    row, auto_rejected = _barber_call(barber.decide, community_id, appt_id, body.decision, username)
     hub = get_hub()
+    auto_rejected: list[dict[str, Any]] = []
+    if body.decision == "withdraw":  # müşteri kendi randevusunu iptal eder (yönetici de kendi adına)
+        row = _barber_call(barber.withdraw, community_id, appt_id, username)
+    else:
+        if not manager:
+            raise HTTPException(status_code=403, detail="Yalnız berber / sunucu yetkilisi onaylayabilir.")
+        row, auto_rejected = _barber_call(barber.decide, community_id, appt_id, body.decision, username)
     when = barber.format_when(row["date"], row["time"])
-    approved = row["status"] == "approved"
     channel = str(row.get("channel") or "")
-    if channel and row["status"] in ("approved", "rejected", "cancelled"):
-        cancelled = row["status"] == "cancelled"
-        await bot_say(
-            hub, channel, "Berber Randevu", BARBER_ID,
-            (f"✅ @{row['customer']} randevunuz onaylandı: {when} · {row['service']}" if approved
-             else f"🚫 @{row['customer']} randevunuz iptal edildi: {when}" if cancelled
-             else f"❌ @{row['customer']} randevu talebiniz reddedildi: {when}"),
-            {
-                "kind": "barber_status",
-                "title": "✅ Randevu onaylandı" if approved else "🚫 Randevu iptal edildi" if cancelled else "❌ Randevu reddedildi",
-                "description": f"{row['display']} · {when} · {row['service']}",
-            },
+    status = row["status"]
+    if channel and status in ("approved", "rejected", "cancelled"):
+        by_customer = body.decision == "withdraw"
+        titles = {"approved": "✅ Randevu onaylandı", "rejected": "❌ Randevu reddedildi", "cancelled": "🚫 Randevu iptal edildi"}
+        text = {
+            "approved": f"✅ {row['display']} randevusu onaylandı: {when} · {row['service']}",
+            "rejected": f"❌ {row['display']} randevu talebi reddedildi: {when}",
+            "cancelled": f"🚫 {row['display']} randevusu {'müşteri tarafından ' if by_customer else ''}iptal edildi: {when}",
+        }[status]
+        audience = {str(row["customer"])} | _barber_managers_online(hub, community_id)
+        await bot_whisper(
+            hub, channel, audience, "Berber Randevu", BARBER_ID, text,
+            {"kind": "barber_status", "title": titles[status], "description": f"{row['display']} · {when} · {row['service']}"},
         )
     await _barber_broadcast(hub, community_id, row)
     for other in auto_rejected:
         await _barber_broadcast(hub, community_id, other)
     return {"appointment": barber.public(row, full=True)}
+
+
+async def maybe_private_command(hub, peer_id: str, message: dict[str, Any]) -> bool:
+    """/randevu ve /randevularim kanala yazılmaz; yanıt yalnız yazan kişiye gider. True: mesaj tüketildi."""
+    text = str(message.get("text") or "")
+    if not text.startswith(("/", "!")):
+        return False
+    parsed = bots.parse_command(text)
+    if not parsed or parsed[0] not in {"randevu", "randevularim", "onaylirandevular"}:
+        return False
+    channel = str(message.get("channel") or "")
+    username, _ = hub._viewer(peer_id)
+    if not channel or not username or channel == "room" or not hub.may_use(peer_id, channel):
+        return False
+    community_id, _ = split_channel_key(channel)
+    if BARBER_ID not in bots.installed_ids(community_id):
+        return False
+    nonce = str(message.get("nonce") or "")[:40]
+    if parsed[0] == "onaylirandevular":
+        # Berber komutu: onaylanan randevular yalnız yazan berbere / yöneticiye açılır.
+        doc = load(community_id)
+        _, role = hub._viewer(peer_id)
+        if doc is None or not can(doc, {"username": username, "role": role}, "manage_server"):
+            await bot_whisper(hub, channel, {username}, "Berber Randevu", BARBER_ID, "Bu komut yalnız berber / sunucu yetkilisi içindir.",
+                              {"kind": "barber_status", "title": "🔒 Yetkisiz", "description": "Onaylanan randevuları yalnız berber / sunucu yetkilisi görebilir."}, nonce)
+            return True
+        approved = [r for r in barber.list_for(community_id, username, True) if r.get("status") == "approved"]
+        await bot_whisper(
+            hub, channel, {username}, "Berber Randevu", BARBER_ID,
+            f"📅 Onaylanan randevular: {len(approved)}",
+            {"kind": "barber", "title": f"📅 Onaylanan Randevular ({len(approved)})", "auto_open": True, "start_tab": "approved",
+             "description": "Tarih ve saate göre sıralı. Bu liste yalnız sana görünür."},
+            nonce,
+        )
+        return True
+    if parsed[0] == "randevularim":
+        names = {"pending": "Beklemede", "approved": "Onaylandı", "rejected": "Reddedildi", "completed": "Tamamlandı", "cancelled": "İptal edildi"}
+        mine = [r for r in barber.list_for(community_id, username, False) if str(r.get("customer") or "").casefold() == username.casefold()]
+        lines = [f"• {barber.format_when(str(r['date']), str(r['time']))} · {r['service']} — {names.get(str(r['status']), '')}" for r in mine] or ["Henüz randevu talebiniz yok."]
+        await bot_whisper(hub, channel, {username}, "Berber Randevu", BARBER_ID, "\n".join(lines),
+                          {"kind": "barber_status", "title": "📅 Randevularım", "description": "\n".join(lines)}, nonce)
+        return True
+    await bot_whisper(
+        hub, channel, {username}, "Berber Randevu", BARBER_ID,
+        "💈 Randevu paneli yalnız sana görünür.",
+        {"kind": "barber", "title": "💈 Berber Randevu", "auto_open": True,
+         "description": "Tarih, saat ve hizmeti seçin; talebiniz berbere iletilir. Bu panel yalnız sana görünür."},
+        nonce,
+    )
+    return True
 
 
 @router.get("/{bot_id}")
@@ -416,9 +512,6 @@ async def _handle_chat(hub, peer_id: str, chat: dict[str, Any]) -> None:
 
     if cmd in {"yardım", "help"}:
         await _cmd_help(hub, channel, installed)
-        return
-    if cmd in {"randevu", "randevularim"} and BARBER_ID in installed:
-        await _cmd_barber(hub, channel, community_id, username, cmd)
         return
     if cmd == "temizle" and "bcd-mod" in installed:
         await _cmd_clear(hub, peer_id, channel, community_id, username, role, arg)
@@ -635,24 +728,6 @@ async def _cmd_roller(hub, channel: str, community_id: str, username: str, role:
     await bot_say(
         hub, channel, "BCD Rol", "bcd-role", _list_text(),
         {"kind": "role", "title": "🎭 Otomatik Roller", "description": _list_text()},
-    )
-
-
-async def _cmd_barber(hub, channel: str, community_id: str, username: str, cmd: str) -> None:
-    if cmd == "randevularim":
-        mine = [r for r in barber.list_for(community_id, username, False) if str(r.get("customer") or "").casefold() == username.casefold()]
-        names = {"pending": "Beklemede", "approved": "Onaylandı", "rejected": "Reddedildi", "completed": "Tamamlandı", "cancelled": "İptal edildi"}
-        lines = [f"• {barber.format_when(str(r['date']), str(r['time']))} · {r['service']} — {names.get(str(r['status']), '')}" for r in mine] or ["Henüz randevu talebiniz yok."]
-        await bot_say(hub, channel, "Berber Randevu", BARBER_ID, "\n".join(lines),
-                      {"kind": "barber_status", "title": "📅 Randevularım", "description": "\n".join(lines)})
-        return
-    await bot_say(
-        hub, channel, "Berber Randevu", BARBER_ID,
-        "💈 Randevu almak için karttaki Randevu Al düğmesine tıklayın.",
-        {
-            "kind": "barber", "title": "💈 Berber Randevu",
-            "description": "Tarih, saat ve hizmeti seçin; talebiniz berbere iletilir. Onaylanınca saat sizin için ayrılır.",
-        },
     )
 
 
