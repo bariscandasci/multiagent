@@ -142,6 +142,9 @@ def test_community_messages_reach_members_only(monkeypatch):
             a.send_json({"type": "chat", "channel": "genel", "text": "herkese"})
             assert a.receive_json()["text"] == "herkese"
             assert d.receive_json()["text"] == "herkese"
+            # Üye olmayan kişi sızma denemesinde artık açık bir hata alır (sessiz düşmez) ve topluluk mesajını yine almaz.
+            denied = e.receive_json()
+            assert denied["type"] == "error" and "erişim yetkiniz yok" in denied["detail"]
             assert e.receive_json()["text"] == "herkese", "üye olmayan kişi topluluk mesajını almamalı"
         assert key in ada.get("/api/channels").json()["channels"]
         assert key not in ece.get("/api/channels").json()["channels"]
