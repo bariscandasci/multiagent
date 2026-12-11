@@ -258,6 +258,10 @@
       : "Henüz mesaj yok";
     const line = el("span", "dm-row-preview" + (typingNow ? " is-typing" : ""), text);
     preview.append(line);
+    if (incomingCalls.has(key)) {
+      row.classList.add("is-ringing");
+      preview.append(el("span", "dm-row-ringing", "Arıyor"));
+    }
     const unread = unreadOf(person);
     if (unread) {
       row.classList.add("has-unread");
@@ -343,6 +347,7 @@
     paintBadge();
     paintHeader();
     paintDmHome();
+    paintIncoming();
   }
 
   async function refresh() {
@@ -1416,6 +1421,137 @@
   function callChannel(username) {
     return "dm:" + [me(), chatKey(username)].sort().join("|");
   }
+  // Gelen arama durumu: kişi -> {person, video, timer}. Zil sesi, modal, DM üstündeki kart ve liste rozeti buradan beslenir.
+  const RING_MS = 30000;
+  const incomingCalls = new Map();
+  let outgoingCall = null; // {key, person, timer, watch}
+
+  const endCall = (username, reason) =>
+    api("/api/social/dm/" + encodeURIComponent(username) + "/call/end", { method: "POST", body: { reason } }).catch(() => {});
+
+  function syncRing() {
+    const sounds = window.bcdSounds;
+    if (!sounds || !sounds.startRing) return;
+    if (incomingCalls.size) sounds.startRing("ring");
+    else if (sounds.ringing() === "ring") sounds.stopRing();
+  }
+
+  function callButtons(key) {
+    const accept = el("button", "dm-call-accept", "Kabul Et");
+    accept.type = "button";
+    accept.addEventListener("click", () => joinIncoming(key));
+    const decline = el("button", "dm-call-decline", "Reddet");
+    decline.type = "button";
+    decline.addEventListener("click", () => dropIncoming(key, "declined"));
+    return [accept, decline];
+  }
+
+  function paintIncoming() {
+    let modal = document.getElementById("dm-call-modal");
+    const first = incomingCalls.values().next().value;
+    if (!first) {
+      if (modal) modal.hidden = true;
+    } else {
+      if (!modal) {
+        modal = el("div", "dm-call-modal");
+        modal.id = "dm-call-modal";
+        modal.setAttribute("role", "alertdialog");
+        modal.setAttribute("aria-live", "assertive");
+        document.body.append(modal);
+      }
+      const key = chatKey(first.person.username);
+      const box = el("div", "dm-call-modal-box");
+      const text = el("div", "dm-call-modal-text");
+      text.append(el("strong", "", first.person.name + " seni arıyor..."), el("span", "", first.video ? "Görüntülü arama" : "Sesli arama"));
+      const actions = el("div", "dm-call-modal-actions");
+      actions.append(...callButtons(key));
+      box.append(faceFor(first.person, "is-lg"), text, actions);
+      modal.replaceChildren(box);
+      modal.hidden = false;
+    }
+    // DM sohbetinin üstünde kalıcı "Aktif Arama" kartı: bildirim kapansa/kaçsa da katılınabilir.
+    const card = document.getElementById("dm-incoming-card");
+    if (!card) return;
+    const active = incomingCalls.get(state.active);
+    const voice = window.bcdVoiceState ? window.bcdVoiceState() : { on: false };
+    if (!active || (voice.on && voice.channel === callChannel(active.person.username))) {
+      card.hidden = true;
+      card.replaceChildren();
+      return;
+    }
+    const text = el("div", "dm-incoming-text");
+    text.append(el("strong", "", active.person.name), el("span", "", active.video ? "Aktif Görüntülü Arama" : "Aktif Sesli Arama"));
+    const actions = el("div", "dm-incoming-actions");
+    const [accept, decline] = callButtons(state.active);
+    accept.textContent = active.video ? "Görüntülü Aramaya Katıl" : "Sesli Aramaya Katıl";
+    actions.append(accept, decline);
+    card.replaceChildren(faceFor(active.person), text, actions);
+    card.hidden = false;
+  }
+
+  function dropIncoming(key, reason) {
+    const entry = incomingCalls.get(key);
+    if (!entry) return;
+    window.clearTimeout(entry.timer);
+    incomingCalls.delete(key);
+    if (reason) endCall(entry.person.username, reason);
+    syncRing();
+    paintIncoming();
+    paintLists();
+  }
+
+  async function joinIncoming(key) {
+    const entry = incomingCalls.get(key);
+    if (!entry) return;
+    const { person, video } = entry;
+    dropIncoming(key, ""); // zil susar; arayan, katılımı sesli kanal üzerinden görür
+    await openChat(person.username);
+    if (window.joinVoice) await window.joinVoice(callChannel(person.username), (video ? "Görüntülü arama · " : "Sesli arama · ") + person.name);
+    if (window.bcdPaintDmCall) window.bcdPaintDmCall();
+    if (video) window.setTimeout(() => { const cam = document.getElementById("voice-camera"); if (cam) cam.click(); }, 600);
+    paintIncoming();
+  }
+
+  function stopOutgoing() {
+    if (!outgoingCall) return;
+    window.clearTimeout(outgoingCall.timer);
+    window.clearInterval(outgoingCall.watch);
+    outgoingCall = null;
+    if (window.bcdSounds && window.bcdSounds.ringing() === "ringback") window.bcdSounds.stopRing();
+  }
+
+  // Arayan taraf: karşı taraf katılana dek bekleme tonu; 30 sn yanıtsızsa ya da arama bırakılırsa temiz kapanır.
+  function startOutgoing(person) {
+    stopOutgoing();
+    const key = chatKey(person.username);
+    const channel = callChannel(person.username);
+    if (window.bcdSounds && window.bcdSounds.startRing) window.bcdSounds.startRing("ringback");
+    const finish = () => {
+      stopOutgoing();
+      if (window.bcdSounds && window.bcdSounds.ringing() === "ringback") window.bcdSounds.stopRing();
+    };
+    outgoingCall = {
+      key, person,
+      timer: window.setTimeout(() => {
+        if (!outgoingCall || outgoingCall.key !== key) return;
+        finish();
+        endCall(person.username, "timeout");
+        if (window.bcdLeaveVoice) window.bcdLeaveVoice();
+        if (window.bcdToast) window.bcdToast(person.name + " yanıt vermedi.", "error");
+      }, RING_MS),
+      watch: window.setInterval(() => {
+        const voice = window.bcdVoiceState ? window.bcdVoiceState() : { on: false };
+        if (!voice.on || voice.channel !== channel) { // arayan vazgeçti
+          finish();
+          endCall(person.username, "cancelled");
+          return;
+        }
+        const people = window.bcdVoicePeople ? window.bcdVoicePeople(channel) : [];
+        if (people.length >= 2) finish(); // karşı taraf bağlandı
+      }, 500),
+    };
+  }
+
   async function startCall(video) {
     const person = friendOfActive();
     if (!person || !window.joinVoice) return;
@@ -1429,21 +1565,40 @@
     }
     await window.joinVoice(callChannel(person.username), (video ? "Görüntülü arama · " : "Sesli arama · ") + person.name);
     if (window.bcdPaintDmCall) window.bcdPaintDmCall();
+    startOutgoing(person);
     if (video) window.setTimeout(() => { const cam = document.getElementById("voice-camera"); if (cam) cam.click(); }, 600);
   }
+
   function onCall(payload) {
     const from = chatKey(payload.from);
     const person = state.friends.find((row) => chatKey(row.username) === from);
     if (!person) return;
-    const label = (payload.video ? "Görüntülü arama · " : "Sesli arama · ") + person.name;
-    const join = async () => {
-      await openChat(person.username);
-      if (window.joinVoice) await window.joinVoice(callChannel(person.username), label);
-      if (window.bcdPaintDmCall) window.bcdPaintDmCall();
-      if (payload.video) window.setTimeout(() => { const cam = document.getElementById("voice-camera"); if (cam) cam.click(); }, 600);
-    };
-    if (window.bcdNotify) window.bcdNotify.show({ key: "call:" + from, from: person.name, where: payload.video ? "Görüntülü arama" : "Sesli arama", text: "Seni arıyor — katılmak için tıkla.", open: join });
-    else if (window.bcdToast) window.bcdToast(person.name + " seni arıyor.", "ok");
+    const voice = window.bcdVoiceState ? window.bcdVoiceState() : { on: false };
+    if (voice.on && voice.channel === callChannel(person.username)) return; // zaten aramadayız
+    const old = incomingCalls.get(from);
+    if (old) window.clearTimeout(old.timer);
+    incomingCalls.set(from, {
+      person, video: Boolean(payload.video),
+      timer: window.setTimeout(() => dropIncoming(from, ""), RING_MS), // 30 sn yanıtsız: zil ve ekran kapanır
+    });
+    syncRing();
+    paintIncoming();
+    paintLists();
+    // Pencere arka plandaysa işletim sistemi / toast bildirimi de gelir.
+    if ((document.hidden || !document.hasFocus()) && window.bcdNotify) {
+      window.bcdNotify.show({ key: "call:" + from, from: person.name, where: payload.video ? "Görüntülü arama" : "Sesli arama", text: "Seni arıyor — katılmak için tıkla.", open: () => joinIncoming(from) });
+    }
+  }
+
+  function onCallEnd(payload) {
+    const from = chatKey(payload.from);
+    dropIncoming(from, ""); // arayan vazgeçti / süre doldu
+    if (outgoingCall && outgoingCall.key === from && (payload.reason === "declined" || payload.reason === "timeout")) {
+      const name = outgoingCall.person.name;
+      stopOutgoing();
+      if (window.bcdLeaveVoice) window.bcdLeaveVoice();
+      if (window.bcdToast) window.bcdToast(name + (payload.reason === "declined" ? " aramayı reddetti." : " yanıt vermedi."), "error");
+    }
   }
 
   // ---- Mesajlarda ara ----
@@ -1993,6 +2148,10 @@
     }
     if (payload.type === "dm_call") {
       onCall(payload);
+      return;
+    }
+    if (payload.type === "dm_call_end") {
+      onCallEnd(payload);
       return;
     }
     // Gelen yeni arkadaşlık isteği / kabul bildirimi (sağ altta).

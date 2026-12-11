@@ -41,7 +41,10 @@
   function render() {
     const voice = window.bcdVoiceState ? window.bcdVoiceState() : { on: false };
     const view = document.body.dataset.view || "";
-    const backgrounded = voice.on && view !== "voice" && view !== "office";
+    // DM arama paneli açıkken paylaşım zaten panelin sahnesinde; yüzen pencere sohbetin üstüne binmesin.
+    const dmPanel = document.getElementById("dm-call-panel");
+    const inDmCall = view === "dm" && Boolean(dmPanel) && !dmPanel.hidden;
+    const backgrounded = voice.on && view !== "voice" && view !== "office" && !inDmCall;
     const src = backgrounded ? source() : null;
     if (!src || src.stream === dismissed) {
       pip.hidden = true;

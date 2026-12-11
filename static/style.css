@@ -7406,3 +7406,67 @@ html[data-theme="new-year"] :is(.stage-bar, .dm-bar)::before {
 .dm-text a.msg-link:hover { color: #c7dcff; }
 .dm-msg.is-mine .dm-text a.msg-link { color: #fff; text-decoration-thickness: 1.5px; }
 .dm-msg.is-mine .dm-text a.msg-link:hover { color: #e8eeff; }
+
+/* ---- DM arama: yuvarlak kamera, gelen arama, paylaşım sahnesi ---- */
+.dm-call-grid .voice-tile .tile-avatar { position: relative; width: 96px; height: 96px; flex: none; overflow: hidden; }
+.dm-call-grid .voice-tile .tile-avatar.has-cam { cursor: pointer; background: #000; }
+.dm-call-grid .voice-tile .tile-avatar.has-cam video.tile-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+.dm-call-grid .voice-tile.is-self .tile-avatar.has-cam video.tile-video { transform: scaleX(-1); }
+.dm-call-grid .voice-tile.cam-expanded .tile-avatar.has-cam { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 0; box-shadow: none; z-index: 1; }
+.dm-call-grid .voice-tile.cam-expanded .tile-avatar.has-cam video.tile-video { border-radius: 0; }
+.dm-call-grid { grid-auto-rows: 1fr; }
+.dm-call-grid .voice-tile { display: grid; place-items: center; }
+.dm-call-grid .voice-tile .tile-chip { z-index: 3; }
+.dm-call-media:not([hidden]) { display: block !important; flex: none; }
+.dm-call-media .dm-share-tile { position: relative; height: min(34vh, 300px); min-height: 180px; border-radius: 12px; overflow: hidden; background: #000; border: 1px solid rgba(255,255,255,0.06); }
+.dm-call-media .dm-share-tile video.tile-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+.dm-share-bar { position: absolute; right: 10px; bottom: 10px; z-index: 4; display: flex; gap: 0.4rem; flex-wrap: wrap; justify-content: flex-end; }
+.dm-share-btn { border: 0; border-radius: 8px; padding: 0.4rem 0.75rem; font: inherit; font-size: 0.76rem; font-weight: 700; color: #fff; background: rgba(20,23,29,0.82); cursor: pointer; }
+.dm-share-btn:hover { background: rgba(60,66,80,0.95); }
+.dm-share-btn.is-stop { background: var(--danger); }
+.dm-share-btn.is-stop:hover { background: #a12828; }
+.dm-call-btn.is-stop { background: var(--danger); color: #fff; }
+.dm-call-btn[hidden] { display: none !important; }
+.dm-call-dock { flex-wrap: wrap; }
+.dm-text, .dm-bubble, .dm-bubble a { overflow-wrap: anywhere; word-break: break-all; }
+.dm-bubble { max-width: 100%; }
+.dm-incoming-card[hidden], .dm-call-modal[hidden] { display: none !important; }
+.dm-incoming-card {
+  flex: none; display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;
+  padding: 0.65rem 0.9rem; border-bottom: 1px solid rgba(87,242,135,0.25);
+  background: linear-gradient(90deg, rgba(35,165,90,0.18), rgba(35,165,90,0.05));
+}
+.dm-incoming-text { display: flex; flex-direction: column; min-width: 0; flex: 1 1 140px; }
+.dm-incoming-text strong { color: var(--text-primary); font-size: 0.88rem; overflow-wrap: anywhere; }
+.dm-incoming-text span { color: #57f287; font-size: 0.74rem; font-weight: 700; }
+.dm-incoming-actions { display: flex; gap: 0.45rem; flex-wrap: wrap; }
+.dm-call-accept, .dm-call-decline { border: 0; border-radius: 10px; padding: 0.5rem 0.95rem; font: inherit; font-size: 0.82rem; font-weight: 700; color: #fff; cursor: pointer; }
+.dm-call-accept { background: #23a55a; }
+.dm-call-accept:hover { background: #1c8a49; }
+.dm-call-decline { background: var(--danger); }
+.dm-call-decline:hover { background: #a12828; }
+.dm-call-modal { position: fixed; inset: 0; z-index: 400; display: grid; place-items: center; background: rgba(8,10,14,0.55); backdrop-filter: blur(3px); }
+.dm-call-modal-box {
+  display: flex; flex-direction: column; align-items: center; gap: 0.8rem; text-align: center;
+  width: min(92vw, 340px); padding: 1.5rem 1.25rem; border-radius: 18px;
+  background: #1a1d24; border: 1px solid rgba(255,255,255,0.1); box-shadow: 0 24px 60px rgba(0,0,0,0.5);
+  animation: dm-ring-pulse 1.4s ease-in-out infinite;
+}
+.dm-call-modal-box .avatar { width: 84px; height: 84px; font-size: 2rem; }
+.dm-call-modal-text { display: flex; flex-direction: column; gap: 0.2rem; }
+.dm-call-modal-text strong { color: var(--text-primary); font-size: 1rem; overflow-wrap: anywhere; }
+.dm-call-modal-text span { color: var(--text-muted, #9aa3b2); font-size: 0.8rem; }
+.dm-call-modal-actions { display: flex; gap: 0.6rem; }
+.dm-row.is-ringing { background: rgba(35,165,90,0.12); }
+.dm-row-ringing { margin-left: auto; padding: 1px 7px; border-radius: 999px; background: #23a55a; color: #fff; font-size: 0.68rem; font-weight: 800; animation: dm-ring-blink 0.9s steps(2, start) infinite; }
+@keyframes dm-ring-pulse { 0%,100% { box-shadow: 0 24px 60px rgba(0,0,0,0.5), 0 0 0 0 rgba(35,165,90,0.45); } 50% { box-shadow: 0 24px 60px rgba(0,0,0,0.5), 0 0 0 14px rgba(35,165,90,0); } }
+@keyframes dm-ring-blink { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .dm-call-modal-box, .dm-row-ringing { animation: none; } }
+@media (max-width: 720px) { .dm-call-grid[data-count="2"] { grid-template-columns: 1fr 1fr; } .dm-call-grid .voice-tile { height: 150px; min-height: 140px; } }
+
+/* Paylaşım sahnesi açıkken katılımcı kartları küçülür; kontrol çubuğu her zaman görünür kalır. */
+.dm-call-panel.has-share { max-height: min(78vh, 660px); }
+.dm-call-panel.has-share .dm-call-grid .voice-tile { height: 104px; min-height: 96px; max-height: 120px; }
+.dm-call-panel.has-share .dm-call-grid .voice-tile .tile-avatar { width: 56px; height: 56px; font-size: 1.2rem; }
+.dm-call-panel.has-share .dm-call-media .dm-share-tile { height: min(30vh, 260px); min-height: 150px; }
+.dm-call-panel.has-share .dm-call-dock { position: sticky; bottom: 0; }
