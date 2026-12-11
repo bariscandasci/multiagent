@@ -6,6 +6,7 @@ import contextvars
 import json
 import os
 import queue
+import re
 import threading
 from pathlib import Path
 from urllib.parse import quote
@@ -1398,7 +1399,7 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
         return public_view(record)
 
     @app.get("/api/attachments/{attachment_id}", include_in_schema=False)
-    def read_attachment(attachment_id: str, download: int = 0) -> Response:
+    def read_attachment(request: Request, attachment_id: str, download: int = 0) -> Response:
         from tools.attachments import load_attachment, read_blob
 
         record = load_attachment(attachment_id)
@@ -1406,15 +1407,31 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
         if payload is None:
             raise HTTPException(status_code=404, detail="Ek bulunamadı.")
         name = str(record.get("name") or "dosya")
-        inline = record.get("kind") == "image" and not download
+        # Yalnız görsel ve video satır içi gösterilir; diğer her tür (yürütülebilir, betik, sayfa dahil) indirme olarak gider.
+        inline = record.get("kind") in {"image", "video"} and not download
         disposition = ("inline" if inline else "attachment") + f"; filename*=UTF-8''{quote(name)}"
         headers = {
             "Content-Disposition": disposition,
             "X-Content-Type-Options": "nosniff",
             "Cache-Control": "private, max-age=86400",
-            "Content-Security-Policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox",
+            "Content-Security-Policy": "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; sandbox",
+            "Accept-Ranges": "bytes",
         }
-        return Response(content=payload, media_type=str(record.get("mime") or "application/octet-stream"), headers=headers)
+        media = str(record.get("mime") or "application/octet-stream")
+        # Video oynatıcı ileri sarma için Range ister: tek aralıklı istekler 206 ile karşılanır.
+        match = re.fullmatch(r"bytes=(\d*)-(\d*)", request.headers.get("range", "").strip())
+        if match and record.get("kind") == "video" and (match.group(1) or match.group(2)):
+            size = len(payload)
+            if match.group(1):
+                start = int(match.group(1))
+                end = min(int(match.group(2)), size - 1) if match.group(2) else size - 1
+            else:
+                start, end = max(0, size - int(match.group(2))), size - 1
+            if start >= size or start > end:
+                return Response(status_code=416, headers={"Content-Range": f"bytes */{size}"})
+            headers["Content-Range"] = f"bytes {start}-{end}/{size}"
+            return Response(content=payload[start : end + 1], status_code=206, media_type=media, headers=headers)
+        return Response(content=payload, media_type=media, headers=headers)
 
     @app.post("/api/knowledge/upload", response_model=KnowledgeDocument, tags=["bilgi-bankasi"], dependencies=[Depends(_private_guard)])
     async def upload_knowledge(

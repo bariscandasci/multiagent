@@ -7356,3 +7356,41 @@ html[data-theme="new-year"] :is(.stage-bar, .dm-bar)::before {
 .acc-figure-canvas { display: block; position: relative; z-index: 1; max-width: 100%; cursor: grab; touch-action: none; border-radius: 12px; }
 .acc-figure-canvas:active { cursor: grabbing; }
 .acc-figure-stage.has-3d .acc-figure { display: none; }
+
+/* ---- DM / kanal ekleri: balonsuz görsel çerçevesi, video, dosya kartı ---- */
+.dm-bubble.is-media { width: fit-content; max-width: 100%; padding: 0; background: none !important; box-shadow: none !important; border-radius: 0 !important; }
+.dm-image, .dm-video { position: relative; display: block; width: fit-content; max-width: 360px; border-radius: 14px; overflow: hidden; line-height: 0; background: rgba(0, 0, 0, 0.25); }
+/* Yüzde değil sabit sınır: yüzde max-width, balonun içeriğe göre daralmasını bozup sağda boş renkli alan bırakıyordu. */
+.dm-image img { display: block; width: auto; height: auto; max-width: 360px; max-height: 320px; object-fit: cover; border-radius: 0; cursor: zoom-in; }
+.dm-video { width: 360px; max-width: 100%; }
+.dm-video video { display: block; width: 100%; height: auto; max-height: 320px; background: #000; }
+.dm-media-time {
+  position: absolute; right: 8px; bottom: 8px; padding: 2px 8px; border-radius: 999px; line-height: 1.5;
+  background: rgba(10, 10, 14, 0.62); color: #fff; font-size: 0.66rem; font-weight: 600; pointer-events: none;
+  -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
+}
+.dm-video .dm-media-time { top: 8px; bottom: auto; }
+/* Dosya kartı kendi başına bir kart: arkada ayrıca renkli balon yok, boyutu sabit (yüzde genişlik balonu şişirmesin). */
+.dm-bubble.is-file { padding: 0; background: none !important; box-shadow: none !important; border-radius: 0 !important; }
+.dm-filecard { width: 22rem; max-width: 100%; box-sizing: border-box; background: #232731; border: 1px solid rgba(255, 255, 255, 0.08); }
+.dm-msg.is-mine .dm-filecard { background: linear-gradient(135deg, var(--bcd-accent), #4752c4); border-color: transparent; }
+.dm-msg.is-mine .dm-filecard .att-file-meta span { color: rgba(255, 255, 255, 0.78); }
+.dm-bubble.is-file .dm-meta { padding: 0 0.3rem; }
+/* Dosya adı kesilmez: uzun adlar satıra sarılır. */
+.att-file-meta strong { white-space: normal; overflow-wrap: anywhere; overflow: visible; text-overflow: clip; line-height: 1.25; }
+.att-video { display: block; max-width: min(420px, 100%); max-height: 320px; border-radius: 10px; background: #000; }
+
+/* ---- Sol alt kullanıcı kartı, DM listesi, Arkadaş Merkezi başlığı: metin kesilmesi ---- */
+.user-row .user-identity #employee-label { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
+.user-row .user-identity .user-name { flex: 0 1 auto; min-width: 0; }
+/* Durum yazısı ("Çevrimiçi") asla kesilmez; kısalan yalnız kullanıcı adıdır. */
+.user-row .user-identity .user-status { flex: none; overflow: visible; text-overflow: clip; white-space: nowrap; max-width: none; }
+.dm-list .dm-row { gap: 0.5rem; padding-right: 0.35rem; }
+.dm-row-top { flex-wrap: nowrap; }
+.dm-row-top .friend-name { flex: 1 1 auto; min-width: 0; }
+.dm-row-top .dm-row-time { flex: none; margin-left: 0.25rem; }
+.dm-home-head { flex-wrap: wrap; align-items: baseline; row-gap: 0.1rem; column-gap: 0.9rem; padding-block: 0.6rem; height: auto; }
+.dm-home-head h2 { flex: 0 0 auto; white-space: normal; overflow: visible; text-overflow: clip; margin: 0; }
+.dm-home-head p { flex: 1 1 18rem; min-width: 0; white-space: normal; overflow: visible; text-overflow: clip; }
+/* Sohbet seçili değilken başlıktaki boş avatar dairesi görünmez. */
+.dm-bar-avatar[hidden] { display: none !important; }
