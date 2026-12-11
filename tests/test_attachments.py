@@ -44,16 +44,37 @@ def test_image_upload_attach_and_download():
         assert client.get("/api/attachments/../../etc/passwd").status_code == 404
 
 
-def test_upload_rejects_wrong_type_spoofed_content_and_size():
+def test_upload_rejects_spoofed_content_and_size_but_accepts_every_file_type():
     with _client() as client:
-        exe = client.post("/api/attachments", files={"file": ("kur.exe", b"MZ\x90\x00", "application/octet-stream")})
         spoof = client.post("/api/attachments", files={"file": ("resim.png", b"<script>alert(1)</script>", "image/png")})
         large = client.post("/api/attachments", files={"file": ("buyuk.txt", b"a" * (10 * 1024 * 1024 + 1), "text/plain")})
         pdf = client.post("/api/attachments", files={"file": ("rapor.pdf", b"%PDF-1.7\n...", "application/pdf")})
-    assert exe.status_code == 422
+        odd = {}
+        for name in ("kur.exe", "paket.rar", "arsiv.7z", "model.glb", "betik.py", "kod.ts", "veri.json", "muzik.mp3", "uzantisiz", "sayfa.html", "cizim.svg"):
+            odd[name] = client.post("/api/attachments", files={"file": (name, b"\x01\x02binary\x00data", "application/octet-stream")})
     assert spoof.status_code == 422
     assert large.status_code == 413
     assert pdf.status_code == 200 and pdf.json()["kind"] == "file"
+    for name, response in odd.items():
+        assert response.status_code == 200, name
+        assert response.json()["kind"] == "file"
+        assert response.json()["name"] == name
+
+
+def test_unknown_types_are_never_served_inline_and_video_gets_ranges():
+    with _client() as client:
+        html = client.post("/api/attachments", files={"file": ("sayfa.html", b"<script>alert(1)</script>", "text/html")}).json()
+        served = client.get(html["url"])
+        video = client.post("/api/attachments", files={"file": ("klip.mp4", b"0123456789abcdef", "video/mp4")}).json()
+        whole = client.get(video["url"])
+        part = client.get(video["url"], headers={"range": "bytes=2-5"})
+        past = client.get(video["url"], headers={"range": "bytes=99-"})
+    assert html["kind"] == "file"
+    assert served.headers["content-disposition"].startswith("attachment")
+    assert served.headers["content-type"].startswith("application/octet-stream")
+    assert video["kind"] == "video" and whole.headers["content-disposition"].startswith("inline")
+    assert part.status_code == 206 and part.content == b"2345" and part.headers["content-range"] == "bytes 2-5/16"
+    assert past.status_code == 416
 
 
 def test_cannot_attach_someone_elses_upload():

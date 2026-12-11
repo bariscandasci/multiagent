@@ -41,6 +41,16 @@ IMAGE_TYPES = {
     ".webp": "image/webp",
     ".gif": "image/gif",
 }
+VIDEO_TYPES = {
+    ".mp4": "video/mp4",
+    ".webm": "video/webm",
+    ".mov": "video/quicktime",
+    ".m4v": "video/x-m4v",
+    ".ogv": "video/ogg",
+}
+# Bilinen belge türleri: tarayıcıya doğru MIME verilir ve içerik imzası kontrol edilir.
+# Listede olmayan HER uzantı da kabul edilir (zip, rar, 7z, exe, glb, py, ts, json, mp3 ...): genel ikili dosya olarak
+# saklanır ve her zaman "indir" olarak sunulur (satır içi açılmaz), bu yüzden betik / sayfa olarak çalışmaz.
 FILE_TYPES = {
     ".pdf": "application/pdf",
     ".zip": "application/zip",
@@ -152,13 +162,16 @@ def save_attachment(filename: str, payload: bytes, uploader: str = "") -> dict:
     ext = Path(name).suffix.lower()
     if ext in IMAGE_TYPES:
         mime, kind = IMAGE_TYPES[ext], "image"
+    elif ext in VIDEO_TYPES:
+        mime, kind = VIDEO_TYPES[ext], "video"
     elif ext in FILE_TYPES:
         mime, kind = FILE_TYPES[ext], "file"
     else:
-        raise AttachmentError("Bu dosya türü desteklenmiyor.")
+        mime, kind = "application/octet-stream", "file"
     _check_signature(mime, ext, payload)
     attachment_id = "att-" + secrets.token_hex(12)
-    key = attachment_id + ext
+    # Depo anahtarındaki uzantı yalnız güvenli karakterlerden oluşur (olağandışı uzantılar anahtara girmez).
+    key = attachment_id + (ext if re.fullmatch(r"\.[a-z0-9]{1,10}", ext) else "")
     backend = storage_backend()
     _put_blob(key, payload, mime)
     record = {

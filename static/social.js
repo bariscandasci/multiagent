@@ -288,7 +288,7 @@
 
   function previewText(text) {
     const attachment = parseAttachment(text);
-    if (attachment) return attachment.kind === "image" ? "📷 Görsel" : "📎 " + attachment.name;
+    if (attachment) return attachment.kind === "image" ? "📷 Görsel" : attachment.kind === "video" ? "🎬 Video" : "📎 " + attachment.name;
     return String(text || "").replace(/\s+/g, " ");
   }
 
@@ -371,13 +371,110 @@
   const GROUP_MS = 3 * 60 * 1000;
   const REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🔥"];
   const EMOJIS = ["😀", "😂", "😊", "😍", "😎", "🤔", "😢", "😡", "👍", "👎", "🙏", "👏", "🔥", "🎉", "❤️", "💯", "✅", "❌", "👀", "🚀", "☕", "🍕", "🎮", "💼"];
-  const ATTACH_RE = /^\[ek:(att-[a-f0-9]{24}):(image|file):([^\]]{0,120})\]$/;
+  // [ek:<id>:<tür>:<boyut>:<ad>] — boyut isteğe bağlıdır (eski mesajlarda yok). Ad ":" ve "]" içermez (sunucu temizler).
+  const ATTACH_RE = /^\[ek:(att-[a-f0-9]{24}):(image|file|video)(?::(\d{1,10}))?:([^\]]{0,120})\]$/;
   let replyTo = null;
   let editing = "";
 
   function parseAttachment(text) {
     const match = ATTACH_RE.exec(String(text || "").trim());
-    return match ? { id: match[1], kind: match[2], name: match[3] || "dosya" } : null;
+    return match ? { id: match[1], kind: match[2], size: match[3] ? Number(match[3]) : 0, name: match[4] || "dosya" } : null;
+  }
+
+  function formatBytes(size) {
+    const value = Number(size) || 0;
+    if (value >= 1048576) return (value / 1048576).toFixed(1) + " MB";
+    if (value >= 1024) return Math.round(value / 1024) + " KB";
+    return value + " B";
+  }
+
+  function attachmentToken(uploaded, fallbackName) {
+    const kind = uploaded.kind === "image" ? "image" : uploaded.kind === "video" ? "video" : "file";
+    const name = String(uploaded.name || fallbackName || "dosya").replace(/[\[\]:]/g, "_").slice(0, 120);
+    return "[ek:" + uploaded.id + ":" + kind + ":" + (Number(uploaded.size) || 0) + ":" + name + "]";
+  }
+
+  // ---- Giriş kutusunun üstünde bekleyen ekler (topluluk kanallarıyla aynı: yapıştır / seç / bırak → önizleme, Gönder'de gider) ----
+  const DM_ATTACH_MAX = 4;
+  const DM_ATTACH_BYTES = 10 * 1024 * 1024;
+  const dmPending = [];
+
+  function paintDmTray() {
+    const tray = document.getElementById("dm-attach-tray");
+    if (!tray) return;
+    tray.replaceChildren();
+    tray.hidden = !dmPending.length;
+    dmPending.forEach((entry) => {
+      const chip = el("div", "attach-chip is-" + entry.state);
+      if (entry.preview) {
+        const img = el("img");
+        img.src = entry.preview;
+        img.alt = "";
+        chip.append(img);
+      } else {
+        chip.append(el("span", "att-file-icon", (entry.file.name.split(".").pop() || "dosya").slice(0, 4).toUpperCase()));
+      }
+      const label = el("span", "attach-chip-name", entry.state === "error" ? entry.error : entry.file.name);
+      const remove = el("button", "attach-chip-remove", "×");
+      remove.type = "button";
+      remove.setAttribute("aria-label", entry.file.name + " ekini kaldır");
+      remove.addEventListener("click", () => dropDmPending(entry));
+      chip.append(label, remove);
+      tray.append(chip);
+    });
+  }
+
+  function dropDmPending(entry) {
+    const index = dmPending.indexOf(entry);
+    if (index >= 0) dmPending.splice(index, 1);
+    if (entry.preview) URL.revokeObjectURL(entry.preview);
+    if (entry.abort) entry.abort.abort();
+    paintDmTray();
+  }
+
+  function clearDmStaging() {
+    dmPending.slice().forEach(dropDmPending);
+  }
+
+  async function uploadDmPending(entry) {
+    const form = new FormData();
+    form.append("file", entry.file, entry.file.name);
+    entry.abort = new AbortController();
+    try {
+      const response = await fetch("/api/attachments", { method: "POST", body: form, credentials: "same-origin", signal: entry.abort.signal });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.detail || "Yüklenemedi.");
+      entry.uploaded = body;
+      entry.state = "ready";
+    } catch (error) {
+      if (error && error.name === "AbortError") return;
+      entry.state = "error";
+      entry.error = (error && error.message) || "Yüklenemedi.";
+    }
+    paintDmTray();
+  }
+
+  function stageDmFiles(list) {
+    if (!state.active) {
+      if (window.bcdToast) window.bcdToast("Önce bir sohbet açın.", "info");
+      return;
+    }
+    Array.from(list || []).forEach((file) => {
+      if (dmPending.length >= DM_ATTACH_MAX) {
+        if (window.bcdToast) window.bcdToast("Bir mesaja en fazla " + DM_ATTACH_MAX + " dosya eklenebilir.", "info");
+        return;
+      }
+      const entry = { file, state: "uploading", preview: "", uploaded: null, error: "" };
+      if (file.size > DM_ATTACH_BYTES) {
+        entry.state = "error";
+        entry.error = "10 MB sınırını aşıyor";
+      } else if (/^image\/(png|jpeg|webp|gif)$/.test(file.type)) {
+        entry.preview = URL.createObjectURL(file);
+      }
+      dmPending.push(entry);
+      if (entry.state === "uploading") uploadDmPending(entry);
+    });
+    paintDmTray();
   }
 
   function dayLabel(date) {
@@ -419,9 +516,29 @@
       link.append(img);
       return link;
     }
-    const file = el("a", "dm-file", "📎 " + attachment.name);
-    file.href = url + "?download=1";
-    return file;
+    if (attachment.kind === "video") {
+      const box = el("div", "dm-video");
+      const video = el("video");
+      video.src = url;
+      video.controls = true;
+      video.preload = "metadata";
+      video.setAttribute("playsinline", "");
+      video.setAttribute("aria-label", attachment.name);
+      video.addEventListener("loadedmetadata", () => { if (nearBottom()) scrollDown(); }, { once: true });
+      box.append(video);
+      return box;
+    }
+    // Görsel / video dışındaki her dosya: ikon + tam ad + boyut + tek tıkla indir.
+    const card = el("div", "dm-filecard att-file");
+    const ext = (attachment.name.split(".").length > 1 ? attachment.name.split(".").pop() : "dosya").slice(0, 4).toUpperCase();
+    const meta = el("div", "att-file-meta");
+    meta.append(el("strong", "dm-filename", attachment.name), el("span", "", attachment.size ? formatBytes(attachment.size) : "Dosya"));
+    const link = el("a", "att-download dm-download", "İndir");
+    link.href = url + "?download=1";
+    link.setAttribute("download", attachment.name);
+    link.setAttribute("aria-label", attachment.name + " indir");
+    card.append(el("span", "att-file-icon", ext), meta, link);
+    return card;
   }
 
   function messageRow(item, opts) {
@@ -449,14 +566,23 @@
       row.append(quote);
     }
     const bubble = el("div", "dm-bubble");
-    bubble.append(messageBody(item));
-    if (options.last || item.edited_at) {
-      const meta = el("span", "dm-meta");
-      if (item.edited_at) meta.append(el("span", "dm-edited", "(düzenlendi)"));
-      if (options.last) meta.append(el("time", "dm-time", clock(item.at)));
-      bubble.append(meta);
+    const body = messageBody(item);
+    bubble.append(body);
+    const media = parseAttachment(item.text);
+    if (media && (media.kind === "image" || media.kind === "video")) {
+      // Yalnız görsel / video: arkada renkli geniş balon yok; saat, görselin köşesinde rozet.
+      bubble.classList.add("is-media");
+      body.append(el("time", "dm-media-time", clock(item.at)));
     } else {
-      bubble.title = clock(item.at);
+      if (media) bubble.classList.add("is-file");
+      if (options.last || item.edited_at) {
+        const meta = el("span", "dm-meta");
+        if (item.edited_at) meta.append(el("span", "dm-edited", "(düzenlendi)"));
+        if (options.last) meta.append(el("time", "dm-time", clock(item.at)));
+        bubble.append(meta);
+      } else {
+        bubble.title = clock(item.at);
+      }
     }
     row.append(bubble);
     const reactions = item.reactions || {};
@@ -1134,7 +1260,10 @@
     const key = username.toLocaleLowerCase("tr");
     const person = state.friends.find((item) => item.username.toLocaleLowerCase("tr") === key);
     if (!person) return;
-    if (state.active !== key) cancelCompose();
+    if (state.active !== key) {
+      cancelCompose();
+      clearDmStaging(); // bekleyen ekler başka kişiye gitmesin
+    }
     state.active = key;
     delete prefs.hidden[key];
     if (window.showView) window.showView("dm");
@@ -1564,7 +1693,32 @@
     composer.addEventListener("submit", async (event) => {
       event.preventDefault();
       const text = input.value.trim();
-      if (!text || !state.active) return;
+      const staged = dmPending.length > 0;
+      if ((!text && !staged) || !state.active) return;
+      if (staged) {
+        if (editing) {
+          if (window.bcdToast) window.bcdToast("Mesaj düzenlenirken dosya eklenemez.", "info");
+          return;
+        }
+        if (dmPending.some((entry) => entry.state === "uploading")) {
+          if (window.bcdToast) window.bcdToast("Dosyalar yükleniyor, birkaç saniye bekle.", "info");
+          return;
+        }
+        const ready = dmPending.filter((entry) => entry.state === "ready").map((entry) => entry.uploaded);
+        const failed = dmPending.length - ready.length;
+        clearDmStaging();
+        if (failed && window.bcdToast) window.bcdToast(failed + " dosya yüklenemediği için gönderilmedi.", "error");
+        if (!ready.length && !text) return;
+        input.value = "";
+        let reply = replyTo ? replyTo.mid : "";
+        cancelCompose();
+        for (const uploaded of ready) {
+          await sendText(attachmentToken(uploaded), reply);
+          reply = "";
+        }
+        if (text) await sendText(text, reply);
+        return;
+      }
       input.value = "";
       if (editing) {
         const mid = editing;
@@ -1630,43 +1784,15 @@
     const fileInput = document.getElementById("dm-file");
     if (fileInput) {
       fileInput.multiple = true;
-      if (!fileInput.getAttribute("accept")) {
-        fileInput.setAttribute("accept", ".png,.jpg,.jpeg,.webp,.gif,.mp4,.webm,.pdf,.zip,.docx,.xlsx,.pptx,.txt,.csv,.md,image/*,video/*");
-      }
-    }
-    async function uploadDmFiles(list) {
-      if (!state.active) {
-        if (window.bcdToast) window.bcdToast("Önce bir sohbet açın.", "info");
-        return;
-      }
-      const files = Array.from(list || []).slice(0, 4);
-      if (!files.length) return;
-      if (Array.from(list || []).length > 4 && window.bcdToast) {
-        window.bcdToast("Bir seferde en fazla 4 dosya eklenir.", "info");
-      }
-      const reply = replyTo ? replyTo.mid : "";
-      for (const file of files) {
-        const form = new FormData();
-        form.append("file", file, file.name);
-        try {
-          const response = await fetch("/api/attachments", { method: "POST", body: form, credentials: "same-origin" });
-          const body = await response.json().catch(() => ({}));
-          if (!response.ok) throw new Error(body.detail || "Dosya yüklenemedi.");
-          const name = String(body.name || file.name).replace(/[\[\]]/g, "").slice(0, 120);
-          await sendText("[ek:" + body.id + ":" + (body.kind === "image" ? "image" : "file") + ":" + name + "]", reply);
-        } catch (error) {
-          if (window.bcdToast) window.bcdToast(error.message || "Dosya yüklenemedi.", "error");
-        }
-      }
-      cancelCompose();
+      fileInput.removeAttribute("accept"); // her dosya türü seçilebilir (kısıt yok)
     }
     const attachBtn = document.getElementById("dm-attach");
     if (attachBtn && fileInput) {
       attachBtn.addEventListener("click", () => fileInput.click());
       fileInput.addEventListener("change", async () => {
-        const files = fileInput.files;
+        const files = Array.from(fileInput.files || []); // value sıfırlanınca canlı FileList boşalır: önce kopyala
         fileInput.value = "";
-        await uploadDmFiles(files);
+        stageDmFiles(files);
       });
     }
     // Sürükle-bırak: DM sohbet alanına dosya bırak.
@@ -1674,7 +1800,7 @@
     const dmMain = document.querySelector("#view-dm .dm-main") || dmStage;
     const bindDrop = window.bcdBindFileDrop;
     if (dmMain && bindDrop) {
-      bindDrop(dmMain, (files) => { uploadDmFiles(files); });
+      bindDrop(dmMain, (files) => { stageDmFiles(files); });
     } else if (dmMain) {
       let depth = 0;
       let veil = dmMain.querySelector(":scope > .file-drop-veil");
@@ -1711,17 +1837,19 @@
         event.preventDefault();
         depth = 0;
         show(false);
-        uploadDmFiles(event.dataTransfer.files);
+        stageDmFiles(event.dataTransfer.files);
       });
     }
     const dmText = document.getElementById("dm-text");
     if (dmText) {
       dmText.addEventListener("paste", (event) => {
+        // Panodaki görsel ya da dosya: hemen göndermez, giriş kutusunun üstünde önizleme olarak bekler.
         const items = Array.from((event.clipboardData && event.clipboardData.files) || []);
-        const images = items.filter((file) => /^image\//.test(file.type));
-        if (!images.length) return;
+        if (!items.length) return;
         event.preventDefault();
-        uploadDmFiles(images);
+        stageDmFiles(items.map((file, index) => (file.name && file.name !== "image.png"
+          ? file
+          : new File([file], "yapistirilan-" + Date.now() + "-" + index + "." + ((file.type.split("/")[1] || "png").replace("jpeg", "jpg")), { type: file.type }))));
       });
     }
 

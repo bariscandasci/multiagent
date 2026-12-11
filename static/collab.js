@@ -3642,6 +3642,17 @@
         wrap.append(button);
         return;
       }
+      if (entry.kind === "video") {
+        const video = document.createElement("video");
+        video.className = "att-video";
+        video.src = url;
+        video.controls = true;
+        video.preload = "metadata";
+        video.setAttribute("playsinline", "");
+        video.setAttribute("aria-label", entry.name || "Video");
+        wrap.append(video);
+        return;
+      }
       const card = document.createElement("div");
       card.className = "att-file";
       const icon = document.createElement("span");
@@ -3651,6 +3662,7 @@
       meta.className = "att-file-meta";
       const name = document.createElement("strong");
       name.textContent = entry.name || "dosya";
+      name.title = entry.name || "dosya";
       const size = document.createElement("span");
       size.textContent = formatBytes(entry.size);
       meta.append(name, size);
@@ -5510,11 +5522,11 @@
     closeComposerPop();
   });
   document.getElementById("channel-text").addEventListener("paste", (event) => {
+    // Panodaki görsel VEYA dosya (her tür): ek olarak bekler, Gönder'de gider.
     const items = Array.from((event.clipboardData && event.clipboardData.files) || []);
-    const images = items.filter((file) => /^image\//.test(file.type));
-    if (!images.length) return;
+    if (!items.length) return;
     event.preventDefault();
-    addFiles(images.map((file, index) => (file.name && file.name !== "image.png"
+    addFiles(items.map((file, index) => (file.name && file.name !== "image.png"
       ? file
       : new File([file], "yapistirilan-" + Date.now() + "-" + index + "." + (file.type.split("/")[1] || "png").replace("jpeg", "jpg"), { type: file.type }))));
   });
