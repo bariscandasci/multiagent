@@ -441,3 +441,16 @@ def test_profile_card_shows_in_app_game_activity(monkeypatch):
             assert activity == {"source": "table", "game_name": "Okey 101", "game": "okey101", "state": "Masada bekliyor", "players": 1, "seats": 4}
     finally:
         _close(ada, deniz)
+
+
+def test_extended_appearance_options_and_optional_colors():
+    from api.account import clean_appearance, APPEARANCE_MODELS
+
+    for key, value in (("hat", "wizard"), ("glasses", "aviator"), ("outfit", "bomber"), ("hair_style", "mohawk"), ("beard", "full"), ("headphones", "cat")):
+        assert value in APPEARANCE_MODELS[key]
+    clean = clean_appearance({"hat": "wizard", "beard": "full", "accent": "#ABCDEF", "trim": "nope", "eyes": "#112233", "outfit": "x"})
+    assert clean["hat"] == "wizard" and clean["beard"] == "full"
+    assert clean["accent"] == "#abcdef" and clean["trim"] == "" and clean["eyes"] == "#112233"
+    assert clean["outfit"] == "hoodie"
+    # Eski kayıtlar yeni alanlar olmadan da geçerli kalır.
+    assert clean_appearance({"hat": "cap"})["beard"] == "none"

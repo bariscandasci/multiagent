@@ -200,5 +200,68 @@ function update(appearance) {
   apply();
 }
 
-window.bcdAvatarPreview = { update, resume: start };
+// ---- Seçenek küçük resimleri: ayrı, küçük bir WebGL bağlamında sırayla çizilir ve önbelleğe alınır ----
+let thumbRenderer = null;
+let thumbScene = null;
+let thumbCamera = null;
+let thumbChain = Promise.resolve();
+const thumbCache = new Map();
+const THUMB_SIZE = 112;
+const THUMB_FRAME = { head: { y: 1.6, dist: 1.1, rot: 0.55 }, body: { y: 1.12, dist: 2.0, rot: 0.45 }, back: { y: 1.12, dist: 2.0, rot: Math.PI + 0.5 }, full: { y: 0.92, dist: 4.1, rot: 0.5 } };
+
+function thumbSetup() {
+  if (thumbRenderer) return true;
+  try {
+    thumbRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+  } catch (error) {
+    return false;
+  }
+  thumbRenderer.setPixelRatio(1);
+  thumbRenderer.setSize(THUMB_SIZE, THUMB_SIZE, false);
+  thumbRenderer.outputColorSpace = THREE.SRGBColorSpace;
+  thumbRenderer.toneMapping = THREE.ACESFilmicToneMapping;
+  thumbRenderer.toneMappingExposure = 1.15;
+  thumbRenderer.setClearColor(0x000000, 0);
+  thumbScene = new THREE.Scene();
+  thumbCamera = new THREE.PerspectiveCamera(28, 1, 0.1, 30);
+  thumbScene.add(new THREE.AmbientLight(0xfff4e6, 0.9));
+  thumbScene.add(new THREE.HemisphereLight(0xfff1de, 0x6b4428, 0.7));
+  const key = new THREE.DirectionalLight(0xfff0dc, 1.15);
+  key.position.set(2.2, 3.6, 3.2);
+  thumbScene.add(key);
+  const rim = new THREE.DirectionalLight(0xbfd0ff, 0.7);
+  rim.position.set(-3, 3, -3.2);
+  thumbScene.add(rim);
+  return true;
+}
+
+/** look: tam görünüm kaydı; frame: "head" | "body" | "full". Sonuç: data URL (WebGL yoksa boş metin). */
+function thumb(look, frameName) {
+  const cacheKey = frameName + "|" + JSON.stringify(look);
+  if (thumbCache.has(cacheKey)) return thumbCache.get(cacheKey);
+  const job = thumbChain.then(async () => {
+    try {
+      const api = await whenKit();
+      if (!thumbSetup()) return "";
+      const figure = api.create(look);
+      const f = THUMB_FRAME[frameName] || THUMB_FRAME.full;
+      figure.rotation.y = f.rot;
+      api.animate(figure, "idle", 0);
+      thumbScene.add(figure);
+      thumbCamera.position.set(0, f.y + 0.05, f.dist);
+      thumbCamera.lookAt(0, f.y, 0);
+      thumbRenderer.render(thumbScene, thumbCamera);
+      const url = thumbRenderer.domElement.toDataURL("image/png");
+      thumbScene.remove(figure);
+      return url;
+    } catch (error) {
+      return "";
+    }
+  });
+  thumbChain = job.catch(() => "");
+  thumbCache.set(cacheKey, job);
+  return job;
+}
+
+window.bcdAvatarPreview = { update, resume: start, thumb };
 window.dispatchEvent(new CustomEvent("bcd:avatar-preview-ready"));
