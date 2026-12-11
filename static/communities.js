@@ -2088,8 +2088,8 @@
       body.replaceChildren(error);
       if (id === "overview") body.append(renderOverviewPane(detail, fail));
       else if (id === "roles") body.append(renderRolesPane(detail, fail));
-      else if (id === "moderation") body.append(renderModerationPane(detail));
-      else if (id === "audit") body.append(renderAuditPane(detail));
+      else if (id === "moderation") body.append(renderModerationPane(detail, fail));
+      else if (id === "audit") body.append(renderAuditPane(detail, fail));
       else if (id === "emoji") body.append(renderEmojiPane(detail));
       else if (id === "stickers") body.append(renderStickersPane(detail));
       else if (id === "discovery") body.append(renderDiscoveryPane(detail, fail));
@@ -2649,27 +2649,106 @@
     return wrap;
   }
 
-  function renderAuditPane(detail) {
-    const wrap = el("div", "cs-pane");
+  function renderAuditPane(detail, fail) {
+    const wrap = el("div", "cs-pane cs-audit");
     wrap.append(
       el("h3", "cs-section-title", "Etkinlik günlüğü"),
-      el("p", "cs-section-lead", "Rol, kanal ve üye değişikliklerinin kısa özeti."),
+      el("p", "cs-section-lead", "Rol, kanal, üye ve ayar değişikliklerinin canlı kaydı."),
     );
+    const CATEGORIES = [["", "Tümü"], ["roles", "Roller"], ["channels", "Kanallar"], ["members", "Üyeler & Moderasyon"], ["settings", "Ayarlar & Botlar"]];
+    const filters = { category: "", q: "" };
+    const bar = el("div", "cs-audit-bar");
+    const chips = el("div", "cs-audit-chips");
+    const search = el("input");
+    search.type = "search";
+    search.placeholder = "Kullanıcı veya işlem ara";
     const list = el("div", "cs-audit-list");
-    const rows = [
-      ["Kanal sırası / sabitleme", "Yönetici veya pin yetkisi olanlar"],
-      ["Rol güncellemeleri", "manage_roles"],
-      ["Davet yenileme", "manage_server"],
-      ["Üye çıkarma", "kick_members"],
-    ];
-    rows.forEach(([title, meta]) => {
-      list.append(el("div", "cs-audit-row", [
-        el("strong", "", title),
-        el("span", "", meta),
-      ]));
+    let timer = 0;
+
+    const fmt = (value) => {
+      if (Array.isArray(value)) return value.length ? value.join(", ") : "—";
+      if (value && typeof value === "object") return Object.entries(value).map(([key, item]) => key + ": " + fmt(item)).join(" · ");
+      return value === null || value === undefined || value === "" ? "—" : String(value);
+    };
+    const detailsOf = (row) => {
+      const box = el("div", "cs-audit-details");
+      Object.entries(row.details || {}).forEach(([key, value]) => {
+        if (value && typeof value === "object" && !Array.isArray(value) && ("eski" in value || "yeni" in value)) {
+          box.append(el("div", "cs-audit-diff", [
+            el("b", "", key),
+            el("span", "is-old", "Eski: " + fmt(value.eski)),
+            el("span", "is-new", "Yeni: " + fmt(value.yeni)),
+          ]));
+        } else {
+          box.append(el("div", "cs-audit-diff", [el("b", "", key), el("span", "", fmt(value))]));
+        }
+      });
+      if (!box.children.length) box.append(el("div", "cs-audit-diff", [el("span", "", "Ek ayrıntı yok.")]));
+      return box;
+    };
+    const face = (actor) => {
+      const node = el("span", "cs-member-face");
+      const url = actor.avatar ? iconUrl(actor.avatar) : "";
+      if (url) {
+        const img = el("img");
+        img.src = url;
+        img.alt = "";
+        node.append(img);
+      } else {
+        node.textContent = initials(actor.name || actor.username || "?");
+        node.style.background = hue(actor.name || actor.username || "?");
+      }
+      return node;
+    };
+    const paint = (rows) => {
+      list.replaceChildren();
+      if (!rows.length) {
+        list.append(el("div", "cs-empty-card", [
+          el("div", "cs-empty-ico", "☰"),
+          el("strong", "", "Henüz kaydedilmiş bir sunucu etkinliği bulunmuyor"),
+          el("p", "", filters.q || filters.category ? "Bu filtreyle eşleşen kayıt yok." : "Rol, kanal, üye ve ayar değişiklikleri burada görünür."),
+        ]));
+        return;
+      }
+      rows.forEach((row) => {
+        const item = el("div", "cs-audit-item");
+        const head = el("button", "cs-audit-row");
+        head.type = "button";
+        const actor = row.actor || {};
+        head.append(face(actor), el("div", "cs-audit-text", [
+          el("strong", "", row.summary || row.action),
+          el("span", "", (row.target ? row.target + " · " : "") + new Date(row.at).toLocaleString("tr")),
+        ]));
+        const panel = detailsOf(row);
+        panel.hidden = true;
+        head.addEventListener("click", () => { panel.hidden = !panel.hidden; item.classList.toggle("is-open", !panel.hidden); });
+        item.append(head, panel);
+        list.append(item);
+      });
+    };
+    const load = async () => {
+      try {
+        const url = "/api/communities/" + state.active + "/audit?limit=200&category=" + encodeURIComponent(filters.category) + "&q=" + encodeURIComponent(filters.q);
+        paint((await api(url)).events || []);
+      } catch (failure) { fail(failure); }
+    };
+    CATEGORIES.forEach(([id, label]) => {
+      const chip = el("button", "cs-audit-chip" + (id === filters.category ? " is-on" : ""), label);
+      chip.type = "button";
+      chip.addEventListener("click", () => {
+        filters.category = id;
+        chips.querySelectorAll(".cs-audit-chip").forEach((node) => node.classList.toggle("is-on", node === chip));
+        load();
+      });
+      chips.append(chip);
     });
-    wrap.append(list);
-    wrap.append(el("p", "cs-hint", "Tam denetim akışı bir sonraki sürümde canlı kayıtla gelecek. Şimdilik yetki özeti burada."));
+    search.addEventListener("input", () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => { filters.q = search.value.trim(); load(); }, 250);
+    });
+    bar.append(chips, search);
+    wrap.append(bar, list);
+    load();
     return wrap;
   }
 
@@ -3155,30 +3234,94 @@
     return wrap;
   }
 
-  function renderModerationPane(detail) {
+  function renderModerationPane(detail, fail) {
     const wrap = el("div", "cs-moderation");
-    wrap.append(el("h3", "cs-section-title", "Moderasyon"));
-    wrap.append(el("p", "cs-section-lead", "Yetki özeti ve güvenli topluluk kontrolleri."));
-    const perms = [
-      ["manage_server", "Sunucu ayarlarını yönet"],
-      ["manage_roles", "Rolleri yönet"],
-      ["manage_channels", "Kanalları yönet"],
-      ["pin_channels", "Kanal sabitle"],
-      ["kick_members", "Üye çıkar"],
-      ["delete_messages", "Mesaj sil"],
-      ["view_members", "Üye listesini gör"],
-    ];
-    const my = (detail.role && detail.role.permissions) || {};
-    const list = el("div", "cs-mod-list");
-    perms.forEach(([key, label]) => {
-      const on = Boolean(my[key] || (detail.role && detail.role.id === "owner"));
-      list.append(el("div", "cs-mod-row" + (on ? " is-on" : ""), [
-        el("strong", "", label),
-        el("span", "", on ? "Açık" : "Kapalı"),
-      ]));
+    const head = el("div", "cs-mod-head");
+    head.append(el("div", "", [
+      el("h3", "cs-section-title", "Moderasyon"),
+      el("p", "cs-section-lead", "Rolünün yetkileri ve sunucunun otomatik moderasyon kuralları."),
+    ]));
+    if (has("manage_roles")) {
+      const edit = el("button", "community-primary", "Rolleri Düzenle");
+      edit.type = "button";
+      edit.addEventListener("click", () => openSettings("roles"));
+      head.append(edit);
+    }
+    wrap.append(head);
+
+    // Yetki özeti: sunucunun hesapladığı birleşik yetkiler (detail.permissions) — Açık yeşil, Kapalı gri.
+    wrap.append(el("h4", "cs-perm-title", "Yetkilerin"));
+    (detail.permission_groups || []).forEach((group) => {
+      const list = el("div", "cs-mod-list");
+      list.append(el("p", "cs-perm-title", group.title));
+      group.items.forEach((item) => {
+        const on = has(item.key);
+        list.append(el("div", "cs-mod-row" + (on ? " is-on" : ""), [
+          el("strong", "", item.label),
+          el("span", "cs-state-badge " + (on ? "is-on" : "is-off"), on ? "Açık" : "Kapalı"),
+        ]));
+      });
+      wrap.append(list);
     });
-    wrap.append(list);
-    wrap.append(el("p", "cs-wallpaper-note", "Gelişmiş denetim günlüğü ve yasak listesi yakında bu panele eklenecek."));
+
+    // AutoMod: yalnız sunucu ayarları yetkisi olanlar görür ve değiştirir.
+    wrap.append(el("h4", "cs-perm-title cs-automod-title", "AutoMod ve güvenlik"));
+    if (!detail.automod) {
+      wrap.append(el("p", "cs-section-lead", "AutoMod kurallarını yalnız sunucu ayarları yetkisi olanlar görür ve değiştirir."));
+      return wrap;
+    }
+    const cfg = JSON.parse(JSON.stringify(detail.automod));
+    let timer = 0;
+    const save = (patch) => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(async () => {
+        try {
+          const saved = await api("/api/communities/" + state.active + "/automod", { method: "PUT", body: patch });
+          Object.assign(detail.automod, saved);
+          toast("AutoMod ayarları kaydedildi");
+        } catch (failure) { fail(failure); }
+      }, 350);
+    };
+    const card = (title, hint) => {
+      const box = el("section", "cs-automod-card");
+      box.append(el("strong", "", title), el("p", "cs-perm-info", hint));
+      wrap.append(box);
+      return box;
+    };
+    const select = (options, value, onChange) => {
+      const node = el("select");
+      options.forEach(([id, label]) => {
+        const option = el("option", "", label);
+        option.value = String(id);
+        option.selected = String(id) === String(value);
+        node.append(option);
+      });
+      node.addEventListener("change", () => onChange(node.value));
+      return node;
+    };
+
+    const prof = card("Küfür ve hakaret filtresi", "Yasaklı kelime içeren mesajları engeller ya da sansürler. Yöneticiler ve moderatörler muaftır.");
+    prof.append(switchRow("Filtreyi aç", cfg.profanity.enabled, (input) => { cfg.profanity.enabled = input.checked; save({ profanity: cfg.profanity }); }));
+    prof.append(field("İşlem", select([["block", "Mesajı engelle"], ["censor", "Kelimeyi yıldızla (sansürle)"]], cfg.profanity.action, (value) => { cfg.profanity.action = value; save({ profanity: cfg.profanity }); })));
+    const words = el("textarea", "cs-automod-words");
+    words.rows = 3;
+    words.placeholder = "Yasaklı kelimeler, virgülle ayırın (ör. kelime1, kelime2)";
+    words.value = (cfg.profanity.words || []).join(", ");
+    words.addEventListener("input", () => {
+      cfg.profanity.words = words.value.split(",").map((item) => item.trim()).filter(Boolean);
+      save({ profanity: cfg.profanity });
+    });
+    prof.append(field("Özel yasaklı kelime listesi", words));
+
+    const spam = card("Spam ve hızlı mesaj koruması", "Arka arkaya hızlı ya da tekrarlayan mesajları engeller; kanal bekleme süresi (yavaş mod) uygular.");
+    spam.append(switchRow("Korumayı aç", cfg.spam.enabled, (input) => { cfg.spam.enabled = input.checked; save({ spam: cfg.spam }); }));
+    spam.append(field("Kanal bekleme süresi (yavaş mod)", select([[0, "Kapalı"], [5, "5 saniye"], [10, "10 saniye"], [30, "30 saniye"], [60, "1 dakika"]], cfg.spam.slowmode, (value) => { cfg.spam.slowmode = Number(value); save({ spam: cfg.spam }); })));
+
+    const links = card("Davet ve dış bağlantı engeli", "Yetkisiz üyelerin harici veya davet bağlantısı göndermesini engeller (GIF seçici hariç).");
+    links.append(switchRow("Bağlantıları engelle", cfg.links.enabled, (input) => { cfg.links.enabled = input.checked; save({ links: cfg.links }); }));
+
+    const ver = card("Yeni üye doğrulama seviyesi", "Yazabilmek için gereken koşul.");
+    ver.append(field("Seviye", select([["none", "Yok"], ["low", "Düşük (E-posta onaylı)"], ["medium", "Orta (5 dk bekleme)"]], cfg.verification, (value) => { cfg.verification = value; save({ verification: value }); })));
     return wrap;
   }
 

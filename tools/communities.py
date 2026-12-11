@@ -247,6 +247,8 @@ def _normalize(doc: dict) -> dict:
             role["basic_v"] = 1
     doc["role_overrides"] = overrides
     doc["roles"] = roles + custom
+    doc["audit"] = [row for row in (doc.get("audit") if isinstance(doc.get("audit"), list) else []) if isinstance(row, dict) and row.get("id")][-AUDIT_MAX:]
+    doc["automod"] = clean_automod(doc.get("automod"))
     doc["bans"] = [
         {"username": str(row["username"]), "name": str(row.get("name") or row["username"])[:60], "reason": str(row.get("reason") or "")[:200],
          "by": str(row.get("by") or "")[:40], "at": str(row.get("at") or "")[:40]}
@@ -836,6 +838,8 @@ def detail(community_id: str, account: dict | None) -> dict:
         "role_rules": dict(doc.get("role_rules") or {"join_role": "", "reactions": []}),
     })
     now = time.time()
+    if can(doc, account, "manage_server"):
+        view["automod"] = dict(doc["automod"])
     if can(doc, account, "ban_members") or can(doc, account, "manage_server"):
         view["bans"] = [dict(row) for row in doc.get("bans") or []]
     timeouts = doc.get("timeouts") or {}
@@ -1936,3 +1940,273 @@ def update_role(
             role["rank"] = wanted
         _save(doc)
         return _role_view(role)
+
+
+
+# ---- Denetim günlüğü (Audit Log) ----
+AUDIT_MAX = 500
+AUDIT_CATEGORIES = ("roles", "channels", "members", "settings")
+
+
+def log_event(community_id: str, action: str, category: str, account: dict | None, target: str = "", summary: str = "", details: dict | None = None) -> None:
+    """Merkezi denetim kaydı (logAuditEvent): kim, neyi, kime yaptı. Hata verse de asıl işlemi bozmaz."""
+    try:
+        doc = load(community_id)
+        if doc is None:
+            return
+        who = account or {}
+        username = str(who.get("username") or "")
+        name = str(who.get("name") or username or "Sistem")
+        entry = {
+            "id": secrets.token_hex(6), "at": _now(), "ts": time.time(),
+            "category": category if category in AUDIT_CATEGORIES else "settings", "action": action,
+            "actor": {"username": username, "name": name, "avatar": str(who.get("avatar") or "")[:300]},
+            "target": str(target or "")[:80], "summary": str(summary or "")[:240], "details": details or {},
+        }
+        with json_lock(_path(doc["id"])):
+            fresh = load(doc["id"]) or doc
+            fresh["audit"] = (list(fresh.get("audit") or []) + [entry])[-AUDIT_MAX:]
+            _save(fresh)
+    except Exception:  # noqa: BLE001 — günlük hatası işlemi engellemez
+        return
+
+
+def audit_list(account: dict | None, community_id: str, category: str = "", query: str = "", limit: int = 200) -> list[dict]:
+    doc, _ = _require(load(community_id), _require_account(account), None)
+    if not (can(doc, account, "view_audit_log") or can(doc, account, "manage_server")):
+        raise CommunityError(403, "Etkinlik günlüğünü görüntüleme yetkiniz yok.")
+    needle = _fold(query)
+    rows = []
+    for row in reversed(doc.get("audit") or []):
+        if category and row.get("category") != category:
+            continue
+        if needle and needle not in _fold(" ".join([row.get("summary", ""), row.get("target", ""), (row.get("actor") or {}).get("name", ""), (row.get("actor") or {}).get("username", ""), row.get("action", "")])):
+            continue
+        rows.append(row)
+        if len(rows) >= max(1, min(int(limit or 200), AUDIT_MAX)):
+            break
+    return rows
+
+
+def _by(account: dict | None) -> str:
+    return str((account or {}).get("name") or (account or {}).get("username") or "Biri")
+
+
+def _role_name(community_id: str, role_id: str) -> str:
+    doc = load(community_id)
+    role = next((item for item in (doc or {}).get("roles", []) if item.get("id") == role_id), None)
+    return str((role or {}).get("name") or role_id)
+
+
+def _snap_role(community_id: str, role_id: str) -> dict:
+    doc = load(community_id)
+    role = next((item for item in (doc or {}).get("roles", []) if item.get("id") == role_id), None)
+    return {key: role.get(key) for key in ("name", "color", "rank", "permissions")} if role else {}
+
+
+def _perm_names(values: object) -> list[str]:
+    return [PERMISSION_LABELS.get(key, key) for key in (values or [])]
+
+
+def _audited(name: str, snapshot=None):
+    """Genel işlem fonksiyonunu sarar: başarıyla biterse bir denetim kaydı yazar. build(args, kwargs, before, result)."""
+    def decorate(build):
+        original = globals()[name]
+
+        def wrapper(*args, **kwargs):
+            account = args[0] if args else kwargs.get("account")
+            community_id = args[1] if len(args) > 1 else kwargs.get("community_id")
+            before = None
+            if snapshot:
+                try:
+                    before = snapshot(community_id, *args[2:], **kwargs)
+                except Exception:  # noqa: BLE001
+                    before = None
+            result = original(*args, **kwargs)
+            try:
+                event = build(community_id, account, args[2:], kwargs, before, result)
+            except Exception:  # noqa: BLE001
+                event = None
+            if event:
+                log_event(community_id, event["action"], event["category"], account, event.get("target", ""), event["summary"], event.get("details"))
+            return result
+
+        wrapper.__name__ = original.__name__
+        globals()[name] = wrapper
+        return build
+    return decorate
+
+
+@_audited("add_role")
+def _a_add_role(cid, acc, args, kw, before, result):
+    name = result.get("name") if isinstance(result, dict) else (args[0] if args else "")
+    return {"action": "role_create", "category": "roles", "target": name, "summary": f"{_by(acc)}, '{name}' rolünü oluşturdu",
+            "details": {"yeni": {"yetkiler": _perm_names(result.get("permissions")), "renk": result.get("color")}}}
+
+
+@_audited("update_role", snapshot=lambda cid, role_id, *a, **k: _snap_role(cid, role_id))
+def _a_update_role(cid, acc, args, kw, before, result):
+    old = before or {}
+    new = {key: result.get(key) for key in ("name", "color", "rank", "permissions")}
+    changes = {}
+    if old.get("permissions") != new["permissions"]:
+        changes["yetkiler"] = {"eski": _perm_names(old.get("permissions")), "yeni": _perm_names(new["permissions"])}
+    for key, label in (("name", "ad"), ("color", "renk"), ("rank", "sıra")):
+        if old.get(key) != new[key]:
+            changes[label] = {"eski": old.get(key), "yeni": new[key]}
+    if not changes:
+        return None
+    what = "yetkilerini güncelledi" if "yetkiler" in changes else "ayarlarını güncelledi"
+    return {"action": "role_update", "category": "roles", "target": new["name"], "summary": f"{_by(acc)}, '{new['name']}' rolünün {what}", "details": changes}
+
+
+@_audited("remove_role", snapshot=lambda cid, role_id, *a, **k: _snap_role(cid, role_id))
+def _a_remove_role(cid, acc, args, kw, before, result):
+    name = (before or {}).get("name") or (args[0] if args else "")
+    return {"action": "role_delete", "category": "roles", "target": name, "summary": f"{_by(acc)}, '{name}' rolünü sildi",
+            "details": {"eski": {"yetkiler": _perm_names((before or {}).get("permissions"))}}}
+
+
+def _member_role_of(community_id: str, username: str) -> str:
+    doc = load(community_id)
+    entry = next((m for m in (doc or {}).get("members", []) if _fold(m.get("username")) == _fold(username)), None)
+    return _role_name(community_id, str((entry or {}).get("role") or "member"))
+
+
+@_audited("set_member_role", snapshot=lambda cid, username, *a, **k: {"role": _member_role_of(cid, username)})
+def _a_member_role(cid, acc, args, kw, before, result):
+    username = args[0] if args else ""
+    new_name = _role_name(cid, str(result.get("role") or ""))
+    taken = result.get("role") == "member"
+    summary = f"{_by(acc)}, @{username} kullanıcısının '{(before or {}).get('role', '')}' rolünü aldı" if taken else f"{_by(acc)}, @{username} kullanıcısına '{new_name}' rolünü verdi"
+    return {"action": "member_role", "category": "roles", "target": "@" + username, "summary": summary,
+            "details": {"eski rol": (before or {}).get("role"), "yeni rol": new_name}}
+
+
+def _channel_label_of(community_id: str, name: str) -> str:
+    doc = load(community_id)
+    row = next((c for c in (doc or {}).get("channels", []) if c.get("name") == name), None)
+    return str((row or {}).get("label") or name)
+
+
+@_audited("add_channel")
+def _a_add_channel(cid, acc, args, kw, before, result):
+    label = str((result or {}).get("label") or (result or {}).get("name") or (args[0] if args else ""))
+    return {"action": "channel_create", "category": "channels", "target": "#" + label, "summary": f"{_by(acc)}, '#{label}' kanalını oluşturdu",
+            "details": {"tür": (result or {}).get("kind")}}
+
+
+@_audited("patch_channel", snapshot=lambda cid, name, *a, **k: {"label": _channel_label_of(cid, name)})
+def _a_patch_channel(cid, acc, args, kw, before, result):
+    label = str((result or {}).get("label") or (result or {}).get("name") or (args[0] if args else ""))
+    changed = sorted(key for key in kw if key not in {"account", "community_id"} and kw[key] is not None)
+    return {"action": "channel_update", "category": "channels", "target": "#" + label, "summary": f"{_by(acc)}, '#{label}' kanalını düzenledi",
+            "details": {"eski ad": (before or {}).get("label"), "yeni ad": label, "değişen alanlar": changed}}
+
+
+@_audited("remove_channel", snapshot=lambda cid, name, *a, **k: {"label": _channel_label_of(cid, name)})
+def _a_remove_channel(cid, acc, args, kw, before, result):
+    label = (before or {}).get("label") or (args[0] if args else "")
+    return {"action": "channel_delete", "category": "channels", "target": "#" + str(label), "summary": f"{_by(acc)}, '#{label}' kanalını sildi"}
+
+
+@_audited("kick")
+def _a_kick(cid, acc, args, kw, before, result):
+    username = args[0] if args else ""
+    return {"action": "member_kick", "category": "members", "target": "@" + username, "summary": f"{_by(acc)}, @{username} kullanıcısını sunucudan attı"}
+
+
+@_audited("ban")
+def _a_ban(cid, acc, args, kw, before, result):
+    username = args[0] if args else ""
+    reason = args[1] if len(args) > 1 else kw.get("reason", "")
+    return {"action": "member_ban", "category": "members", "target": "@" + username, "summary": f"{_by(acc)}, @{username} kullanıcısını yasakladı",
+            "details": {"sebep": reason or "Belirtilmedi"}}
+
+
+@_audited("unban")
+def _a_unban(cid, acc, args, kw, before, result):
+    username = args[0] if args else ""
+    return {"action": "member_unban", "category": "members", "target": "@" + username, "summary": f"{_by(acc)}, @{username} kullanıcısının yasağını kaldırdı"}
+
+
+@_audited("set_timeout")
+def _a_timeout(cid, acc, args, kw, before, result):
+    username = args[0] if args else ""
+    seconds = int(args[1] if len(args) > 1 else kw.get("seconds", 0) or 0)
+    if seconds <= 0:
+        return {"action": "member_unmute", "category": "members", "target": "@" + username, "summary": f"{_by(acc)}, @{username} kullanıcısının susturmasını kaldırdı"}
+    minutes = max(1, seconds // 60)
+    return {"action": "member_mute", "category": "members", "target": "@" + username, "summary": f"{_by(acc)}, @{username} kullanıcısını {minutes} dakika susturdu",
+            "details": {"süre (dk)": minutes}}
+
+
+@_audited("regenerate_invite")
+def _a_invite(cid, acc, args, kw, before, result):
+    return {"action": "invite_regenerate", "category": "members", "target": "Davet bağlantısı", "summary": f"{_by(acc)}, davet bağlantısını yeniledi"}
+
+
+@_audited("update")
+def _a_update(cid, acc, args, kw, before, result):
+    changed = sorted(key for key, value in kw.items() if value is not None and key not in {"account", "community_id"})
+    labels = {"name": "ad", "icon": "ikon", "is_public": "Keşfet görünürlüğü", "category": "kategori", "description": "açıklama", "banner_url": "afiş"}
+    names = [labels.get(key, key) for key in changed] or ["genel ayarlar"]
+    return {"action": "server_update", "category": "settings", "target": "Sunucu ayarları", "summary": f"{_by(acc)}, sunucu ayarlarını güncelledi ({', '.join(names)})",
+            "details": {"değişen": names}}
+
+
+# ---- AutoMod ayarları ----
+AUTOMOD_DEFAULT = {
+    "profanity": {"enabled": False, "action": "block", "words": []},
+    "spam": {"enabled": False, "slowmode": 0},
+    "links": {"enabled": False},
+    "verification": "none",
+}
+SLOWMODES = (0, 5, 10, 30, 60)
+
+
+def clean_automod(raw: object) -> dict:
+    src = raw if isinstance(raw, dict) else {}
+    prof = src.get("profanity") if isinstance(src.get("profanity"), dict) else {}
+    spam = src.get("spam") if isinstance(src.get("spam"), dict) else {}
+    links = src.get("links") if isinstance(src.get("links"), dict) else {}
+    words_raw = prof.get("words") if isinstance(prof.get("words"), list) else []
+    words = []
+    for item in words_raw:
+        word = " ".join(str(item or "").split()).casefold()[:30]
+        if word and word not in words:
+            words.append(word)
+    try:
+        slow = int(spam.get("slowmode") or 0)
+    except (TypeError, ValueError):
+        slow = 0
+    verification = str(src.get("verification") or "none")
+    return {
+        "profanity": {"enabled": bool(prof.get("enabled")), "action": "censor" if prof.get("action") == "censor" else "block", "words": words[:200]},
+        "spam": {"enabled": bool(spam.get("enabled")), "slowmode": slow if slow in SLOWMODES else 0},
+        "links": {"enabled": bool(links.get("enabled"))},
+        "verification": verification if verification in {"none", "low", "medium"} else "none",
+    }
+
+
+def set_automod(account: dict | None, community_id: str, patch: dict) -> dict:
+    doc, _ = _require(load(community_id), _require_account(account), "manage_server")
+    with json_lock(_path(doc["id"])):
+        doc = load(doc["id"]) or doc
+        old = clean_automod(doc.get("automod"))
+        merged = {key: (dict(value) if isinstance(value, dict) else value) for key, value in old.items()}
+        for key, value in (patch or {}).items():
+            if key in merged and isinstance(merged[key], dict) and isinstance(value, dict):
+                merged[key].update(value)
+            elif key in merged:
+                merged[key] = value
+        doc["automod"] = new = clean_automod(merged)
+        _save(doc)
+    diff = {}
+    labels = {"profanity": "küfür filtresi", "spam": "spam koruması", "links": "bağlantı engeli", "verification": "yeni üye doğrulaması"}
+    for key, label in labels.items():
+        if old[key] != new[key]:
+            diff[label] = {"eski": old[key], "yeni": new[key]}
+    if diff:
+        log_event(community_id, "automod_update", "settings", account, "AutoMod", f"{_by(account)}, AutoMod ayarlarını güncelledi ({', '.join(diff)})", diff)
+    return new

@@ -347,6 +347,26 @@ async def kick_member(community_id: str, username: str, request: Request) -> dic
     return {"kicked": True}
 
 
+class AutomodBody(BaseModel):
+    profanity: dict | None = None
+    spam: dict | None = None
+    links: dict | None = None
+    verification: str | None = Field(default=None, max_length=10)
+
+
+@router.get("/{community_id}/audit")
+def audit_log(community_id: str, request: Request, category: str = "", q: str = "", limit: int = 200) -> dict:
+    return {"events": _call(store.audit_list, effective_account(request.scope), community_id, category, q, limit)}
+
+
+@router.put("/{community_id}/automod")
+async def set_automod(community_id: str, body: AutomodBody, request: Request) -> dict:
+    patch = {key: value for key, value in body.model_dump().items() if value is not None}
+    result = _call(store.set_automod, effective_account(request.scope), community_id, patch)
+    await _notify(community_id)
+    return result
+
+
 class BanBody(BaseModel):
     reason: str = Field(default="", max_length=200)
 
