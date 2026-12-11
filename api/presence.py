@@ -1677,6 +1677,12 @@ def _ensure_sweeper(hub: PresenceHub) -> None:
                 await get_hub().sweep()
             except Exception:
                 logging.getLogger(__name__).exception("Ölü bağlantı temizliği başarısız")
+            try:
+                from api.events_bot import tick
+
+                await tick(get_hub())
+            except Exception:
+                logging.getLogger(__name__).exception("Etkinlik botu zamanlayıcısı başarısız")
 
     try:
         _sweeper["task"] = asyncio.get_running_loop().create_task(loop())

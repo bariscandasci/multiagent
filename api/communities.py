@@ -421,6 +421,93 @@ async def set_automod(community_id: str, body: AutomodBody, request: Request) ->
     return result
 
 
+class EventBody(BaseModel):
+    name: str | None = Field(default=None, max_length=40)
+    description: str | None = Field(default=None, max_length=200)
+    announce_channel: str | None = Field(default=None, max_length=80)
+    voice_channel: str | None = Field(default=None, max_length=80)
+    main_cap: int | None = Field(default=None, ge=1, le=50)
+    reserve_cap: int | None = Field(default=None, ge=0, le=50)
+    mode: str | None = Field(default=None, max_length=8)
+    announce_min: int | None = Field(default=None, ge=0, le=59)
+    pull_min: int | None = Field(default=None, ge=0, le=59)
+    date: str | None = Field(default=None, max_length=10)
+    hour: int | None = Field(default=None, ge=0, le=23)
+    enabled: bool | None = None
+
+
+class EventsBotBody(BaseModel):
+    active: bool
+
+
+def _events_ctx(community_id: str, request: Request) -> dict:
+    """Etkinlik işlemleri için hesap + manage_server denetimi (store fonksiyonları da denetler)."""
+    return effective_account(request.scope)
+
+
+@router.put("/{community_id}/events-bot")
+async def events_bot_toggle(community_id: str, body: EventsBotBody, request: Request) -> dict:
+    from tools import events_bot as eb
+
+    result = _call(eb.set_bot, _events_ctx(community_id, request), community_id, body.active)
+    await _notify(community_id)
+    return result
+
+
+@router.post("/{community_id}/events")
+async def events_add(community_id: str, body: EventBody, request: Request) -> dict:
+    from tools import events_bot as eb
+
+    event = _call(eb.add_event, _events_ctx(community_id, request), community_id, body.model_dump())
+    await _notify(community_id)
+    return eb.event_view(event)
+
+
+@router.patch("/{community_id}/events/{event_id}")
+async def events_update(community_id: str, event_id: str, body: EventBody, request: Request) -> dict:
+    from tools import events_bot as eb
+
+    event = _call(eb.update_event, _events_ctx(community_id, request), community_id, event_id, body.model_dump(exclude_none=True))
+    await _notify(community_id)
+    return eb.event_view(event)
+
+
+@router.delete("/{community_id}/events/{event_id}")
+async def events_delete(community_id: str, event_id: str, request: Request) -> dict:
+    from tools import events_bot as eb
+
+    _call(eb.delete_event, _events_ctx(community_id, request), community_id, event_id)
+    await _notify(community_id)
+    return {"deleted": True}
+
+
+async def _event_run(community_id: str, event_id: str, request: Request, action: str) -> dict:
+    from api import events_bot as runtime
+    from api.presence import get_hub
+    from tools import events_bot as eb
+
+    account = _events_ctx(community_id, request)
+    doc, _ = _call(store._require, store.load(community_id), store._require_account(account), "manage_server")
+    if not doc["events_bot"]["active"]:
+        raise HTTPException(status_code=409, detail="Önce Etkinlik Botu'nu ekleyin.")
+    if not any(e["id"] == event_id for e in doc["events"]):
+        raise HTTPException(status_code=404, detail="Etkinlik bulunamadı.")
+    hub = get_hub()
+    result = await (runtime.announce(hub, community_id, event_id, by=account) if action == "announce" else runtime.pull(hub, community_id, event_id, by=account))
+    await _notify(community_id)
+    return {"ok": True, "result": result if action == "pull" else None}
+
+
+@router.post("/{community_id}/events/{event_id}/announce")
+async def events_announce(community_id: str, event_id: str, request: Request) -> dict:
+    return await _event_run(community_id, event_id, request, "announce")
+
+
+@router.post("/{community_id}/events/{event_id}/pull")
+async def events_pull(community_id: str, event_id: str, request: Request) -> dict:
+    return await _event_run(community_id, event_id, request, "pull")
+
+
 class BanBody(BaseModel):
     reason: str = Field(default="", max_length=200)
 

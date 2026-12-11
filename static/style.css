@@ -8138,3 +8138,20 @@ html, body { height: 100%; overflow: hidden; }
 .boost-wallet { display: grid; gap: 0.2rem; margin-top: 0.8rem; padding: 0.7rem 0.9rem; border-radius: 10px; background: rgba(255,255,255,0.05); }
 .boost-wallet small { color: var(--text-muted, #8b93a3); font-size: 0.72rem; }
 .boost-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* Etkinlik botu */
+.cs-event-warn { color: #f5c542; font-size: 0.82rem; margin: 0.5rem 0; }
+.cs-event-row { display: grid; gap: 0.6rem; padding: 0.8rem 1rem; border-radius: 12px; background: rgba(255,255,255,0.05); margin-bottom: 0.5rem; }
+.cs-event-row.is-off { opacity: 0.6; }
+.cs-event-info { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; }
+.cs-event-info strong { color: var(--text-primary); }
+.cs-event-info span { font-size: 0.78rem; color: var(--text-secondary); overflow-wrap: anywhere; }
+.cs-event-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
+.cs-event-form { display: grid; gap: 0.7rem; min-width: min(480px, 86vw); }
+.cs-event-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.7rem; }
+.cs-event-grid[hidden] { display: none; }
+.embed-roster-row { margin-top: 0.55rem; display: grid; gap: 0.3rem; }
+.embed-roster-people { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.embed-roster-person { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.15rem 0.55rem 0.15rem 0.2rem; border-radius: 999px; background: rgba(255,255,255,0.07); font-size: 0.8rem; }
+.embed-roster-person .avatar { width: 20px; height: 20px; font-size: 0.55rem; }
+.msg-embed.embed-event_roster { border-left-color: #5865f2; }
