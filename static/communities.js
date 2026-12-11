@@ -1702,78 +1702,148 @@
     return body.id;
   }
 
-  function openCreateJoin() {
-    const card = modal("Topluluk oluştur veya katıl");
-    const tabs = el("div", "community-tabs");
-    const createTab = el("button", "is-on", "Oluştur");
-    const joinTab = el("button", "", "Davetle katıl");
-    createTab.type = joinTab.type = "button";
-    tabs.append(createTab, joinTab);
+  // Davet bağlantısından ya da düz koddan kodu ayıklar: ".../app?invite=BCD-XXXX", ".../invite/BCD-XXXX" veya "BCD-XXXX".
+  function inviteCodeFrom(text) {
+    const raw = String(text || "").trim();
+    if (!raw) return "";
+    try {
+      const url = new URL(raw);
+      const query = url.searchParams.get("invite");
+      if (query) return query.trim();
+      const last = url.pathname.split("/").filter(Boolean).pop();
+      if (last) return decodeURIComponent(last).trim();
+    } catch (_) { /* düz kod */ }
+    return raw;
+  }
+
+  function openCreateJoin(start = "choose") {
+    const card = modal("Topluluk ekle");
+    card.classList.add("community-flow");
+    const title = card.querySelector("h2");
     const error = el("p", "community-error");
     error.setAttribute("role", "status");
+    const stage = el("div", "community-stage");
+    card.append(stage);
 
-    const createForm = el("form", "community-form");
-    const name = el("input");
-    name.maxLength = 40;
-    name.required = true;
-    name.placeholder = "Örn. Tasarım Ekibi";
-    const icon = el("input");
-    icon.type = "file";
-    icon.accept = ".png,.jpg,.jpeg,.webp,.gif";
-    const create = el("button", "community-primary", "Topluluğu oluştur");
-    create.type = "submit";
-    createForm.append(field("Topluluk adı", name), field("İkon / logo (isteğe bağlı)", icon), create);
-    createForm.addEventListener("submit", async (event) => {
-      event.preventDefault();
-      error.textContent = "";
-      create.disabled = true;
-      try {
-        const iconId = icon.files && icon.files[0] ? await uploadIcon(icon.files[0]) : "";
-        const made = await api("/api/communities", { method: "POST", body: { name: name.value, icon: iconId } });
-        closePanels();
-        await select(made.id);
-        toast("“" + made.name + "” oluşturuldu.");
-      } catch (failure) {
-        error.textContent = failure.message;
-      } finally {
-        create.disabled = false;
-      }
-    });
-
-    const joinForm = el("form", "community-form");
-    joinForm.hidden = true;
-    const code = el("input");
-    code.maxLength = 40;
-    code.required = true;
-    code.placeholder = "BCD-XXXXXXXX";
-    const join = el("button", "community-primary", "Katıl");
-    join.type = "submit";
-    joinForm.append(field("Davet kodu", code), join);
-    joinForm.addEventListener("submit", async (event) => {
-      event.preventDefault();
-      error.textContent = "";
-      try {
-        const joined = await api("/api/communities/join", { method: "POST", body: { invite_code: code.value } });
-        closePanels();
-        await select(joined.id);
-        toast("“" + joined.name + "” topluluğuna katıldınız.");
-      } catch (failure) {
-        error.textContent = failure.message;
-      }
-    });
-
-    const show = (which) => {
-      createTab.classList.toggle("is-on", which === "create");
-      joinTab.classList.toggle("is-on", which === "join");
-      createForm.hidden = which !== "create";
-      joinForm.hidden = which !== "join";
-      error.textContent = "";
-      (which === "create" ? name : code).focus();
+    const choice = (icon, text, hint, go, wide) => {
+      const button = el("button", "community-choice" + (wide ? " is-wide" : ""));
+      button.type = "button";
+      button.append(el("span", "community-choice-icon", icon), el("strong", "", text), el("small", "", hint));
+      button.addEventListener("click", go);
+      return button;
     };
-    createTab.addEventListener("click", () => show("create"));
-    joinTab.addEventListener("click", () => show("join"));
-    card.append(tabs, createForm, joinForm, error);
-    name.focus();
+    const footer = (back, primary) => {
+      const bar = el("div", "community-foot");
+      const backButton = el("button", "community-ghost", "Geri");
+      backButton.type = "button";
+      backButton.addEventListener("click", back);
+      bar.append(backButton, primary);
+      return bar;
+    };
+
+    const showChoose = () => {
+      title.textContent = "Topluluk ekle";
+      error.textContent = "";
+      const grid = el("div", "community-choices");
+      grid.append(
+        choice("🏠", "Topluluk oluştur", "Kendi alanını kur", showCreate),
+        choice("🔗", "Topluluğa katıl", "Davet bağlantısı veya kodla", showJoin),
+      );
+      stage.replaceChildren(el("p", "community-lead", "Yeni bir topluluk oluşturun veya mevcut bir topluluğa katılın."), grid);
+    };
+
+    const showCreate = () => {
+      title.textContent = "Topluluk oluştur";
+      error.textContent = "";
+      let iconFile = null;
+      const form = el("form", "community-form");
+      const preview = el("label", "community-icon-pick");
+      const circle = el("span", "community-icon-circle", "＋");
+      const file = el("input");
+      file.type = "file";
+      file.accept = ".png,.jpg,.jpeg,.webp,.gif";
+      file.hidden = true;
+      preview.append(circle, el("span", "community-icon-btn", "Simge yükle"), file);
+      file.addEventListener("change", () => {
+        iconFile = file.files && file.files[0] ? file.files[0] : null;
+        if (!iconFile) return;
+        circle.textContent = "";
+        const img = el("img");
+        img.alt = "";
+        img.src = URL.createObjectURL(iconFile);
+        circle.append(img);
+      });
+      const name = el("input");
+      name.maxLength = 40;
+      name.required = true;
+      name.placeholder = "Örn. Tasarım Ekibi";
+      const create = el("button", "community-primary", "Topluluk oluştur");
+      create.type = "submit";
+      create.disabled = true;
+      name.addEventListener("input", () => { create.disabled = !name.value.trim(); });
+      form.append(
+        el("p", "community-lead", "Sizin ve arkadaşlarınızın sohbet edebileceği bir topluluk oluşturun."),
+        el("span", "community-label", "Topluluk simgesi"), preview,
+        field("Topluluk adı", name),
+        el("p", "community-fine", "Bir topluluk oluşturarak topluluk kurallarına uymayı ve bunları sürdürmeyi kabul etmiş olursunuz."),
+        error, footer(showChoose, create),
+      );
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        error.textContent = "";
+        create.disabled = true;
+        try {
+          const iconId = iconFile ? await uploadIcon(iconFile) : "";
+          const made = await api("/api/communities", { method: "POST", body: { name: name.value, icon: iconId } });
+          closePanels();
+          await select(made.id);
+          toast("“" + made.name + "” oluşturuldu.");
+        } catch (failure) {
+          error.textContent = failure.message;
+          create.disabled = false;
+        }
+      });
+      stage.replaceChildren(form);
+      name.focus();
+    };
+
+    const showJoin = () => {
+      title.textContent = "Bir topluluğa katıl";
+      error.textContent = "";
+      const form = el("form", "community-form");
+      const code = el("input");
+      code.maxLength = 200;
+      code.required = true;
+      code.placeholder = window.location.origin + "/app?invite=BCD-XXXXXXXX";
+      const join = el("button", "community-primary", "Topluluğa katıl");
+      join.type = "submit";
+      join.disabled = true;
+      code.addEventListener("input", () => { join.disabled = !inviteCodeFrom(code.value); });
+      form.append(
+        el("p", "community-lead", "Bir topluluğa katılmak için davet bağlantısını veya kodunu girin."),
+        field("Davet bağlantısı", code),
+        el("p", "community-fine", "Örnek: BCD-XXXXXXXX ya da tam davet bağlantısı."),
+        error, footer(showChoose, join),
+      );
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        error.textContent = "";
+        join.disabled = true;
+        try {
+          const joined = await api("/api/communities/join", { method: "POST", body: { invite_code: inviteCodeFrom(code.value) } });
+          closePanels();
+          await select(joined.id);
+          toast("“" + joined.name + "” topluluğuna katıldınız.");
+        } catch (failure) {
+          error.textContent = failure.message;
+          join.disabled = false;
+        }
+      });
+      stage.replaceChildren(form);
+      code.focus();
+    };
+
+    ({ choose: showChoose, create: showCreate, join: showJoin }[start] || showChoose)();
   }
 
   const DISCOVER_CATEGORIES = [
