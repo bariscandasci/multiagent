@@ -1563,6 +1563,14 @@ async def serve_office(websocket: WebSocket) -> None:
                 if target and target != "room" and lacks_permission(hub, peer_id, split_channel_key(target)[0], "send_messages"):
                     await websocket.send_json({"type": "bot_notice", "text": "Bu sunucuda mesaj gönderme yetkiniz yok.", "ok": False})
                     continue
+                if target and target != "room":
+                    from tools.communities import timeout_left
+
+                    me_name, _ = hub._viewer(peer_id)
+                    left = timeout_left(split_channel_key(target)[0], me_name) if me_name else 0
+                    if left > 0:
+                        await websocket.send_json({"type": "bot_notice", "text": f"Susturuldunuz: {max(1, int(left // 60) + 1)} dk sonra yazabilirsiniz.", "ok": False})
+                        continue
                 # /randevu gibi gizli bot komutları kanala yazılmaz; yanıt yalnız yazana gider.
                 if await maybe_private_command(hub, peer_id, message):
                     continue

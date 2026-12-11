@@ -17,6 +17,7 @@ import hashlib
 import re
 import secrets
 import threading
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -246,6 +247,13 @@ def _normalize(doc: dict) -> dict:
             role["basic_v"] = 1
     doc["role_overrides"] = overrides
     doc["roles"] = roles + custom
+    doc["bans"] = [
+        {"username": str(row["username"]), "name": str(row.get("name") or row["username"])[:60], "reason": str(row.get("reason") or "")[:200],
+         "by": str(row.get("by") or "")[:40], "at": str(row.get("at") or "")[:40]}
+        for row in (doc.get("bans") if isinstance(doc.get("bans"), list) else []) if isinstance(row, dict) and row.get("username")
+    ]
+    timeouts = doc.get("timeouts") if isinstance(doc.get("timeouts"), dict) else {}
+    doc["timeouts"] = {str(k): v for k, v in timeouts.items() if isinstance(v, dict) and float(v.get("until") or 0) > 0}
     doc["members"] = [item for item in doc["members"] if isinstance(item, dict) and item.get("username")]
     doc["channels"] = [
         _access_view(item) for item in doc["channels"] if isinstance(item, dict) and item.get("name")
@@ -701,6 +709,17 @@ def detail(community_id: str, account: dict | None) -> dict:
         "my_settings": my_settings,
         "role_rules": dict(doc.get("role_rules") or {"join_role": "", "reactions": []}),
     })
+    now = time.time()
+    if can(doc, account, "ban_members") or can(doc, account, "manage_server"):
+        view["bans"] = [dict(row) for row in doc.get("bans") or []]
+    timeouts = doc.get("timeouts") or {}
+    if can_view:
+        for row in view["members"]:
+            until = float((timeouts.get(_fold(row.get("username"))) or {}).get("until") or 0)
+            if until > now:
+                row["timeout_until"] = until
+    mine_until = float((timeouts.get(me_key) or {}).get("until") or 0)
+    view["my_timeout_until"] = mine_until if mine_until > now else 0
     managing = can(doc, account, "manage_server")
     view["bots"] = [_bot_view(bot, managing) for bot in doc["bots"]]
     try:
@@ -816,6 +835,8 @@ def join(account: dict | None, code: str) -> dict:
 
 def add_member(doc: dict, account: dict) -> None:
     """Hesabı topluluğa üye yapar (zaten üyeyse dokunmaz)."""
+    if is_banned(doc, account.get("username")):
+        raise CommunityError(403, "Bu topluluktan yasaklandınız.")
     with json_lock(_path(doc["id"])):
         if member_role(doc, account) is None:
             doc["members"].append({"username": account["username"], "role": "member", "joined_at": _now()})
@@ -972,6 +993,8 @@ def join_public(account: dict | None, community_id: str) -> dict:
         })
     elif doc["id"] != DEFAULT_ID and not doc.get("is_public") and member_role(doc, account) is None:
         raise CommunityError(403, "Bu topluluk Keşfet'te yayınlanmıyor; davet koduyla katılın.")
+    if is_banned(doc, account.get("username")):
+        raise CommunityError(403, "Bu topluluktan yasaklandınız.")
     with json_lock(_path(doc["id"])):
         joining = doc["id"] != DEFAULT_ID and member_role(doc, account) is None
         if joining:
@@ -1599,6 +1622,78 @@ def kick(account: dict | None, community_id: str, username: str) -> None:
             raise CommunityError(403, "Kendi rolünüze eşit ya da üstündeki birini atamazsınız.")
         doc["members"] = [item for item in doc["members"] if _fold(item["username"]) != _fold(username)]
         _save(doc)
+
+
+def is_banned(doc: dict, username: str | None) -> bool:
+    return any(_fold(row["username"]) == _fold(username) for row in doc.get("bans") or [])
+
+
+MAX_TIMEOUT_SECONDS = 28 * 24 * 3600
+
+
+def timeout_left(community_id: str, username: str) -> float:
+    """Susturmadan kalan saniye (0 = susturulmamış)."""
+    doc = load(community_id)
+    if doc is None:
+        return 0.0
+    row = (doc.get("timeouts") or {}).get(_fold(username))
+    left = float((row or {}).get("until") or 0) - time.time()
+    return left if left > 0 else 0.0
+
+
+def ban(account: dict | None, community_id: str, username: str, reason: str = "") -> dict:
+    """Üyeyi atar ve yasak listesine ekler; yasaklı biri davetle de Keşfet'ten de geri giremez."""
+    doc, actor = _require(load(community_id), account, "ban_members")
+    if doc["id"] == DEFAULT_ID:
+        raise CommunityError(422, "Ana topluluktan yasaklama Ekip ayarlarından hesap yönetimiyle yapılır.")
+    if _fold(username) == _fold((account or {}).get("username")):
+        raise CommunityError(403, "Kendinizi yasaklayamazsınız.")
+    with json_lock(_path(doc["id"])):
+        doc = load(doc["id"]) or doc
+        current, _ = _target(doc, username)
+        if current["id"] == "owner" or current["rank"] >= actor["rank"]:
+            raise CommunityError(403, "Kendi rolünüze eşit ya da üstündeki birini yasaklayamazsınız.")
+        people = {_fold(row["username"]): row for row in _people(doc)}
+        person = people.get(_fold(username)) or {}
+        doc["members"] = [item for item in doc["members"] if _fold(item["username"]) != _fold(username)]
+        if not is_banned(doc, username):
+            doc["bans"].append({"username": username, "name": person.get("name") or username, "reason": str(reason or "").strip()[:200], "by": str((account or {}).get("username") or ""), "at": _now()})
+        doc["timeouts"].pop(_fold(username), None)
+        _save(doc)
+    return {"username": username, "banned": True}
+
+
+def unban(account: dict | None, community_id: str, username: str) -> None:
+    doc, _ = _require(load(community_id), account, "ban_members")
+    with json_lock(_path(doc["id"])):
+        doc = load(doc["id"]) or doc
+        before = len(doc["bans"])
+        doc["bans"] = [row for row in doc["bans"] if _fold(row["username"]) != _fold(username)]
+        if len(doc["bans"]) == before:
+            raise CommunityError(404, "Yasaklı üye bulunamadı.")
+        _save(doc)
+
+
+def set_timeout(account: dict | None, community_id: str, username: str, seconds: int) -> dict:
+    """Üyeyi süreli susturur (metin mesajı ve bot komutu); 0 susturmayı kaldırır."""
+    doc, actor = _require(load(community_id), account, "timeout_members")
+    if _fold(username) == _fold((account or {}).get("username")):
+        raise CommunityError(403, "Kendinizi susturamazsınız.")
+    with json_lock(_path(doc["id"])):
+        doc = load(doc["id"]) or doc
+        current, _ = _target(doc, username)
+        if current["id"] == "owner" or current["rank"] >= actor["rank"]:
+            raise CommunityError(403, "Kendi rolünüze eşit ya da üstündeki birini susturamazsınız.")
+        key = _fold(username)
+        wanted = max(0, min(int(seconds or 0), MAX_TIMEOUT_SECONDS))
+        if wanted <= 0:
+            doc["timeouts"].pop(key, None)
+            until = 0.0
+        else:
+            until = time.time() + wanted
+            doc["timeouts"][key] = {"until": until, "by": str((account or {}).get("username") or ""), "at": _now()}
+        _save(doc)
+    return {"username": username, "until": until}
 
 
 def rename_member(old: str, new: str) -> None:

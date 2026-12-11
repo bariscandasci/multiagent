@@ -69,3 +69,79 @@ def test_client_roles_ui_has_palette_tabs_delete_and_save_feedback():
         assert needle in js
     for color in ("Altın", "Mercan Kırmızı", "Zümrüt Yeşil", "Elektrik Mavi", "Mor", "Turuncu", "Pembe", "Gri"):
         assert color in js
+
+
+def _club(monkeypatch):
+    _lock(monkeypatch)
+    app = create_app(Orchestrator())
+    ada, deniz = _person(app, "ada"), _person(app, "deniz")
+    club = ada.post("/api/communities", json={"name": "Moderasyon Kulübü"}).json()
+    cid = club["id"]
+    code = ada.get(f"/api/communities/{cid}").json()["invite_code"]
+    assert deniz.post("/api/communities/join", json={"invite_code": code}).status_code == 200
+    return ada, deniz, cid, code
+
+
+def test_ban_blocks_rejoin_and_unban_restores(monkeypatch):
+    ada, deniz, cid, code = _club(monkeypatch)
+    try:
+        # yetkisiz üye yasaklayamaz
+        assert deniz.post(f"/api/communities/{cid}/members/ada/ban", json={"reason": "x"}).status_code == 403
+        assert ada.post(f"/api/communities/{cid}/members/ada/ban", json={}).status_code == 403  # kendini yasaklayamaz
+        assert ada.post(f"/api/communities/{cid}/members/deniz/ban", json={"reason": "spam"}).status_code == 200
+        detail = ada.get(f"/api/communities/{cid}").json()
+        assert [b["username"] for b in detail["bans"]] == ["deniz"] and detail["bans"][0]["reason"] == "spam"
+        assert all(m["username"] != "deniz" for m in detail["members"])
+        # yasaklı davet koduyla da, Keşfet'ten de giremez
+        assert deniz.post("/api/communities/join", json={"invite_code": code}).status_code == 403
+        assert deniz.post(f"/api/communities/{cid}/join").status_code in (403, 404, 405)
+        assert ada.delete(f"/api/communities/{cid}/bans/deniz").status_code == 200
+        assert ada.delete(f"/api/communities/{cid}/bans/deniz").status_code == 404
+        assert deniz.post("/api/communities/join", json={"invite_code": code}).status_code == 200
+    finally:
+        ada.__exit__(None, None, None)
+        deniz.__exit__(None, None, None)
+
+
+def test_timeout_blocks_chat_and_expires_or_clears(monkeypatch):
+    import time
+
+    ada, deniz, cid, _ = _club(monkeypatch)
+    channel = f"{cid}:genel"
+    try:
+        assert deniz.post(f"/api/communities/{cid}/members/ada/timeout", json={"minutes": 5}).status_code == 403
+        assert ada.post(f"/api/communities/{cid}/members/ada/timeout", json={"minutes": 5}).status_code == 403
+        assert ada.post(f"/api/communities/{cid}/members/deniz/timeout", json={"minutes": 10}).status_code == 200
+        assert store.timeout_left(cid, "deniz") > 500
+        mine = deniz.get(f"/api/communities/{cid}").json()
+        assert mine["my_timeout_until"] > time.time()
+        seen = {m["username"]: m for m in ada.get(f"/api/communities/{cid}").json()["members"]}
+        assert seen["deniz"]["timeout_until"] > time.time()
+        with deniz.websocket_connect("/ws/office") as ws:
+            ws.send_json({"type": "hello", "name": "Deniz"})
+            ws.receive_json()
+            ws.send_json({"type": "chat", "channel": channel, "text": "merhaba"})
+            for _ in range(20):
+                event = ws.receive_json()
+                if event.get("type") == "bot_notice":
+                    assert "Susturuldunuz" in event["text"]
+                    break
+                assert not (event.get("type") == "chat" and event.get("text") == "merhaba")
+            else:
+                raise AssertionError("susturma uyarısı gelmedi")
+        # kaldırınca yazabilir
+        assert ada.post(f"/api/communities/{cid}/members/deniz/timeout", json={"minutes": 0}).status_code == 200
+        assert store.timeout_left(cid, "deniz") == 0
+        with deniz.websocket_connect("/ws/office") as ws:
+            ws.send_json({"type": "hello", "name": "Deniz"})
+            ws.receive_json()
+            ws.send_json({"type": "chat", "channel": channel, "text": "tekrar merhaba"})
+            for _ in range(20):
+                event = ws.receive_json()
+                if event.get("type") == "chat" and event.get("text") == "tekrar merhaba":
+                    break
+            else:
+                raise AssertionError("mesaj gitmedi")
+    finally:
+        ada.__exit__(None, None, None)
+        deniz.__exit__(None, None, None)

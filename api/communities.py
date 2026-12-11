@@ -347,6 +347,38 @@ async def kick_member(community_id: str, username: str, request: Request) -> dic
     return {"kicked": True}
 
 
+class BanBody(BaseModel):
+    reason: str = Field(default="", max_length=200)
+
+
+class TimeoutBody(BaseModel):
+    minutes: int = Field(ge=0, le=40320)  # 0 = susturmayı kaldır, en çok 28 gün
+
+
+@router.post("/{community_id}/members/{username}/ban")
+async def ban_member(community_id: str, username: str, body: BanBody, request: Request) -> dict:
+    result = _call(store.ban, effective_account(request.scope), community_id, username, body.reason)
+    from api.presence import get_hub
+
+    await get_hub().drop_from_community(community_id, username)
+    await _notify(community_id)
+    return result
+
+
+@router.delete("/{community_id}/bans/{username}")
+async def unban_member(community_id: str, username: str, request: Request) -> dict:
+    _call(store.unban, effective_account(request.scope), community_id, username)
+    await _notify(community_id)
+    return {"unbanned": True}
+
+
+@router.post("/{community_id}/members/{username}/timeout")
+async def timeout_member(community_id: str, username: str, body: TimeoutBody, request: Request) -> dict:
+    result = _call(store.set_timeout, effective_account(request.scope), community_id, username, body.minutes * 60)
+    await _notify(community_id)
+    return result
+
+
 class RoleUpdateBody(BaseModel):
     name: str | None = Field(default=None, max_length=24)
     color: str | None = Field(default=None, max_length=7)
