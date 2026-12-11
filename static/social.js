@@ -303,6 +303,7 @@
     let total = 0;
     if (!homePrefs || homePrefs.showFriendRequestCount !== false) total += state.incoming.length;
     state.friends.forEach((person) => { total += unreadOf(person); });
+    window.dispatchEvent(new CustomEvent("bcd:unread"));
     if (!badge) return;
     if (homePrefs && homePrefs.compactDm && !homePrefs.showUnreadWhenCompact) {
       badge.hidden = true;
@@ -311,6 +312,11 @@
     badge.hidden = total === 0;
     badge.textContent = total > 9 ? "9+" : String(total);
   }
+  // Görev çubuğu rozeti için tek sayaç kaynağına (bcdUnread.total) DM okunmamışları.
+  window.bcdDmUnread = () => state.friends.reduce((sum, person) => sum + unreadOf(person), 0);
+  window.addEventListener("focus", () => {
+    if (state.active && document.body.dataset.view === "dm" && state.unread.delete(state.active)) paintLists();
+  });
 
   function paintLists() {
     const incoming = document.getElementById("friend-incoming");
@@ -1408,7 +1414,8 @@
       if (node && index < 0) node.classList.add("is-new");
       if (visible) markRead(other);
     }
-    if (!visible && sender !== me()) state.unread.set(other, (state.unread.get(other) || 0) + 1);
+    // Pencere arka plandaysa açık DM de okunmamış sayılır (odaklanınca temizlenir).
+    if ((!visible || document.hidden || !document.hasFocus()) && sender !== me()) state.unread.set(other, (state.unread.get(other) || 0) + 1);
     paintLists();
     // Konuşma açık değilse ya da pencere arka plandaysa bildirim (toast/OS + ses).
     if (sender !== me() && (!visible || document.hidden || !document.hasFocus()) && window.bcdNotify) {
