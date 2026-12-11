@@ -30,6 +30,13 @@ def lacks_permission(hub, peer_id: str, community_id: str, permission: str) -> b
     return bool(username) and lacks(community_id, {"username": username, "role": role}, permission)
 
 
+def _timed_out(hub, peer_id: str, community_id: str) -> bool:
+    from tools.communities import timeout_left
+
+    username, _ = hub._viewer(peer_id)
+    return bool(username) and timeout_left(community_id, username) > 0
+
+
 def spawn(coro) -> None:
     task = asyncio.create_task(coro)
     _tasks.add(task)
@@ -352,7 +359,7 @@ async def maybe_private_command(hub, peer_id: str, message: dict[str, Any]) -> b
     if BARBER_ID not in bots.installed_ids(community_id):
         return False
     nonce = str(message.get("nonce") or "")[:40]
-    if lacks_permission(hub, peer_id, community_id, "use_bot_commands"):
+    if lacks_permission(hub, peer_id, community_id, "use_bot_commands") or _timed_out(hub, peer_id, community_id):
         await bot_whisper(hub, channel, {username}, "Berber Randevu", BARBER_ID, "Bot komutlarını kullanma yetkiniz yok.",
                           {"kind": "barber_status", "title": "🔒 Yetkisiz", "description": "Rolünüzde bot komutlarını kullanma yetkisi yok."}, nonce)
         return True
@@ -464,8 +471,8 @@ async def _handle_chat(hub, peer_id: str, chat: dict[str, Any]) -> None:
     installed = bots.installed_ids(community_id)
     if not installed:
         return
-    if text.startswith(("/", "!")) and lacks_permission(hub, peer_id, community_id, "use_bot_commands"):
-        return  # rolünde bot komutu yetkisi yok: komut işlenmez
+    if text.startswith(("/", "!")) and (lacks_permission(hub, peer_id, community_id, "use_bot_commands") or _timed_out(hub, peer_id, community_id)):
+        return  # rolünde bot komutu yetkisi yok ya da susturulmuş: komut işlenmez
 
     # Susturulmuş kullanıcı komut/mesaj gönderemez (zaten mesaj kaydedildi; uyarı gönder)
     if bots.is_muted(community_id, username) and "bcd-mod" in installed:

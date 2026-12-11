@@ -1424,6 +1424,53 @@
       });
       row.append(kick);
     }
+    // Susturma (timeout): süre seçilir, 0 kaldırır. Susturulan üyeye rozet gösterilir.
+    const mutedUntil = Number(member.timeout_until || 0) * 1000;
+    if (mutedUntil > Date.now()) {
+      const badge = el("span", "member-muted-badge", "🔇 Susturuldu");
+      badge.title = new Date(mutedUntil).toLocaleString("tr");
+      row.append(badge);
+    }
+    if (!self && below && has("timeout_members") && member.role !== "owner" && state.active !== DEFAULT_ID) {
+      const pick = el("select", "member-timeout");
+      pick.setAttribute("aria-label", member.name + " için sustur");
+      [["", "Sustur…"], ["1", "1 dakika"], ["10", "10 dakika"], ["60", "1 saat"], ["1440", "1 gün"], ["10080", "1 hafta"], ["0", "Susturmayı kaldır"]].forEach(([value, label]) => {
+        const option = el("option", "", label);
+        option.value = value;
+        pick.append(option);
+      });
+      pick.addEventListener("change", async () => {
+        if (pick.value === "") return;
+        try {
+          await api("/api/communities/" + state.active + "/members/" + encodeURIComponent(member.username) + "/timeout", { method: "POST", body: { minutes: Number(pick.value) } });
+          await refresh();
+          toast(pick.value === "0" ? member.name + " susturması kaldırıldı." : member.name + " susturuldu.");
+        } catch (error) { toast(error.message); pick.value = ""; }
+      });
+      row.append(pick);
+    }
+    if (!self && below && has("ban_members") && member.role !== "owner" && state.active !== DEFAULT_ID) {
+      const ban = el("button", "member-kick member-ban", "Yasakla");
+      ban.type = "button";
+      ban.setAttribute("aria-label", member.name + " üyesini yasakla");
+      ban.addEventListener("click", async () => {
+        const ok = await window.bcdConfirm({
+          title: "Üyeyi Yasakla",
+          message: member.name + " topluluktan yasaklansın mı? Davetle de geri giremez.",
+          confirmText: "Yasakla",
+          cancelText: "İptal",
+          danger: true,
+          preview: "@" + member.username,
+        });
+        if (!ok) return;
+        try {
+          await api("/api/communities/" + state.active + "/members/" + encodeURIComponent(member.username) + "/ban", { method: "POST", body: { reason: "" } });
+          await refresh();
+          toast(member.name + " yasaklandı.");
+        } catch (error) { toast(error.message); }
+      });
+      row.append(ban);
+    }
     return row;
   }
 
@@ -1665,12 +1712,16 @@
     const known = Boolean(detail && detail.role);
     const input = document.getElementById("channel-text");
     const form = document.getElementById("channel-form");
-    const mayWrite = !known || has("send_messages");
+    const mutedMs = detail && detail.my_timeout_until ? Number(detail.my_timeout_until) * 1000 - Date.now() : 0;
+    const muted = mutedMs > 0;
+    const mayWrite = (!known || has("send_messages")) && !muted;
     if (input) {
       input.disabled = !mayWrite;
-      input.title = mayWrite ? "" : "Bu sunucuda mesaj gönderme yetkiniz yok";
+      input.title = mayWrite ? "" : muted ? "Susturuldunuz: süre dolunca yazabilirsiniz" : "Bu sunucuda mesaj gönderme yetkiniz yok";
     }
     if (form) form.classList.toggle("is-locked", !mayWrite);
+    window.clearTimeout(applyPermissionUi.timer);
+    if (muted) applyPermissionUi.timer = window.setTimeout(applyPermissionUi, Math.min(mutedMs + 500, 2147483000));
   }
 
   async function select(id) {
@@ -2633,12 +2684,26 @@
     }
     const list = el("div", "cs-member-list");
     bans.forEach((ban) => {
-      list.append(el("div", "cs-member-row", [
+      const row = el("div", "cs-member-row", [
         el("div", "cs-member-meta", [
           el("strong", "", ban.name || ban.username || "—"),
-          el("span", "", ban.reason || "Sebep belirtilmedi"),
+          el("span", "", "@" + (ban.username || "") + " · " + (ban.reason || "Sebep belirtilmedi")),
         ]),
-      ]));
+      ]);
+      if (has("ban_members")) {
+        const undo = el("button", "community-primary", "Yasağı kaldır");
+        undo.type = "button";
+        undo.addEventListener("click", async () => {
+          try {
+            await api("/api/communities/" + state.active + "/bans/" + encodeURIComponent(ban.username), { method: "DELETE" });
+            await refresh();
+            openSettings("bans");
+            toast(ban.name + " yasağı kaldırıldı.");
+          } catch (error) { toast(error.message); }
+        });
+        row.append(undo);
+      }
+      list.append(row);
     });
     wrap.append(list);
     return wrap;

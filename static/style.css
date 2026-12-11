@@ -8052,3 +8052,7 @@ html, body { height: 100%; overflow: hidden; }
 .cs-role-members input[type="search"] { width: 100%; margin: 0.3rem 0 0.5rem; }
 
 .composer.is-locked { opacity: 0.55; pointer-events: none; }
+
+.member-muted-badge { margin-left: auto; font-size: 0.7rem; font-weight: 800; color: #f5c542; white-space: nowrap; }
+.member-timeout { max-width: 7.5rem; font-size: 0.74rem; }
+.member-ban { background: #ed4245 !important; color: #fff !important; }
