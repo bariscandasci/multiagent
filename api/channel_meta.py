@@ -101,8 +101,21 @@ async def get_pins(channel: str) -> dict:
     return _pin_payload(channel, pins)
 
 
+def _require_pin(channel: str, request: Request) -> None:
+    account = effective_account(request.scope) or {}
+    if not communities_store.actor_allows(
+        channel,
+        str(account.get("username") or ""),
+        str(account.get("role") or ""),
+        "pin",
+        default=True,
+    ):
+        raise HTTPException(status_code=403, detail="Bu kanalda mesaj sabitleme izniniz yok.")
+
+
 @router.post("/{channel}/pins")
 async def add_pin(channel: str, body: PinBody, request: Request) -> dict:
+    _require_pin(channel, request)
     mid = str(body.mid or "").strip()
     if not mid or mid.lower() in {"null", "undefined", "none"}:
         raise HTTPException(status_code=400, detail="Geçerli mesaj kimliği gerekli.")
@@ -116,6 +129,7 @@ async def add_pin(channel: str, body: PinBody, request: Request) -> dict:
 
 @router.delete("/{channel}/pins/{mid}")
 async def remove_pin(channel: str, mid: str, request: Request) -> dict:
+    _require_pin(channel, request)
     _username(request)
     pins = store.unpin_message(channel, mid)
     await _broadcast_message_pins(channel, pins)

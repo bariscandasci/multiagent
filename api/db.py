@@ -54,7 +54,8 @@ CREATE TABLE IF NOT EXISTS channels (
     is_temp_generator INTEGER NOT NULL DEFAULT 0,
     is_temporary INTEGER NOT NULL DEFAULT 0,
     owner_id TEXT NOT NULL DEFAULT '',
-    chat_enabled INTEGER NOT NULL DEFAULT 1
+    chat_enabled INTEGER NOT NULL DEFAULT 1,
+    overrides TEXT NOT NULL DEFAULT '{}'
 );
 CREATE TABLE IF NOT EXISTS messages (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -131,6 +132,7 @@ def init_db() -> int:
             "is_temporary": "INTEGER NOT NULL DEFAULT 0",
             "owner_id": "TEXT NOT NULL DEFAULT ''",
             "chat_enabled": "INTEGER NOT NULL DEFAULT 1",
+            "overrides": "TEXT NOT NULL DEFAULT '{}'",
         }
         for column, spec in extras.items():
             if column not in channel_cols:
@@ -242,6 +244,15 @@ def _row_get(row: Any, key: str, default: Any = None) -> Any:
     return default
 
 
+def _overrides_map(raw: Any) -> dict[str, Any]:
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw or "{}")
+        except json.JSONDecodeError:
+            raw = {}
+    return raw if isinstance(raw, dict) else {}
+
+
 def _channel_access(row: Any) -> dict[str, Any]:
     """is_locked / allowed_roles / max_users + sesli oda meta alanları."""
     raw_roles = _row_get(row, "allowed_roles", [])
@@ -279,6 +290,7 @@ def _channel_access(row: Any) -> dict[str, Any]:
         "is_temporary": bool(_row_get(row, "is_temporary", False)),
         "owner_id": str(_row_get(row, "owner_id", "") or ""),
         "chat_enabled": bool(_row_get(row, "chat_enabled", True)),
+        "overrides": _overrides_map(_row_get(row, "overrides", {})),
     }
 
 
@@ -292,7 +304,7 @@ VOICE_META_KEYS = (
 )
 CHANNEL_SELECT = (
     "name, label, kind, is_locked, allowed_roles, max_users, "
-    "bitrate, is_stage, is_temp_generator, is_temporary, owner_id, chat_enabled"
+    "bitrate, is_stage, is_temp_generator, is_temporary, owner_id, chat_enabled, overrides"
 )
 
 
@@ -437,6 +449,7 @@ def update_channel_access(
     is_temp_generator: bool | None = None,
     chat_enabled: bool | None = None,
     owner_id: str | None = None,
+    overrides: dict | None = None,
 ) -> dict[str, Any]:
     """Sesli/metin kanalının kilit, rol, limit ve ses ayarlarını günceller."""
     try:
@@ -464,11 +477,13 @@ def update_channel_access(
                 gen = bool(current["is_temp_generator"]) if is_temp_generator is None else bool(is_temp_generator)
                 chat = bool(current["chat_enabled"]) if chat_enabled is None else bool(chat_enabled)
                 owner = str(current["owner_id"] or "") if owner_id is None else str(owner_id or "")[:64]
+                over = _overrides_map(current["overrides"]) if overrides is None else overrides
                 row = conn.execute(
                     "UPDATE office_channels SET is_locked = %s, allowed_roles = %s::jsonb, max_users = %s, "
-                    "bitrate = %s, is_stage = %s, is_temp_generator = %s, chat_enabled = %s, owner_id = %s "
+                    "bitrate = %s, is_stage = %s, is_temp_generator = %s, chat_enabled = %s, owner_id = %s, "
+                    "overrides = %s::jsonb "
                     f"WHERE name = %s RETURNING {CHANNEL_SELECT}",
-                    (locked, json.dumps(roles, ensure_ascii=False), users, br, stage, gen, chat, owner, name),
+                    (locked, json.dumps(roles, ensure_ascii=False), users, br, stage, gen, chat, owner, json.dumps(over, ensure_ascii=False), name),
                 ).fetchone()
             return _channel_dict(row)
         init_db()
@@ -487,13 +502,15 @@ def update_channel_access(
             gen = bool(current["is_temp_generator"]) if is_temp_generator is None else bool(is_temp_generator)
             chat = bool(current["chat_enabled"]) if chat_enabled is None else bool(chat_enabled)
             owner = str(current["owner_id"] or "") if owner_id is None else str(owner_id or "")[:64]
+            over = _overrides_map(current["overrides"]) if overrides is None else overrides
             conn.execute(
                 "UPDATE channels SET is_locked = ?, allowed_roles = ?, max_users = ?, bitrate = ?, "
-                "is_stage = ?, is_temp_generator = ?, chat_enabled = ?, owner_id = ? WHERE name = ?",
+                "is_stage = ?, is_temp_generator = ?, chat_enabled = ?, owner_id = ?, overrides = ? WHERE name = ?",
                 (
                     1 if locked else 0,
                     roles if isinstance(roles, str) else json.dumps(roles, ensure_ascii=False),
-                    users, br, 1 if stage else 0, 1 if gen else 0, 1 if chat else 0, owner, name,
+                    users, br, 1 if stage else 0, 1 if gen else 0, 1 if chat else 0, owner,
+                    json.dumps(over, ensure_ascii=False), name,
                 ),
             )
             row = conn.execute(

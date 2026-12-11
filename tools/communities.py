@@ -338,14 +338,25 @@ def _access_view(row: dict) -> dict:
     out["owner_id"] = str(row.get("owner_id") or "")[:64]
     out["chat_enabled"] = True if row.get("chat_enabled") is None else bool(row.get("chat_enabled"))
     out["category_id"] = str(row.get("category_id") or "").strip()[:24]
+    out["overrides"] = clean_overrides(row.get("overrides"))
     return out
 
 
 CHANNEL_PUBLIC_KEYS = (
     "key", "name", "label", "kind", "is_locked", "is_private", "allowed_roles",
     "max_users", "user_limit", "bitrate", "is_stage", "is_temp_generator",
-    "is_temporary", "owner_id", "chat_enabled", "category_id",
+    "is_temporary", "owner_id", "chat_enabled", "category_id", "overrides",
 )
+
+# Kanal ayarlarındaki üç durumlu izinler. 1 = izin ver, -1 = reddet, 0 = miras.
+CHANNEL_PERM_IDS = frozenset({
+    "view", "members", "invite", "manage", "perms", "hooks",
+    "send", "manage_msg", "pin", "embed", "attach", "history", "mention",
+    "emoji", "sticker", "react", "slow_bypass", "thread", "private_thread",
+    "thread_send", "thread_manage",
+})
+# Kurucu kanalı kaybetmesin diye yalnız bunlar kanal reddini aşar.
+CHANNEL_PERM_BYPASS = frozenset({"view", "manage", "perms", "hooks", "invite"})
 
 
 def channel_public(row: dict) -> dict:
@@ -572,13 +583,12 @@ def may_use_channel(key: str, username: str, role: str = "") -> bool:
         if default_blocked(username, role):
             return False
         row = channel_row(key)
-        if not row or not (row.get("allowed_roles") or []):
-            return True
         doc = load(DEFAULT_ID)
         member = member_role(doc, account) if doc else None
-        if member is None:
-            return role == "founder"
-        return _role_allowed(row, member)
+        if member is None and role != "founder":
+            if row and (row.get("allowed_roles") or row.get("is_locked") or explicit_perm(row, None, "view") is False):
+                return False
+        return may_view_channel_row(row, member, account)
     doc = load(community_id)
     if doc is None or not any(channel["name"] == name for channel in doc["channels"]):
         return False
@@ -586,7 +596,123 @@ def may_use_channel(key: str, username: str, role: str = "") -> bool:
     if member is None:
         return False
     row = next((item for item in doc["channels"] if item["name"] == name), None)
-    return _role_allowed(_access_view(row or {}), member)
+    return may_view_channel_row(_access_view(row or {}), member, account)
+
+
+def clean_overrides(raw: object) -> dict:
+    """Rol → izin → -1|1. Sıfır (miras) ve bilinmeyen anahtarlar saklanmaz."""
+    import json as _json
+
+    if isinstance(raw, str):
+        try:
+            raw = _json.loads(raw or "{}")
+        except Exception:
+            raw = {}
+    if not isinstance(raw, dict):
+        return {}
+    cleaned: dict[str, dict[str, int]] = {}
+    for role_id, perms in raw.items():
+        rid = str(role_id or "").strip()[:24]
+        if not rid or rid == "owner" or not isinstance(perms, dict):
+            continue
+        bucket: dict[str, int] = {}
+        for perm, value in perms.items():
+            pid = str(perm or "").strip()
+            if pid not in CHANNEL_PERM_IDS:
+                continue
+            try:
+                flag = int(value)
+            except (TypeError, ValueError):
+                continue
+            if flag in (-1, 1):
+                bucket[pid] = flag
+        if bucket:
+            cleaned[rid] = bucket
+    return cleaned
+
+
+def explicit_perm(row: dict | None, member: dict | None, perm: str):
+    """Kanal geçersiz kılması: True izin, False ret, None miras."""
+    overrides = (row or {}).get("overrides") or {}
+    if not isinstance(overrides, dict):
+        overrides = {}
+    role_id = str((member or {}).get("id") or "")
+    role_map = overrides.get(role_id) if role_id else None
+    if isinstance(role_map, dict) and perm in role_map:
+        return int(role_map[perm]) == 1
+    everyone = overrides.get("@everyone")
+    if isinstance(everyone, dict) and perm in everyone:
+        return int(everyone[perm]) == 1
+    return None
+
+
+def _overwrites_bypass(member: dict | None, account: dict | None) -> bool:
+    if account and str(account.get("role") or "") == "founder":
+        return True
+    return bool(member and member.get("id") == "owner")
+
+
+def channel_allows(row: dict | None, member: dict | None, account: dict | None, perm: str, default: bool = True) -> bool:
+    """Kanal izni. Kurucu görünürlük ve ayar izinlerinde reddi aşar; mesaj izinlerinde aşmaz."""
+    if perm in CHANNEL_PERM_BYPASS and _overwrites_bypass(member, account):
+        return True
+    decision = explicit_perm(row, member, perm)
+    if decision is None:
+        return default
+    return decision
+
+
+def may_view_channel_row(row: dict | None, member: dict | None, account: dict | None) -> bool:
+    if _overwrites_bypass(member, account):
+        return True
+    decision = explicit_perm(row, member, "view")
+    if decision is False:
+        return False
+    if decision is True:
+        return True
+    if not row:
+        return True
+    allowed = row.get("allowed_roles") or []
+    if allowed:
+        return _role_allowed(row, member or {})
+    if row.get("is_locked"):
+        return False
+    return True
+
+
+def actor_allows(key: str, username: str, role: str, perm: str, default: bool = True) -> bool:
+    community_id, _ = split_channel_key(key)
+    doc = load(community_id)
+    account = {"username": username, "role": role}
+    member = member_role(doc, account) if doc and username else None
+    return channel_allows(channel_row(key) or {}, member, account, perm, default=default)
+
+
+def view_lock_from_raw(raw: object, doc: dict) -> tuple[bool | None, list[str] | None]:
+    """@everyone görüntüleme ret/izin ise kilit ve rol listesini üretir."""
+    if not isinstance(raw, dict):
+        return None, None
+    everyone = raw.get("@everyone")
+    if not isinstance(everyone, dict) or "view" not in everyone:
+        return None, None
+    try:
+        flag = int(everyone.get("view") or 0)
+    except (TypeError, ValueError):
+        flag = 0
+    if flag != -1:
+        return False, []
+    allowed: list[str] = []
+    for role_id, perms in raw.items():
+        rid = str(role_id or "").strip()
+        if not rid or rid in {"@everyone", "owner"} or not isinstance(perms, dict):
+            continue
+        try:
+            view = int(perms.get("view") or 0)
+        except (TypeError, ValueError):
+            view = 0
+        if view == 1:
+            allowed.append(rid)
+    return True, _clean_roles(allowed, doc)
 
 
 def _role_allowed(row: dict, member: dict) -> bool:
@@ -1334,6 +1460,7 @@ def patch_channel(
     is_stage: bool | None = None,
     is_temp_generator: bool | None = None,
     chat_enabled: bool | None = None,
+    overrides: object = None,
 ) -> dict:
     """Kanal adı ve/veya erişim / ses ayarlarını günceller."""
     doc = load(community_id)
@@ -1370,7 +1497,13 @@ def patch_channel(
             raise CommunityError(422, "Bitrate sayı olmalı.") from exc
         if rate not in (64, 128, 256, 384):
             raise CommunityError(422, "Bitrate 64, 128, 256 veya 384 olmalı.")
-    voice_touch = any(v is not None for v in (is_locked, roles, limit, rate, is_stage, is_temp_generator, chat_enabled))
+    stored_overrides = None if overrides is None else clean_overrides(overrides)
+    lock_from_view, roles_from_view = view_lock_from_raw(overrides, doc)
+    if lock_from_view is not None and is_locked is None:
+        is_locked = lock_from_view
+    if roles_from_view is not None and roles is None:
+        roles = roles_from_view
+    voice_touch = any(v is not None for v in (is_locked, roles, limit, rate, is_stage, is_temp_generator, chat_enabled, stored_overrides))
     if text is None and not voice_touch and cat is None:
         raise CommunityError(422, "Güncellenecek alan yok.")
     if doc["id"] == DEFAULT_ID:
@@ -1391,6 +1524,7 @@ def patch_channel(
                     is_stage=is_stage,
                     is_temp_generator=is_temp_generator,
                     chat_enabled=chat_enabled,
+                    overrides=stored_overrides,
                 )
             if row is None:
                 from api.db import list_channels
@@ -1421,6 +1555,8 @@ def patch_channel(
             row["is_temp_generator"] = bool(is_temp_generator)
         if chat_enabled is not None:
             row["chat_enabled"] = bool(chat_enabled)
+        if stored_overrides is not None:
+            row["overrides"] = stored_overrides
         if cat is not None:
             row["category_id"] = cat
         _save(doc)
