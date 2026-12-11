@@ -1,7 +1,8 @@
 """Berber Randevu botu: randevu kayıtları (topluluk başına JSON belge), müsaitlik ve durum akışı.
 
-Durumlar: pending (Beklemede) -> approved (Onaylandı) | rejected (Reddedildi).
-Yalnız onaylanmış randevular saati "Dolu" yapar; reddedilen saat yeniden müsait olur.
+Durumlar: pending (Beklemede) -> approved (Onaylandı) | rejected (Reddedildi);
+approved -> completed (Tamamlandı) | cancelled (İptal). Onaylı/tamamlanmış randevular saati "Dolu" yapar;
+reddedilen ve iptal edilen saat yeniden müsait olur. Telefon ve oda numarası zorunludur.
 """
 
 from __future__ import annotations
@@ -23,7 +24,9 @@ STEP_MINUTES = 30
 SERVICES = ["Saç Kesimi", "Sakal", "Saç + Sakal"]
 DAYS_AHEAD = 7
 MAX_PENDING_PER_USER = 3
-STATUSES = ("pending", "approved", "rejected")
+STATUSES = ("pending", "approved", "rejected", "completed", "cancelled")
+BLOCKING = ("approved", "completed")  # saati dolu tutan durumlar
+PHONE_MIN_DIGITS = 7
 
 
 class BarberError(Exception):
@@ -78,6 +81,8 @@ def public(row: dict[str, Any], *, full: bool) -> dict[str, Any]:
     out = {key: row.get(key) for key in ("id", "customer", "display", "date", "time", "service", "status", "channel", "mid", "decided_by", "decided_at", "reason")}
     if full:
         out["note"] = row.get("note") or ""
+        out["phone"] = row.get("phone") or ""
+        out["room"] = row.get("room") or ""
     return out
 
 
@@ -98,13 +103,30 @@ def list_for(community_id: str, username: str, manager: bool) -> list[dict[str, 
         if str(row.get("date") or "") < today:
             continue
         mine = str(row.get("customer") or "").casefold() == me
-        if manager or mine or row.get("status") == "approved":
+        if manager or mine or row.get("status") in BLOCKING:
             rows.append(public(row, full=manager or mine))
     rows.sort(key=lambda r: (r.get("date") or "", r.get("time") or ""))
     return rows
 
 
-def create(community_id: str, customer: str, display: str, day: str, hhmm: str, service: str, note: str, channel: str) -> dict[str, Any]:
+def clean_phone(value: str) -> str:
+    text = " ".join(str(value or "").split())
+    digits = sum(ch.isdigit() for ch in text)
+    if not text or digits < PHONE_MIN_DIGITS or len(text) > 20 or any(not (ch.isdigit() or ch in "+()- ") for ch in text):
+        raise BarberError(400, "Geçerli bir telefon numarası girin.")
+    return text
+
+
+def clean_room(value: str) -> str:
+    text = " ".join(str(value or "").split())
+    if not text or len(text) > 12 or any(not (ch.isalnum() or ch in "-/. ") for ch in text):
+        raise BarberError(400, "Oda numarası zorunludur (en fazla 12 karakter).")
+    return text
+
+
+def create(community_id: str, customer: str, display: str, day: str, hhmm: str, service: str, note: str, channel: str, phone: str = "", room: str = "") -> dict[str, Any]:
+    phone = clean_phone(phone)
+    room = clean_room(room)
     if day not in allowed_dates():
         raise BarberError(400, "Tarih seçilebilir aralıkta değil.")
     if hhmm not in slot_times():
@@ -116,7 +138,7 @@ def create(community_id: str, customer: str, display: str, day: str, hhmm: str, 
     with json_lock(_path(community_id)):
         data = _load(community_id)
         rows = data["appointments"]
-        if any(r.get("date") == day and r.get("time") == hhmm and r.get("status") == "approved" for r in rows):
+        if any(r.get("date") == day and r.get("time") == hhmm and r.get("status") in BLOCKING for r in rows):
             raise BarberError(409, "Bu saat dolu.")
         mine = [r for r in rows if str(r.get("customer") or "").casefold() == customer.casefold()]
         if any(r.get("date") == day and r.get("time") == hhmm and r.get("status") == "pending" for r in mine):
@@ -125,7 +147,7 @@ def create(community_id: str, customer: str, display: str, day: str, hhmm: str, 
             raise BarberError(429, f"En fazla {MAX_PENDING_PER_USER} bekleyen talebiniz olabilir.")
         row = {
             "id": secrets.token_hex(6), "customer": customer, "display": (display or customer)[:48],
-            "date": day, "time": hhmm, "service": service, "note": str(note or "").strip()[:200],
+            "date": day, "time": hhmm, "service": service, "note": str(note or "").strip()[:200], "phone": phone, "room": room,
             "status": "pending", "channel": channel, "mid": "", "created_at": time.time(),
         }
         rows.append(row)
@@ -144,7 +166,7 @@ def attach_message(community_id: str, appt_id: str, mid: str) -> None:
 
 def decide(community_id: str, appt_id: str, decision: str, by: str) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """Onay / red. Onayda aynı saatteki diğer bekleyen talepler otomatik reddedilir (ikinci döner liste)."""
-    if decision not in ("approve", "reject"):
+    if decision not in ("approve", "reject", "complete", "cancel"):
         raise BarberError(400, "Geçersiz karar.")
     auto_rejected: list[dict[str, Any]] = []
     with json_lock(_path(community_id)):
@@ -153,11 +175,19 @@ def decide(community_id: str, appt_id: str, decision: str, by: str) -> tuple[dic
         row = next((r for r in rows if r.get("id") == appt_id), None)
         if row is None:
             raise BarberError(404, "Randevu bulunamadı.")
+        stamp = time.time()
+        if decision in ("complete", "cancel"):
+            if row.get("status") != "approved":
+                raise BarberError(409, "Yalnız onaylı randevu tamamlanır ya da iptal edilir.")
+            row["status"] = "completed" if decision == "complete" else "cancelled"
+            row["decided_by"] = by
+            row["decided_at"] = stamp
+            _save(community_id, data)
+            return dict(row), auto_rejected
         if row.get("status") != "pending":
             raise BarberError(409, "Bu talep zaten sonuçlanmış.")
-        stamp = time.time()
         if decision == "approve":
-            if any(r is not row and r.get("date") == row["date"] and r.get("time") == row["time"] and r.get("status") == "approved" for r in rows):
+            if any(r is not row and r.get("date") == row["date"] and r.get("time") == row["time"] and r.get("status") in BLOCKING for r in rows):
                 raise BarberError(409, "Bu saat başka bir randevu için dolu.")
             row["status"] = "approved"
             for other in rows:

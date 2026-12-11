@@ -165,10 +165,12 @@ class BarberRequestBody(BaseModel):
     service: str = Field(min_length=2, max_length=24)
     note: str = Field(default="", max_length=200)
     channel: str = Field(default="", max_length=120)
+    phone: str = Field(min_length=1, max_length=24)
+    room: str = Field(min_length=1, max_length=16)
 
 
 class BarberDecideBody(BaseModel):
-    decision: str = Field(min_length=6, max_length=7)
+    decision: str = Field(min_length=6, max_length=8)
 
 
 def _barber_ctx(community_id: str, request: Request) -> tuple[dict, str, bool]:
@@ -205,7 +207,7 @@ async def _barber_broadcast(hub, community_id: str, row: dict[str, Any]) -> None
 
 
 def _barber_embed(row: dict[str, Any]) -> dict[str, Any]:
-    status = {"pending": "⏳ Beklemede", "approved": "✅ Onaylandı", "rejected": "❌ Reddedildi"}.get(str(row.get("status")), "⏳ Beklemede")
+    status = {"pending": "⏳ Beklemede", "approved": "✅ Onaylandı", "rejected": "❌ Reddedildi", "completed": "☑️ Tamamlandı", "cancelled": "🚫 İptal edildi"}.get(str(row.get("status")), "⏳ Beklemede")
     return {
         "kind": "barber_request",
         "title": "💈 Randevu Talebi",
@@ -213,6 +215,8 @@ def _barber_embed(row: dict[str, Any]) -> dict[str, Any]:
         "fields": [
             {"name": "Müşteri", "value": str(row.get("display") or "")},
             {"name": "Tarih / Saat", "value": barber.format_when(str(row.get("date")), str(row.get("time")))},
+            {"name": "Telefon", "value": str(row.get("phone") or "")},
+            {"name": "Oda No", "value": str(row.get("room") or "")},
             {"name": "Hizmet", "value": str(row.get("service") or "")},
             {"name": "Durum", "value": status},
         ],
@@ -233,7 +237,7 @@ async def barber_request(community_id: str, body: BarberRequestBody, request: Re
     account, username, _ = _barber_ctx(community_id, request)
     display = str(account.get("name") or username)
     channel = body.channel or bots.first_text_channel(community_id)
-    row = _barber_call(barber.create, community_id, username, display, body.date, body.time, body.service, body.note, channel)
+    row = _barber_call(barber.create, community_id, username, display, body.date, body.time, body.service, body.note, channel, body.phone, body.room)
     hub = get_hub()
     if channel:
         item = await bot_say(
@@ -259,14 +263,16 @@ async def barber_decide(community_id: str, appt_id: str, body: BarberDecideBody,
     when = barber.format_when(row["date"], row["time"])
     approved = row["status"] == "approved"
     channel = str(row.get("channel") or "")
-    if channel:
+    if channel and row["status"] in ("approved", "rejected", "cancelled"):
+        cancelled = row["status"] == "cancelled"
         await bot_say(
             hub, channel, "Berber Randevu", BARBER_ID,
             (f"✅ @{row['customer']} randevunuz onaylandı: {when} · {row['service']}" if approved
+             else f"🚫 @{row['customer']} randevunuz iptal edildi: {when}" if cancelled
              else f"❌ @{row['customer']} randevu talebiniz reddedildi: {when}"),
             {
                 "kind": "barber_status",
-                "title": "✅ Randevu onaylandı" if approved else "❌ Randevu reddedildi",
+                "title": "✅ Randevu onaylandı" if approved else "🚫 Randevu iptal edildi" if cancelled else "❌ Randevu reddedildi",
                 "description": f"{row['display']} · {when} · {row['service']}",
             },
         )
@@ -635,7 +641,7 @@ async def _cmd_roller(hub, channel: str, community_id: str, username: str, role:
 async def _cmd_barber(hub, channel: str, community_id: str, username: str, cmd: str) -> None:
     if cmd == "randevularim":
         mine = [r for r in barber.list_for(community_id, username, False) if str(r.get("customer") or "").casefold() == username.casefold()]
-        names = {"pending": "Beklemede", "approved": "Onaylandı", "rejected": "Reddedildi"}
+        names = {"pending": "Beklemede", "approved": "Onaylandı", "rejected": "Reddedildi", "completed": "Tamamlandı", "cancelled": "İptal edildi"}
         lines = [f"• {barber.format_when(str(r['date']), str(r['time']))} · {r['service']} — {names.get(str(r['status']), '')}" for r in mine] or ["Henüz randevu talebiniz yok."]
         await bot_say(hub, channel, "Berber Randevu", BARBER_ID, "\n".join(lines),
                       {"kind": "barber_status", "title": "📅 Randevularım", "description": "\n".join(lines)})
