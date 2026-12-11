@@ -717,7 +717,8 @@
     const key = item.channel;
     const mention = isMentionForMe(item);
     const visible = channelVisible(key);
-    if (!visible) {
+    // Pencere arka plandaysa açık kanaldaki mesaj da okunmamış sayılır (odaklanınca temizlenir).
+    if (!visible || document.hidden || !document.hasFocus()) {
       unread.set(key, (unread.get(key) || 0) + 1);
       if (mention) mentionChannels.add(key);
       paintUnread();
@@ -742,6 +743,7 @@
       chime(force);
       // Pencere odakta değilse (arka plan, simge durumu, tam ekran oyun): masaüstü sağ üst pop-up'ı.
       const away = document.hidden || !document.hasFocus();
+      if (away && window.bcdDesktop && typeof window.bcdDesktop.flashTaskbar === "function") window.bcdDesktop.flashTaskbar();
       if (away && popupNotify(info)) return;
       if (!document.hidden) showToast(info);
       if (away) osNotify(info, force);
@@ -769,7 +771,17 @@
   new MutationObserver(() => {
     if (document.body.dataset.view === "channels") markRead(channel);
   }).observe(document.body, { attributes: true, attributeFilter: ["data-view"] });
+  // Odaklanınca açık kanal okunmuş sayılır (arka planda gelenler sayılmıştı).
+  window.addEventListener("focus", () => {
+    if (channelVisible(channel)) markRead(channel);
+  });
   window.bcdUnread = {
+    // Tek okunmamış sayacı: kanal mesajları + DM'ler (görev çubuğu rozeti buradan beslenir).
+    total() {
+      let sum = 0;
+      unread.forEach((count) => { sum += count || 0; });
+      return sum + (typeof window.bcdDmUnread === "function" ? window.bcdDmUnread() : 0);
+    },
     get: (key) => unread.get(key) || 0,
     community: (id) => Array.from(unread.entries()).some(([key, count]) => count && key.startsWith(id + ":")),
     markAllCommunities() {
@@ -787,6 +799,56 @@
       paintUnread();
     },
   };
+  // Masaüstü görev çubuğu: rozet (okunmamış sayısı) + ayarlar. Sayı yalnız bcdUnread.total() kaynağından gelir.
+  (function taskbarBridge() {
+    const desk = window.bcdDesktop;
+    if (!desk || typeof desk.setUnread !== "function") return;
+    const iconCache = new Map();
+    function badgeIcon(label) {
+      if (iconCache.has(label)) return iconCache.get(label);
+      const size = 32;
+      const canvas = document.createElement("canvas");
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#e5222d";
+      ctx.beginPath();
+      ctx.arc(size / 2, size / 2, size / 2 - 1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#fff";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = "bold " + (label.length === 1 ? 22 : label.length === 2 ? 19 : 14) + "px Segoe UI, Arial, sans-serif";
+      ctx.fillText(label, size / 2, size / 2 + 1);
+      const data = canvas.toDataURL("image/png");
+      iconCache.set(label, data);
+      return data;
+    }
+    let sent = -1;
+    function push() {
+      const count = window.bcdUnread.total();
+      if (count === sent) return;
+      sent = count;
+      desk.setUnread(count, count > 0 ? badgeIcon(count > 99 ? "99+" : String(count)) : "");
+    }
+    window.addEventListener("bcd:unread", push);
+    push();
+    // Ayarlar > Bildirimler: iki ayrı anahtar; ana süreçte kalıcı saklanır ve anında uygulanır.
+    [["notify-taskbar-flash", "flash"], ["notify-taskbar-badge", "badge"]].forEach(([id, name]) => {
+      const row = document.getElementById(id + "-row");
+      if (row) row.hidden = false;
+      const box = document.getElementById(id);
+      if (box) box.addEventListener("change", () => desk.setTaskbarPref(name, box.checked));
+    });
+    if (typeof desk.getTaskbarPrefs === "function") {
+      desk.getTaskbarPrefs().then((prefs) => {
+        const flash = document.getElementById("notify-taskbar-flash");
+        const badge = document.getElementById("notify-taskbar-badge");
+        if (flash) flash.checked = prefs.flash !== false;
+        if (badge) badge.checked = prefs.badge !== false;
+      }).catch(() => {});
+    }
+  })();
   // İlk kullanıcı etkileşiminde masaüstü bildirim izni istenir (tarayıcılar etkileşim olmadan izin sormaz).
   window.addEventListener("pointerdown", () => {
     if (notifyPrefs.desktop && "Notification" in window && Notification.permission === "default") Notification.requestPermission().catch(() => {});

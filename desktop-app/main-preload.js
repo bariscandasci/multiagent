@@ -54,6 +54,19 @@ const desktopApi = {
     ipcRenderer.on("desktop:popup-click", handler);
     return () => ipcRenderer.removeListener("desktop:popup-click", handler);
   },
+  /** Görev çubuğu: okunmamış sayısı + rozet resmi (PNG data URL), bildirimde yanıp sönme, tercihler. */
+  setUnread(count, icon) {
+    ipcRenderer.send("desktop:set-unread", { count: Number(count) || 0, icon: typeof icon === "string" ? icon : "" });
+  },
+  flashTaskbar() {
+    ipcRenderer.send("desktop:flash");
+  },
+  getTaskbarPrefs() {
+    return ipcRenderer.invoke("desktop:get-taskbar-prefs");
+  },
+  setTaskbarPref(name, value) {
+    ipcRenderer.send("desktop:set-taskbar-pref", String(name || ""), Boolean(value));
+  },
   setCloseToTray(enabled) {
     ipcRenderer.send("desktop:close-to-tray", Boolean(enabled));
   },

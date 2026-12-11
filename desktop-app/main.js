@@ -615,6 +615,70 @@ function showMain() {
   mainWindow.focus();
 }
 
+// ---- Görev çubuğu simgesi (yalnız ana pencere): okunmamış rozeti + yanıp sönme ----
+// Sayaç tek kaynaktan (arayüzdeki window.bcdUnread.total) gelir; rozet resmini arayüz çizer.
+// Windows overlay simgesi görev çubuğu simgesinin SAĞ ALT köşesine konur (sağ üst desteklenmez).
+let taskbarUnread = 0;
+let taskbarBadgeIcon = "";
+const taskbarFlashEnabled = () => readSettings().taskbarFlash !== false;
+const taskbarBadgeEnabled = () => readSettings().taskbarBadge !== false;
+
+function applyTaskbarBadge() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  try {
+    if (taskbarUnread > 0 && taskbarBadgeIcon && taskbarBadgeEnabled()) {
+      const label = taskbarUnread > 99 ? "99+" : String(taskbarUnread);
+      mainWindow.setOverlayIcon(nativeImage.createFromDataURL(taskbarBadgeIcon), label + " okunmamış bildirim");
+    } else {
+      mainWindow.setOverlayIcon(null, "");
+    }
+  } catch (_) { /* overlay desteklenmiyor */ }
+}
+
+function stopTaskbarFlash() {
+  try {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.flashFrame(false);
+  } catch (_) { /* yok */ }
+}
+
+function resetTaskbarState() {
+  taskbarUnread = 0;
+  taskbarBadgeIcon = "";
+  applyTaskbarBadge();
+  stopTaskbarFlash();
+}
+
+const fromMainWindow = (event) => Boolean(mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents);
+
+ipcMain.on("desktop:set-unread", (event, payload) => {
+  if (!fromMainWindow(event)) return;
+  const count = Math.max(0, Math.min(9999, Math.floor(Number(payload && payload.count) || 0)));
+  const icon = payload && typeof payload.icon === "string" && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(payload.icon) && payload.icon.length < 40000 ? payload.icon : "";
+  const decreased = count < taskbarUnread;
+  taskbarUnread = count;
+  taskbarBadgeIcon = icon;
+  applyTaskbarBadge();
+  if (count === 0 || decreased) stopTaskbarFlash();
+});
+
+ipcMain.on("desktop:flash", (event) => {
+  if (!fromMainWindow(event) || !taskbarFlashEnabled()) return;
+  if (mainWindow.isFocused()) return;
+  try { mainWindow.flashFrame(true); } catch (_) { /* yok */ }
+});
+
+ipcMain.handle("desktop:get-taskbar-prefs", () => ({ flash: taskbarFlashEnabled(), badge: taskbarBadgeEnabled() }));
+ipcMain.on("desktop:set-taskbar-pref", (event, name, value) => {
+  if (!fromMainWindow(event)) return;
+  if (name === "flash") {
+    writeSettings({ taskbarFlash: Boolean(value) });
+    if (!value) stopTaskbarFlash();
+  } else if (name === "badge") {
+    writeSettings({ taskbarBadge: Boolean(value) });
+    applyTaskbarBadge();
+  }
+});
+
 function hideToTray() {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   mainWindow.hide();
@@ -1456,7 +1520,12 @@ function createWindow(options) {
     destroyWallPopout();
     mainWindow = null;
   });
+  // Odaklanınca yanıp sönme durur; gizle/göster sonrası rozet yeniden uygulanır.
+  mainWindow.on("focus", stopTaskbarFlash);
+  mainWindow.on("show", applyTaskbarBadge);
   mainWindow.webContents.on("did-finish-load", () => {
+    // Sayfa yeniden yüklenince arayüz sayacı sıfırdan başlar; eski rozet/yanıp sönme kalmasın.
+    resetTaskbarState();
     // Sayfa (yeniden) yüklendiğinde mevcut oyunu arayüze tekrar ilet.
     if (activeGame) broadcastActivity(activeGame);
     else scanGames(true);
