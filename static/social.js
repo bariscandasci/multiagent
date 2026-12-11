@@ -687,6 +687,22 @@
     return row;
   }
 
+  document.addEventListener("contextmenu", (event) => {
+    const row = event.target.closest && event.target.closest("#dm-log .dm-msg[data-mid]");
+    if (!row || !window.bcdChat || event.target.closest("a, input, textarea, video")) return;
+    const item = (chats.get(state.active) || []).find((entry) => entry.mid === row.dataset.mid);
+    if (!item || item.pending || item.failed) return;
+    const mine = chatKey(item.sender) === me();
+    const plain = !parseAttachment(item.text) && !richOf(item.text);
+    window.bcdChat.contextMenu(event, {
+      row,
+      text: plain ? item.text : "",
+      link: window.location.origin + "/app?dm=" + encodeURIComponent(state.active) + "&message=" + encodeURIComponent(item.mid),
+      onEdit: mine && plain ? () => startEdit(item) : null,
+      onDelete: mine ? () => removeMessage(item) : null,
+    });
+  });
+
   function toolButton(label, icon, handler, extra) {
     const button = el("button", "dm-tool" + (extra ? " " + extra : ""), icon);
     button.type = "button";
