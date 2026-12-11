@@ -62,8 +62,58 @@
     }
   }
 
+  // Telefon zili: harici ses dosyası yok, Web Audio ile döngü. "ring" = gelen arama (çift darbe),
+  // "ringback" = arayanın beklerken duyduğu uzun ton. stopRing() ikisini de temiz kapatır.
+  const RING = {
+    ring: { cycle: 2.6, bursts: [[0, 0.4], [0.6, 0.4]], freqs: [440, 480], peak: 0.16 },
+    ringback: { cycle: 4, bursts: [[0, 1.4]], freqs: [425], peak: 0.1 },
+  };
+  let ringTimer = 0;
+  let ringKind = "";
+
+  function ringOnce(kind) {
+    const spec = RING[kind];
+    const ctx = ensure();
+    if (!spec || !ctx || prefs.muted || prefs.volume <= 0) return;
+    const now = ctx.currentTime;
+    spec.bursts.forEach(([offset, length]) => {
+      spec.freqs.forEach((frequency) => {
+        const oscillator = ctx.createOscillator();
+        const gain = ctx.createGain();
+        oscillator.type = "sine";
+        oscillator.frequency.value = frequency;
+        gain.gain.setValueAtTime(0.0001, now + offset);
+        gain.gain.exponentialRampToValueAtTime(spec.peak, now + offset + 0.03);
+        gain.gain.setValueAtTime(spec.peak, now + offset + length - 0.05);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + length);
+        oscillator.connect(gain).connect(master);
+        oscillator.start(now + offset);
+        oscillator.stop(now + offset + length + 0.03);
+      });
+    });
+  }
+
+  function startRing(kind) {
+    if (!RING[kind]) return false;
+    if (ringKind === kind && ringTimer) return true;
+    stopRing();
+    ringKind = kind;
+    try { ringOnce(kind); } catch (error) { /* ses kapalı */ }
+    ringTimer = window.setInterval(() => { try { ringOnce(kind); } catch (error) { /* ses kapalı */ } }, RING[kind].cycle * 1000);
+    return true;
+  }
+
+  function stopRing() {
+    if (ringTimer) window.clearInterval(ringTimer);
+    ringTimer = 0;
+    ringKind = "";
+  }
+
   window.bcdSounds = {
     play,
+    startRing,
+    stopRing,
+    ringing: () => ringKind,
     kinds: Object.keys(RECIPES),
     prefs: () => Object.assign({}, prefs),
     setVolume(value) {

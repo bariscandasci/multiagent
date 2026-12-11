@@ -159,3 +159,18 @@ async def call(username: str, body: CallBody, request: Request) -> dict:
         raise HTTPException(status_code=403, detail="Yalnız arkadaşlarınızı arayabilirsiniz.")
     await _hub().notify_users([username], {"type": "dm_call", "from": me.casefold(), "video": body.video})
     return {"channel": "dm:" + "|".join(sorted((me.casefold(), username.casefold())))}
+
+
+class CallEndBody(BaseModel):
+    reason: str = "cancelled"  # cancelled (arayan vazgeçti) | declined (aranan reddetti) | timeout
+
+
+@router.post("/dm/{username}/call/end")
+async def call_end(username: str, body: CallEndBody, request: Request) -> dict:
+    """Arama bitti / reddedildi: karşı tarafın zil sesi ve arama ekranı kapanır."""
+    me = _user(request)
+    if not await run_in_threadpool(social.are_friends, me, username):
+        raise HTTPException(status_code=403, detail="Yalnız arkadaşlarınız için geçerli.")
+    reason = body.reason if body.reason in ("cancelled", "declined", "timeout") else "cancelled"
+    await _hub().notify_users([username], {"type": "dm_call_end", "from": me.casefold(), "reason": reason})
+    return {"ok": True}

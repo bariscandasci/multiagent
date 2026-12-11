@@ -1027,7 +1027,7 @@
       }
       return;
     }
-    if (payload.type === "dm" || payload.type === "social" || payload.type === "dm_update" || payload.type === "dm_delete" || payload.type === "dm_typing" || payload.type === "dm_call") {
+    if (payload.type === "dm" || payload.type === "social" || payload.type === "dm_update" || payload.type === "dm_delete" || payload.type === "dm_typing" || payload.type === "dm_call" || payload.type === "dm_call_end") {
       window.dispatchEvent(new CustomEvent("bcd:social", { detail: payload }));
       return;
     }
@@ -1614,7 +1614,9 @@
   window.addEventListener("resize", closeVolumeMenu);
   window.bcdUserVolume = { get: (key) => volumePref(key), set: setVolumePref, open: openVolumeMenu };
 
-  function participantTile(person) {
+  const camExpanded = new Set(); // büyütülmüş DM kamera çemberleri (panel yeniden çizilince korunur)
+  function participantTile(person, opts) {
+    const circle = Boolean(opts && opts.circle);
     const tile = document.createElement("article");
     tile.className = "voice-tile" + (person.speaking ? " is-speaking" : "") + (person.self ? " is-self" : "");
     tile.dataset.participant = person.key;
@@ -1652,8 +1654,27 @@
     }
     if (person.video && person.video.getVideoTracks().some((track) => track.readyState === "live")) {
       const video = tileVideo(person.key, person.video, person.self);
-      tile.classList.add("has-video");
-      tile.prepend(video);
+      if (circle) {
+        // DM aramasında kamera, profil fotoğrafıyla aynı yuvarlak çerçevenin içinde görünür;
+        // çembere tıklayınca kart boyuna büyür (CSS .cam-expanded), tekrar tıklayınca küçülür.
+        avatar.classList.add("has-cam");
+        avatar.append(video);
+        avatar.tabIndex = 0;
+        avatar.setAttribute("role", "button");
+        avatar.title = "Kamerayı büyüt / küçült";
+        if (camExpanded.has(person.key)) tile.classList.add("cam-expanded");
+        const toggle = () => {
+          tile.classList.toggle("cam-expanded");
+          if (tile.classList.contains("cam-expanded")) camExpanded.add(person.key); else camExpanded.delete(person.key);
+        };
+        avatar.addEventListener("click", toggle);
+        avatar.addEventListener("keydown", (event) => {
+          if (event.key === "Enter" || event.key === " ") { event.preventDefault(); toggle(); }
+        });
+      } else {
+        tile.classList.add("has-video");
+        tile.prepend(video);
+      }
       video.play().catch(() => {});
     }
     return tile;
@@ -2232,21 +2253,44 @@
     const share = dmShareStream();
     const grid = document.getElementById("dm-call-grid");
     if (grid) {
-      const tiles = list.map((person) => participantTile(person));
-      if (share) tiles.push(shareTile(share));
+      const tiles = list.map((person) => participantTile(person, { circle: true }));
       grid.replaceChildren(...tiles);
-      grid.dataset.count = String(Math.min(Math.max(tiles.length, 1), 3));
+      grid.dataset.count = String(Math.min(Math.max(tiles.length, 1), 2));
     }
+    // Ekran paylaşımı üstteki medya sahnesinde; kontrolleri (durdur / değiştir) sahnenin altında.
+    panel.classList.toggle("has-share", Boolean(share));
     const media = document.getElementById("dm-call-media");
-    if (media) { media.hidden = true; media.replaceChildren(); }
+    if (media) {
+      if (share) {
+        const stage = shareTile(share);
+        const bar = document.createElement("div");
+        bar.className = "dm-share-bar";
+        if (share.self) {
+          const stop = document.createElement("button");
+          stop.type = "button"; stop.className = "dm-share-btn is-stop"; stop.id = "dm-share-stop";
+          stop.textContent = "Paylaşımı Durdur";
+          stop.addEventListener("click", () => stopShareTracks("Ekran paylaşımı durduruldu."));
+          const swap = document.createElement("button");
+          swap.type = "button"; swap.className = "dm-share-btn"; swap.id = "dm-share-switch";
+          swap.textContent = "Ekran / Pencere Değiştir";
+          swap.addEventListener("click", () => { switchDmScreenShare(); });
+          bar.append(stop, swap);
+        }
+        stage.append(bar);
+        media.hidden = false;
+        media.replaceChildren(stage);
+      } else {
+        media.hidden = true;
+        media.replaceChildren();
+      }
+    }
     const title = document.getElementById("dm-call-title");
     const sub = document.getElementById("dm-call-sub");
     const videoCall = /görüntülü/i.test(voiceLabel);
     if (title) title.textContent = videoCall ? "Görüntülü Arama" : "Sesli Arama";
     if (sub) {
-      const others = list.filter((person) => !person.self);
       const bits = [];
-      bits.push(others.length ? (others.length + " katılımcı · bağlı") : "Aranıyor…");
+      bits.push(list.length > 1 ? (list.length + " katılımcı · bağlı") : "Aranıyor…");
       if (share) bits.push("ekran paylaşımı");
       sub.textContent = bits.join(" · ");
     }
@@ -2276,6 +2320,11 @@
       share.setAttribute("aria-label", sharing ? "Ekran paylaşımını durdur" : "Ekran paylaş");
       share.setAttribute("aria-pressed", sharing ? "true" : "false");
     }
+    // Paylaşım sürerken ana kontrol çubuğunda da kırmızı "Durdur" ve "Değiştir" görünür.
+    const stop = document.getElementById("dm-call-share-stop");
+    const swap = document.getElementById("dm-call-share-switch");
+    if (stop) stop.hidden = !sharing;
+    if (swap) swap.hidden = !sharing;
   }
 
   // DM aramasında sesli sahneye atlama; kanal aramasında klasik voice view.
@@ -4565,7 +4614,11 @@
     if (cameraTrack) {
       const track = cameraTrack;
       cameraTrack = null;
+      const oldCamera = cameraStream;
       cameraStream = null;
+      tileVideos.forEach((entry, key) => {
+        if (entry.stream === oldCamera) { entry.video.srcObject = null; tileVideos.delete(key); }
+      });
       track.stop();
       if (localStream) localStream.removeTrack(track);
       pcs.forEach((pc, id) => {
@@ -4919,6 +4972,37 @@
     paintDmCallPanel();
   }
   window.bcdToggleDmScreenShare = toggleDmScreenShare;
+
+  // Paylaşımı kesmeden başka ekran / pencere seçer: eski parça yenisiyle değiştirilir (replaceTrack).
+  async function switchDmScreenShare() {
+    if (!voiceOn || !isDmVoice(voiceChannel) || !shareStream) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) return;
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: false });
+    } catch (error) {
+      if (!(error && error.name === "AbortError")) toast("Ekran seçilemedi.", "error");
+      return; // vazgeçilirse mevcut paylaşım aynen sürer
+    }
+    const next = stream.getVideoTracks()[0];
+    const old = shareStream;
+    const oldTrack = old && old.getVideoTracks()[0];
+    if (!next) { stream.getTracks().forEach((track) => track.stop()); return; }
+    next.addEventListener("ended", () => {
+      if (shareStream === stream) stopShareTracks("Ekran paylaşımı durduruldu.");
+    });
+    shareStream = stream;
+    for (const pc of pcs.values()) {
+      const sender = pc.getSenders().find((item) => item.track && oldTrack && item.track === oldTrack);
+      if (sender) { try { await sender.replaceTrack(next); } catch (error) { /* bağlantı kapanmış */ } }
+    }
+    if (old) old.getTracks().forEach((track) => track.stop());
+    paintShareButtons();
+    paintStage(voiceParticipants());
+    paintDmCallPanel();
+  }
+  window.bcdSwitchDmScreenShare = switchDmScreenShare;
+  window.bcdLeaveVoice = () => leaveVoice();
 
   window.replaceOfficeMic = (stream) => {
     const track = stream && stream.getAudioTracks()[0];
@@ -5699,6 +5783,10 @@
   if (dmCallCam) dmCallCam.addEventListener("click", () => clickId("voice-camera"));
   const dmCallShare = document.getElementById("dm-call-share");
   if (dmCallShare) dmCallShare.addEventListener("click", () => { toggleDmScreenShare(); });
+  const dmCallShareStop = document.getElementById("dm-call-share-stop");
+  if (dmCallShareStop) dmCallShareStop.addEventListener("click", () => stopShareTracks("Ekran paylaşımı durduruldu."));
+  const dmCallShareSwitch = document.getElementById("dm-call-share-switch");
+  if (dmCallShareSwitch) dmCallShareSwitch.addEventListener("click", () => { switchDmScreenShare(); });
   const dmCallHang = document.getElementById("dm-call-hangup");
   if (dmCallHang) dmCallHang.addEventListener("click", () => leaveVoice());
   const dmCallCompact = document.getElementById("dm-call-compact");
