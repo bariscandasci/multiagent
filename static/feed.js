@@ -1,5 +1,5 @@
 (function () {
-  // Akış & Keşfet: Micup tarzı 3 sütunlu görünüm.
+  // Akış & Keşfet: Discord tarzı 3 sütunlu görünüm.
   const TOPIC_ITEMS = (window.bcdTopics && window.bcdTopics.PRIMARY
     ? window.bcdTopics.PRIMARY
     : ["Futbol", "Basketbol", "Voleybol", "CS2", "LoL", "Oyun", "Müzik", "Dizi & Film", "Araba", "Teknoloji", "Mizah", "Hayvanlar"]
