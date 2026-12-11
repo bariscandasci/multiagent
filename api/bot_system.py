@@ -12,6 +12,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from api.auth import effective_account
+from tools import barber
 from tools import bot_system as bots
 from tools.communities import CommunityError, DEFAULT_ID, can, load, split_channel_key
 
@@ -153,6 +154,128 @@ def publish(bot_id: str, body: PublishBody, request: Request) -> dict:
     return _call(bots.publish_custom, effective_account(request.scope), bot_id, body.published)
 
 
+# ---- Berber Randevu ----
+
+BARBER_ID = "bcd-barber"
+
+
+class BarberRequestBody(BaseModel):
+    date: str = Field(min_length=10, max_length=10)
+    time: str = Field(min_length=5, max_length=5)
+    service: str = Field(min_length=2, max_length=24)
+    note: str = Field(default="", max_length=200)
+    channel: str = Field(default="", max_length=120)
+
+
+class BarberDecideBody(BaseModel):
+    decision: str = Field(min_length=6, max_length=7)
+
+
+def _barber_ctx(community_id: str, request: Request) -> tuple[dict, str, bool]:
+    """(hesap, kullanıcı adı, berber mi). Bot kurulu ve topluluğun üyesi olmak gerekir."""
+    account = effective_account(request.scope)
+    username = str((account or {}).get("username") or "")
+    if not username:
+        raise HTTPException(status_code=401, detail="Randevu için giriş yapın.")
+    doc = load(community_id)
+    if doc is None:
+        raise HTTPException(status_code=404, detail="Topluluk bulunamadı.")
+    from tools.communities import member_role
+
+    if community_id != DEFAULT_ID and member_role(doc, account) is None:
+        raise HTTPException(status_code=403, detail="Bu topluluğun üyesi değilsiniz.")
+    if BARBER_ID not in bots.installed_ids(community_id):
+        raise HTTPException(status_code=404, detail="Berber Randevu botu bu sunucuda kurulu değil.")
+    return account or {}, username, bool(can(doc, account, "manage_server"))
+
+
+def _barber_call(func, *args, **kwargs):
+    try:
+        return func(*args, **kwargs)
+    except barber.BarberError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.detail) from exc
+
+
+async def _barber_broadcast(hub, community_id: str, row: dict[str, Any]) -> None:
+    event = {"type": "barber_update", "community": community_id, "appointment": barber.public(row, full=False)}
+    channel = str(row.get("channel") or "")
+    if channel:
+        await hub.broadcast(event, audience=hub._channel_audience(channel))
+    await hub.notify_users([str(row.get("customer") or "")], {**event, "appointment": barber.public(row, full=True)})
+
+
+def _barber_embed(row: dict[str, Any]) -> dict[str, Any]:
+    status = {"pending": "⏳ Beklemede", "approved": "✅ Onaylandı", "rejected": "❌ Reddedildi"}.get(str(row.get("status")), "⏳ Beklemede")
+    return {
+        "kind": "barber_request",
+        "title": "💈 Randevu Talebi",
+        "description": f"{row.get('display')} randevu talep etti.",
+        "fields": [
+            {"name": "Müşteri", "value": str(row.get("display") or "")},
+            {"name": "Tarih / Saat", "value": barber.format_when(str(row.get("date")), str(row.get("time")))},
+            {"name": "Hizmet", "value": str(row.get("service") or "")},
+            {"name": "Durum", "value": status},
+        ],
+        "appt": {"id": row.get("id"), "status": row.get("status")},
+    }
+
+
+@router.get("/barber/{community_id}/state")
+def barber_state(community_id: str, request: Request) -> dict:
+    _, username, manager = _barber_ctx(community_id, request)
+    return {"config": barber.config(), "manager": manager, "me": username, "appointments": barber.list_for(community_id, username, manager)}
+
+
+@router.post("/barber/{community_id}/request")
+async def barber_request(community_id: str, body: BarberRequestBody, request: Request) -> dict:
+    from api.presence import get_hub
+
+    account, username, _ = _barber_ctx(community_id, request)
+    display = str(account.get("name") or username)
+    channel = body.channel or bots.first_text_channel(community_id)
+    row = _barber_call(barber.create, community_id, username, display, body.date, body.time, body.service, body.note, channel)
+    hub = get_hub()
+    if channel:
+        item = await bot_say(
+            hub, channel, "Berber Randevu", BARBER_ID,
+            f"💈 {display} randevu talep etti: {barber.format_when(row['date'], row['time'])} · {row['service']} (Beklemede)",
+            _barber_embed(row),
+        )
+        barber.attach_message(community_id, row["id"], str(item.get("mid") or ""))
+        row["mid"] = item.get("mid") or ""
+    await _barber_broadcast(hub, community_id, row)
+    return {"appointment": barber.public(row, full=True)}
+
+
+@router.post("/barber/{community_id}/appointments/{appt_id}/decide")
+async def barber_decide(community_id: str, appt_id: str, body: BarberDecideBody, request: Request) -> dict:
+    from api.presence import get_hub
+
+    _, username, manager = _barber_ctx(community_id, request)
+    if not manager:
+        raise HTTPException(status_code=403, detail="Yalnız berber / sunucu yetkilisi onaylayabilir.")
+    row, auto_rejected = _barber_call(barber.decide, community_id, appt_id, body.decision, username)
+    hub = get_hub()
+    when = barber.format_when(row["date"], row["time"])
+    approved = row["status"] == "approved"
+    channel = str(row.get("channel") or "")
+    if channel:
+        await bot_say(
+            hub, channel, "Berber Randevu", BARBER_ID,
+            (f"✅ @{row['customer']} randevunuz onaylandı: {when} · {row['service']}" if approved
+             else f"❌ @{row['customer']} randevu talebiniz reddedildi: {when}"),
+            {
+                "kind": "barber_status",
+                "title": "✅ Randevu onaylandı" if approved else "❌ Randevu reddedildi",
+                "description": f"{row['display']} · {when} · {row['service']}",
+            },
+        )
+    await _barber_broadcast(hub, community_id, row)
+    for other in auto_rejected:
+        await _barber_broadcast(hub, community_id, other)
+    return {"appointment": barber.public(row, full=True)}
+
+
 @router.get("/{bot_id}")
 def bot_detail(bot_id: str) -> dict:
     bot = bots.get_bot(bot_id)
@@ -287,6 +410,9 @@ async def _handle_chat(hub, peer_id: str, chat: dict[str, Any]) -> None:
 
     if cmd in {"yardım", "help"}:
         await _cmd_help(hub, channel, installed)
+        return
+    if cmd in {"randevu", "randevularim"} and BARBER_ID in installed:
+        await _cmd_barber(hub, channel, community_id, username, cmd)
         return
     if cmd == "temizle" and "bcd-mod" in installed:
         await _cmd_clear(hub, peer_id, channel, community_id, username, role, arg)
@@ -503,6 +629,24 @@ async def _cmd_roller(hub, channel: str, community_id: str, username: str, role:
     await bot_say(
         hub, channel, "BCD Rol", "bcd-role", _list_text(),
         {"kind": "role", "title": "🎭 Otomatik Roller", "description": _list_text()},
+    )
+
+
+async def _cmd_barber(hub, channel: str, community_id: str, username: str, cmd: str) -> None:
+    if cmd == "randevularim":
+        mine = [r for r in barber.list_for(community_id, username, False) if str(r.get("customer") or "").casefold() == username.casefold()]
+        names = {"pending": "Beklemede", "approved": "Onaylandı", "rejected": "Reddedildi"}
+        lines = [f"• {barber.format_when(str(r['date']), str(r['time']))} · {r['service']} — {names.get(str(r['status']), '')}" for r in mine] or ["Henüz randevu talebiniz yok."]
+        await bot_say(hub, channel, "Berber Randevu", BARBER_ID, "\n".join(lines),
+                      {"kind": "barber_status", "title": "📅 Randevularım", "description": "\n".join(lines)})
+        return
+    await bot_say(
+        hub, channel, "Berber Randevu", BARBER_ID,
+        "💈 Randevu almak için karttaki Randevu Al düğmesine tıklayın.",
+        {
+            "kind": "barber", "title": "💈 Berber Randevu",
+            "description": "Tarih, saat ve hizmeti seçin; talebiniz berbere iletilir. Onaylanınca saat sizin için ayrılır.",
+        },
     )
 
 

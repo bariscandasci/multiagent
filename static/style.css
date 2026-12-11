@@ -7975,3 +7975,38 @@ html, body { height: 100%; overflow: hidden; }
 *::-webkit-scrollbar-track { background: transparent; }
 *::-webkit-scrollbar-thumb { background: var(--bcd-scroll-thumb, rgba(255,255,255,0.16)); border-radius: 6px; border: 0; background-clip: border-box; }
 *::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--bcd-accent, #5865f2) 60%, transparent); background-clip: border-box; }
+
+/* ---- Berber Randevu botu ---- */
+.msg-embed.embed-barber, .msg-embed.embed-barber_request, .msg-embed.embed-barber_status { border-left-color: #c2410c; }
+.msg-embed.embed-barber_request.is-approved { border-left-color: #23a55a; }
+.msg-embed.embed-barber_request.is-rejected { border-left-color: #ed4245; opacity: 0.8; }
+.barber-box { margin-top: 0.7rem; }
+.barber-box[hidden] { display: none; }
+.barber-panel { border-radius: 10px; background: rgba(0,0,0,0.22); padding: 0.7rem; max-width: 460px; }
+.barber-tabs { display: flex; gap: 0.35rem; margin-bottom: 0.6rem; flex-wrap: wrap; }
+.barber-tab, .barber-chip { border: 1px solid rgba(255,255,255,0.12); background: transparent; color: var(--text-secondary); border-radius: 999px; padding: 0.25rem 0.7rem; font: inherit; font-size: 0.76rem; font-weight: 700; cursor: pointer; }
+.barber-tab.is-on { background: #c2410c; border-color: #c2410c; color: #fff; }
+.barber-chip { border-color: rgba(245,197,66,0.4); color: #f5c542; }
+.barber-label { margin: 0.55rem 0 0.3rem; font-size: 0.7rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-muted, #8b93a3); }
+.barber-pills { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.barber-pill { border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.04); color: var(--text-primary); border-radius: 999px; padding: 0.28rem 0.7rem; font: inherit; font-size: 0.8rem; cursor: pointer; }
+.barber-pill.is-on { background: #c2410c; border-color: #c2410c; color: #fff; }
+.barber-slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 0.3rem; }
+.barber-slot { border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.05); color: var(--text-primary); border-radius: 8px; padding: 0.35rem 0.2rem; font: inherit; font-size: 0.8rem; font-weight: 700; cursor: pointer; display: flex; flex-direction: column; align-items: center; line-height: 1.15; }
+.barber-slot small { font-size: 0.62rem; font-weight: 500; opacity: 0.7; }
+.barber-slot.is-on { background: #23a55a; border-color: #23a55a; color: #fff; }
+.barber-slot:disabled { opacity: 0.38; cursor: not-allowed; }
+.barber-slot.is-taken { text-decoration: line-through; text-decoration-thickness: 1px; }
+.barber-note { width: 100%; box-sizing: border-box; margin-top: 0.55rem; border: 1px solid rgba(255,255,255,0.12); background: rgba(0,0,0,0.25); color: var(--text-primary); border-radius: 8px; padding: 0.45rem 0.6rem; font: inherit; font-size: 0.85rem; }
+.barber-submit { width: 100%; margin-top: 0.6rem; border: 0; border-radius: 8px; background: #c2410c; color: #fff; padding: 0.55rem; font: inherit; font-weight: 800; cursor: pointer; }
+.barber-submit:disabled { opacity: 0.45; cursor: not-allowed; }
+.barber-empty { font-size: 0.82rem; color: var(--text-muted, #8b93a3); padding: 0.3rem 0; }
+.barber-row { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; flex-wrap: wrap; padding: 0.4rem 0; border-bottom: 1px solid rgba(255,255,255,0.06); }
+.barber-row-main { font-size: 0.82rem; color: var(--text-primary); overflow-wrap: anywhere; min-width: 0; flex: 1 1 200px; }
+.barber-card-actions { margin-top: 0.6rem; }
+.barber-card-actions[hidden] { display: none; }
+.barber-decide { display: inline-flex; gap: 0.4rem; }
+.barber-btn { border: 0; border-radius: 8px; padding: 0.35rem 0.85rem; font: inherit; font-size: 0.8rem; font-weight: 800; color: #fff; cursor: pointer; }
+.barber-btn.is-approve { background: #23a55a; }
+.barber-btn.is-reject { background: #ed4245; }
+.barber-btn:disabled { opacity: 0.5; cursor: wait; }

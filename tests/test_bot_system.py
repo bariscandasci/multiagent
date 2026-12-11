@@ -47,11 +47,11 @@ def test_catalog_has_twenty_four_bots_with_svg_banners(monkeypatch, tmp_path):
     ada = _person(app, "ada")
     try:
         data = ada.get("/api/bots/catalog").json()
-        assert len(data["official"]) == 8
+        assert len(data["official"]) == 9
         ids = {bot["id"] for bot in data["official"]}
         assert ids == {
             "bcd-bot", "bcd-roster", "bcd-mod", "bcd-role",
-            "bcd-support", "bcd-giveaway", "bcd-level", "bcd-ai",
+            "bcd-support", "bcd-giveaway", "bcd-level", "bcd-ai", "bcd-barber",
         }
         assert len(data["community"]) == 16
         community_ids = {bot["id"] for bot in data["community"]}

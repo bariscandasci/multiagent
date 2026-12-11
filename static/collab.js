@@ -1081,6 +1081,10 @@
       applyMessageUpdate(payload);
       return;
     }
+    if (payload.type === "barber_update") {
+      window.dispatchEvent(new CustomEvent("bcd:barber", { detail: payload }));
+      return;
+    }
     if (payload.type === "bot_notice") {
       if (payload.text && window.bcdToast) window.bcdToast(payload.text);
       else if (payload.text) {
@@ -3456,6 +3460,7 @@
       });
       main.append(bar);
     }
+    if ((embed.kind === "barber" || embed.kind === "barber_request") && window.bcdBarber) window.bcdBarber.decorate(card, embed, channel);
     if (/^https:\/\/i\.ytimg\.com\//.test(embed.thumbnail || "")) {
       const thumb = document.createElement("img");
       thumb.className = "msg-embed-thumb";
@@ -3562,7 +3567,7 @@
       body.append(card);
       if (item.bot || item.bot_id) {
         avatar.classList.add("system-bot-avatar");
-        const icons = { "bcd-mod": "🛡️", "bcd-level": "📈", "bcd-giveaway": "🎉", "bcd-ai": "🤖", "bcd-music": "🎵", "bcd-support": "🎫", "bcd-role": "🎭" };
+        const icons = { "bcd-mod": "🛡️", "bcd-level": "📈", "bcd-giveaway": "🎉", "bcd-ai": "🤖", "bcd-music": "🎵", "bcd-support": "🎫", "bcd-role": "🎭", "bcd-barber": "💈" };
         avatar.textContent = icons[item.bot_id] || (item.name && item.name.includes("Müzik") ? "♪" : "🤖");
       } else {
         avatar.classList.add("music-bot-avatar");

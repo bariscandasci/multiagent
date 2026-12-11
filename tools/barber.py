@@ -1,0 +1,185 @@
+"""Berber Randevu botu: randevu kayıtları (topluluk başına JSON belge), müsaitlik ve durum akışı.
+
+Durumlar: pending (Beklemede) -> approved (Onaylandı) | rejected (Reddedildi).
+Yalnız onaylanmış randevular saati "Dolu" yapar; reddedilen saat yeniden müsait olur.
+"""
+
+from __future__ import annotations
+
+import secrets
+import time
+from datetime import date as _date, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+from tools.json_store import json_lock, read_json, save_json_safe
+
+ROOT = Path(__file__).resolve().parent.parent
+DIR = ROOT / "data" / "barber"
+
+OPEN_MINUTES = 9 * 60       # 09:00
+CLOSE_MINUTES = 20 * 60     # 20:00
+STEP_MINUTES = 30
+SERVICES = ["Saç Kesimi", "Sakal", "Saç + Sakal"]
+DAYS_AHEAD = 7
+MAX_PENDING_PER_USER = 3
+STATUSES = ("pending", "approved", "rejected")
+
+
+class BarberError(Exception):
+    def __init__(self, status: int, detail: str) -> None:
+        super().__init__(detail)
+        self.status = status
+        self.detail = detail
+
+
+def _now() -> datetime:
+    try:
+        from zoneinfo import ZoneInfo
+
+        return datetime.now(ZoneInfo("Europe/Istanbul")).replace(tzinfo=None)
+    except Exception:  # noqa: BLE001 — tzdata yoksa yerel saat
+        return datetime.now()
+
+
+def slot_times() -> list[str]:
+    return [f"{m // 60:02d}:{m % 60:02d}" for m in range(OPEN_MINUTES, CLOSE_MINUTES, STEP_MINUTES)]
+
+
+def allowed_dates() -> list[str]:
+    today = _now().date()
+    return [(today + timedelta(days=offset)).isoformat() for offset in range(DAYS_AHEAD + 1)]
+
+
+def config() -> dict[str, Any]:
+    return {"services": SERVICES, "slots": slot_times(), "dates": allowed_dates(), "step": STEP_MINUTES, "today": _now().date().isoformat(), "now": _now().strftime("%H:%M")}
+
+
+def _path(community_id: str) -> Path:
+    return DIR / f"{community_id}.json"
+
+
+def _load(community_id: str) -> dict[str, Any]:
+    data = read_json(_path(community_id))
+    if not isinstance(data, dict):
+        data = {}
+    rows = data.get("appointments")
+    data["appointments"] = [row for row in rows if isinstance(row, dict) and row.get("id")] if isinstance(rows, list) else []
+    return data
+
+
+def _save(community_id: str, data: dict[str, Any]) -> None:
+    DIR.mkdir(parents=True, exist_ok=True)
+    save_json_safe(_path(community_id), data)
+
+
+def public(row: dict[str, Any], *, full: bool) -> dict[str, Any]:
+    """Herkese açık alanlar; not yalnız berbere ve randevu sahibine gider."""
+    out = {key: row.get(key) for key in ("id", "customer", "display", "date", "time", "service", "status", "channel", "mid", "decided_by", "decided_at", "reason")}
+    if full:
+        out["note"] = row.get("note") or ""
+    return out
+
+
+def _past(day: str, hhmm: str) -> bool:
+    try:
+        slot = datetime.strptime(f"{day} {hhmm}", "%Y-%m-%d %H:%M")
+    except ValueError:
+        return True
+    return slot <= _now()
+
+
+def list_for(community_id: str, username: str, manager: bool) -> list[dict[str, Any]]:
+    """Berber: güncel tüm randevular. Müşteri: kendi randevuları + onaylı (dolu) saatler."""
+    today = _now().date().isoformat()
+    me = str(username or "").casefold()
+    rows = []
+    for row in _load(community_id)["appointments"]:
+        if str(row.get("date") or "") < today:
+            continue
+        mine = str(row.get("customer") or "").casefold() == me
+        if manager or mine or row.get("status") == "approved":
+            rows.append(public(row, full=manager or mine))
+    rows.sort(key=lambda r: (r.get("date") or "", r.get("time") or ""))
+    return rows
+
+
+def create(community_id: str, customer: str, display: str, day: str, hhmm: str, service: str, note: str, channel: str) -> dict[str, Any]:
+    if day not in allowed_dates():
+        raise BarberError(400, "Tarih seçilebilir aralıkta değil.")
+    if hhmm not in slot_times():
+        raise BarberError(400, "Geçersiz saat.")
+    if service not in SERVICES:
+        raise BarberError(400, "Geçersiz hizmet.")
+    if _past(day, hhmm):
+        raise BarberError(400, "Geçmiş bir saat seçilemez.")
+    with json_lock(_path(community_id)):
+        data = _load(community_id)
+        rows = data["appointments"]
+        if any(r.get("date") == day and r.get("time") == hhmm and r.get("status") == "approved" for r in rows):
+            raise BarberError(409, "Bu saat dolu.")
+        mine = [r for r in rows if str(r.get("customer") or "").casefold() == customer.casefold()]
+        if any(r.get("date") == day and r.get("time") == hhmm and r.get("status") == "pending" for r in mine):
+            raise BarberError(409, "Bu saat için zaten bekleyen talebiniz var.")
+        if sum(1 for r in mine if r.get("status") == "pending") >= MAX_PENDING_PER_USER:
+            raise BarberError(429, f"En fazla {MAX_PENDING_PER_USER} bekleyen talebiniz olabilir.")
+        row = {
+            "id": secrets.token_hex(6), "customer": customer, "display": (display or customer)[:48],
+            "date": day, "time": hhmm, "service": service, "note": str(note or "").strip()[:200],
+            "status": "pending", "channel": channel, "mid": "", "created_at": time.time(),
+        }
+        rows.append(row)
+        _save(community_id, data)
+    return row
+
+
+def attach_message(community_id: str, appt_id: str, mid: str) -> None:
+    with json_lock(_path(community_id)):
+        data = _load(community_id)
+        for row in data["appointments"]:
+            if row.get("id") == appt_id:
+                row["mid"] = mid
+        _save(community_id, data)
+
+
+def decide(community_id: str, appt_id: str, decision: str, by: str) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Onay / red. Onayda aynı saatteki diğer bekleyen talepler otomatik reddedilir (ikinci döner liste)."""
+    if decision not in ("approve", "reject"):
+        raise BarberError(400, "Geçersiz karar.")
+    auto_rejected: list[dict[str, Any]] = []
+    with json_lock(_path(community_id)):
+        data = _load(community_id)
+        rows = data["appointments"]
+        row = next((r for r in rows if r.get("id") == appt_id), None)
+        if row is None:
+            raise BarberError(404, "Randevu bulunamadı.")
+        if row.get("status") != "pending":
+            raise BarberError(409, "Bu talep zaten sonuçlanmış.")
+        stamp = time.time()
+        if decision == "approve":
+            if any(r is not row and r.get("date") == row["date"] and r.get("time") == row["time"] and r.get("status") == "approved" for r in rows):
+                raise BarberError(409, "Bu saat başka bir randevu için dolu.")
+            row["status"] = "approved"
+            for other in rows:
+                if other is not row and other.get("status") == "pending" and other.get("date") == row["date"] and other.get("time") == row["time"]:
+                    other.update(status="rejected", decided_by=by, decided_at=stamp, reason="Saat doldu")
+                    auto_rejected.append(dict(other))
+        else:
+            row["status"] = "rejected"
+        row["decided_by"] = by
+        row["decided_at"] = stamp
+        _save(community_id, data)
+        return dict(row), auto_rejected
+
+
+def get(community_id: str, appt_id: str) -> dict[str, Any] | None:
+    return next((r for r in _load(community_id)["appointments"] if r.get("id") == appt_id), None)
+
+
+def format_when(day: str, hhmm: str) -> str:
+    try:
+        parsed = _date.fromisoformat(day)
+        names = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"]
+        return f"{parsed.day:02d}.{parsed.month:02d}.{parsed.year} {names[parsed.weekday()]} {hhmm}"
+    except ValueError:
+        return f"{day} {hhmm}"

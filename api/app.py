@@ -771,6 +771,10 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     def social_client() -> FileResponse:
         return FileResponse(ROOT / "static" / "social.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
 
+    @app.get("/barber.js", include_in_schema=False)
+    def barber_client() -> FileResponse:
+        return FileResponse(ROOT / "static" / "barber.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
     @app.get("/feed.js", include_in_schema=False)
     def feed_client() -> FileResponse:
         return FileResponse(ROOT / "static" / "feed.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})

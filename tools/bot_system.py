@@ -111,6 +111,17 @@ OFFICIAL_BOTS: list[dict[str, Any]] = [
         ],
     ),
     _bot(
+        id="bcd-barber", name="Berber Randevu", brand="BERBER RANDEVU", kind="official",
+        category="Randevu", filter="Randevu",
+        short="Sohbet içinde tarih, saat ve hizmet seçerek randevu talebi; berber onaylayıp reddeder.",
+        description="/randevu ile sohbette mini randevu kartı açılır. Müşteri bugün ve önümüzdeki 7 günden bir saat seçer; onaylanan saatler otomatik Dolu olur. Yalnız berber / sunucu yetkilisi talepleri Onayla veya Reddet ile sonuçlandırır.",
+        icon="💈", color="#c2410c", color2="#431407", motif="spark", servers=640,
+        commands=[
+            {"name": "/randevu", "usage": "/randevu", "desc": "Randevu kartını açar.", "example": "💈 Berber Randevu — Randevu Al"},
+            {"name": "/randevularim", "usage": "/randevularim", "desc": "Kendi randevu taleplerini listeler.", "example": "📅 12.12 Cuma 14:30 — Beklemede"},
+        ],
+    ),
+    _bot(
         id="bcd-mod", name="BCD Mod", brand="BCD MOD", kind="official",
         category="Moderasyon", filter="Moderasyon",
         short="Gelişmiş moderasyon: silme, uyarı, susturma ve denetim kaydı tek panelde.",
@@ -475,7 +486,7 @@ def catalog(query: str = "", category: str = "") -> dict[str, Any]:
         "official": official_catalog(query, category),
         "community": community,
         "filters": [
-            "Tümü", "Moderasyon", "Müzik", "Seviye & Ekonomi", "Destek & Çekiliş",
+            "Tümü", "Moderasyon", "Müzik", "Seviye & Ekonomi", "Destek & Çekiliş", "Randevu",
             "Yapay Zeka", "Oyun", "Analitik", "Yayın & Sosyal",
         ],
     }
@@ -978,6 +989,8 @@ def parse_command(text: str) -> tuple[str, str] | None:
         "guard": "guard",
         "istatistik": "istatistik",
         "yayin-ekle": "yayin-ekle",
+        "randevu": "randevu",
+        "randevularim": "randevularim",
         "yayinlar": "yayinlar",
     }
     name = aliases.get(name, name)
