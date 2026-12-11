@@ -1161,6 +1161,7 @@
       return;
     }
     if (payload.type === "error") {
+      if (payload.nonce) dropPending(payload.nonce);
       const detail = String(payload.detail || "Oda isteği reddedildi.");
       // Sunucu sesli kanala geçişi reddettiyse önceki kanala dön.
       if (voiceRevert && /sesli|kilitli|erişim|dolu/i.test(detail)) {
@@ -2985,12 +2986,13 @@
     const input = document.getElementById("channel-text");
     const attach = document.getElementById("attach-button");
     const sendOk = !window.bcdChannelPerm || window.bcdChannelPerm(channel, "send");
-    const attachOk = !window.bcdChannelPerm || window.bcdChannelPerm(channel, "attach");
-    const emojiOk = !window.bcdChannelPerm || window.bcdChannelPerm(channel, "emoji");
-    const stickerOk = !window.bcdChannelPerm || window.bcdChannelPerm(channel, "sticker");
+    const attachOk = sendOk && (!window.bcdChannelPerm || window.bcdChannelPerm(channel, "attach"));
+    const emojiOk = sendOk && (!window.bcdChannelPerm || window.bcdChannelPerm(channel, "emoji"));
+    const stickerOk = sendOk && (!window.bcdChannelPerm || window.bcdChannelPerm(channel, "sticker"));
     if (input) {
-      input.disabled = !sendOk;
-      if (!sendOk) input.placeholder = "Bu kanalda mesaj gönderme izniniz yok";
+      input.disabled = false;
+      if (!sendOk) input.placeholder = "Yalnız bot komutu (/randevu)";
+      else if (input.placeholder === "Yalnız bot komutu (/randevu)") input.placeholder = "#" + channelLabel(channel) + " kanalına mesaj gönder";
     }
     if (attach) attach.disabled = !attachOk;
     const emoji = document.getElementById("tool-emoji");
@@ -4029,13 +4031,31 @@
     }
   }
 
+  function isCommandText(text) {
+    return /^[/!][\wçğıöşüÇĞİÖŞÜ-]+/.test(String(text || "").trim());
+  }
+
+  function dropPending(nonce) {
+    const waiting = pendingSends.get(nonce);
+    if (!waiting) return;
+    pendingSends.delete(nonce);
+    clearTimeout(waiting.timer);
+    const item = waiting.item;
+    if (item && item.mid) forget(item.channel, item.mid);
+    const rows = history.get(item && item.channel) || [];
+    history.set(item && item.channel, rows.filter((row) => row.nonce !== nonce));
+    const node = document.querySelector('[data-nonce="' + nonce + '"]');
+    if (node) node.remove();
+  }
+
   function say(target, text, agent, agentName, attachments) {
     const typed = !agent && window.bcdChatPrefs ? window.bcdChatPrefs.transform(String(text || "")) : text;
     const clean = String(typed || "").trim();
     const files = Array.isArray(attachments) ? attachments : [];
     if (!clean && !files.length) return false;
-    if (!agent && window.bcdChannelPerm && !window.bcdChannelPerm(target, "send")) {
-      toast("Bu kanalda mesaj gönderme izniniz yok.", "error");
+    const sendOk = !window.bcdChannelPerm || window.bcdChannelPerm(target, "send");
+    if (!agent && !sendOk && (files.length || !isCommandText(clean))) {
+      toast("Bu kanalda yalnız bot komutları kullanılabilir.", "error");
       return false;
     }
     if (!agent && files.length && window.bcdChannelPerm && !window.bcdChannelPerm(target, "attach")) {

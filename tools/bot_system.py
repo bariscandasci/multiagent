@@ -1104,6 +1104,56 @@ def parse_command(text: str) -> tuple[str, str] | None:
     return name, match.group(3).strip()
 
 
+_COMMAND_INDEX: dict[str, set[str]] | None = None
+
+
+def _command_index() -> dict[str, set[str]]:
+    """Komut adı → bu komutu sunan bot kimlikleri."""
+    global _COMMAND_INDEX
+    if _COMMAND_INDEX is not None:
+        return _COMMAND_INDEX
+    index: dict[str, set[str]] = {}
+    for bot in OFFICIAL_BOTS + FEATURED_COMMUNITY_BOTS:
+        for cmd in bot.get("commands") or []:
+            token = str(cmd.get("name") or "").strip().split()[0]
+            if not token:
+                continue
+            if not token.startswith(("/", "!")):
+                token = "/" + token
+            parsed = parse_command(token)
+            if not parsed:
+                continue
+            index.setdefault(parsed[0], set()).add(str(bot["id"]))
+    _COMMAND_INDEX = index
+    return index
+
+
+def command_open_without_send(community_id: str, channel: str, text: str) -> bool:
+    """Mesaj gönderme kapalıyken yalnız bu kanalda açık bir botun komutu geçer."""
+    parsed = parse_command(text)
+    if not parsed:
+        return False
+    active = active_ids(community_id, channel)
+    if not active:
+        return False
+    name = parsed[0]
+    if name == "yardım" or (_command_index().get(name) or set()) & active:
+        return True
+    low = str(text or "").strip().casefold()
+    for bot_id in active:
+        bot = get_bot(bot_id)
+        if not bot:
+            continue
+        for cmd in bot.get("custom_commands") or []:
+            cname = str(cmd.get("name") or "").strip().casefold().lstrip("/!")
+            if not cname:
+                continue
+            for form in (cname, "/" + cname, "!" + cname):
+                if low == form or low.startswith(form + " "):
+                    return True
+    return False
+
+
 def mention_ai(text: str) -> str | None:
     raw = str(text or "")
     for pattern in (r"@AI\s*Asistan\b", r"@AI\b", r"@bcd-ai\b"):

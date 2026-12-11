@@ -20,7 +20,7 @@
     { group: "Kanal yönetimi", id: "manage", title: "Kanalı yönet", lead: "Bu kanalın adını, konusunu ve ayarlarını düzenleyin." },
     { group: "Kanal yönetimi", id: "perms", title: "İzinleri yönet", lead: "Bu kanaldaki roller ve üyeler için geçersiz kılmaları düzenleyin." },
     { group: "Kanal yönetimi", id: "hooks", title: "Webhook'ları yönet", lead: "Bu kanal için webhook oluşturun, düzenleyin veya silin." },
-    { group: "Mesajlar ve medya", id: "send", title: "Mesaj gönder", lead: "Bu kanalda mesaj gönderin." },
+    { group: "Mesajlar ve medya", id: "send", title: "Mesaj gönder", lead: "Bu kanalda mesaj gönderin. Kapalıyken üyeler yalnız bot komutu yazabilir (/randevu)." },
     { group: "Mesajlar ve medya", id: "manage_msg", title: "Mesajları yönet", lead: "Başkalarının mesajlarını silin veya sabitleyin." },
     { group: "Mesajlar ve medya", id: "pin", title: "Mesajları sabitle", lead: "Herhangi bir mesajı sabitleyin veya sabitlemesini kaldırın." },
     { group: "Mesajlar ve medya", id: "embed", title: "Bağlantıları yerleştir", lead: "Gönderilen bağlantılar için gömülü önizleme gösterin." },

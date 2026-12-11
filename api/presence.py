@@ -1013,7 +1013,21 @@ class PresenceHub:
         text = _label(payload.get("text"), 500)
         agent = bool(payload.get("agent"))
         if not agent and not self._channel_perm(peer_id, channel, "send"):
-            return {"type": "error", "detail": "Bu kanalda mesaj gönderme izniniz yok.", "_direct": True}
+            from tools.bot_system import command_open_without_send
+            from tools.communities import split_channel_key
+
+            community_id, _ = split_channel_key(channel)
+            # Mesaj kapalı: düz yazı düşer, bu kanalda açık botun komutu (/randevu) geçer.
+            if payload.get("attachments") or not command_open_without_send(community_id, channel, text):
+                err = {
+                    "type": "error",
+                    "detail": "Bu kanalda normal mesaj yok. Yalnız bot komutları kullanılabilir.",
+                    "_direct": True,
+                }
+                nonce = str(payload.get("nonce") or "")[:32]
+                if nonce:
+                    err["nonce"] = nonce
+                return err
         if not agent and payload.get("attachments") and not self._channel_perm(peer_id, channel, "attach"):
             return {"type": "error", "detail": "Bu kanalda dosya ekleme izniniz yok.", "_direct": True}
         if not agent and text and not self._channel_perm(peer_id, channel, "mention"):

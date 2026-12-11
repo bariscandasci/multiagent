@@ -349,3 +349,50 @@ def test_bot_runs_only_in_selected_text_channels(monkeypatch, tmp_path):
     finally:
         ada.__exit__(None, None, None)
         deniz.__exit__(None, None, None)
+
+
+def test_send_off_still_accepts_bot_commands(monkeypatch, tmp_path):
+    _lock(monkeypatch, tmp_path)
+    app = create_app(Orchestrator())
+    ada = _person(app, "ada")
+    deniz = _person(app, "deniz")
+    try:
+        club = ada.post("/api/communities", json={"name": "Komut Kanalı"}).json()
+        cid = club["id"]
+        genel = f"{cid}:genel"
+        assert ada.post("/api/bots/install", json={"community_id": cid, "bot_id": "bcd-barber"}).status_code == 200
+        assert ada.post("/api/bots/install", json={"community_id": cid, "bot_id": "bcd-level"}).status_code == 200
+        code = ada.get(f"/api/communities/{cid}").json()["invite_code"]
+        assert deniz.post("/api/communities/join", json={"invite_code": code}).status_code == 200
+        saved = ada.patch("/api/channels/" + genel.replace(":", "%3A"), json={"overrides": {"@everyone": {"send": -1}}})
+        assert saved.status_code == 200, saved.text
+        assert bots.command_open_without_send(cid, genel, "/randevu")
+        assert bots.command_open_without_send(cid, genel, "/seviye")
+        assert not bots.command_open_without_send(cid, genel, "merhaba")
+        assert not bots.command_open_without_send(cid, genel, "/yokboyle")
+
+        with deniz.websocket_connect("/ws/office") as guest:
+            guest.send_json({"type": "hello", "name": "Deniz"})
+            guest.receive_json()
+            guest.send_json({"type": "chat", "channel": genel, "text": "merhaba", "nonce": "plain"})
+            blocked = _until(guest, "error")
+            assert "mesaj" in blocked["detail"].casefold()
+            assert blocked.get("nonce") == "plain"
+            guest.send_json({"type": "chat", "channel": genel, "text": "/yokboyle", "nonce": "fake"})
+            unknown = _until(guest, "error")
+            assert unknown.get("nonce") == "fake"
+            guest.send_json({"type": "chat", "channel": genel, "text": "/randevu", "nonce": "appt"})
+            guest.send_json({"type": "chat", "channel": genel, "text": "/seviye", "nonce": "rank"})
+            seen = []
+            for _ in range(20):
+                event = guest.receive_json()
+                if event.get("type") == "chat":
+                    seen.append(event)
+                if any(row.get("name") == "BCD Seviye" for row in seen) and any(row.get("name") == "Berber Randevu" for row in seen):
+                    break
+        assert any(row.get("name") == "Berber Randevu" and row.get("nonce") == "appt" for row in seen)
+        assert any(row.get("name") == "BCD Seviye" and row.get("channel") == genel for row in seen)
+        assert not any(row.get("text") == "merhaba" for row in seen)
+    finally:
+        ada.__exit__(None, None, None)
+        deniz.__exit__(None, None, None)
