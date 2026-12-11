@@ -100,3 +100,41 @@ def test_community_voice_role_and_broadcast(monkeypatch):
     finally:
         for client in (founder, ada, deniz):
             client.__exit__(None, None, None)
+
+
+def test_channel_permission_overrides_persist_and_block_send(monkeypatch):
+    _lock(monkeypatch)
+    app = create_app(Orchestrator())
+    founder = _founder(app)
+    member = _person(app, "uye2")
+    try:
+        saved = founder.patch("/api/channels/genel", json={"overrides": {"@everyone": {"send": -1, "react": -1}}})
+        assert saved.status_code == 200, saved.text
+        body = saved.json()
+        assert body["overrides"]["@everyone"]["send"] == -1
+        assert body["overrides"]["@everyone"]["react"] == -1
+        again = founder.get("/api/communities/bcd")
+        assert again.status_code == 200
+        genel = next(item for item in again.json()["channels"] if item["name"] == "genel")
+        assert genel["overrides"]["@everyone"]["send"] == -1
+
+        with member.websocket_connect("/ws/office") as guest:
+            guest.send_json({"type": "hello", "name": "Uye"})
+            guest.receive_json()
+            guest.send_json({"type": "chat", "channel": "genel", "text": "giremem"})
+            err = _until(guest, "error")
+            assert "mesaj" in err["detail"].casefold()
+
+        hidden = founder.patch("/api/channels/genel", json={"overrides": {"@everyone": {"view": -1}, "admin": {"view": 1}}})
+        assert hidden.status_code == 200
+        assert hidden.json()["is_locked"] is True
+        assert hidden.json()["allowed_roles"] == ["admin"]
+        with member.websocket_connect("/ws/office") as guest:
+            guest.send_json({"type": "hello", "name": "Uye"})
+            guest.receive_json()
+            guest.send_json({"type": "chat", "channel": "genel", "text": "gizli"})
+            blocked = _until(guest, "error")
+            assert blocked["detail"]
+    finally:
+        for client in (founder, member):
+            client.__exit__(None, None, None)

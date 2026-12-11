@@ -2880,7 +2880,39 @@
     if (welcome) welcome.textContent = "#" + shown + " kanalına hoş geldiniz";
     const input = document.getElementById("channel-text");
     if (input) input.placeholder = "#" + shown + " kanalına mesaj gönder";
+    applyChannelGates();
   }
+
+  function applyChannelGates() {
+    const input = document.getElementById("channel-text");
+    const attach = document.getElementById("attach-button");
+    const sendOk = !window.bcdChannelPerm || window.bcdChannelPerm(channel, "send");
+    const attachOk = !window.bcdChannelPerm || window.bcdChannelPerm(channel, "attach");
+    const emojiOk = !window.bcdChannelPerm || window.bcdChannelPerm(channel, "emoji");
+    const stickerOk = !window.bcdChannelPerm || window.bcdChannelPerm(channel, "sticker");
+    if (input) {
+      input.disabled = !sendOk;
+      if (!sendOk) input.placeholder = "Bu kanalda mesaj gönderme izniniz yok";
+    }
+    if (attach) attach.disabled = !attachOk;
+    const emoji = document.getElementById("tool-emoji");
+    const sticker = document.getElementById("tool-sticker");
+    const gif = document.getElementById("tool-gif");
+    if (emoji) emoji.disabled = !emojiOk;
+    if (sticker) sticker.disabled = !stickerOk;
+    if (gif) gif.disabled = !emojiOk;
+  }
+  window.addEventListener("bcd:channel-access", (event) => {
+    const item = event.detail || {};
+    const key = item.key || item.name;
+    if (key && !String(key).includes(":")) {
+      const row = catalog.find((entry) => entry.name === key || entry.name === item.name);
+      if (row) mergeChannelAccess(row, item);
+    }
+    if (window.bcdChannelPerm && !window.bcdChannelPerm(channel, "history")) history.set(channel, []);
+    applyChannelGates();
+    renderChannel(channel);
+  });
 
   function mergeChannelAccess(row, item) {
     if (!row || !item) return row;
@@ -2900,6 +2932,7 @@
     if ("owner_id" in item) row.owner_id = String(item.owner_id || "");
     if ("chat_enabled" in item) row.chat_enabled = item.chat_enabled !== false;
     if ("category_id" in item) row.category_id = String(item.category_id || "");
+    if ("overrides" in item && item.overrides && typeof item.overrides === "object") row.overrides = item.overrides;
     return row;
   }
 
@@ -3600,7 +3633,7 @@
       row.append(window.bcdChat.actionBar({
         onReact: (emoji) => react(target, item.mid, emoji),
         onReply: () => startReply(item),
-        onPin: validPinId(item.mid) ? async () => {
+        onPin: validPinId(item.mid) && (!window.bcdChannelPerm || window.bcdChannelPerm(target, "pin")) ? async () => {
           if (window.bcdPinMessage) await window.bcdPinMessage({ ...item, mid: validPinId(item.mid), channel: target });
           refreshPinnedMarks();
         } : null,
@@ -3635,6 +3668,10 @@
   }
 
   function react(target, mid, emoji) {
+    if (window.bcdChannelPerm && !window.bcdChannelPerm(target, "react")) {
+      toast("Bu kanalda tepki ekleme izniniz yok.", "error");
+      return;
+    }
     send({ type: "react", channel: target, mid, emoji });
   }
 
@@ -3733,6 +3770,9 @@
 
   function canDeleteMessage(item) {
     const own = item.user && accountUser && String(item.user).toLocaleLowerCase("tr") === String(accountUser).toLocaleLowerCase("tr") && !item.agent;
+    const over = window.bcdChannelOverwrite ? window.bcdChannelOverwrite(item.channel || channel, "manage_msg") : 0;
+    if (!own && over === -1) return false;
+    if (!own && over === 1) return true;
     if (own) return true;
     const community = String(item.channel || channel).includes(":") ? String(item.channel || channel).split(":")[0] : "bcd";
     const detail = window.bcdCommunities && window.bcdCommunities.detail();
@@ -3887,6 +3927,18 @@
     const clean = String(typed || "").trim();
     const files = Array.isArray(attachments) ? attachments : [];
     if (!clean && !files.length) return false;
+    if (!agent && window.bcdChannelPerm && !window.bcdChannelPerm(target, "send")) {
+      toast("Bu kanalda mesaj gönderme izniniz yok.", "error");
+      return false;
+    }
+    if (!agent && files.length && window.bcdChannelPerm && !window.bcdChannelPerm(target, "attach")) {
+      toast("Bu kanalda dosya ekleme izniniz yok.", "error");
+      return false;
+    }
+    if (!agent && window.bcdChannelOverwrite && window.bcdChannelOverwrite(target, "mention") === -1 && /@(everyone|here)\b/i.test(clean)) {
+      toast("Bu kanalda @everyone ve @here kullanamazsınız.", "error");
+      return false;
+    }
     const message = {
       type: "chat",
       channel: target,
@@ -4028,6 +4080,7 @@
   }
 
   function textAccessHint(key) {
+    if (window.bcdChannelPerm && !window.bcdChannelPerm(key, "view")) return "Bu metin kanalına erişim yetkiniz yok.";
     const text = String(key || "");
     let row = null;
     if (text.includes(":")) {
@@ -4199,8 +4252,13 @@
     pinBtn.type = "button";
     const pinned = (pinnedCache.get(channel) || new Set()).has(mid);
     pinBtn.textContent = pinned ? "Sabitlemeyi Kaldır" : "Mesajı Sabitle";
+    if (window.bcdChannelPerm && !window.bcdChannelPerm(channel, "pin")) pinBtn.hidden = true;
     pinBtn.addEventListener("click", async () => {
       closeMsgCtxMenu();
+      if (window.bcdChannelPerm && !window.bcdChannelPerm(channel, "pin")) {
+        toast("Bu kanalda mesaj sabitleme izniniz yok.", "error");
+        return;
+      }
       if (window.bcdPinMessage) {
         await window.bcdPinMessage({ mid, text, name, channel, at: "" });
       }
@@ -4251,6 +4309,7 @@
   }
 
   function voiceAccessHint(key) {
+    if (window.bcdChannelPerm && !window.bcdChannelPerm(key, "view")) return "Bu sesli odaya erişim yetkiniz yok.";
     const text = String(key || "");
     let row = null;
     if (text.includes(":")) {

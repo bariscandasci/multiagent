@@ -58,9 +58,27 @@
     try { localStorage.setItem(PREF_KEY, JSON.stringify(map)); } catch (_) {}
   }
 
+  function channelRecord(key) {
+    const id = String(key || "").includes(":") ? String(key).split(":")[0] : (window.bcdActiveCommunity ? window.bcdActiveCommunity() : "bcd");
+    const detail = window.bcdCommunityDetail ? window.bcdCommunityDetail(id) : null;
+    const row = detail && (detail.channels || []).find((item) => item.key === key || item.name === key);
+    if (row) return row;
+    if (window.bcdChannelCatalog) {
+      return window.bcdChannelCatalog().find((item) => item.key === key || item.name === key) || null;
+    }
+    return null;
+  }
+
+  function serverOverrides(key) {
+    const row = channelRecord(key);
+    if (!row || !Object.prototype.hasOwnProperty.call(row, "overrides")) return null;
+    return row.overrides && typeof row.overrides === "object" ? row.overrides : {};
+  }
+
   function prefsOf(key) {
     const all = readAll();
     const row = all[key] || {};
+    const server = serverOverrides(key);
     return {
       topic: String(row.topic || ""),
       icon: String(row.icon || ""),
@@ -68,12 +86,71 @@
       threadSlow: Number(row.threadSlow) || 0,
       hideAfter: HIDE.some((item) => item.id === row.hideAfter) ? row.hideAfter : "3d",
       soundName: String(row.soundName || ""),
-      perms: row.perms && typeof row.perms === "object" ? row.perms : {},
+      perms: server || (row.perms && typeof row.perms === "object" ? row.perms : {}),
       invites: Array.isArray(row.invites) ? row.invites : [],
       invitesPaused: Boolean(row.invitesPaused),
       webhooks: Array.isArray(row.webhooks) ? row.webhooks : [],
     };
   }
+
+  function rememberChannelAccess(data) {
+    const key = data && (data.key || data.name);
+    if (!key) return;
+    const id = String(key).includes(":") ? String(key).split(":")[0] : (window.bcdActiveCommunity ? window.bcdActiveCommunity() : "bcd");
+    const detail = window.bcdCommunityDetail ? window.bcdCommunityDetail(id) : null;
+    const row = detail && (detail.channels || []).find((item) => item.key === key || item.name === key || item.name === data.name);
+    if (row) {
+      row.overrides = data.overrides && typeof data.overrides === "object" ? data.overrides : {};
+      if ("is_locked" in data) row.is_locked = Boolean(data.is_locked);
+      if ("is_private" in data) row.is_private = Boolean(data.is_private);
+      if ("allowed_roles" in data) row.allowed_roles = Array.isArray(data.allowed_roles) ? data.allowed_roles.slice() : [];
+    }
+    window.dispatchEvent(new CustomEvent("bcd:channel-access", { detail: data }));
+  }
+
+  const ALLOW_BY_DEFAULT = {
+    view: true, members: true, send: true, history: true, embed: true, attach: true,
+    emoji: true, sticker: true, react: true, thread: true, thread_send: true, pin: true,
+  };
+
+  function overwriteOf(key, perm) {
+    const row = channelRecord(key);
+    const overrides = (row && row.overrides) || {};
+    const role = window.bcdMyRoleId ? String(window.bcdMyRoleId() || "") : "";
+    const mine = role && overrides[role] && typeof overrides[role] === "object" ? overrides[role] : null;
+    const everyone = overrides["@everyone"] && typeof overrides["@everyone"] === "object" ? overrides["@everyone"] : null;
+    if (mine && Object.prototype.hasOwnProperty.call(mine, perm)) return Number(mine[perm]) || 0;
+    if (everyone && Object.prototype.hasOwnProperty.call(everyone, perm)) return Number(everyone[perm]) || 0;
+    return 0;
+  }
+
+  function canAlwaysSee() {
+    const role = window.bcdMyRoleId ? String(window.bcdMyRoleId() || "") : "";
+    if (role === "owner") return true;
+    return Boolean(window.bcdCanManageChannels && window.bcdCanManageChannels());
+  }
+
+  window.bcdChannelOverwrite = overwriteOf;
+  window.bcdChannelPerm = function (key, perm) {
+    const flag = overwriteOf(key, perm);
+    if (flag === 1) return true;
+    if (flag === -1) {
+      if (perm === "view" && canAlwaysSee()) return true;
+      return false;
+    }
+    if (perm === "view") {
+      const row = channelRecord(key);
+      if (!row) return true;
+      const role = window.bcdMyRoleId ? String(window.bcdMyRoleId() || "") : "";
+      const roles = Array.isArray(row.allowed_roles) ? row.allowed_roles : [];
+      if (canAlwaysSee()) return true;
+      if (roles.length && !roles.includes(role)) return false;
+      if (row.is_locked) return false;
+      return true;
+    }
+    if (perm === "manage_msg") return false;
+    return Boolean(ALLOW_BY_DEFAULT[perm]);
+  };
 
   function savePrefs(key, patch) {
     const all = readAll();
@@ -373,22 +450,25 @@
         copy.append(el("strong", "", perm.title), el("p", "", perm.lead));
         const value = Number(rolePerms[perm.id] || 0);
         row.append(copy, tri(value, async (next) => {
-          rolePerms[perm.id] = next;
+          const previous = Object.assign({}, rolePerms);
+          if (next) rolePerms[perm.id] = next;
+          else delete rolePerms[perm.id];
           const all = Object.assign({}, prefs.perms);
-          all[roleId] = rolePerms;
-          prefs = savePrefs(info.key, { perms: all });
-          if (perm.id === "view" && roleId === "@everyone") {
-            const allowed = rolesOf(info)
-              .filter((role) => role.id !== "@everyone")
-              .filter((role) => Number((prefs.perms[role.id] || {}).view) === 1)
-              .map((role) => role.id);
-            try {
-              await patchChannel(info, { is_locked: next === -1, allowed_roles: next === -1 ? allowed : [] });
-              info.is_locked = next === -1;
-              info.allowed_roles = next === -1 ? allowed : [];
-            } catch (error) { toast(error.message, true); }
+          all[roleId] = Object.assign({}, rolePerms);
+          try {
+            const data = await patchChannel(info, { overrides: all });
+            prefs = savePrefs(info.key, { perms: data.overrides || all });
+            info.overrides = data.overrides || {};
+            info.is_locked = Boolean(data.is_locked);
+            info.allowed_roles = Array.isArray(data.allowed_roles) ? data.allowed_roles.slice() : [];
+            rememberChannelAccess(data);
+            saved();
+            toast(next === -1 ? "İzin kapatıldı." : next === 1 ? "İzin açıldı." : "İzin varsayılana döndü.");
+          } catch (error) {
+            Object.keys(rolePerms).forEach((key) => delete rolePerms[key]);
+            Object.assign(rolePerms, previous);
+            toast(error.message, true);
           }
-          saved();
           paint();
         }));
         list.append(row);

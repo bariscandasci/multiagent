@@ -482,7 +482,13 @@
     return canPinChannels() || canReorderPersonal();
   }
 
+  function channelVisible(channel) {
+    if (!channel || !window.bcdChannelPerm) return true;
+    return window.bcdChannelPerm(channel.key || channel.name, "view");
+  }
+
   function appendChannelRow(box, channel, mark, opts) {
+    if (!channelVisible(channel)) return;
     const options = opts || {};
     const pinned = Boolean(options.pinned);
     const block = el("div", "community-channel-block" + (pinned ? " is-pinned-channel" : ""));
@@ -3756,6 +3762,18 @@
       return;
     }
     refresh();
+  });
+  window.addEventListener("bcd:channel-access", (event) => {
+    const item = event.detail || {};
+    const key = item.key || item.name;
+    if (!key || !state.detail || !Array.isArray(state.detail.channels)) return;
+    const row = state.detail.channels.find((channel) => channel.key === key || channel.name === key || channel.name === item.name);
+    if (row) {
+      if (item.overrides && typeof item.overrides === "object") row.overrides = item.overrides;
+      if ("is_locked" in item) row.is_locked = Boolean(item.is_locked);
+      if ("allowed_roles" in item) row.allowed_roles = Array.isArray(item.allowed_roles) ? item.allowed_roles.slice() : [];
+    }
+    paintChannelList();
   });
   window.addEventListener("bcd:channel-layout", (event) => {
     const payload = event.detail || {};

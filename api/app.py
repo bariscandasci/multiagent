@@ -421,6 +421,7 @@ class ChannelRenameBody(BaseModel):
     is_stage: bool | None = None
     is_temp_generator: bool | None = None
     chat_enabled: bool | None = None
+    overrides: dict | None = None
 
 
 class ChannelBody(BaseModel):
@@ -1123,12 +1124,14 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
                 is_stage=body.is_stage,
                 is_temp_generator=body.is_temp_generator,
                 chat_enabled=body.chat_enabled,
+                overrides=body.overrides,
             )
         except CommunityError as exc:
             raise HTTPException(status_code=exc.status, detail=exc.detail) from exc
         access_keys = (
             body.is_locked, body.allowed_roles, body.max_users, body.user_limit,
             body.bitrate, body.is_stage, body.is_temp_generator, body.chat_enabled, body.category_id,
+            body.overrides,
         )
         access_only = body.label is None and any(value is not None for value in access_keys)
         if access_only:
@@ -1217,7 +1220,7 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
             provider=settings.provider,
             model=settings.model,
             agents=[AgentInfo(**agent) for agent in AGENTS],
-            ui="20261211-18",
+            ui="20261211-19",
         )
 
     @app.get("/api/agents", response_model=list[AgentInfo], tags=["sistem"], dependencies=[Depends(_private_guard)])

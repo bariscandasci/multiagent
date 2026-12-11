@@ -260,7 +260,9 @@ class PresenceHub:
 
     def voice_join_denied(self, peer_id: str, channel: str) -> str | None:
         """Sesli odaya giriş engeli; None = izin var. Kilit / rol / limit sunucuda doğrulanır."""
-        from tools.communities import channel_kind, channel_row, load, member_role, split_channel_key
+        from tools.communities import (
+            _overwrites_bypass, channel_kind, channel_row, explicit_perm, load, member_role, split_channel_key,
+        )
 
         if channel.startswith("dm:"):
             from tools.social import are_friends
@@ -312,6 +314,9 @@ class PresenceHub:
             return "Bu kanal özel oda oluşturucudur; önce oda oluşturun."
         if row and row.get("is_locked") and not can_manage:
             return "Bu sesli oda şu an kilitli."
+        viewer_account = {"username": username, "role": account_role}
+        if row and not _overwrites_bypass(member, viewer_account) and explicit_perm(row, member, "view") is False:
+            return "Bu sesli odaya erişim yetkiniz yok."
         limit = int((row or {}).get("max_users") or (row or {}).get("user_limit") or 0)
         if limit > 0 and self.voice_count(channel) >= limit and not can_manage:
             return f"Bu sesli oda dolu ({limit} kişi limiti)."
@@ -328,6 +333,12 @@ class PresenceHub:
         # Ana sunucu: rol kısıtı varsa may_use_channel karar verir; boş liste = herkese açık.
         return may_use_channel(channel, username, role)
 
+    def _channel_perm(self, peer_id: str, channel: str, perm: str, default: bool = True) -> bool:
+        from tools.communities import actor_allows
+
+        username, role = self._viewer(peer_id)
+        return actor_allows(channel, username, role, perm, default=default)
+
     def visible_channels(self, username: str = "", role: str = "", peer_id: str = "") -> dict[str, list[dict[str, Any]]]:
         """Kişinin görebileceği kanallar: ana topluluk + üyesi olduğu toplulukların kanalları."""
         from tools.communities import default_blocked, may_use_channel
@@ -338,7 +349,12 @@ class PresenceHub:
         for name, rows in self.channels.items():
             if (not _community_key(name) and not (username and default_blocked(username, role))) or (_community_key(name) and username and may_use_channel(name, username, role)):
                 # İlk açılışta kanal başına son mesajlar; eskileri istenince (channel_page) gelir.
-                visible[name] = list(rows[-WELCOME_MESSAGES:])
+                from tools.communities import actor_allows
+
+                page = list(rows[-WELCOME_MESSAGES:])
+                if username and not actor_allows(name, username, role, "history", default=True):
+                    page = []
+                visible[name] = page
         return visible
 
     def __init__(self) -> None:
@@ -877,10 +893,19 @@ class PresenceHub:
     def _chat(self, peer_id: str, payload: dict[str, Any]) -> dict[str, Any] | None:
         channel = str(payload.get("channel") or "")
         if not self.may_use(peer_id, channel):
-            return None
+            return {"type": "error", "detail": "Bu kanala erişim yetkiniz yok.", "_direct": True}
         self.ensure_text_channel(channel)
         text = _label(payload.get("text"), 500)
         agent = bool(payload.get("agent"))
+        if not agent and not self._channel_perm(peer_id, channel, "send"):
+            return {"type": "error", "detail": "Bu kanalda mesaj gönderme izniniz yok.", "_direct": True}
+        if not agent and payload.get("attachments") and not self._channel_perm(peer_id, channel, "attach"):
+            return {"type": "error", "detail": "Bu kanalda dosya ekleme izniniz yok.", "_direct": True}
+        if not agent and text and not self._channel_perm(peer_id, channel, "mention"):
+            import re
+
+            if re.search(r"@(everyone|here)\b", text, re.IGNORECASE):
+                return {"type": "error", "detail": "Bu kanalda @everyone ve @here kullanamazsınız.", "_direct": True}
         attachments: list[dict[str, Any]] = []
         if not agent and payload.get("attachments"):
             from tools.attachments import resolve_for_message
@@ -937,6 +962,10 @@ class PresenceHub:
                 return None
         elif channel not in self.channels or not may_use_channel(channel, username, role):
             return None
+        from tools.communities import actor_allows
+
+        if username and not actor_allows(channel, username, role, "history", default=True):
+            return []
         rows = self.channels.get(channel) or []
         if before:
             index = next((position for position, row in enumerate(rows) if row.get("mid") == before), len(rows))
@@ -957,7 +986,14 @@ class PresenceHub:
             return None
         username, role = self._viewer(peer_id)
         own = bool(username) and str(item.get("user") or "").casefold() == username.casefold() and not item.get("agent")
-        if not own and not may_delete_message(channel, username, role):
+        from tools.communities import channel_row, explicit_perm, load, member_role, split_channel_key
+
+        account = {"username": username, "role": role}
+        community_id, _ = split_channel_key(channel)
+        doc = load(community_id)
+        member = member_role(doc, account) if doc else None
+        decision = explicit_perm(channel_row(channel), member, "manage_msg")
+        if not own and (decision is False or (decision is not True and not may_delete_message(channel, username, role))):
             return {"type": "error", "detail": "Bu mesajı silme yetkiniz yok.", "_direct": True}
         rows.remove(item)
         from api.db import delete_message
@@ -1007,6 +1043,8 @@ class PresenceHub:
         if not emoji or any(char.isalnum() for char in emoji):
             return None
         username = self._viewer(peer_id)[0]
+        if not self._channel_perm(peer_id, channel, "react"):
+            return {"type": "error", "detail": "Bu kanalda tepki ekleme izniniz yok.", "_direct": True}
         who = username or "~" + str(self.peers[peer_id].get("name") or peer_id)
         reactions = {key: list(value) for key, value in (item.get("reactions") or {}).items()}
         people = reactions.get(emoji, [])
@@ -1371,6 +1409,7 @@ class PresenceHub:
         payload.setdefault("is_temporary", False)
         payload.setdefault("owner_id", "")
         payload.setdefault("chat_enabled", True)
+        payload.setdefault("overrides", {})
         return payload
 
     async def channel_renamed(self, row: dict[str, Any]) -> None:
