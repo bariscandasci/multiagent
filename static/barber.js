@@ -50,6 +50,7 @@
   const approvedList = (store) => Array.from(store.appts.values()).filter((row) => row.status === "approved").sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
   const validPhone = (text) => /^[0-9+()\-\s]{7,20}$/.test(text.trim()) && (text.match(/\d/g) || []).length >= 7;
   const validRoom = (text) => /^[\p{L}\p{N}\-\/. ]{1,12}$/u.test(text.trim());
+  const mineList = (store) => Array.from(store.appts.values()).filter((row) => row.customer && store.me && String(row.customer).toLowerCase() === store.me.toLowerCase()).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
   const pendingList = (store) => Array.from(store.appts.values()).filter((row) => row.status === "pending");
   const dateLabel = (iso, today) => {
     if (iso === today) return "Bugün";
@@ -75,20 +76,19 @@
       if (!state.service) state.service = cfg.services[0];
       const root = el("div", "barber-panel");
       const tabs = el("div", "barber-tabs");
-      const tabBook = el("button", "barber-tab" + (state.tab === "book" ? " is-on" : ""), "Randevu Al");
-      tabBook.type = "button";
-      tabBook.addEventListener("click", () => { state.tab = "book"; render(); });
-      tabs.append(tabBook);
-      if (store.manager) {
-        [["pending", "Bekleyen Talepler (" + pendingList(store).length + ")"], ["approved", "Onaylanan Randevular (" + approvedList(store).length + ")"]].forEach(([id, label]) => {
-          const tab = el("button", "barber-tab" + (state.tab === id ? " is-on" : ""), label);
-          tab.type = "button";
-          tab.addEventListener("click", () => { state.tab = id; render(); });
-          tabs.append(tab);
-        });
-      }
+      // Rol bazlı sekmeler: müşteri = Randevu Al + Randevularım; berber = Randevu Al + Bekleyen + Onaylanan.
+      const defs = [["book", "Randevu Al"]];
+      if (store.manager) defs.push(["pending", "Bekleyen Talepler (" + pendingList(store).length + ")"], ["approved", "Onaylanan Randevular (" + approvedList(store).length + ")"]);
+      else defs.push(["mine", "Randevularım (" + mineList(store).length + ")"]);
+      if (!defs.some(([id]) => id === state.tab)) state.tab = "book";
+      defs.forEach(([id, label]) => {
+        const tab = el("button", "barber-tab" + (state.tab === id ? " is-on" : ""), label);
+        tab.type = "button";
+        tab.addEventListener("click", () => { state.tab = id; render(); });
+        tabs.append(tab);
+      });
       root.append(tabs);
-      root.append(store.manager && (state.tab === "pending" || state.tab === "approved") ? manageView(store) : bookView(store));
+      root.append(state.tab === "mine" ? mineView(store) : state.tab === "pending" || state.tab === "approved" ? manageView(store) : bookView(store));
       box.replaceChildren(root);
     }
 
@@ -173,6 +173,29 @@
       return wrap;
     }
 
+    function mineView(store) {
+      const wrap = el("div", "barber-manage");
+      const rows = mineList(store);
+      wrap.append(el("div", "barber-label", "Randevularım"));
+      if (!rows.length) { wrap.append(el("div", "barber-empty", "Henüz randevu talebiniz yok.")); return wrap; }
+      rows.forEach((row) => {
+        const line = el("div", "barber-row");
+        const main = el("div", "barber-row-main");
+        main.append(el("strong", "", when(row)), el("span", "barber-badge is-" + row.status, STATUS[row.status] || row.status));
+        const meta = el("div", "barber-meta");
+        [["Hizmet", row.service], ["Tel", row.phone], ["Oda", row.room]].forEach(([label, value]) => {
+          const chip = el("span", "barber-meta-item");
+          chip.append(el("b", "", label + ": "), document.createTextNode(value || "—"));
+          meta.append(chip);
+        });
+        main.append(meta);
+        line.append(main);
+        if (row.status === "pending" || row.status === "approved") line.append(decisionButtons(row, "mine"));
+        wrap.append(line);
+      });
+      return wrap;
+    }
+
     function manageView(store) {
       const wrap = el("div", "barber-manage");
       const pending = state.tab === "pending";
@@ -222,7 +245,8 @@
       });
       return btn;
     };
-    if (mode === "approved") bar.append(mk("Tamamlandı", "is-approve", "complete"), mk("İptal", "is-reject", "cancel"));
+    if (mode === "mine") bar.append(mk("İptal Et", "is-reject", "withdraw"));
+    else if (mode === "approved") bar.append(mk("Tamamlandı", "is-approve", "complete"), mk("İptal", "is-reject", "cancel"));
     else bar.append(mk("Onayla", "is-approve", "approve"), mk("Reddet", "is-reject", "reject"));
     return bar;
   }
@@ -285,6 +309,7 @@
     open.addEventListener("click", () => { if (box.hidden || box.dataset.tab !== "book") { box.dataset.tab = "book"; show("book"); } else show("close"); });
     chip.addEventListener("click", () => { if (box.hidden || box.dataset.tab !== "pending") { box.dataset.tab = "pending"; show("pending"); } else show("close"); });
     main.append(bar, box);
+    if (embed.auto_open) { box.dataset.tab = "book"; show("book"); }
     load(community).then((store) => {
       if (!store.manager) return;
       chip.hidden = false;

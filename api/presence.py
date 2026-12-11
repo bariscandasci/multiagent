@@ -1549,6 +1549,12 @@ async def serve_office(websocket: WebSocket) -> None:
 
                 bot_spawn(handle_bot_action(hub, peer_id, message))
                 continue
+            if isinstance(message, dict) and message.get("type") == "chat" and not message.get("agent"):
+                # /randevu gibi gizli bot komutları kanala yazılmaz; yanıt yalnız yazana gider.
+                from api.bot_system import maybe_private_command
+
+                if await maybe_private_command(hub, peer_id, message):
+                    continue
             outcome = hub.apply(peer_id, message)
             if not outcome:
                 continue

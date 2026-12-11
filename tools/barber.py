@@ -86,6 +86,27 @@ def public(row: dict[str, Any], *, full: bool) -> dict[str, Any]:
     return out
 
 
+def slot_view(row: dict[str, Any]) -> dict[str, Any]:
+    """Başka müşterilere giden kimliksiz görünüm: yalnız saatin dolu olduğu."""
+    return {"id": row.get("id"), "date": row.get("date"), "time": row.get("time"), "status": row.get("status"), "channel": row.get("channel")}
+
+
+def withdraw(community_id: str, appt_id: str, username: str) -> dict[str, Any]:
+    """Müşteri kendi bekleyen / onaylı randevusunu iptal eder; saat yeniden müsait olur."""
+    with json_lock(_path(community_id)):
+        data = _load(community_id)
+        row = next((r for r in data["appointments"] if r.get("id") == appt_id), None)
+        if row is None or str(row.get("customer") or "").casefold() != str(username or "").casefold():
+            raise BarberError(404, "Randevu bulunamadı.")
+        if row.get("status") not in ("pending", "approved"):
+            raise BarberError(409, "Bu randevu artık iptal edilemez.")
+        row["status"] = "cancelled"
+        row["decided_by"] = username
+        row["decided_at"] = time.time()
+        _save(community_id, data)
+        return dict(row)
+
+
 def _past(day: str, hhmm: str) -> bool:
     try:
         slot = datetime.strptime(f"{day} {hhmm}", "%Y-%m-%d %H:%M")
@@ -103,8 +124,10 @@ def list_for(community_id: str, username: str, manager: bool) -> list[dict[str, 
         if str(row.get("date") or "") < today:
             continue
         mine = str(row.get("customer") or "").casefold() == me
-        if manager or mine or row.get("status") in BLOCKING:
-            rows.append(public(row, full=manager or mine))
+        if manager or mine:
+            rows.append(public(row, full=True))
+        elif row.get("status") in BLOCKING:
+            rows.append(slot_view(row))  # başkasının dolu saati: yalnız tarih/saat, kimlik yok
     rows.sort(key=lambda r: (r.get("date") or "", r.get("time") or ""))
     return rows
 

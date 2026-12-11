@@ -8020,3 +8020,10 @@ html, body { height: 100%; overflow: hidden; }
 .barber-meta { display: flex; flex-wrap: wrap; gap: 0.2rem 0.8rem; margin-top: 0.2rem; font-size: 0.78rem; color: var(--text-secondary); }
 .barber-meta-item b { color: var(--text-muted, #8b93a3); font-weight: 700; }
 .barber-row-note { margin-top: 0.15rem; font-size: 0.76rem; color: var(--text-muted, #8b93a3); }
+
+.msg.is-ephemeral { background: rgba(194,65,12,0.06); border-left: 2px dashed rgba(194,65,12,0.5); }
+.msg-ephemeral-hint { margin-top: 0.35rem; font-size: 0.72rem; font-weight: 700; color: var(--text-muted, #8b93a3); }
+.barber-badge { margin-left: 0.5rem; padding: 0.1rem 0.5rem; border-radius: 999px; font-size: 0.7rem; font-weight: 800; background: rgba(255,255,255,0.08); color: var(--text-secondary); }
+.barber-badge.is-approved, .barber-badge.is-completed { background: rgba(35,165,90,0.22); color: #57f287; }
+.barber-badge.is-pending { background: rgba(245,197,66,0.2); color: #f5c542; }
+.barber-badge.is-rejected, .barber-badge.is-cancelled { background: rgba(237,66,69,0.2); color: #ff8587; }
