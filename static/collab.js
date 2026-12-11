@@ -3556,7 +3556,7 @@
       text.textContent = embed.description;
       main.append(text);
     }
-    const fields = Array.isArray(embed.fields) ? embed.fields.slice(0, 6) : [];
+    const fields = embed.roster ? [] : (Array.isArray(embed.fields) ? embed.fields.slice(0, 6) : []);
     if (fields.length) {
       const grid = document.createElement("dl");
       grid.className = "msg-embed-fields";
@@ -3570,6 +3570,31 @@
         grid.append(box);
       });
       main.append(grid);
+    }
+    // Etkinlik kadro kartı: ana kadro / yedek avatar ve isimleri canlı gösterilir.
+    if (embed.roster && typeof embed.roster === "object") {
+      [["main", "Ana Kadro", embed.roster.main_cap], ["reserve", "Yedekler", embed.roster.reserve_cap]].forEach(([key, label, cap]) => {
+        const people = Array.isArray(embed.roster[key]) ? embed.roster[key] : [];
+        const row = document.createElement("div");
+        row.className = "embed-roster-row";
+        const head = document.createElement("strong");
+        head.textContent = label + " (" + people.length + (cap ? "/" + cap : "") + ")";
+        row.append(head);
+        const list = document.createElement("div");
+        list.className = "embed-roster-people";
+        people.forEach((person) => {
+          const chip = document.createElement("span");
+          chip.className = "embed-roster-person";
+          const face = document.createElement("span");
+          face.className = "avatar sm";
+          paintAvatarNode(face, { name: person.name, avatarUrl: person.avatar || "" });
+          chip.append(face, document.createTextNode(person.name || person.username));
+          list.append(chip);
+        });
+        if (!people.length) list.append(document.createTextNode("—"));
+        row.append(list);
+        main.append(row);
+      });
     }
     card.append(main);
     const actions = Array.isArray(embed.actions) ? embed.actions.slice(0, 4) : [];
@@ -3853,7 +3878,7 @@
     const rows = history.get(payload.channel) || [];
     const item = rows.find((row) => row.mid === payload.mid);
     if (!item) return;
-    ["text", "edited_at", "reactions", "user_mentions"].forEach((key) => {
+    ["text", "edited_at", "reactions", "user_mentions", "embed"].forEach((key) => {
       if (key in payload) item[key] = payload[key];
     });
     if (payload.channel !== channel) return;

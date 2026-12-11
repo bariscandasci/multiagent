@@ -123,6 +123,14 @@ OFFICIAL_BOTS: list[dict[str, Any]] = [
         ],
     ),
     _bot(
+        id="bcd-events", name="Etkinlik Botu", brand="ETKİNLİK BOTU", kind="official",
+        category="Destek & Çekiliş", filter="Destek & Çekiliş",
+        short="Saatlik etkinlik duyurusu, ana kadro / yedek katılım kartı ve ana kadroyu etkinlik odasına otomatik çekme.",
+        description="Topluluk Ayarları > Etkinlik botu'ndan kurulur. Duyuru kartında Ana Kadroya Katıl, Yedeklere Katıl ve Ayrıl düğmeleri çalışır; zamanı gelince sesli kanaldaki ana kadro etkinlik odasına çekilir, seste olmayanlar kadrodan çıkar ve sıradaki yedekler yükselir.",
+        icon="🎮", color="#5865f2", color2="#1e1f5e", motif="roster", servers=420,
+        commands=[],
+    ),
+    _bot(
         id="bcd-mod", name="BCD Mod", brand="BCD MOD", kind="official",
         category="Moderasyon", filter="Moderasyon",
         short="Gelişmiş moderasyon: silme, uyarı, susturma ve denetim kaydı tek panelde.",

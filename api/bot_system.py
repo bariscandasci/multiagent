@@ -1136,6 +1136,11 @@ async def maybe_welcome_member(hub, community_id: str, display: str) -> None:
 async def handle_bot_action(hub, peer_id: str, payload: dict[str, Any]) -> None:
     """Embed butonları (çekiliş katıl, ticket aç/kapat)."""
     action = str(payload.get("action") or "")
+    if action.startswith("event_"):
+        from api.events_bot import handle_action
+
+        if await handle_action(hub, peer_id, payload):
+            return
     mid = str(payload.get("mid") or "")
     channel = str(payload.get("channel") or "")
     username, role = hub._viewer(peer_id)

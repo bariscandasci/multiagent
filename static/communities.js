@@ -2166,7 +2166,7 @@
       else if (id === "stickers") body.append(renderStickersPane(detail));
       else if (id === "discovery") body.append(renderDiscoveryPane(detail, fail));
       else if (id === "boosts") body.append(renderBoostsPane(detail));
-      else if (id === "events") body.append(renderEventsPane(detail));
+      else if (id === "events") body.append(renderEventsPane(detail, fail));
       else if (id === "members") body.append(renderMembersPane(detail));
       else if (id === "invites") body.append(renderInvitesPane(detail, fail));
       else if (id === "bans") body.append(renderBansPane(detail));
@@ -2866,58 +2866,140 @@
     return wrap;
   }
 
-  function renderEventsPane(detail) {
+  function renderEventsPane(detail, fail) {
     const wrap = el("div", "cs-pane cs-events-pane");
-    let prefs = loadCsPrefs("events", { events: [] });
+    const bot = detail.events_bot || { active: false };
+    const events = detail.events || [];
+    const base = "/api/communities/" + state.active;
+    const reopen = async () => { await refresh(); openSettings("events"); };
+    const run = (task, okText) => async () => {
+      try { await task(); if (okText) toast(okText); await reopen(); } catch (failure) { if (fail) fail(failure); else toast(failure.message); }
+    };
     wrap.append(el("h3", "cs-section-title", "Etkinlik botu"));
 
-    const addBot = el("button", "cs-btn is-accent", "Botu ekle");
-    addBot.type = "button";
-    addBot.addEventListener("click", () => toast("Etkinlik botu rolünü, taşıyacağı üyelerin rollerinin üstüne taşı."));
-    wrap.append(
-      el("div", "cs-info-card", [
-        addBot,
-        el("p", "", "Botun rolünü, taşıyacağı üyelerin rollerinin üstüne taşıyın."),
-      ]),
-      el("p", "cs-section-lead", "Her saat :25’te duyuru gider. :35’te ana kadrodakiler etkinlik odasına çekilir; sesli odada olmayanlar kadrodan çıkar. Yedekler kalır."),
-    );
-
-    const list = el("div", "cs-event-list");
-    const counter = el("span", "cs-count-pill", (prefs.events || []).length + "/10");
-    const paint = () => {
-      list.replaceChildren();
-      (prefs.events || []).forEach((item, index) => {
-        const row = el("div", "cs-event-row");
-        row.append(
-          el("strong", "", item.name || ("Etkinlik " + (index + 1))),
-          el("span", "", item.note || "Saatlik kadro çekimi"),
-        );
-        const del = el("button", "cs-btn", "Sil");
-        del.type = "button";
-        del.addEventListener("click", () => {
-          const next = (prefs.events || []).slice();
-          next.splice(index, 1);
-          prefs = saveCsPrefs("events", { events: next });
-          counter.textContent = next.length + "/10";
-          paint();
-        });
-        row.append(del);
-        list.append(row);
+    // Bot durumu: ekle / aktif + kaldır; rol sırası uyarısı gerçek duruma göre
+    const card = el("div", "cs-info-card");
+    if (!bot.active) {
+      const add = el("button", "cs-btn is-accent", "Botu ekle");
+      add.type = "button";
+      add.addEventListener("click", run(() => api(base + "/events-bot", { method: "PUT", body: { active: true } }), "Etkinlik Botu eklendi."));
+      card.append(add, el("p", "", "Botu ekleyince sunucuya 'Etkinlik Botu' rolü eklenir. Rolünü, taşıyacağı üyelerin rollerinin üstüne taşıyın."));
+    } else {
+      const state_ = el("span", "cs-state-badge is-on", "Bot Aktif");
+      const remove = el("button", "cs-btn cs-btn-danger", "Botu Kaldır");
+      remove.type = "button";
+      remove.addEventListener("click", async () => {
+        const ok = await window.bcdConfirm({ title: "Botu Kaldır", message: "Etkinlik Botu ve rolü kaldırılsın mı? Etkinlikleriniz silinmez, ama çalışmaz.", confirmText: "Kaldır", cancelText: "İptal", danger: true });
+        if (ok) run(() => api(base + "/events-bot", { method: "PUT", body: { active: false } }), "Etkinlik Botu kaldırıldı.")();
       });
-      if (!(prefs.events || []).length) list.append(el("p", "cs-empty-note", "Henüz etkinlik yok."));
-    };
-    paint();
+      card.append(el("div", "cs-toolbar-row", [state_, remove]));
+      if (bot.rank_ok) {
+        card.append(el("p", "", "✓ Bot rolü, üyelerin rollerinin üstünde (sıra " + bot.bot_rank + ")."));
+      } else {
+        const warn = el("p", "cs-event-warn", "⚠ Etkinlik Botu rolü (sıra " + bot.bot_rank + "), bazı üyelerin rollerinin (sıra " + bot.top_member_rank + ") altında. Botun rolünü üyelerin rollerinin üstüne taşıyın; aksi halde bu üyeler odaya çekilemez.");
+        const roles = el("button", "cs-btn", "Rolleri Aç");
+        roles.type = "button";
+        roles.addEventListener("click", () => openSettings("roles"));
+        card.append(warn, roles);
+      }
+    }
+    wrap.append(card);
+    wrap.append(el("p", "cs-section-lead", "Her etkinlik kendi zamanında duyuru yapar; çekme zamanı gelince ana kadrodaki ve seste olan üyeler etkinlik odasına çekilir, seste olmayanlar kadrodan çıkar, seste olan yedekler ana kadroya yükselir."));
 
     const add = el("button", "cs-btn is-accent", "Etkinlik ekle");
     add.type = "button";
-    add.addEventListener("click", () => {
-      if ((prefs.events || []).length >= 10) return toast("En fazla 10 etkinlik.");
-      const name = "Etkinlik " + ((prefs.events || []).length + 1);
-      prefs = saveCsPrefs("events", { events: [...(prefs.events || []), { name, note: "Otomatik kadro" }] });
-      counter.textContent = (prefs.events || []).length + "/10";
-      paint();
+    add.disabled = events.length >= 10;
+    add.addEventListener("click", () => openEventForm(null));
+    wrap.append(el("div", "cs-toolbar-row", [add, el("span", "cs-count-pill", events.length + "/10")]));
+
+    const list = el("div", "cs-event-list");
+    if (!events.length) list.append(el("p", "cs-empty-note", "Henüz etkinlik yok. Etkinlik ekleyerek başlayın."));
+    const labelOf = (key) => { const row = (detail.channels || []).find((item) => item.key === key); return row ? (row.label || row.name) : key; };
+    events.forEach((item) => {
+      const row = el("div", "cs-event-row" + (item.enabled ? "" : " is-off"));
+      const info = el("div", "cs-event-info", [
+        el("strong", "", item.name),
+        el("span", "", item.schedule),
+        el("span", "", "#" + labelOf(item.announce_channel) + " → 🔊 " + labelOf(item.voice_channel) + " · Ana " + item.roster.main.length + "/" + item.main_cap + " · Yedek " + item.roster.reserve.length + "/" + item.reserve_cap),
+      ]);
+      const toggle = switchRow(item.enabled ? "Aktif" : "Pasif", item.enabled, (input) => run(() => api(base + "/events/" + item.id, { method: "PATCH", body: { enabled: input.checked } }))());
+      const act = (label, task, okText, danger) => {
+        const btn = el("button", "cs-btn" + (danger ? " cs-btn-danger" : ""), label);
+        btn.type = "button";
+        btn.disabled = !danger && label !== "Düzenle" && !bot.active;
+        btn.title = btn.disabled ? "Önce Etkinlik Botu'nu ekleyin" : "";
+        btn.addEventListener("click", task);
+        return btn;
+      };
+      const edit = act("Düzenle", () => openEventForm(item));
+      const announce = act("Şimdi Duyur", run(() => api(base + "/events/" + item.id + "/announce", { method: "POST" }), "Duyuru kartı gönderildi."));
+      const pull = act("Kadroyu Odaya Çek", run(async () => {
+        const result = (await api(base + "/events/" + item.id + "/pull", { method: "POST" })).result || {};
+        toast((result.moved || []).length + " kişi odaya çekildi" + ((result.dropped || []).length ? ", " + result.dropped.length + " kişi kadrodan çıktı" : "") + ".");
+      }));
+      const del = act("Sil", async () => {
+        const ok = await window.bcdConfirm({ title: "Etkinliği Sil", message: "'" + item.name + "' etkinliği silinsin mi?", confirmText: "Sil", cancelText: "İptal", danger: true });
+        if (ok) run(() => api(base + "/events/" + item.id, { method: "DELETE" }), "Etkinlik silindi.")();
+      }, "", true);
+      row.append(info, el("div", "cs-event-actions", [toggle, edit, announce, pull, del]));
+      list.append(row);
     });
-    wrap.append(el("div", "cs-toolbar-row", [add, counter]), list);
+    wrap.append(list);
+
+    function openEventForm(item) {
+      const channels = detail.channels || [];
+      const texts = channels.filter((row) => row.kind !== "voice");
+      const voices = channels.filter((row) => row.kind === "voice");
+      const modalCard = modal(item ? "Etkinliği Düzenle" : "Etkinlik Ekle");
+      const form = el("div", "cs-event-form");
+      const input = (type, value, attrs) => { const node = el("input"); node.type = type; node.value = value; Object.assign(node, attrs || {}); return node; };
+      const select = (rows, value) => {
+        const node = el("select");
+        rows.forEach((row) => { const option = el("option", "", (row.kind === "voice" ? "🔊 " : "# ") + (row.label || row.name)); option.value = row.key; option.selected = row.key === value; node.append(option); });
+        return node;
+      };
+      const name = input("text", item ? item.name : "", { maxLength: 40, placeholder: "Okey Gecesi" });
+      const desc = el("textarea"); desc.rows = 2; desc.maxLength = 200; desc.value = item ? item.description : ""; desc.placeholder = "Akşam turnuvası";
+      const announce = select(texts, item ? item.announce_channel : (texts[0] || {}).key);
+      const voice = select(voices, item ? item.voice_channel : (voices[0] || {}).key);
+      const mainCap = input("number", item ? item.main_cap : 5, { min: 1, max: 50 });
+      const reserveCap = input("number", item ? item.reserve_cap : 5, { min: 0, max: 50 });
+      const mode = el("select");
+      [["hourly", "Saatlik tekrar"], ["once", "Belirli tarih / saat"]].forEach(([id, label]) => { const option = el("option", "", label); option.value = id; option.selected = (item ? item.mode : "hourly") === id; mode.append(option); });
+      const announceMin = input("number", item ? item.announce_min : 25, { min: 0, max: 59 });
+      const pullMin = input("number", item ? item.pull_min : 35, { min: 0, max: 59 });
+      const date = input("date", item ? item.date : "");
+      const hour = input("number", item ? item.hour : 20, { min: 0, max: 23 });
+      const onceRow = el("div", "cs-event-grid", [field("Tarih", date), field("Saat (0-23)", hour)]);
+      const syncMode = () => { onceRow.hidden = mode.value !== "once"; };
+      mode.addEventListener("change", syncMode); syncMode();
+      const enabled = switchRow("Aktif", item ? item.enabled : true, () => {});
+      const save = el("button", "community-primary", "Kaydet");
+      save.type = "button";
+      const error = el("p", "community-error");
+      save.addEventListener("click", async () => {
+        const body = {
+          name: name.value, description: desc.value, announce_channel: announce.value, voice_channel: voice.value,
+          main_cap: Number(mainCap.value), reserve_cap: Number(reserveCap.value), mode: mode.value,
+          announce_min: Number(announceMin.value), pull_min: Number(pullMin.value),
+          date: mode.value === "once" ? date.value : "", hour: Number(hour.value), enabled: enabled.querySelector("input").checked,
+        };
+        try {
+          await api(item ? base + "/events/" + item.id : base + "/events", { method: item ? "PATCH" : "POST", body });
+          toast(item ? "Etkinlik güncellendi." : "Etkinlik eklendi.");
+          await reopen();
+        } catch (failure) { error.textContent = failure.message || String(failure); }
+      });
+      form.append(
+        field("Etkinlik adı", name), field("Açıklama", desc),
+        el("div", "cs-event-grid", [field("Duyuru kanalı", announce), field("Etkinlik sesli odası", voice)]),
+        el("div", "cs-event-grid", [field("Ana kadro kapasitesi", mainCap), field("Yedek limiti", reserveCap)]),
+        field("Zamanlama", mode), onceRow,
+        el("div", "cs-event-grid", [field("Duyuru dakikası (:dd)", announceMin), field("Odaya çekme dakikası (:dd)", pullMin)]),
+        enabled, error, save,
+      );
+      modalCard.append(form);
+    }
     return wrap;
   }
 

@@ -289,6 +289,9 @@ def _normalize(doc: dict) -> dict:
     doc["roles"] = roles + custom
     doc["audit"] = [row for row in (doc.get("audit") if isinstance(doc.get("audit"), list) else []) if isinstance(row, dict) and row.get("id")][-AUDIT_MAX:]
     doc["automod"] = clean_automod(doc.get("automod"))
+    from tools import events_bot as _events
+
+    _events.clean_state(doc)
     doc["bans"] = [
         {"username": str(row["username"]), "name": str(row.get("name") or row["username"])[:60], "reason": str(row.get("reason") or "")[:200],
          "by": str(row.get("by") or "")[:40], "at": str(row.get("at") or "")[:40]}
@@ -885,6 +888,10 @@ def detail(community_id: str, account: dict | None) -> dict:
             row["booster"] = count
     if can(doc, account, "manage_server"):
         view["automod"] = dict(doc["automod"])
+        from tools import events_bot as _events
+
+        view["events"] = [_events.event_view(row) for row in doc["events"]]
+        view["events_bot"] = _events.bot_status(doc)
     if can(doc, account, "ban_members") or can(doc, account, "manage_server"):
         view["bans"] = [dict(row) for row in doc.get("bans") or []]
     timeouts = doc.get("timeouts") or {}
