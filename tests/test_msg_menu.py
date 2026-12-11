@@ -31,3 +31,7 @@ def test_message_menu_options_channel_and_dm():
 
 def test_message_text_selectable():
     assert ".msg-text, .dm-bubble, .dm-text { user-select: text" in read("style.css")
+
+
+def test_chat_close_corner_button_removed():
+    assert "chat-close" not in read("index.html") and "chat-close" not in read("style.css")
