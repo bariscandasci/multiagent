@@ -66,24 +66,43 @@ def boost_view(doc: dict) -> dict:
         "boosters": list(doc.get("boosters") or [])[-40:],
     }
 
-PERMISSIONS = (
-    "manage_server", "manage_channels", "manage_roles",
-    "kick_members", "delete_messages", "view_members", "pin_channels",
+PERMISSION_GROUPS = (
+    ("Genel Sunucu Yönetimi", (
+        ("manage_server", "Sunucu ayarları", "Sunucu adı, ikonu ve genel ayarları düzenleme"),
+        ("manage_channels", "Kanal oluşturma / silme", "Metin, ses ve 3D oda kanallarını yönetme"),
+        ("manage_roles", "Rol atama ve rol yönetimi", "Kendi sırasının altındaki rolleri oluşturma ve üyelere verme"),
+        ("create_invites", "Davet bağlantısı oluşturma", "Sunucuya yeni üye davet etme"),
+        ("view_audit_log", "Etkinlik günlüğünü görüntüleme", "Sunucu moderasyon kayıtlarını inceleme"),
+    )),
+    ("Üye Moderasyonu", (
+        ("kick_members", "Üye atma (Kick)", "Üyeyi sunucudan çıkarma"),
+        ("ban_members", "Üye yasaklama (Ban)", "Üyeyi sunucudan kalıcı yasaklama"),
+        ("timeout_members", "Üye susturma (Timeout / Mute)", "Üyeyi süreli susturma"),
+        ("view_members", "Üye listesini görüntüleme", "Sunucu üyelerini ve rollerini görme"),
+    )),
+    ("Metin & Sohbet İzinleri", (
+        ("send_messages", "Mesaj gönderme ve dosya/görsel paylaşma", "Metin kanallarına yazma ve dosya ekleme"),
+        ("delete_messages", "Mesaj silme", "Başkalarının mesajlarını temizleme"),
+        ("pin_channels", "Mesaj ve kanal sabitleme (Pin)", "Mesajları ve kanalları herkese görünür sabitleme"),
+    )),
+    ("Ses, Ekran Paylaşımı & Botlar", (
+        ("connect_voice", "Sesli kanallara katılma ve konuşma", "Sesli kanallara girme ve mikrofonla konuşma"),
+        ("share_screen", "Ekran paylaşımı ve kamera açma", "Sesli kanalda ekran paylaşma ve kamera yayını"),
+        ("moderate_voice", "Sesli kanal moderasyonu", "Üyeleri seslide susturma, sağırlaştırma veya odadan taşıma"),
+        ("use_bot_commands", "Bot komutlarını kullanma", "/randevu, müzik botu vb. komutları çalıştırma"),
+        ("manage_bots", "Bot ve randevu yönetimi", "Berber randevu taleplerini onaylama/reddetme ve bot ayarlarını yönetme"),
+    )),
 )
-PERMISSION_LABELS = {
-    "manage_server": "Sunucu ayarları",
-    "manage_channels": "Kanal oluşturma / silme",
-    "manage_roles": "Rol atama ve rol yönetimi",
-    "kick_members": "Üye atma",
-    "delete_messages": "Mesaj silme",
-    "view_members": "Üye listesini görüntüleme",
-    "pin_channels": "Kanal sabitleme (herkese görünür)",
-}
+PERMISSIONS = tuple(key for _, rows in PERMISSION_GROUPS for key, _, _ in rows)
+PERMISSION_LABELS = {key: label for _, rows in PERMISSION_GROUPS for key, label, _ in rows}
+PERMISSION_INFO = {key: info for _, rows in PERMISSION_GROUPS for key, _, info in rows}
+# Herkese varsayılan açık temel yetkiler (üyeler sohbet eder, seste konuşur, bot komutu kullanır).
+BASIC_PERMISSIONS = ("send_messages", "connect_voice", "share_screen", "use_bot_commands")
 BUILTIN_ROLES = (
     {"id": "owner", "name": "Kurucu", "color": "#e8c99a", "rank": 100, "permissions": list(PERMISSIONS), "builtin": True},
     {"id": "admin", "name": "Yönetici", "color": "#f04747", "rank": 80, "permissions": list(PERMISSIONS), "builtin": True},
-    {"id": "moderator", "name": "Moderatör", "color": "#3ba55d", "rank": 50, "permissions": ["kick_members", "delete_messages", "view_members"], "builtin": True},
-    {"id": "member", "name": "Üye", "color": "#b5bac1", "rank": 10, "permissions": [], "builtin": True},
+    {"id": "moderator", "name": "Moderatör", "color": "#3ba55d", "rank": 50, "permissions": ["kick_members", "timeout_members", "delete_messages", "view_members", "moderate_voice", *BASIC_PERMISSIONS], "builtin": True},
+    {"id": "member", "name": "Üye", "color": "#b5bac1", "rank": 10, "permissions": list(BASIC_PERMISSIONS), "builtin": True},
 )
 _guard = threading.RLock()
 _cache: dict[str, dict] = {}
@@ -208,7 +227,25 @@ def _normalize(doc: dict) -> dict:
     doc["boosters"] = cleaned_boosters
     builtin = {role["id"]: role for role in BUILTIN_ROLES}
     custom = [role for role in doc["roles"] if isinstance(role, dict) and role.get("id") not in builtin]
-    doc["roles"] = [dict(role) for role in BUILTIN_ROLES] + custom
+    overrides = doc.get("role_overrides") if isinstance(doc.get("role_overrides"), dict) else {}
+    roles = []
+    for base in BUILTIN_ROLES:
+        role = dict(base)
+        patch = overrides.get(base["id"]) if base["id"] != "owner" and isinstance(overrides.get(base["id"]), dict) else None
+        if patch:  # hazır rollerin renk / ad / yetki düzenlemeleri kalıcıdır
+            if re.fullmatch(r"#[0-9a-fA-F]{6}", str(patch.get("color") or "")):
+                role["color"] = patch["color"]
+            if isinstance(patch.get("name"), str) and 2 <= len(patch["name"]) <= 24:
+                role["name"] = patch["name"]
+            if isinstance(patch.get("permissions"), list):
+                role["permissions"] = [perm for perm in PERMISSIONS if perm in patch["permissions"]]
+        roles.append(role)
+    for role in custom:  # yeni temel yetkiler eski özel rollere bir kez eklenir; sonra ayarlanabilir
+        if not role.get("basic_v"):
+            role["permissions"] = [perm for perm in PERMISSIONS if perm in set(role.get("permissions") or []) | set(BASIC_PERMISSIONS)]
+            role["basic_v"] = 1
+    doc["role_overrides"] = overrides
+    doc["roles"] = roles + custom
     doc["members"] = [item for item in doc["members"] if isinstance(item, dict) and item.get("username")]
     doc["channels"] = [
         _access_view(item) for item in doc["channels"] if isinstance(item, dict) and item.get("name")
@@ -437,6 +474,15 @@ def can(doc: dict, account: dict | None, permission: str) -> bool:
     return bool(role) and (role["id"] == "owner" or permission in role.get("permissions", []))
 
 
+def lacks(community_id: str, account: dict | None, permission: str) -> bool:
+    """Üyeyse ve rolünde bu yetki yoksa True. Üye olmayanlar başka kontrollerle zaten elenir."""
+    doc = load(community_id)
+    if doc is None:
+        return False
+    role = member_role(doc, account)
+    return role is not None and not can(doc, account, permission)
+
+
 def _require(doc: dict | None, account: dict | None, permission: str | None = None) -> tuple[dict, dict]:
     if doc is None:
         raise CommunityError(404, "Topluluk bulunamadı.")
@@ -650,6 +696,8 @@ def detail(community_id: str, account: dict | None) -> dict:
         "members": members,
         "members_hidden": not can_view,
         "permission_labels": PERMISSION_LABELS,
+        "permission_info": PERMISSION_INFO,
+        "permission_groups": [{"title": title, "items": [{"key": key, "label": label, "info": info} for key, label, info in rows]} for title, rows in PERMISSION_GROUPS],
         "my_settings": my_settings,
         "role_rules": dict(doc.get("role_rules") or {"join_role": "", "reactions": []}),
     })
@@ -935,7 +983,9 @@ def join_public(account: dict | None, community_id: str) -> dict:
 
 
 def regenerate_invite(account: dict | None, community_id: str) -> str:
-    doc, _ = _require(load(community_id), account, "manage_server")
+    doc, _ = _require(load(community_id), account, None)
+    if not (can(doc, account, "manage_server") or can(doc, account, "create_invites")):
+        raise CommunityError(403, "Bu işlem için yetkiniz yok.")
     if doc["id"] == DEFAULT_ID:
         raise CommunityError(422, "Ana topluluğa katılım ekip davet koduyla yapılır.")
     with json_lock(_path(doc["id"])):
@@ -1489,7 +1539,7 @@ def add_role(account: dict | None, community_id: str, name: str, color: str = ""
     with json_lock(_path(doc["id"])):
         if len([role for role in doc["roles"] if not role.get("builtin")]) >= MAX_ROLES:
             raise CommunityError(403, "Rol sınırına ulaşıldı.")
-        role = {"id": "r-" + secrets.token_hex(4), "name": label, "color": color_value, "rank": wanted_rank, "permissions": perms, "builtin": False}
+        role = {"id": "r-" + secrets.token_hex(4), "name": label, "color": color_value, "rank": wanted_rank, "permissions": perms, "builtin": False, "basic_v": 1}
         doc["roles"].append(role)
         _save(doc)
     return _role_view(role)
@@ -1644,6 +1694,10 @@ def update_role(
             if actor["id"] != "owner" and not set(perms) <= set(actor.get("permissions") or []):
                 raise CommunityError(403, "Sahip olmadığınız bir yetkiyi veremezsiniz.")
             role["permissions"] = perms
+        if role.get("builtin"):  # hazır rol: düzenleme role_overrides içinde kalıcı tutulur
+            doc.setdefault("role_overrides", {})[role_id] = {key: role[key] for key in ("name", "color", "permissions")}
+        else:
+            role["basic_v"] = 1
         if rank is not None and not role.get("builtin"):
             wanted = int(rank)
             if wanted < 11 or wanted >= actor["rank"]:

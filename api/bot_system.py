@@ -22,6 +22,14 @@ router = APIRouter(prefix="/api/bots", tags=["bot-sistemi"])
 _tasks: set[asyncio.Task] = set()
 
 
+def lacks_permission(hub, peer_id: str, community_id: str, permission: str) -> bool:
+    """Üyenin rolünde yetki yoksa True (üye olmayanlar başka kontrollerle elenir)."""
+    from tools.communities import lacks
+
+    username, role = hub._viewer(peer_id)
+    return bool(username) and lacks(community_id, {"username": username, "role": role}, permission)
+
+
 def spawn(coro) -> None:
     task = asyncio.create_task(coro)
     _tasks.add(task)
@@ -188,7 +196,7 @@ def _barber_ctx(community_id: str, request: Request) -> tuple[dict, str, bool]:
         raise HTTPException(status_code=403, detail="Bu topluluğun üyesi değilsiniz.")
     if BARBER_ID not in bots.installed_ids(community_id):
         raise HTTPException(status_code=404, detail="Berber Randevu botu bu sunucuda kurulu değil.")
-    return account or {}, username, bool(can(doc, account, "manage_server"))
+    return account or {}, username, bool(can(doc, account, "manage_bots"))
 
 
 def _barber_call(func, *args, **kwargs):
@@ -206,7 +214,7 @@ def _barber_managers_online(hub, community_id: str) -> set[str]:
         return names
     for peer_id in list(hub.peers):
         username, role = hub._viewer(peer_id)
-        if username and can(doc, {"username": username, "role": role}, "manage_server"):
+        if username and can(doc, {"username": username, "role": role}, "manage_bots"):
             names.add(username)
     return names
 
@@ -344,11 +352,15 @@ async def maybe_private_command(hub, peer_id: str, message: dict[str, Any]) -> b
     if BARBER_ID not in bots.installed_ids(community_id):
         return False
     nonce = str(message.get("nonce") or "")[:40]
+    if lacks_permission(hub, peer_id, community_id, "use_bot_commands"):
+        await bot_whisper(hub, channel, {username}, "Berber Randevu", BARBER_ID, "Bot komutlarını kullanma yetkiniz yok.",
+                          {"kind": "barber_status", "title": "🔒 Yetkisiz", "description": "Rolünüzde bot komutlarını kullanma yetkisi yok."}, nonce)
+        return True
     if parsed[0] == "onaylirandevular":
         # Berber komutu: onaylanan randevular yalnız yazan berbere / yöneticiye açılır.
         doc = load(community_id)
         _, role = hub._viewer(peer_id)
-        if doc is None or not can(doc, {"username": username, "role": role}, "manage_server"):
+        if doc is None or not can(doc, {"username": username, "role": role}, "manage_bots"):
             await bot_whisper(hub, channel, {username}, "Berber Randevu", BARBER_ID, "Bu komut yalnız berber / sunucu yetkilisi içindir.",
                               {"kind": "barber_status", "title": "🔒 Yetkisiz", "description": "Onaylanan randevuları yalnız berber / sunucu yetkilisi görebilir."}, nonce)
             return True
@@ -452,6 +464,8 @@ async def _handle_chat(hub, peer_id: str, chat: dict[str, Any]) -> None:
     installed = bots.installed_ids(community_id)
     if not installed:
         return
+    if text.startswith(("/", "!")) and lacks_permission(hub, peer_id, community_id, "use_bot_commands"):
+        return  # rolünde bot komutu yetkisi yok: komut işlenmez
 
     # Susturulmuş kullanıcı komut/mesaj gönderemez (zaten mesaj kaydedildi; uyarı gönder)
     if bots.is_muted(community_id, username) and "bcd-mod" in installed:

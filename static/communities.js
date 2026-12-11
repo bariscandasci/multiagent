@@ -1322,6 +1322,17 @@
     }
   }
 
+  // Sohbet mesajlarında yazarın rol rengi: kullanıcının rolü (en yüksek sıralı) hazır "Üye" dışındaysa.
+  window.bcdRoleColorOf = (username) => {
+    const detail = state.detail;
+    if (!detail || !username) return "";
+    const key = String(username).toLocaleLowerCase("tr");
+    const member = (detail.members || []).find((row) => String(row.username).toLocaleLowerCase("tr") === key);
+    if (!member || member.role === "member") return "";
+    const role = (detail.roles || []).find((item) => item.id === member.role);
+    return (role && role.color) || "";
+  };
+
   function memberRow(member, role) {
     const key = String(member.username).toLocaleLowerCase("tr");
     const online = state.online.has(key);
@@ -1644,7 +1655,22 @@
     if (detail) details.set(state.active, detail);
     else details.delete(state.active);
     if (changed) paintDetail();
+    applyPermissionUi();
     return state.detail;
+  }
+
+  // Rolde yetki yoksa ilgili arayüz pasif olur (sunucu da aynı yetkiyi doğrular).
+  function applyPermissionUi() {
+    const detail = state.detail;
+    const known = Boolean(detail && detail.role);
+    const input = document.getElementById("channel-text");
+    const form = document.getElementById("channel-form");
+    const mayWrite = !known || has("send_messages");
+    if (input) {
+      input.disabled = !mayWrite;
+      input.title = mayWrite ? "" : "Bu sunucuda mesaj gönderme yetkiniz yok";
+    }
+    if (form) form.classList.toggle("is-locked", !mayWrite);
   }
 
   async function select(id) {
@@ -2044,7 +2070,10 @@
       if (has("manage_server") || has("manage_roles")) addTab("overview", g);
       if (has("manage_roles")) addTab("roles", g);
       if (has("manage_server") || has("kick_members") || has("delete_messages")) addTab("moderation", g);
-      if (has("manage_server")) addTab("audit", g);
+      if (has("manage_server") || has("view_audit_log")) addTab("audit", g);
+    }
+    if (!has("manage_server") && !has("manage_roles") && has("view_audit_log")) {
+      addTab("audit", addGroup("Ayarlar"));
     }
     if (has("manage_server")) {
       const expr = addGroup("İfadeler");
@@ -2060,13 +2089,11 @@
       addTab("bots", g);
       if (has("manage_server")) addTab("webhooks", g);
     }
-    if (has("manage_server") || has("view_members") || has("manage_roles")) {
+    if (has("manage_server") || has("view_members") || has("manage_roles") || has("create_invites") || has("ban_members")) {
       const g = addGroup("Kişiler");
       addTab("members", g);
-      if (has("manage_server")) {
-        addTab("invites", g);
-        addTab("bans", g);
-      }
+      if (has("manage_server") || has("create_invites")) addTab("invites", g);
+      if (has("manage_server") || has("ban_members")) addTab("bans", g);
     }
 
     const foot = el("div", "cs-nav-foot");
@@ -3162,15 +3189,29 @@
     return wrap;
   }
 
+  // Roller ekranı: seçili rol ve sekme yenilemeler arasında korunur.
+  const rolesUi = { id: "", tab: "perms" };
+  const ROLE_PALETTE = [
+    ["Altın", "#f5c542"], ["Mercan Kırmızı", "#ff6b6b"], ["Zümrüt Yeşil", "#2ecc71"], ["Elektrik Mavi", "#3b82f6"],
+    ["Mor", "#9b59f5"], ["Turuncu", "#f97316"], ["Pembe", "#ec4899"], ["Gri", "#9ca3af"],
+  ];
+
   function renderRolesPane(detail, fail) {
     const wrap = el("div", "cs-roles");
     const list = el("div", "cs-role-list");
-    const editor = el("div");
-    let selected = (detail.roles || [])[0] || null;
+    const editor = el("div", "cs-role-editor");
+    let selected = (detail.roles || []).find((role) => role.id === rolesUi.id) || (detail.roles || [])[0] || null;
+    const swatches = new Map();
     const roleCounts = {};
     (detail.members || []).forEach((member) => {
       roleCounts[member.role] = (roleCounts[member.role] || 0) + 1;
     });
+    const reopen = async () => {
+      await refresh();
+      openSettings("roles");
+    };
+    const roleUrl = (id) => "/api/communities/" + state.active + "/roles/" + id;
+    const isNew = () => !selected || String(selected.id).startsWith("new-");
 
     const paintEditor = () => {
       editor.replaceChildren();
@@ -3178,69 +3219,119 @@
         editor.append(el("p", "", "Bir rol seçin veya yeni rol oluşturun."));
         return;
       }
+      rolesUi.id = selected.id;
+      const locked = selected.id === "owner";
       const name = el("input");
       name.value = selected.name;
       name.maxLength = 24;
-      const color = el("input");
+      name.disabled = locked;
+      const color = el("input", "cs-color-input");
       color.type = "color";
       color.value = selected.color || "#9b84ee";
+      color.disabled = locked;
+      const hex = el("code", "cs-color-hex", color.value.toUpperCase());
       const rank = el("input");
       rank.type = "number";
       rank.min = "11";
       rank.max = String(Math.max(11, myRank() - 1));
       rank.value = String(selected.rank || 30);
       rank.disabled = Boolean(selected.builtin);
-      const switches = el("div");
-      switches.style.display = "grid";
-      switches.style.gap = "0.45rem";
-      const labels = detail.permission_labels || {};
-      const mine = detail.role && detail.role.id === "owner" ? Object.keys(labels) : (detail.permissions || []);
-      const boxes = {};
-      mine.forEach((perm) => {
-        const row = switchRow(labels[perm] || perm, (selected.permissions || []).includes(perm), () => {});
-        boxes[perm] = row.querySelector("input");
-        if (selected.id === "owner") boxes[perm].disabled = true;
-        switches.append(row);
+
+      // Renk: hazır palet + özel seçici + hex önizleme; seçim anında listeye yansır.
+      const setColor = (value) => {
+        color.value = value;
+        hex.textContent = value.toUpperCase();
+        selected.color = value;
+        const dot = swatches.get(selected.id);
+        if (dot) dot.style.background = value;
+        palette.querySelectorAll(".cs-swatch").forEach((node) => node.classList.toggle("is-on", node.dataset.color === value.toLowerCase()));
+        paintMembers();
+      };
+      const palette = el("div", "cs-palette");
+      ROLE_PALETTE.forEach(([label, value]) => {
+        const chip = el("button", "cs-swatch" + (value === (selected.color || "").toLowerCase() ? " is-on" : ""));
+        chip.type = "button";
+        chip.title = label;
+        chip.setAttribute("aria-label", label);
+        chip.dataset.color = value;
+        chip.style.background = value;
+        chip.disabled = locked;
+        chip.addEventListener("click", () => setColor(value));
+        palette.append(chip);
       });
-      const save = el("button", "community-primary", selected.builtin && selected.id !== "member" ? "Yetkileri kaydet" : "Rolü kaydet");
+      color.addEventListener("input", () => setColor(color.value));
+      const colorRow = el("div", "cs-color-row", [palette, color, hex]);
+
+      const tabs = el("div", "cs-role-tabs");
+      [["perms", "Yetkiler"], ["members", "Üyeler (" + (roleCounts[selected.id] || 0) + ")"]].forEach(([id, label]) => {
+        const tab = el("button", "cs-role-tab" + (rolesUi.tab === id ? " is-on" : ""), label);
+        tab.type = "button";
+        tab.disabled = id === "members" && isNew();
+        tab.addEventListener("click", () => { rolesUi.tab = id; paintEditor(); });
+        tabs.append(tab);
+      });
+      if (rolesUi.tab === "members" && isNew()) rolesUi.tab = "perms";
+
+      editor.append(tabs);
+      if (rolesUi.tab === "members" && !isNew()) {
+        editor.append(renderRoleMembers(detail, selected, fail, reopen));
+        return;
+      }
+
+      // Yetkiler: kategorilere ayrılmış, her iznin altında kısa açıklama.
+      const mine = detail.role && detail.role.id === "owner" ? null : new Set(detail.permissions || []);
+      const boxes = {};
+      const groups = el("div", "cs-perm-groups");
+      (detail.permission_groups || []).forEach((group) => {
+        const items = group.items.filter((item) => !mine || mine.has(item.key));
+        if (!items.length) return;
+        const box = el("section", "cs-perm-group");
+        box.append(el("h4", "cs-perm-title", group.title));
+        items.forEach((item) => {
+          const row = switchRow(item.label, locked || (selected.permissions || []).includes(item.key), () => {});
+          row.querySelector("span").append(el("small", "cs-perm-info", item.info));
+          boxes[item.key] = row.querySelector("input");
+          if (locked) { boxes[item.key].disabled = true; boxes[item.key].checked = true; }
+          box.append(row);
+        });
+        groups.append(box);
+      });
+      const save = el("button", "community-primary", "Yetkileri kaydet");
       save.type = "button";
+      save.hidden = locked;
       save.addEventListener("click", async () => {
+        save.disabled = true;
         try {
           const permissions = Object.keys(boxes).filter((key) => boxes[key].checked);
-          if (selected.id && !String(selected.id).startsWith("new-")) {
-            await api("/api/communities/" + state.active + "/roles/" + selected.id, {
-              method: "PATCH",
-              body: { name: name.value, color: color.value, rank: Number(rank.value), permissions },
-            });
+          const body = { name: name.value, color: color.value, rank: Number(rank.value), permissions };
+          if (!isNew()) {
+            await api(roleUrl(selected.id), { method: "PATCH", body });
           } else {
-            await api("/api/communities/" + state.active + "/roles", {
-              method: "POST",
-              body: { name: name.value, color: color.value, rank: Number(rank.value), permissions },
-            });
+            const created = await api("/api/communities/" + state.active + "/roles", { method: "POST", body });
+            rolesUi.id = (created && created.id) || "";
           }
-          await refresh();
-          openSettings("roles");
-          toast("Rol kaydedildi.");
-        } catch (failure) { fail(failure); }
+          await reopen();
+          toast("Rol yetkileri kaydedildi");
+        } catch (failure) { fail(failure); } finally { save.disabled = false; }
       });
       const actions = el("div", "cs-actions", [save]);
-      if (selected.id && !selected.builtin && !String(selected.id).startsWith("new-")) {
-        const del = el("button", "cs-btn", "Rolü sil");
+      if (locked) actions.append(el("p", "cs-perm-lock", "🔒 Kurucu rolünün yönetim yetkileri kilitlidir ve her zaman açıktır."));
+      if (!selected.builtin && !isNew()) {
+        const del = el("button", "cs-btn cs-btn-danger", "Rolü Sil");
         del.type = "button";
-        del.style.color = "#f23f43";
         del.addEventListener("click", async () => {
           const ok = await window.bcdConfirm({
             title: "Rolü Sil",
-            message: selected.name + " rolü silinsin mi?",
+            message: selected.name + " rolü silinsin mi? Bu roldeki üyeler Üye rolüne döner.",
             confirmText: "Sil",
             cancelText: "İptal",
             danger: true,
           });
           if (!ok) return;
           try {
-            await api("/api/communities/" + state.active + "/roles/" + selected.id, { method: "DELETE" });
-            await refresh();
-            openSettings("roles");
+            await api(roleUrl(selected.id), { method: "DELETE" });
+            rolesUi.id = "";
+            await reopen();
             toast("Rol silindi.");
           } catch (failure) { fail(failure); }
         });
@@ -3248,10 +3339,10 @@
       }
       editor.append(
         field("Rol adı", name),
-        field("Renk", color),
+        field("Renk", colorRow),
         field("Sıra", rank),
         el("h3", "", "İzinler"),
-        switches,
+        groups,
         actions,
       );
     };
@@ -3261,6 +3352,7 @@
       btn.type = "button";
       const swatch = el("span", "role-swatch");
       swatch.style.background = role.color || "#b5bac1";
+      swatches.set(role.id, swatch);
       btn.append(swatch, el("strong", "", role.name), el("small", "", String(roleCounts[role.id] || 0)));
       btn.addEventListener("click", () => {
         selected = role;
@@ -3273,12 +3365,79 @@
     const create = el("button", "community-primary", "+ Yeni Rol Oluştur");
     create.type = "button";
     create.addEventListener("click", () => {
-      selected = { id: "new-" + Date.now(), name: "Yeni Rol", color: "#9b84ee", rank: Math.min(30, Math.max(11, myRank() - 1)), permissions: [], builtin: false };
+      selected = { id: "new-" + Date.now(), name: "Yeni Rol", color: "#9b84ee", rank: Math.min(30, Math.max(11, myRank() - 1)), permissions: [...BASIC_PERMS_UI], builtin: false };
+      rolesUi.tab = "perms";
       paintEditor();
     });
     list.append(create);
     paintEditor();
     wrap.append(list, editor);
+    return wrap;
+  }
+
+  const BASIC_PERMS_UI = ["send_messages", "connect_voice", "share_screen", "use_bot_commands"];
+
+  // Rolün Üyeler sekmesi: bu role sahip üyeler + sunucu üyeleri arasında arama ile tek tıkla atama / çıkarma.
+  function renderRoleMembers(detail, role, fail, reopen) {
+    const wrap = el("div", "cs-role-members");
+    const patchRole = async (member, roleId) => {
+      try {
+        await api("/api/communities/" + state.active + "/members/" + encodeURIComponent(member.username), { method: "PATCH", body: { role: roleId } });
+        await reopen();
+        toast(roleId === "member" ? member.name + " roleden çıkarıldı." : member.name + " role atandı.");
+      } catch (failure) { fail(failure); }
+    };
+    const people = detail.members || [];
+    if (detail.members_hidden || !people.length) {
+      wrap.append(el("p", "cs-section-lead", "Üyeleri görüntülemek için üye listesi yetkisi gerekir."));
+      return wrap;
+    }
+    const holders = people.filter((member) => member.role === role.id);
+    const holdersBox = el("div", "cs-member-list");
+    if (!holders.length) holdersBox.append(el("p", "cs-section-lead", "Bu role sahip üye yok."));
+    holders.forEach((member) => {
+      const row = el("div", "cs-member-row");
+      const face = el("span", "cs-member-face", initials(member.name || member.username));
+      face.style.background = hue(member.name || member.username);
+      row.append(face, el("div", "cs-member-meta", [el("strong", "", member.name || member.username), el("span", "", "@" + member.username)]));
+      if (role.id !== "member" && role.id !== "owner") {
+        const out = el("button", "cs-btn cs-btn-danger", "Çıkar");
+        out.type = "button";
+        out.addEventListener("click", () => patchRole(member, "member"));
+        row.append(out);
+      }
+      holdersBox.append(row);
+    });
+    wrap.append(el("h4", "cs-perm-title", "Bu role sahip üyeler (" + holders.length + ")"), holdersBox);
+    if (role.id === "owner" || role.id === "member") {
+      wrap.append(el("p", "cs-section-lead", role.id === "owner" ? "Kurucu rolü devredilemez." : "Üye rolü varsayılandır; herkes buraya döner."));
+      return wrap;
+    }
+    const search = el("input");
+    search.type = "search";
+    search.placeholder = "Sunucu üyelerinde ara ve role ata";
+    const results = el("div", "cs-member-list");
+    const paintResults = () => {
+      results.replaceChildren();
+      const needle = search.value.trim().toLocaleLowerCase("tr");
+      if (!needle) return;
+      people
+        .filter((member) => member.role !== role.id && member.role !== "owner" && ((member.name || "") + " " + member.username).toLocaleLowerCase("tr").includes(needle))
+        .slice(0, 8)
+        .forEach((member) => {
+          const row = el("div", "cs-member-row");
+          const face = el("span", "cs-member-face", initials(member.name || member.username));
+          face.style.background = hue(member.name || member.username);
+          const add = el("button", "community-primary", "Ata");
+          add.type = "button";
+          add.addEventListener("click", () => patchRole(member, role.id));
+          row.append(face, el("div", "cs-member-meta", [el("strong", "", member.name || member.username), el("span", "", "@" + member.username + " · " + (member.role_name || member.role || "Üye"))]), add);
+          results.append(row);
+        });
+      if (!results.children.length) results.append(el("p", "cs-section-lead", "Eşleşen üye yok."));
+    };
+    search.addEventListener("input", paintResults);
+    wrap.append(el("h4", "cs-perm-title", "Üye ekle"), search, results);
     return wrap;
   }
 
@@ -3440,6 +3599,7 @@
       return rows.map((row) => ({ id: String(row.id || ""), name: String(row.name || row.id || "") })).filter((row) => row.id);
     },
     repaint: () => { paintChannels(); },
+    can: (permission) => has(permission),
     renderChannels: paintChannelList,
     paintChannelList,
     refresh,

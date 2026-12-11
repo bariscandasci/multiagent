@@ -8027,3 +8027,28 @@ html, body { height: 100%; overflow: hidden; }
 .barber-badge.is-approved, .barber-badge.is-completed { background: rgba(35,165,90,0.22); color: #57f287; }
 .barber-badge.is-pending { background: rgba(245,197,66,0.2); color: #f5c542; }
 .barber-badge.is-rejected, .barber-badge.is-cancelled { background: rgba(237,66,69,0.2); color: #ff8587; }
+
+/* ---- Roller: renk paleti, sekmeler, kategorili yetkiler ---- */
+.cs-role-editor { min-width: 0; }
+.cs-color-row { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; }
+.cs-palette { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.cs-swatch { width: 26px; height: 26px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; }
+.cs-swatch.is-on { border-color: #fff; box-shadow: 0 0 0 2px rgba(255,255,255,0.25); }
+.cs-swatch:disabled { opacity: 0.4; cursor: not-allowed; }
+.cs-color-input { width: 48px !important; height: 36px !important; padding: 2px !important; border-radius: 8px; cursor: pointer; border: 1px solid rgba(255,255,255,0.14); background: transparent; flex: none; }
+.cs-color-hex { font-size: 0.78rem; color: var(--text-secondary); }
+.cs-role-tabs { display: flex; gap: 0.35rem; margin-bottom: 0.9rem; }
+.cs-role-tab { border: 1px solid rgba(255,255,255,0.12); background: transparent; color: var(--text-secondary); border-radius: 999px; padding: 0.3rem 0.85rem; font: inherit; font-size: 0.82rem; font-weight: 700; cursor: pointer; }
+.cs-role-tab.is-on { background: var(--bcd-accent, #5865f2); border-color: var(--bcd-accent, #5865f2); color: #fff; }
+.cs-role-tab:disabled { opacity: 0.4; cursor: not-allowed; }
+.cs-perm-groups { display: grid; gap: 1rem; }
+.cs-perm-title { margin: 0 0 0.4rem; font-size: 0.72rem; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-muted, #8b93a3); }
+.cs-perm-group { display: grid; gap: 0.4rem; }
+.cs-perm-info { display: block; margin-top: 0.15rem; font-size: 0.74rem; font-weight: 500; color: var(--text-muted, #8b93a3); }
+.cs-perm-lock { margin: 0; font-size: 0.8rem; color: var(--text-muted, #8b93a3); align-self: center; }
+.cs-btn-danger { color: #fff !important; background: #ed4245 !important; border: 0; border-radius: 8px; padding: 0.5rem 0.9rem; font-weight: 700; cursor: pointer; }
+.cs-role-members .cs-member-row { display: flex; align-items: center; gap: 0.6rem; }
+.cs-role-members .cs-member-meta { flex: 1; min-width: 0; }
+.cs-role-members input[type="search"] { width: 100%; margin: 0.3rem 0 0.5rem; }
+
+.composer.is-locked { opacity: 0.55; pointer-events: none; }
