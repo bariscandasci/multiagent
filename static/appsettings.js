@@ -263,8 +263,12 @@
     const number = Math.round(Number(value) || 100);
     return Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, number));
   }
+  // Telefon genişliğinde yakınlaştırma yok sayılır: tercih hesapla senkronlanır, masaüstünde seçilen %50
+  // telefonda arayüzü küçültür ve 100dvh/çekmece düzenini bozar.
+  const phoneQuery = window.matchMedia ? window.matchMedia("(max-width: 768px)") : null;
   function applyZoom() {
-    const factor = clampZoom(prefs.zoom) / 100;
+    const phone = Boolean(phoneQuery && phoneQuery.matches);
+    const factor = phone ? 1 : clampZoom(prefs.zoom) / 100;
     const root = document.documentElement;
     if (nativeZoom) {
       window.bcdDesktop.setZoomFactor(factor);
@@ -277,6 +281,7 @@
     root.style.setProperty("--app-zoom", String(cssZoom));
   }
   window.bcdUiZoom = () => cssZoom;
+  if (phoneQuery && phoneQuery.addEventListener) phoneQuery.addEventListener("change", applyZoom);
   function setZoom(value) {
     prefs.zoom = clampZoom(value);
     save();
