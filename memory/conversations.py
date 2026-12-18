@@ -3,14 +3,21 @@
 from __future__ import annotations
 
 import re
+import threading
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from tools.json_store import json_lock, list_json, read_json, save_json_safe
+from tools.json_store import database_url, json_lock, list_json, read_json, save_json_safe
+from tools.workspace import scoped_dir
 
 ROOT = Path(__file__).resolve().parents[1]
 SESSIONS_DIR = ROOT / "data" / "oturumlar"
 MAX_MESSAGES = 40
+SUMMARY_TTL = 30.0  # saniye; başka süreçte ya da elle yapılan değişiklikleri er geç yakalar
+_summary_lock = threading.Lock()
+_summary_version = 0
+_summary_cache: dict[tuple, tuple[int, float, list[dict]]] = {}
 
 
 def clean_session_id(value: str | None) -> str:
@@ -57,7 +64,11 @@ def load_session(session_id: str | None) -> dict:
     return _read(cleaned)
 
 
-def list_sessions() -> list[dict]:
+def _summary_key() -> tuple:
+    return (str(scoped_dir(SESSIONS_DIR)), database_url() or "")
+
+
+def _build_summaries() -> list[dict]:
     rows = []
     for name, payload in list_json(SESSIONS_DIR):
         session = _normalize(name, payload)
@@ -73,6 +84,29 @@ def list_sessions() -> list[dict]:
     return rows
 
 
+def list_sessions() -> list[dict]:
+    """Oturum özetleri. Her istekte tüm belgeleri okumamak için yazma anında geçersizleşen önbellek kullanılır."""
+    key = _summary_key()
+    with _summary_lock:
+        version = _summary_version
+        hit = _summary_cache.get(key)
+    if hit and hit[0] == version and time.monotonic() - hit[1] < SUMMARY_TTL:
+        return [dict(row) for row in hit[2]]
+    rows = _build_summaries()
+    with _summary_lock:
+        # Okurken yazma olduysa sonuç bayat olabilir; o durumda önbelleğe alınmaz.
+        if version == _summary_version:
+            _summary_cache[key] = (version, time.monotonic(), rows)
+    return [dict(row) for row in rows]
+
+
+def _invalidate_summaries() -> None:
+    global _summary_version
+    with _summary_lock:
+        _summary_version += 1
+        _summary_cache.clear()
+
+
 def _write(session: dict) -> dict:
     session_id = clean_session_id(session.get("id"))
     if not session_id:
@@ -82,6 +116,7 @@ def _write(session: dict) -> dict:
     path = _path(session_id)
     with json_lock(path):
         save_json_safe(path, session)
+    _invalidate_summaries()
     return session
 
 
