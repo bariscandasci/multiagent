@@ -1745,6 +1745,7 @@
     paintBrand();
     paintChannels();
     paintMembers();
+    window.__bcdCommunityReady = true;
     window.dispatchEvent(new CustomEvent("bcd:community-changed", { detail: { id: state.active, detail: state.detail } }));
   }
 
