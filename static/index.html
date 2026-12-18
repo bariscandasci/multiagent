@@ -261,7 +261,7 @@
       .iso-bob, .iso-arm, .iso-screen, .role-dot { animation: none !important; }
     }
   </style>
-  <link rel="stylesheet" href="/style.css?v=20261211-29">
+  <link rel="stylesheet" href="/style.css?v=20261211-30">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Comic+Neue:wght@700&family=Figtree:wght@500;600;700&family=Orbitron:wght@700&family=Pacifico&family=Permanent+Marker&family=Press+Start+2P&family=Roboto+Mono:wght@700&family=Syne:wght@700;800&family=UnifrakturCook:wght@700&display=swap">
 </head>
 <body data-mode="team" class="members-off no-private">
@@ -904,8 +904,6 @@
               <!-- Üye panelini açıp kapatan tek buton (panel açıkken etkin görünür). -->
               <button id="member-toggle" type="button" aria-label="Üye listesini gizle" title="Üye listesi" aria-pressed="true"><i data-lucide="users" class="h-4 w-4"></i></button>
               <input id="message-search" type="search" placeholder="Mesajlarda ara" aria-label="Mesaj ara">
-              <!-- Sesli sahnenin yanındaki sohbet çekmecesini kapatır (yalnız çekmece modunda görünür). -->
-              <button id="chat-close" class="chat-close" type="button" aria-label="Sohbeti kapat" title="Sohbeti kapat"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
             </div>
           </header>
           <div class="channel-feed">
@@ -3324,11 +3322,6 @@
       paintMemberToggle();
     });
     paintMemberToggle();
-    document.getElementById("chat-close").addEventListener("click", () => {
-      const close = () => document.body.classList.remove("chat-open");
-      if (window.bcdAnimateOut) window.bcdAnimateOut(document.getElementById("view-channels"), close);
-      else close();
-    });
     document.getElementById("message-search").addEventListener("input", (event) => {
       const query = event.target.value.toLocaleLowerCase("tr");
       document.querySelectorAll("#channel-log .msg").forEach((row) => {
