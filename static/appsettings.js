@@ -265,7 +265,7 @@
   }
   // Telefon genişliğinde yakınlaştırma yok sayılır: tercih hesapla senkronlanır, masaüstünde seçilen %50
   // telefonda arayüzü küçültür ve 100dvh/çekmece düzenini bozar.
-  const phoneQuery = window.matchMedia ? window.matchMedia("(max-width: 768px)") : null;
+  const phoneQuery = window.matchMedia ? window.matchMedia("(max-width: 768px), (max-device-width: 600px)") : null;
   function applyZoom() {
     const phone = Boolean(phoneQuery && phoneQuery.matches);
     const factor = phone ? 1 : clampZoom(prefs.zoom) / 100;
