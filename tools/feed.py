@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import secrets
 from datetime import datetime, timezone
+from typing import Any
 
 TOPICS = (
     "Futbol", "Basketbol", "Voleybol", "CS2", "LoL", "Oyun",
@@ -150,7 +151,35 @@ def _seed_rows() -> list[dict]:
     return rows
 
 
+_SEEDED: Any = None  # tohum kontrolü başarıyla bitince veritabanı kimliği
+
+
+def _db_identity() -> tuple:
+    """Postgres için DSN; SQLite için dosya yolu + inode (dosya silinip yeniden kurulursa tohum yeniden kontrol edilir)."""
+    from api import db
+
+    url = db.database_url()
+    if url:
+        return ("pg", url)
+    try:
+        inode = db.DB_PATH.stat().st_ino
+    except OSError:
+        inode = 0
+    return ("sqlite", str(db.DB_PATH), inode)
+
+
 def ensure_seed() -> None:
+    """Örnek gönderileri bir kez ekler. Sonuç süreç başına önbelleğe alınır: her istekte `count(*)` (uzak
+    veritabanında bir ağ turu + tablo taraması) çalışmaz."""
+    global _SEEDED
+    identity = _db_identity()
+    if _SEEDED == identity:
+        return
+    _seed_if_empty()
+    _SEEDED = _db_identity()
+
+
+def _seed_if_empty() -> None:
     pool = _pg()
     if pool is not None:
         with pool.connection() as conn:
