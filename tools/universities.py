@@ -157,8 +157,35 @@ def _use_pg() -> Any:
         return None
 
 
+_SEEDED: Any = None  # tohum kontrolü başarıyla bitince veritabanı kimliği
+
+
+def _seed_identity() -> tuple:
+    """Postgres için havuz kimliği; SQLite için dosya yolu + inode."""
+    pool = _use_pg()
+    if pool is not None:
+        return ("pg", id(pool))
+    from config import ROOT
+
+    path = ROOT / "data" / "bcd_ofis.db"
+    try:
+        inode = path.stat().st_ino
+    except OSError:
+        inode = 0
+    return ("sqlite", str(path), inode)
+
+
 def ensure_seed() -> None:
-    """Karabük Üniversitesi kaydını yoksa ekler."""
+    """Karabük Üniversitesi kaydını yoksa ekler. Sonuç önbelleğe alınır: her istekte slug sorgusu çalışmaz."""
+    global _SEEDED
+    identity = _seed_identity()
+    if _SEEDED == identity:
+        return
+    _seed_university()
+    _SEEDED = _seed_identity()
+
+
+def _seed_university() -> None:
     pool = _use_pg()
     if pool is not None:
         with pool.connection() as conn:
