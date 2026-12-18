@@ -101,6 +101,27 @@
     }
   });
 
+  // Tanı: /app?debug=width — yatay taşan öğeleri ve görünüm genişliklerini ekranda listeler.
+  if (/[?&]debug=width\b/.test(location.search)) {
+    const box = document.createElement("pre");
+    box.style.cssText = "position:fixed;left:0;right:0;bottom:0;z-index:99999;margin:0;padding:8px;max-height:45vh;overflow:auto;background:#000d;color:#7f7;font:11px/1.3 monospace;white-space:pre-wrap";
+    const run = () => {
+      const w = window.innerWidth;
+      const rows = [];
+      document.querySelectorAll("body *").forEach((el) => {
+        const r = el.getBoundingClientRect();
+        if (r.width > 0 && r.right > w + 2) rows.push(Math.round(r.right) + " " + (el.id ? "#" + el.id : el.tagName.toLowerCase() + "." + String(el.className).split(" ")[0]));
+      });
+      rows.sort((a, b) => parseInt(b) - parseInt(a));
+      box.textContent = "inner=" + w + " vv=" + (window.visualViewport ? Math.round(window.visualViewport.width) : "-") + " screen=" + screen.width +
+        " scrollW=" + document.documentElement.scrollWidth + " mobile=" + document.body.classList.contains("is-mobile") +
+        " zoom=" + (document.documentElement.style.zoom || "-") + "\n" + rows.slice(0, 12).join("\n");
+    };
+    document.body.appendChild(box);
+    window.setTimeout(run, 2500);
+    box.addEventListener("click", run);
+  }
+
   MQ.addEventListener("change", syncChrome);
   syncChrome();
   syncTitle();
