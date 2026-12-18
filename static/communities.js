@@ -1454,6 +1454,10 @@
       name.style.color = role.color || "";
     }
     body.append(name);
+    // Görünen ad kullanıcı adından farklı olabilir; @kullanıcıadı her zaman gösterilir.
+    const handle = el("span", "member-handle", "@" + (member.username || ""));
+    handle.title = "@" + (member.username || "");
+    body.append(handle);
     const activity = (state.activities && state.activities[key]) || (window.bcdActivities && window.bcdActivities[key]);
     if (activity && activity.game_name) {
       const line = el("span", "member-activity");
@@ -1482,6 +1486,7 @@
       row.append(badge);
     }
     const below = member.rank < myRank();
+    const actions = el("div", "member-actions");
     if (!self && below && has("manage_roles") && member.role !== "owner") {
       const select = el("select", "member-role");
       select.setAttribute("aria-label", member.name + " rolü");
@@ -1497,7 +1502,7 @@
           await refresh();
         } catch (error) { toast(error.message); await refresh(); }
       });
-      row.append(select);
+      actions.append(select);
     }
     if (!self && below && has("kick_members") && state.active !== DEFAULT_ID) {
       const kick = el("button", "member-kick", "At");
@@ -1519,7 +1524,7 @@
           if (window.bcdToast) window.bcdToast({ type: "success", message: member.name + " topluluktan atıldı." });
         } catch (error) { toast(error.message); }
       });
-      row.append(kick);
+      actions.append(kick);
     }
     // Susturma (timeout): süre seçilir, 0 kaldırır. Susturulan üyeye rozet gösterilir.
     const mutedUntil = Number(member.timeout_until || 0) * 1000;
@@ -1544,7 +1549,7 @@
           toast(pick.value === "0" ? member.name + " susturması kaldırıldı." : member.name + " susturuldu.");
         } catch (error) { toast(error.message); pick.value = ""; }
       });
-      row.append(pick);
+      actions.append(pick);
     }
     if (!self && below && has("ban_members") && member.role !== "owner" && state.active !== DEFAULT_ID) {
       const ban = el("button", "member-kick member-ban", "Yasakla");
@@ -1566,7 +1571,18 @@
           toast(member.name + " yasaklandı.");
         } catch (error) { toast(error.message); }
       });
-      row.append(ban);
+      actions.append(ban);
+    }
+    if (actions.childElementCount) {
+      // Dokunmatik ekranda fare üzerine gelme olmadığı için araçlar "⋯" ile açılır.
+      const more = el("button", "member-more", "⋯");
+      more.type = "button";
+      more.setAttribute("aria-label", member.name + " için yönetim araçları");
+      more.addEventListener("click", (event) => {
+        event.stopPropagation();
+        row.classList.toggle("show-actions");
+      });
+      row.append(more, actions);
     }
     return row;
   }
