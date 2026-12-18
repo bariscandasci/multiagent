@@ -34,6 +34,9 @@ COPY --from=rust-ext /build/rust/okey101-rs/python/okey101_rs /usr/local/lib/pyt
 COPY --from=rust-ext /build/rust/tablegames-rs/python/tablegames_rs /usr/local/lib/python3.11/site-packages/tablegames_rs
 RUN python -c "import okey101_rs, tablegames_rs; assert okey101_rs.best_melds([], {'c': 'K', 'v': 1})['score'] == 0 and tablegames_rs.can_partition_melds([])"
 
+# PYTHONDONTWRITEBYTECODE açık olduğu için kod çalışma anında .pyc üretmez; imaj kurulurken derlenir (açılışı hızlandırır).
+RUN python -m compileall -q -j 0 /app/api /app/agents /app/tools /app/memory /app/storage /app/deploy /app/config.py /app/main.py
+
 # DejaVu gömülü PDF, imajda font dosyaları eksikse burada durur.
 RUN python -c "from api.pdf_export import build_proposal_pdf; pdf = build_proposal_pdf('Deneme', {'executive': 'İstanbul — şğüöçı'}); assert bytes(pdf[:4]) == b'%PDF' and len(pdf) > 800"
 
