@@ -696,7 +696,9 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
 
     runner = _Runner()
 
-    if orchestrator is None:
+    # Orkestratör (langgraph + langsmith + requests ...) ~32 MB RAM tutar; ilk sohbete kadar yüklenmez.
+    # İlk yanıtın ~0.5 sn daha hızlı olması için PRELOAD_AGENTS=1 ile açılışta arka planda yüklenebilir.
+    if orchestrator is None and os.getenv("PRELOAD_AGENTS", "").strip().lower() in {"1", "true", "yes", "on"}:
 
         @app.on_event("startup")
         def _warm_orchestrator() -> None:
@@ -707,6 +709,12 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
                     logging.getLogger(__name__).exception("Orkestratör ön yüklemesi başarısız")
 
             threading.Thread(target=build, name="warm-orchestrator", daemon=True).start()
+
+    @app.on_event("startup")
+    def _start_memtrim() -> None:
+        from api import memtrim
+
+        memtrim.start()
 
     try:
         get_hub().load_persisted()

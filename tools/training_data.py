@@ -28,6 +28,7 @@ import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
+from functools import cache
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -269,70 +270,80 @@ def training_callbacks(*, provider: str, model: str, agent: str = "", temperatur
     """Toplama açıksa modele takılacak geri çağrı listesi; kapalıysa None."""
     if not enabled():
         return None
-    return [TrainingCallback(provider=provider, model=model, agent=agent, temperature=temperature)]
+    return [_callback_class()(provider=provider, model=model, agent=agent, temperature=temperature)]
 
 
-try:  # langchain-core zaten bağımlılıktır; yine de içe aktarma hatası uygulamayı durdurmasın
-    from langchain_core.callbacks import BaseCallbackHandler
-except Exception:  # pragma: no cover
-    BaseCallbackHandler = object  # type: ignore[assignment,misc]
+@cache
+def _callback_class() -> type:
+    """LangChain geri çağrı sınıfı ilk kullanımda kurulur: langchain_core'u açılışta yüklemek ~4 MB RAM'dir."""
+    try:  # langchain-core zaten bağımlılıktır; yine de içe aktarma hatası uygulamayı durdurmasın
+        from langchain_core.callbacks import BaseCallbackHandler
+    except Exception:  # pragma: no cover
+        BaseCallbackHandler = object  # type: ignore[assignment,misc]
+
+    class TrainingCallback(BaseCallbackHandler):  # type: ignore[misc,valid-type]
+        raise_error = False
+        run_inline = False
+
+        def __init__(self, *, provider: str, model: str, agent: str, temperature: float | None) -> None:
+            self.provider = provider
+            self.model = model
+            self.agent = agent
+            self.temperature = temperature
+            self._prompts: dict[Any, list[Any]] = {}
+            self._tools: dict[Any, list[str]] = {}
+            self._agents: dict[Any, str] = {}
+
+        def on_chat_model_start(self, serialized: Any, messages: list[list[Any]], *, run_id: Any = None, **kwargs: Any) -> None:
+            try:
+                self._prompts[run_id] = list(messages[0]) if messages else []
+                self._agents[run_id] = self.agent or _agent.get()
+                invocation = kwargs.get("invocation_params") or {}
+                names: list[str] = []
+                for tool in invocation.get("tools") or []:
+                    function = tool.get("function") if isinstance(tool, dict) else None
+                    if isinstance(function, dict) and function.get("name"):
+                        names.append(str(function["name"]))
+                self._tools[run_id] = names
+            except Exception:
+                pass
+
+        def on_llm_end(self, response: Any, *, run_id: Any = None, **kwargs: Any) -> None:
+            prompt = self._prompts.pop(run_id, None)
+            tools = self._tools.pop(run_id, [])
+            agent = self._agents.pop(run_id, "") or self.agent
+            if prompt is None:
+                return
+            try:
+                reply = response.generations[0][0].message
+            except Exception:
+                return
+            try:
+                from tools import workspace
+
+                sample = build_sample(
+                    prompt,
+                    reply,
+                    provider=self.provider,
+                    model=self.model,
+                    agent=agent,
+                    temperature=self.temperature,
+                    tools=tools,
+                    workspace=workspace.current(),
+                )
+                record_sample(sample)
+            except Exception as exc:
+                logger.warning("Eğitim örneği hazırlanamadı: %s", type(exc).__name__)
+
+        def on_llm_error(self, error: BaseException, *, run_id: Any = None, **kwargs: Any) -> None:
+            self._prompts.pop(run_id, None)
+            self._tools.pop(run_id, None)
+            self._agents.pop(run_id, None)
+
+    return TrainingCallback
 
 
-class TrainingCallback(BaseCallbackHandler):  # type: ignore[misc,valid-type]
-    raise_error = False
-    run_inline = False
-
-    def __init__(self, *, provider: str, model: str, agent: str, temperature: float | None) -> None:
-        self.provider = provider
-        self.model = model
-        self.agent = agent
-        self.temperature = temperature
-        self._prompts: dict[Any, list[Any]] = {}
-        self._tools: dict[Any, list[str]] = {}
-        self._agents: dict[Any, str] = {}
-
-    def on_chat_model_start(self, serialized: Any, messages: list[list[Any]], *, run_id: Any = None, **kwargs: Any) -> None:
-        try:
-            self._prompts[run_id] = list(messages[0]) if messages else []
-            self._agents[run_id] = self.agent or _agent.get()
-            invocation = kwargs.get("invocation_params") or {}
-            names: list[str] = []
-            for tool in invocation.get("tools") or []:
-                function = tool.get("function") if isinstance(tool, dict) else None
-                if isinstance(function, dict) and function.get("name"):
-                    names.append(str(function["name"]))
-            self._tools[run_id] = names
-        except Exception:
-            pass
-
-    def on_llm_end(self, response: Any, *, run_id: Any = None, **kwargs: Any) -> None:
-        prompt = self._prompts.pop(run_id, None)
-        tools = self._tools.pop(run_id, [])
-        agent = self._agents.pop(run_id, "") or self.agent
-        if prompt is None:
-            return
-        try:
-            reply = response.generations[0][0].message
-        except Exception:
-            return
-        try:
-            from tools import workspace
-
-            sample = build_sample(
-                prompt,
-                reply,
-                provider=self.provider,
-                model=self.model,
-                agent=agent,
-                temperature=self.temperature,
-                tools=tools,
-                workspace=workspace.current(),
-            )
-            record_sample(sample)
-        except Exception as exc:
-            logger.warning("Eğitim örneği hazırlanamadı: %s", type(exc).__name__)
-
-    def on_llm_error(self, error: BaseException, *, run_id: Any = None, **kwargs: Any) -> None:
-        self._prompts.pop(run_id, None)
-        self._tools.pop(run_id, None)
-        self._agents.pop(run_id, None)
+def __getattr__(name: str) -> Any:
+    if name == "TrainingCallback":
+        return _callback_class()
+    raise AttributeError(name)

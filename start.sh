@@ -8,4 +8,6 @@ if [ "$1" = "cloud" ]; then
   export DEPLOY_MODE=cloud
 fi
 export PORT="${PORT:-8000}"
+# glibc her iş parçacığı için ayrı bellek havuzu açar; 2 ile sınırlamak RSS'i belirgin düşürür.
+export MALLOC_ARENA_MAX="${MALLOC_ARENA_MAX:-2}"
 exec python -m deploy.private_server
