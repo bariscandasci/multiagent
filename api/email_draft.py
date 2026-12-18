@@ -6,10 +6,7 @@ import json
 import logging
 import re
 
-from langchain_core.messages import HumanMessage, SystemMessage
-
 from agents.context import agent_temperature, compose_prompt
-from agents.runtime import message_text
 from config import bind_agent_model, describe_llm_error, get_settings
 from tools.training_data import agent_scope
 from tools.common import COMPANY
@@ -44,6 +41,10 @@ def draft_sales_email(project_name: str, customer_profile: str, sections: dict) 
 
 
 def _from_model(project_name: str, customer_profile: str, sections: dict) -> tuple[str, str]:
+    from langchain_core.messages import HumanMessage, SystemMessage
+
+    from agents.runtime import message_text
+
     model = bind_agent_model(get_settings(), agent_temperature("market"))
     system = compose_prompt(
         "market",

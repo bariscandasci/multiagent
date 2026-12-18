@@ -9,11 +9,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import httpx
-from langchain_core.tools import tool
-
 from config import get_settings
 from tools.common import COMPANY
 from tools.json_store import list_json, save_json_safe
+from tools.lazy_tool import LazyTools
+
+_lazy = LazyTools(globals(), {"GITHUB_TOOLS": ("fetch_github_repo", "read_project")})
+tool = _lazy.tool
 
 ROOT = Path(__file__).resolve().parents[1]
 PROJECTS_DIR = ROOT / "data" / "projeler"
@@ -269,4 +271,4 @@ def read_project(query: str = "") -> str:
     return format_project(record)
 
 
-GITHUB_TOOLS = [fetch_github_repo, read_project]
+_lazy.install()
