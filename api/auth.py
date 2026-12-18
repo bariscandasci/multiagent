@@ -69,6 +69,22 @@ def load_store() -> dict:
     return payload
 
 
+def read_store() -> dict:
+    """Salt okunur görünüm: önbellekteki kaydı KOPYALAMADAN döndürür; çağıran değiştirmemelidir.
+
+    Her kimlikli istek (oturum doğrulama, dizin, profil) kayıtı yalnızca okur; load_store()'un derin kopyası
+    kullanıcı sayısıyla büyüyen boşa CPU'ydu. Yazan yollar load_store() + _save() kullanmaya devam eder.
+    """
+    key = (database_url(), str(USERS_PATH))
+    with _store_guard:
+        if _store_cache["key"] == key and time.monotonic() - _store_cache["at"] < STORE_TTL:
+            return _store_cache["value"]
+    payload = _read_store()
+    with _store_guard:
+        _store_cache.update(key=key, at=time.monotonic(), value=payload)
+    return payload
+
+
 def _read_store() -> dict:
     try:
         payload = read_json(USERS_PATH)
@@ -93,7 +109,7 @@ def _save(store: dict) -> None:
 
 
 def current_invite_code() -> str:
-    stored = str(load_store().get("invite_code") or "").strip()
+    stored = str(read_store().get("invite_code") or "").strip()
     if stored:
         return stored
     return get_settings().team_invite_code
@@ -109,7 +125,7 @@ def clean_avatar(value: object) -> str:
 
 
 def founder_profile() -> dict[str, str]:
-    founder = load_store().get("founder") or {}
+    founder = read_store().get("founder") or {}
     name = str(founder.get("name") or FOUNDER_NAME).strip() or FOUNDER_NAME
     title = str(founder.get("title") or FOUNDER_TITLE).strip() or FOUNDER_TITLE
     return {
@@ -132,9 +148,9 @@ def find_user(username: str) -> dict | None:
     wanted = _fold_name(username.strip())
     if not wanted:
         return None
-    for user in load_store()["users"]:
+    for user in read_store()["users"]:
         if isinstance(user, dict) and _fold_name(str(user.get("username") or "")) == wanted:
-            return user
+            return dict(user)  # paylaşılan kaydın üst düzey kopyası: çağıran önbelleği bozamaz
     return None
 
 
@@ -452,7 +468,7 @@ def account_from_token(token: str) -> dict | None:
         if creds is None or not _same(username, creds[0]):
             return None
         # Oturum kimliği olmayan eski çerezler kabul edilir; kimlikliler kapatılabilir.
-        if sid and not _session_alive(load_store().get("founder"), sid):
+        if sid and not _session_alive(read_store().get("founder"), sid):
             return None
         profile = founder_profile()
         return {
@@ -647,7 +663,7 @@ def _person_online(username: str, name: str, online_users: set[str], online_name
 
 
 def team_view() -> dict:
-    store = load_store()
+    store = read_store()
     online_users, online_names = _online_index()
     users = []
     creds = admin_credentials()
@@ -703,7 +719,7 @@ def list_directory() -> list[dict]:
                 "avatar": profile["avatar"],
             }
         )
-    for user in load_store()["users"]:
+    for user in read_store()["users"]:
         if not isinstance(user, dict) or user.get("disabled"):
             continue
         people.append(

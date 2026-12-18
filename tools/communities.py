@@ -815,7 +815,7 @@ def _channels(doc: dict) -> list[dict]:
 
 
 def _people(doc: dict) -> list[dict]:
-    from api.auth import clean_avatar, founder_profile, load_store
+    from api.auth import clean_avatar, founder_profile, read_store
 
     creds = admin_credentials()
     accounts: dict[str, dict] = {}
@@ -825,7 +825,7 @@ def _people(doc: dict) -> list[dict]:
             "username": creds[0], "name": profile["name"], "title": profile["title"], "role": "founder",
             "avatar": clean_avatar(profile.get("avatar")),
         }
-    for user in load_store()["users"]:
+    for user in read_store()["users"]:
         if isinstance(user, dict) and user.get("username") and not user.get("disabled"):
             accounts[_fold(user["username"])] = {
                 "username": user["username"], "name": user.get("name") or user["username"], "title": user.get("title") or "", "role": "employee",
