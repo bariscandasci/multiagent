@@ -23,6 +23,7 @@ Kurallar
 from __future__ import annotations
 
 import itertools
+import os
 import random
 import time
 from typing import Any
@@ -309,7 +310,7 @@ def evaluate_rack(slots: list[Any], okey: dict[str, Any]) -> dict[str, Any]:
 # ---------------------------------------------------------------- çözücü (en iyi per bölümü)
 
 
-def best_melds(hand: list[dict[str, Any]], okey: dict[str, Any], objective: str = "score", wrap: bool = False) -> dict[str, Any]:
+def _best_melds_py(hand: list[dict[str, Any]], okey: dict[str, Any], objective: str = "score", wrap: bool = False) -> dict[str, Any]:
     """Elden ayrık perlerin en iyi seçimi. objective: "score" (puan, sonra taş) ya da "cover" (taş, sonra puan).
 
     Dönüş: {"score", "covered", "groups": [[taş,...]], "rest": [taş,...]}.
@@ -414,6 +415,25 @@ def best_melds(hand: list[dict[str, Any]], okey: dict[str, Any], objective: str 
         used.update(t["id"] for t in group)
     rest = [t for t in hand if t["id"] not in used]
     return {"score": score, "covered": covered, "groups": groups, "rest": rest}
+
+
+try:  # Rust çözücü (rust/okey101-rs); yoksa ya da OKEY101_NATIVE=0 ise Python çözücü çalışır.
+    if os.environ.get("OKEY101_NATIVE", "1") == "0":
+        raise ImportError
+    from okey101_rs import best_melds as _best_melds_native
+except ImportError:
+    _best_melds_native = None
+
+
+def best_melds(hand: list[dict[str, Any]], okey: dict[str, Any], objective: str = "score", wrap: bool = False) -> dict[str, Any]:
+    """Elden ayrık perlerin en iyi seçimi (Rust varsa Rust, yoksa Python). Dönen taşlar ``hand``'deki nesnelerdir."""
+    if _best_melds_native is None:
+        return _best_melds_py(hand, okey, objective, wrap)
+    plan = _best_melds_native(hand, okey, objective, wrap)
+    by_id = {t["id"]: t for t in hand}
+    plan["groups"] = [[by_id[t["id"]] for t in group] for group in plan["groups"]]
+    plan["rest"] = [by_id[t["id"]] for t in plan["rest"]]
+    return plan
 
 
 def best_pairs(hand: list[dict[str, Any]], okey: dict[str, Any]) -> dict[str, Any]:
