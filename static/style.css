@@ -5486,6 +5486,8 @@ body.stage-focus .stage-card.has-cams .stage-watch-corner { right: 12px; bottom:
   .members, #dm-profile:not([hidden]) { animation: bcd-slide-in-right 240ms var(--bcd-spring) both; will-change: transform; }
   body.chat-open[data-view="voice"] #view-channels, body.chat-open[data-view="office"] #view-channels { animation: bcd-slide-in-right 240ms var(--bcd-spring) both; }
   .members.is-leaving, #dm-profile.is-leaving, #view-channels.is-leaving { animation: bcd-slide-out-right 200ms ease-in both; }
+  /* Mobilde .members bir çekmecedir: animasyon (fill both) transform'unu ezip paneli hep açık gösteriyordu. */
+  body.is-mobile .members, body.is-mobile .members.is-leaving { animation: none; will-change: auto; }
 
   /* 2. Bağlam menüleri ve popover'lar: hafif ölçek + kayma. */
   .channel-menu, .user-volume-menu, .dm-row-menu, .float-pop:not(.hidden), .user-status-popover:not(.hidden) { animation: bcd-menu-in 150ms var(--bcd-spring) both; transform-origin: top left; }
@@ -8171,3 +8173,53 @@ html, body { height: 100%; overflow: hidden; }
 .msg-text, .dm-bubble, .dm-text { user-select: text; -webkit-user-select: text; }
 .msg-ctx-menu button.is-danger { color: #f87171; }
 .msg-ctx-menu button.is-danger:hover { background: rgba(248,113,113,0.12); }
+
+/* ---- Mobil dokunma hedefleri ve okunabilirlik (mobile.js: body.is-mobile) ---- */
+@media (max-width: 768px) {
+  body.is-mobile .mobile-bottom-nav em { font-size: 0.7rem; }
+  body.is-mobile .mobile-bottom-nav button { min-height: 48px; justify-content: center; }
+  body.is-mobile .side-kicker, body.is-mobile .channel-pinned-hint, body.is-mobile .badge-name { font-size: 0.72rem; }
+  body.is-mobile .channel-add, body.is-mobile .ch-settings-btn, body.is-mobile #community-settings,
+  body.is-mobile #room-chat-toggle, body.is-mobile #camera-hud-help, body.is-mobile .dm-icon-btn,
+  body.is-mobile .dm-row-more, body.is-mobile .voice-pip-close {
+    min-width: 40px; min-height: 40px; display: inline-grid; place-items: center;
+  }
+  body.is-mobile #community-brand-btn, body.is-mobile #message-search, body.is-mobile #room-theme,
+  body.is-mobile #camera-hud-exit, body.is-mobile .dm-find input, body.is-mobile .dm-findbar input { min-height: 40px; }
+  body.is-mobile #message-search, body.is-mobile #channel-text, body.is-mobile #room-theme,
+  body.is-mobile .dm-find input, body.is-mobile .dm-findbar input { font-size: 16px; }
+  body.is-mobile .nav-btn, body.is-mobile .dm-row { min-height: 44px; }
+  body.is-mobile .app-toast { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
+}
+
+/* 3D ofis (mobil): sahne üst çubuk + alt gezinme arasına sığar; HUD öğeleri üst üste binmez */
+@media (max-width: 768px) {
+  body.is-mobile.room-live .iso-canvas {
+    height: calc(100dvh - 120px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    border-radius: 14px;
+  }
+  body.is-mobile.room-live .room-theme { top: 0.5rem; right: 3.4rem; max-width: calc(100% - 4.4rem); }
+  body.is-mobile.room-live .room-theme select { max-width: 9.5rem; }
+  body.is-mobile .camera-hud { top: 3.4rem; left: 0.5rem; max-width: calc(100% - 1rem); }
+  body.is-mobile #office-floor .room-chat,
+  body.is-mobile.room-live #office-floor .room-chat {
+    position: absolute; left: 0.5rem; right: 0.5rem; bottom: 4.75rem; width: auto;
+    max-height: 36%; overflow: auto;
+  }
+  body.is-mobile.room-live .action-pill { bottom: 10rem; max-width: calc(100% - 1rem); overflow-x: auto; }
+  /* .meet-bar position:fixed — alt gezinmenin (60px + güvenli alan) üstünde dursun */
+  body.is-mobile.room-live .meet-bar {
+    left: 0.5rem; right: 0.5rem; translate: none; transform: none; width: auto;
+    bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+    max-width: none; justify-content: safe center; overflow-x: auto; scrollbar-width: none;
+  }
+  body.is-mobile.room-live .meet-bar::-webkit-scrollbar { display: none; }
+  body.is-mobile.room-live .meet-bar > * { flex: none; }
+  body.is-mobile #office-floor .room-chat, body.is-mobile.room-live #office-floor .room-chat { bottom: 4.5rem; }
+  /* Dokunmatik: 3D sahne kamera sürüklemesi sayfa kaydırmasına dönüşmesin; çekerek-yenile engeli */
+  body.is-mobile #office-floor canvas, body.is-mobile .o101.is-3d { touch-action: none; }
+  body.is-mobile { overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+}
+@media (max-width: 400px) {
+  body.is-mobile.room-live .meet-bar .dock-text { display: none; }
+}
