@@ -6,10 +6,12 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 
-from langchain_core.tools import tool
-
 from tools.common import COMPANY, fold, pct, tl
 from tools.json_store import json_lock, read_json, save_json_safe
+from tools.lazy_tool import LazyTools
+
+_lazy = LazyTools(globals(), {"FINANCE_TOOLS": ("get_monthly_expenses", "add_expense", "simulate_project_budget")})
+tool = _lazy.tool
 
 ROOT = Path(__file__).resolve().parents[1]
 LEDGER_PATH = ROOT / "data" / "finans" / "giderler.json"
@@ -360,4 +362,4 @@ def parse_amount(text: str) -> float | None:
     return float(digits)
 
 
-FINANCE_TOOLS = [get_monthly_expenses, add_expense, simulate_project_budget]
+_lazy.install()

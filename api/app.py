@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import contextvars
 import json
+import logging
 import os
 import queue
 import re
 import threading
+from typing import TYPE_CHECKING
 from pathlib import Path
 from urllib.parse import quote
 
@@ -77,7 +79,9 @@ from api.schemas import (
 )
 from config import ROOT, admin_credentials, get_settings
 from memory.conversations import clean_session_id, list_sessions, load_session
-from memory.session import Orchestrator, get_orchestrator
+
+if TYPE_CHECKING:
+    from memory.session import Orchestrator
 
 APP_VERSION = "1.0.0"
 PUBLIC_PATHS = {
@@ -113,13 +117,11 @@ PUBLIC_PATHS = {
 ROBOTS_TXT = "User-agent: *\nDisallow: /\n"
 from tools.analysis import build_market_section, build_rnd_section
 from tools.crm import create_opportunity, delete_opportunity, list_opportunities, update_opportunity
+from tools import finance_tools
 from tools.finance_tools import (
-    add_expense,
     delete_expense_row,
-    get_monthly_expenses,
     ledger_totals,
     load_ledger,
-    simulate_project_budget,
     update_expense_row,
 )
 from tools.github_tools import PROJECTS_DIR, list_projects, load_project
@@ -233,9 +235,9 @@ def _project_detail(record: dict) -> ProjectDetail:
     project_name = f"{record.get('owner')}/{record.get('repo')}"
     finance = "\n\n".join(
         [
-            str(get_monthly_expenses.invoke({})),
+            str(finance_tools.get_monthly_expenses.invoke({})),
             str(
-                simulate_project_budget.invoke(
+                finance_tools.simulate_project_budget.invoke(
                     {
                         "project": project_name,
                         "monthly_price": 0,
@@ -641,7 +643,38 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     app.include_router(support_router)
     app.include_router(channel_meta_router)
     app.include_router(universities_router)
-    runner = orchestrator or get_orchestrator()
+    # LangGraph ve ajanlar açılışı yavaşlatmasın diye orkestratör ilk kullanımda (ya da açılıştan sonra
+    # arka planda) kurulur; kurulum hatası ilk sohbet isteğinde görünür.
+    runner_lock = threading.Lock()
+    runner_box: list[Orchestrator | None] = [orchestrator]
+
+    def current_runner() -> Orchestrator:
+        with runner_lock:
+            if runner_box[0] is None:
+                from memory.session import get_orchestrator
+
+                runner_box[0] = get_orchestrator()
+            return runner_box[0]
+
+    class _Runner:
+        @staticmethod
+        def ask(message: str, session_id: str | None = None) -> dict:
+            return current_runner().ask(message, session_id)
+
+    runner = _Runner()
+
+    if orchestrator is None:
+
+        @app.on_event("startup")
+        def _warm_orchestrator() -> None:
+            def build() -> None:
+                try:
+                    current_runner()
+                except Exception:  # noqa: BLE001 - hata ilk sohbet isteğinde yeniden denenir ve görünür
+                    logging.getLogger(__name__).exception("Orkestratör ön yüklemesi başarısız")
+
+            threading.Thread(target=build, name="warm-orchestrator", daemon=True).start()
+
     try:
         get_hub().load_persisted()
     except Exception:
@@ -1347,7 +1380,7 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     def create_expense(payload: ExpenseCreate, request: Request) -> LedgerResponse:
         _require_manage(request)
         message = str(
-            add_expense.invoke(
+            finance_tools.add_expense.invoke(
                 {
                     "name": payload.name,
                     "amount": payload.amount,
