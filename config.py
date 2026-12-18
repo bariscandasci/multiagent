@@ -216,9 +216,12 @@ def _flag_env(name: str) -> bool:
 
 def admin_credentials() -> tuple[str, str] | None:
     """İki değer de doluysa Basic Auth açılır. Biri bile boşsa arayüz açık kalır."""
-    settings = get_settings()
-    if settings.admin_username and settings.admin_password:
-        return settings.admin_username, settings.admin_password
+    # Her istekte birkaç kez çağrılır: 25 alanlı Settings kurmak yerine yalnız iki değişken okunur.
+    _load_env_once()
+    username = os.getenv("ADMIN_USERNAME", "").strip()
+    password = os.getenv("ADMIN_PASSWORD", "").strip()
+    if username and password:
+        return username, password
     return None
 
 

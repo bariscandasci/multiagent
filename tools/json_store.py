@@ -23,9 +23,12 @@ _locks: dict[str, threading.RLock] = {}
 
 def database_url() -> str:
     """Boş dize dosya arka ucu demektir. `.env` config.get_settings ile yüklenir."""
-    from config import get_settings
+    import os
 
-    return get_settings().database_url
+    from config import _load_env_once
+
+    _load_env_once()
+    return os.getenv("DATABASE_URL", "").strip()
 
 
 def using_database() -> bool:
