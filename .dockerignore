@@ -10,3 +10,6 @@ __pycache__
 backups
 *.tar.gz
 DEPLOYMENT.md
+rust/*/target
+rust/*/cases.jsonl
+rust/*/inputs.jsonl
