@@ -89,6 +89,8 @@ function isTrustedAuthUrl(url) {
  * Brave/Edge'e kaçışı kes: rastgele siteler shell.openExternal ile açılınca
  * reklam script'i sonsuz sekme patlatıyordu. MicUp gibi uygulama içi pencere kullan.
  */
+const externalOpenedAt = new Map();
+
 function appOrigin() {
   try { return new URL(START_URL).origin; } catch (_) { return ""; }
 }
@@ -100,7 +102,20 @@ function openUrlSafely(url) {
   }
   const target = normalizeWallPopoutUrl(raw);
   if (!target) return { ok: false, mode: "invalid" };
+  // Uygulamanın kendi sunucusu asla tarayıcıda açılmaz: ana pencerede yüklenir.
+  try {
+    if (new URL(target).origin === appOrigin()) {
+      if (mainWindow && !mainWindow.isDestroyed() && !/^https?:/.test(String(mainWindow.webContents.getURL() || ""))) {
+        mainWindow.loadURL(target).catch(() => {});
+      }
+      return { ok: true, mode: "app" };
+    }
+  } catch (_) { /* yok */ }
   if (isTrustedAuthUrl(target)) {
+    // Aynı adres kısa sürede tekrar istenirse yeni sekme açılmaz.
+    const now = Date.now();
+    if (externalOpenedAt.get(target) > now - 5000) return { ok: true, mode: "external" };
+    externalOpenedAt.set(target, now);
     shell.openExternal(target);
     return { ok: true, mode: "external" };
   }

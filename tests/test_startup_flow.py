@@ -31,3 +31,10 @@ def test_main_window_is_prewarmed_without_touching_the_updater_flag():
     assert "if (!opts.prewarm) {" in main
     prewarm = main[main.index("createWindow({ reveal: false, prewarm: true })") - 400 : main.index("createWindow({ reveal: false, prewarm: true })")]
     assert "launched = true" not in prewarm
+
+
+def test_own_server_is_never_opened_in_the_system_browser():
+    main = _read("desktop-app", "main.js")
+    body = main[main.index("function openUrlSafely") : main.index("const BCD_TV_UA")]
+    assert body.index("appOrigin()") < body.index("shell.openExternal")
+    assert "externalOpenedAt" in body
