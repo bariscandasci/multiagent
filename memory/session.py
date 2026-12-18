@@ -7,7 +7,10 @@ sunucu yeniden başlasa da kaybolmaz. Boşsa süreç belleğinde kalır.
 from __future__ import annotations
 
 import logging
+import os
 import re
+import threading
+from collections import OrderedDict
 from uuid import uuid4
 
 from langchain_core.messages import AIMessage, HumanMessage
@@ -35,10 +38,65 @@ def latest_answer(messages: list) -> str:
     return ""
 
 
+def max_memory_threads() -> int:
+    """Bellek içi checkpointer'ın tuttuğu en çok konuşma; 0 sınırsız demektir."""
+    try:
+        return max(0, int(os.environ.get("MEMORY_MAX_THREADS", "200")))
+    except ValueError:
+        return 200
+
+
+class BoundedMemorySaver(MemorySaver):
+    """`DATABASE_URL` yokken kullanılan, büyümesi sınırlı MemorySaver.
+
+    Her tur grafiğin tüm mesaj geçmişini yeniden kaydeder; sınırsız bırakılırsa bellek tur sayısının
+    karesiyle büyür. Her turdan önce o konuşmanın eski kontrol noktaları atılır (yalnız sonuncusu kalır)
+    ve en uzun süredir kullanılmayan konuşmalar `max_threads` aşılınca silinir. Kalıcı geçmiş
+    `memory.conversations` içinde ayrıca durur; atılan yalnızca grafiğin çalışma durumudur.
+    """
+
+    def __init__(self, max_threads: int = 200) -> None:
+        super().__init__()
+        self.max_threads = max_threads
+        self._recent: OrderedDict[str, None] = OrderedDict()
+        self._recent_lock = threading.Lock()
+
+    def compact(self, thread_id: str) -> None:
+        with self._recent_lock:
+            self._recent.pop(thread_id, None)
+            self._recent[thread_id] = None
+            evicted = []
+            while self.max_threads and len(self._recent) > self.max_threads:
+                evicted.append(self._recent.popitem(last=False)[0])
+        for old in evicted:
+            self.delete_thread(old)
+        self._keep_latest(thread_id)
+
+    def _keep_latest(self, thread_id: str) -> None:
+        """Her ad alanında yalnız en son kontrol noktasını ve onun kanal değerlerini bırakır.
+
+        InMemorySaver.prune bu langgraph sürümünde uygulanmamış; bu yüzden depoyu doğrudan temizler.
+        """
+        namespaces = self.storage.get(thread_id)
+        if not namespaces:
+            return
+        for ns, checkpoints in namespaces.items():
+            if len(checkpoints) < 2:
+                continue
+            latest = max(checkpoints)
+            versions = self.serde.loads_typed(checkpoints[latest][0]).get("channel_versions") or {}
+            keep = {(thread_id, ns, channel, version) for channel, version in versions.items()}
+            for checkpoint_id in [cid for cid in checkpoints if cid != latest]:
+                del checkpoints[checkpoint_id]
+                self.writes.pop((thread_id, ns, checkpoint_id), None)
+            for key in [k for k in self.blobs if k[0] == thread_id and k[1] == ns and k not in keep]:
+                del self.blobs[key]
+
+
 def build_checkpointer():
     url = database_url()
     if not url:
-        return MemorySaver()
+        return BoundedMemorySaver(max_memory_threads())
     from storage.postgres import get_checkpointer
 
     return get_checkpointer(url)
@@ -62,6 +120,9 @@ class Orchestrator:
     def ask(self, message: str, session_id: str | None = None) -> dict:
         thread_id = clean_session_id(session_id)
         append_message(thread_id, "user", message)
+        compact = getattr(self.checkpointer, "compact", None)
+        if compact:
+            compact(checkpoint_thread(thread_id))
         try:
             result = self.graph.invoke(
                 {"messages": [HumanMessage(content=message)], "session_id": thread_id},
