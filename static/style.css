@@ -8223,3 +8223,8 @@ html, body { height: 100%; overflow: hidden; }
 @media (max-width: 400px) {
   body.is-mobile.room-live .meet-bar .dock-text { display: none; }
 }
+
+/* iOS Safari: ekrandan geniş tek bir öğe sayfayı "sığdırmak için" uzaklaştırır; mobil media query'ler çalışmaz.
+   Yatay taşmayı kırp (clip kaydırma kapsayıcısı oluşturmaz, sticky bozulmaz). */
+html { overflow-x: clip; }
+
