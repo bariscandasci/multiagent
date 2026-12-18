@@ -18,7 +18,7 @@ const START_URL = process.env.BCD_OFFICE_URL || (SERVER_URL || DEFAULT_SERVER_UR
 // Varsayılan: ofis sunucusunun /updates/ yolu. Başka bir sunucu için BCD_UPDATE_URL tanımlanabilir.
 const UPDATE_URL = process.env.BCD_UPDATE_URL || new URL("/updates/", START_URL).toString();
 const MEDIA_PERMISSIONS = new Set(["media", "display-capture", "audioCapture", "videoCapture", "mediaKeySystem"]);
-const SPLASH_MIN_MS = 900;
+const SPLASH_MIN_MS = 500;
 const SPLASH_DEV_MS = 1200;
 const CHECK_TIMEOUT_MS = 5000;
 const DOWNLOAD_STALL_MS = 20000;
@@ -89,6 +89,10 @@ function isTrustedAuthUrl(url) {
  * Brave/Edge'e kaçışı kes: rastgele siteler shell.openExternal ile açılınca
  * reklam script'i sonsuz sekme patlatıyordu. MicUp gibi uygulama içi pencere kullan.
  */
+function appOrigin() {
+  try { return new URL(START_URL).origin; } catch (_) { return ""; }
+}
+
 function openUrlSafely(url) {
   const raw = String(url || "").trim();
   if (!raw || /^about:(?:blank|newtab)?$/i.test(raw)) {
@@ -1425,7 +1429,11 @@ function createWindow(options) {
       }
       return mainWindow;
     }
-    if (shouldReveal || opts.reveal) showMain();
+    if (shouldReveal || opts.reveal) {
+      showMain();
+      // Önceden ısıtılan pencere gösterilirken splash da kapanır.
+      closeSplash();
+    }
     return mainWindow;
   }
   mainWindow = new BrowserWindow({
@@ -1481,6 +1489,9 @@ function createWindow(options) {
       const current = String(mainWindow.webContents.getURL() || "");
       if (!current || current === "about:blank") return;
       const cur = new URL(current);
+      // Çevrimdışı sayfa (file://) ya da hata sayfası, bağlantı gelince uygulama sunucusuna döner:
+      // bu bir "harici site" değil; yoksa her deneme yeni bir TV penceresinde açılıyordu.
+      if (!/^https?:$/.test(cur.protocol) && next.origin === appOrigin()) return;
       if (next.origin !== cur.origin) {
         event.preventDefault();
         const normalized = normalizeWallPopoutUrl(next.href);
@@ -1512,9 +1523,12 @@ function createWindow(options) {
     mainWindow.show();
     closeSplash();
   };
-  mainWindow.once("ready-to-show", reveal);
-  // Online yolda splash uzun süre kilitlenmesin.
-  if (!forceOffline) setTimeout(reveal, shouldReveal ? 2500 : 0);
+  // Ön ısıtma: pencere gizli yüklenir; splash'i açılış akışı (güncelleme denetimi) kapatır.
+  if (!opts.prewarm) {
+    mainWindow.once("ready-to-show", reveal);
+    // Online yolda splash uzun süre kilitlenmesin.
+    if (!forceOffline) setTimeout(reveal, shouldReveal ? 2500 : 0);
+  }
   mainWindow.on("closed", () => {
     destroyWallBrowser();
     destroyWallPopout();
@@ -1814,7 +1828,8 @@ async function bootApp() {
     return;
   }
 
-  // İlk iş: çevrimiçi mi? Yoksa splash + autoUpdater tamamen atlanır.
+  // Splash hemen açılır (boş ekran beklemesi olmasın); çevrimiçi denetimi arkada sürer.
+  createSplash();
   const online = await checkOnline();
   if (!online) {
     destroySplashNow();
@@ -1822,7 +1837,11 @@ async function bootApp() {
     return;
   }
 
-  createSplash();
+  // Güncelleme denetimi sürerken ana pencere gizli olarak yüklenmeye başlar; böylece splash
+  // kapandığında sayfa çoğunlukla hazırdır. (`launched` bilerek set edilmez: güncelleyici ona bakar.)
+  if (app.isPackaged) {
+    try { createWindow({ reveal: false, prewarm: true }); } catch (_) { /* normal akış yeniden dener */ }
+  }
   startUpdateFlow();
 }
 

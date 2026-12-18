@@ -129,6 +129,7 @@
       var INTERVAL_MS = 3000;
       var remain = Math.ceil(INTERVAL_MS / 1000);
       var busy = false;
+      var navigating = false;
       var tickTimer = null;
 
       function healthUrl() {
@@ -153,7 +154,7 @@
       }
 
       async function probe() {
-        if (busy) return false;
+        if (busy || navigating) return false;
         busy = true;
         if (retryBtn) retryBtn.disabled = true;
         setStatus("Bağlantı kontrol ediliyor…");
@@ -170,6 +171,9 @@
           setStatus("Bağlantı geldi, açılıyor…");
           remain = 0;
           paintCountdown();
+          // Tek kez yönlendir: sayaç ve "online" olayı aynı anda yeni deneme başlatmasın.
+          navigating = true;
+          if (tickTimer) clearInterval(tickTimer);
           location.href = TARGET;
           return true;
         } catch (_) {
@@ -187,7 +191,7 @@
       function startTick() {
         if (tickTimer) clearInterval(tickTimer);
         tickTimer = setInterval(function () {
-          if (busy) return;
+          if (busy || navigating) return;
           remain -= 1;
           if (remain <= 0) {
             remain = 0;

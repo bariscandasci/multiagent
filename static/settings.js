@@ -953,7 +953,7 @@
   if (boot) {
     const started = performance.now();
     const hide = () => {
-      const wait = Math.max(0, 650 - (performance.now() - started));
+      const wait = Math.max(0, 300 - (performance.now() - started));
       window.setTimeout(() => {
         boot.classList.add("is-out");
         window.setTimeout(() => boot.remove(), 560);
@@ -961,8 +961,10 @@
     };
     let done = false;
     const once = () => { if (!done) { done = true; hide(); } };
-    window.addEventListener("bcd:community-changed", once, { once: true });
-    window.setTimeout(once, 4000);
+    // Topluluklar bu betik yüklenmeden hazır olduysa olay kaçmış olur; bayrak varsa hemen kalk.
+    if (window.__bcdCommunityReady) once();
+    else window.addEventListener("bcd:community-changed", once, { once: true });
+    window.setTimeout(once, 2500);
   }
   // Profil fotoğrafı sunucudaki hesaptan gelir (başka cihazda değiştirilmiş olabilir).
   fetch("/api/auth/me", { credentials: "same-origin" })
