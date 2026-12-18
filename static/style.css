@@ -8231,3 +8231,32 @@ html, body { height: 100%; overflow: hidden; }
    Yatay taşmayı kırp (clip kaydırma kapsayıcısı oluşturmaz, sticky bozulmaz). */
 html { overflow-x: clip; }
 
+/* ---- Mobil tarama düzeltmeleri: taşma, dokunma hedefleri, küçük yazılar ---- */
+@media (max-width: 768px), (max-device-width: 600px) {
+  body.is-mobile .feed-composer-tools { flex-wrap: wrap; margin-left: 0; row-gap: 0.3rem; }
+  body.is-mobile .feed-composer-tools > button { flex: 0 0 auto; width: auto; }
+  body.is-mobile #feed-topic-toggle span:not(.feed-hash) { display: none; }
+  body.is-mobile .feed-composer-end { flex: 1 1 100%; justify-content: flex-end; }
+  body.is-mobile .bots-bar { align-items: stretch; flex-direction: column; flex-wrap: nowrap; height: auto; padding-block: 0.6rem; }
+  body.is-mobile .office-channels-toggle { display: none !important; } /* kanal çubuğu mobilde çekmece */
+  body.is-mobile .bots-bar > *, body.is-mobile .bots-bar-actions { max-width: 100%; min-width: 0; }
+  body.is-mobile .bots-bar-actions { flex-wrap: wrap; }
+  body.is-mobile .bots-bar-actions .bots-btn { flex: 1 1 auto; }
+
+  /* Dokunma hedefleri: etkileşimli öğeler en az 40px yüksekliğinde */
+  body.is-mobile :is(button, select, [role="button"], input[type="text"], input[type="search"], input[type="email"], input[type="password"], input[type="number"], input:not([type])):not(.emoji-row *):not(.msg *):not(.tile-chip *):not(.dock-range):not(.hud-btn):not(.camera-hud *):not(.iso-capsule):not(.dept-sign):not(.room-hit):not(.role-tag) {
+    min-height: 40px;
+  }
+  body.is-mobile :is(#channel-notify-btn, #btn-pinned-messages, #member-toggle, #attach-button, #tool-gif, #tool-media, #tool-sticker, #tool-emoji,
+    #room-mic, #dock-deafen, #profile-open, .feed-tool, #feed-refresh, #feed-interests) { min-width: 40px; }
+  body.is-mobile .bots-filter, body.is-mobile .tab, body.is-mobile #copy-report, body.is-mobile #download-report, body.is-mobile #download-pdf,
+  body.is-mobile #new-session, body.is-mobile #session-select { min-height: 40px; }
+  body.is-mobile .stage input[type="range"], body.is-mobile input.temperature { min-height: 28px; }
+  body.is-mobile button:not(.emoji-row *):not(.msg *):not(.tile-chip *):not(.hud-btn):not(.camera-hud *):not(.iso-capsule):not(.dept-sign):not(.room-hit):not(.role-tag):not(.feed-trend):not(.dock-btn):not(.dm-tab) { min-width: 40px; }
+
+  /* Okunabilirlik: 11px altı yazılar */
+  body.is-mobile .feed-trend em, body.is-mobile .feed-badge em, body.is-mobile .uni-prof-title,
+  body.is-mobile .bot-card-tag, body.is-mobile .bot-card-cat, body.is-mobile .settings-section-label,
+  body.is-mobile .settings-version, body.is-mobile .settings-row-label { font-size: 0.72rem; }
+}
+
