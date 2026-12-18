@@ -15,6 +15,7 @@ from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
@@ -316,6 +317,37 @@ class RobotsTagMiddleware:
         await self.app(scope, receive, send_tagged)
 
 
+class StaticGzipMiddleware:
+    """Sayfa ve statik JS/CSS/JSON/SVG yanıtlarını gzip'ler (toplam ~3.6 MB -> ~0.9 MB).
+
+    ASGI katmanıdır (BaseHTTPMiddleware akışı tamponlar). API, SSE akışları, indirmeler ve
+    Range istekleri dokunulmadan geçer.
+    """
+
+    SUFFIXES = (".js", ".css", ".html", ".svg", ".json", ".webmanifest")
+    PAGES = {"/", "/app", "/landing"}
+
+    def __init__(self, app) -> None:
+        self.app = app
+        self.gzip = GZipMiddleware(app, minimum_size=1024, compresslevel=5)
+
+    def _wanted(self, scope) -> bool:
+        if scope["method"] not in ("GET", "HEAD"):
+            return False
+        path = scope["path"]
+        if path.startswith(("/api/", "/static/downloads", "/download")):
+            return False
+        if not (path in self.PAGES or path.endswith(self.SUFFIXES)):
+            return False
+        return not any(name == b"range" for name, _ in scope.get("headers", []))
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and self._wanted(scope):
+            await self.gzip(scope, receive, send)
+            return
+        await self.app(scope, receive, send)
+
+
 class AdminAuthMiddleware:
     """ASGI katmanı. BaseHTTPMiddleware akışı tamponladığı için kullanılmaz."""
 
@@ -612,6 +644,7 @@ def create_app(orchestrator: Orchestrator | None = None) -> FastAPI:
     app.add_middleware(AdminAuthMiddleware)
     app.add_middleware(RobotsTagMiddleware)
     app.add_middleware(ForwardedProxyMiddleware)
+    app.add_middleware(StaticGzipMiddleware)
     from api.account import router as account_router
     from api.bot_system import router as bots_router
     from api.communities import router as communities_router
