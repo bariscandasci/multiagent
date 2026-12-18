@@ -101,9 +101,25 @@
     }
   });
 
-  // Tanı: /app?debug=width — yatay taşan öğeleri ve görünüm genişliklerini ekranda listeler.
-  if (/[?&]debug=width\b/.test(location.search)) {
+  // iOS (özellikle Ana Ekran uygulaması) bazen ~980px'lik masaüstü yerleşimine düşer: ekran dar, innerWidth geniş.
+  // Viewport'u ekran genişliğine sabitleyip yeniden dener; olmazsa tanı panelini kendiliğinden gösterir.
+  const deviceW = () => Math.min(screen.width || 0, screen.height || 0);
+  const mismatch = () => deviceW() > 0 && deviceW() <= 600 && window.innerWidth > deviceW() + 40;
+  function forceViewport() {
+    const meta = document.querySelector('meta[name="viewport"]');
+    if (!meta || !mismatch()) return false;
+    meta.setAttribute("content", "width=" + deviceW() + ", initial-scale=1, minimum-scale=1, viewport-fit=cover");
+    return true;
+  }
+  let forced = forceViewport();
+  ["load", "pageshow", "orientationchange"].forEach((name) => window.addEventListener(name, () => { forced = forceViewport() || forced; }));
+  window.addEventListener("resize", () => { if (mismatch()) forced = forceViewport() || forced; });
+
+  // Tanı: /app?debug=width ya da düzeltme sonrası da uyumsuzluk sürerse yatay taşan öğeleri listeler.
+  function showWidthDebug() {
+    if (document.getElementById("bcd-width-debug")) return;
     const box = document.createElement("pre");
+    box.id = "bcd-width-debug";
     box.style.cssText = "position:fixed;left:0;right:0;bottom:0;z-index:99999;margin:0;padding:8px;max-height:45vh;overflow:auto;background:#000d;color:#7f7;font:11px/1.3 monospace;white-space:pre-wrap";
     const run = () => {
       const w = window.innerWidth;
@@ -113,14 +129,16 @@
         if (r.width > 0 && r.right > w + 2) rows.push(Math.round(r.right) + " " + (el.id ? "#" + el.id : el.tagName.toLowerCase() + "." + String(el.className).split(" ")[0]));
       });
       rows.sort((a, b) => parseInt(b) - parseInt(a));
-      box.textContent = "inner=" + w + " vv=" + (window.visualViewport ? Math.round(window.visualViewport.width) : "-") + " screen=" + screen.width +
-        " scrollW=" + document.documentElement.scrollWidth + " mobile=" + document.body.classList.contains("is-mobile") +
-        " zoom=" + (document.documentElement.style.zoom || "-") + "\n" + rows.slice(0, 12).join("\n");
+      box.textContent = "inner=" + w + " vv=" + (window.visualViewport ? Math.round(window.visualViewport.width) : "-") + " screen=" + screen.width + "x" + screen.height +
+        " scrollW=" + document.documentElement.scrollWidth + " mobile=" + document.body.classList.contains("is-mobile") + " forced=" + forced +
+        " standalone=" + Boolean(navigator.standalone) + " zoom=" + (document.documentElement.style.zoom || "-") +
+        " meta=" + (document.querySelector('meta[name="viewport"]') || {}).content + "\n" + rows.slice(0, 12).join("\n");
     };
     document.body.appendChild(box);
-    window.setTimeout(run, 2500);
+    run();
     box.addEventListener("click", run);
   }
+  window.setTimeout(() => { if (/[?&]debug=width\b/.test(location.search) || mismatch()) showWidthDebug(); }, 2500);
 
   MQ.addEventListener("change", syncChrome);
   syncChrome();
