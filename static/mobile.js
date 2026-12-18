@@ -32,9 +32,15 @@
     if (!on) closeDrawers();
   }
 
+  const VIEW_TITLES = {
+    dm: "Mesajlar", feed: "Akış", universities: "Üniversiteler", discover: "Keşfet", bots: "Bot Sistemi",
+    command: "Komuta Merkezi", studio: "Ajan Stüdyosu", crm: "Satış & CRM", repos: "Depolar", finance: "Finans", office: "3D Ofis",
+  };
   function syncTitle() {
     const title = $("mobile-channel-title");
     if (!title) return;
+    const viewTitle = VIEW_TITLES[document.body.dataset.view || ""];
+    if (viewTitle) { title.textContent = viewTitle; return; }
     const active = document.querySelector(".nav-btn.is-on, [data-channel-nav].is-on");
     const text = (active && (active.textContent || "").replace(/\s+/g, " ").trim()) || "ComWit";
     title.textContent = text.slice(0, 28);
@@ -144,6 +150,7 @@
   syncChrome();
   syncTitle();
   window.addEventListener("bcd:presence", syncTitle);
+  new MutationObserver(syncTitle).observe(document.body, { attributes: true, attributeFilter: ["data-view"] });
   document.addEventListener("click", () => window.setTimeout(syncTitle, 50));
 
   // Ana Ekrana Ekle istemini yakala (uygulama içi).
