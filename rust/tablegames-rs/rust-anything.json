@@ -1,0 +1,50 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "api/meld_partition.py",
+  "language": "python",
+  "kind": "pyo3",
+  "crate_name": "tablegames-rs",
+  "exports": [
+    {
+      "name": "can_partition_melds",
+      "file": "api/meld_partition.py",
+      "line": 58,
+      "params": [
+        {
+          "name": "tiles",
+          "ts_type": "Record<string, unknown>[]",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "is_run",
+      "file": "api/meld_partition.py",
+      "line": 12,
+      "reason": "kept on request"
+    },
+    {
+      "name": "is_set",
+      "file": "api/meld_partition.py",
+      "line": 42,
+      "reason": "kept on request"
+    },
+    {
+      "name": "is_meld",
+      "file": "api/meld_partition.py",
+      "line": 54,
+      "reason": "kept on request"
+    }
+  ],
+  "end_state": "bindings"
+}

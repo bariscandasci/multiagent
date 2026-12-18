@@ -1,0 +1,57 @@
+{
+  "unit": "api/meld_partition.py",
+  "files": 1,
+  "fingerprint": "1c636134bad4d3a8",
+  "file_sha256": {
+    "api/meld_partition.py": "5a173534d8dbd4a08ea42031108a778b8165ea484c260e3e2f63038a4344e065"
+  },
+  "closure": 2,
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false,
+    "no_messages": false
+  },
+  "time_zone": {
+    "TZ": null,
+    "localtime": "Etc/UTC"
+  },
+  "locale": {
+    "LC_ALL": null,
+    "LC_CTYPE": null,
+    "LC_MESSAGES": null,
+    "LANG": null
+  },
+  "cases": 700,
+  "cases_hash": "f4fd0a6ea2172f07",
+  "coverage": {
+    "lines": 75,
+    "reached": 74,
+    "files": [
+      {
+        "file": "api/meld_partition.py",
+        "lines": 75,
+        "reached": 74,
+        "missed": "23"
+      }
+    ]
+  },
+  "generated": 700,
+  "dropped": 0,
+  "inapplicable": 0,
+  "explored": [],
+  "sources": true,
+  "runtime": {
+    "program": "python3",
+    "version": "Python 3.13.18"
+  },
+  "invocation": {
+    "args": [
+      "record",
+      "rust/tablegames-rs",
+      "--inputs",
+      "rust/tablegames-rs/inputs.jsonl"
+    ],
+    "cwd": "../.."
+  }
+}
