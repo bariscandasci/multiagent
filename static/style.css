@@ -5164,7 +5164,7 @@ body.stage-focus .stage-card.has-cams .stage-watch-corner { right: 12px; bottom:
 /* ========== Mobil uygulama kabu�u (PWA / ?768px) ========== */
 .mobile-topbar, .mobile-bottom-nav, .mobile-drawer-scrim { display: none; }
 
-@media (max-width: 768px) {
+@media (max-width: 768px), (max-device-width: 600px) {
   body.is-mobile .mobile-topbar {
     display: flex; align-items: center; gap: 0.55rem;
     position: sticky; top: 0; z-index: 30;
@@ -8175,7 +8175,7 @@ html, body { height: 100%; overflow: hidden; }
 .msg-ctx-menu button.is-danger:hover { background: rgba(248,113,113,0.12); }
 
 /* ---- Mobil dokunma hedefleri ve okunabilirlik (mobile.js: body.is-mobile) ---- */
-@media (max-width: 768px) {
+@media (max-width: 768px), (max-device-width: 600px) {
   body.is-mobile .mobile-bottom-nav em { font-size: 0.7rem; }
   body.is-mobile .mobile-bottom-nav button { min-height: 48px; justify-content: center; }
   body.is-mobile .side-kicker, body.is-mobile .channel-pinned-hint, body.is-mobile .badge-name { font-size: 0.72rem; }
@@ -8193,7 +8193,7 @@ html, body { height: 100%; overflow: hidden; }
 }
 
 /* 3D ofis (mobil): sahne üst çubuk + alt gezinme arasına sığar; HUD öğeleri üst üste binmez */
-@media (max-width: 768px) {
+@media (max-width: 768px), (max-device-width: 600px) {
   body.is-mobile.room-live .iso-canvas {
     height: calc(100dvh - 120px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
     border-radius: 14px;

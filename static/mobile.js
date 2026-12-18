@@ -1,5 +1,5 @@
 (function () {
-  const MQ = window.matchMedia("(max-width: 768px)");
+  const MQ = window.matchMedia("(max-width: 768px), (max-device-width: 600px)");
 
   function $(id) {
     return document.getElementById(id);
