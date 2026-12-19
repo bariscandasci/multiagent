@@ -427,6 +427,7 @@ body.stage-wide[data-view="voice"] .shell, body.stage-wide[data-view="voice"][da
 
 /* ===== Sesli oda ve 3D oda yerleşim düzeltmeleri ===== */
 :root {
+  color-scheme: dark; /* yerel form kontrolleri, kaydırma çubukları ve açılır listeler koyu temada */
   --z-canvas-label: 5;   /* 3D sahne üzerindeki ad ve rol etiketleri */
   --z-canvas-ui: 15;     /* 3D Odadan Çık, oda teması, sahne yakınlaştırma */
   --z-room-chat: 20;     /* Oda sohbeti */
