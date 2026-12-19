@@ -1,9 +1,9 @@
-# --- Rust modülleri (rust/*, PyO3 abi3): Okey 101 per bölümleme ve klasik okey per kontrolü. Derleme başarısız olursa imaj hata verir;
-# --- çalışma zamanında modül yoksa uygulama Python çözücüye düşer (api/okey101.py).
+# --- Rust modülleri (rust/*, PyO3 abi3): Okey 101 kural katmanı (per, ıstaka, en iyi bölüm, dizilim) ve klasik okey per kontrolü. Derleme başarısız olursa imaj hata verir;
+# --- çalışma zamanında modül yoksa uygulama Python çözücüye düşer (api/okey101_rules.py).
 FROM rust:1-slim-bookworm AS rust-ext
 WORKDIR /build
 COPY rust ./rust
-RUN for crate in okey101-rs tablegames-rs; do \
+RUN for crate in okey101-rules-rs tablegames-rs; do \
       (cd rust/$crate && cargo build --release --lib --features python-module --locked \
         && cp target/release/lib$(echo $crate | tr - _).so python/$(echo $crate | tr - _)/_native.abi3.so); \
     done
@@ -30,10 +30,10 @@ RUN pip install --no-cache-dir -r requirements.txt \
 
 COPY --chown=appuser:appuser . .
 
-# Rust modülü site-packages'a girer; `import okey101_rs` api/okey101.py tarafından kullanılır.
-COPY --from=rust-ext /build/rust/okey101-rs/python/okey101_rs /usr/local/lib/python3.11/site-packages/okey101_rs
+# Rust modülü site-packages'a girer; `import okey101_rules_rs` api/okey101_rules.py tarafından kullanılır.
+COPY --from=rust-ext /build/rust/okey101-rules-rs/python/okey101_rules_rs /usr/local/lib/python3.11/site-packages/okey101_rules_rs
 COPY --from=rust-ext /build/rust/tablegames-rs/python/tablegames_rs /usr/local/lib/python3.11/site-packages/tablegames_rs
-RUN python -c "import okey101_rs, tablegames_rs; assert okey101_rs.best_melds([], {'c': 'K', 'v': 1})['score'] == 0 and tablegames_rs.can_partition_melds([])"
+RUN python -c "import okey101_rules_rs, tablegames_rs; assert okey101_rules_rs.best_melds([], {'c': 'K', 'v': 1})['score'] == 0 and tablegames_rs.can_partition_melds([])"
 
 # PYTHONDONTWRITEBYTECODE açık olduğu için kod çalışma anında .pyc üretmez; imaj kurulurken derlenir (açılışı hızlandırır).
 RUN python -m compileall -q -j 0 /app/api /app/agents /app/tools /app/memory /app/storage /app/deploy /app/config.py /app/main.py

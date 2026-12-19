@@ -1,4 +1,4 @@
-//! Python bindings for `api/okey101.py`: generated from the signatures in `port.rs` by rust-anything.
+//! Python bindings for `api/okey101_rules.py`: generated from the signatures in `port.rs` by rust-anything.
 //! Regenerate with `rust-anything refresh` after changing them.
 
 #![allow(clippy::too_many_arguments)]
@@ -452,6 +452,216 @@ mod py_str {
     }
 }
 
+fn okey_for_inner(indicator: Bound<'_, PyAny>) -> Result<serde_json::Value, String> {
+    let indicator: serde_json::Value = crate::pyconv::FromPy::from_py(&indicator)?;
+    let out = port::okey_for(indicator)?;
+    Ok(out)
+}
+
+/// `okey_for`.
+#[pyfunction]
+#[pyo3(name = "okey_for", signature = (indicator))]
+fn okey_for_py(py: Python<'_>, indicator: Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
+    okey_for_inner(indicator)
+        .map_err(crate::error)
+        .and_then(|v| crate::pyconv::ToPy::into_py(v, py))
+}
+
+fn is_wild_inner(tile: Bound<'_, PyAny>, okey: Bound<'_, PyAny>) -> Result<bool, String> {
+    let tile: serde_json::Value = crate::pyconv::FromPy::from_py(&tile)?;
+    let okey: serde_json::Value = crate::pyconv::FromPy::from_py(&okey)?;
+    let out = port::is_wild(tile, okey)?;
+    Ok(out)
+}
+
+/// `is_wild`.
+#[pyfunction]
+#[pyo3(name = "is_wild", signature = (tile, okey))]
+fn is_wild_py(tile: Bound<'_, PyAny>, okey: Bound<'_, PyAny>) -> PyResult<bool> {
+    is_wild_inner(tile, okey).map_err(crate::error)
+}
+
+fn face_inner(
+    tile: Bound<'_, PyAny>,
+    okey: Bound<'_, PyAny>,
+) -> Result<Option<serde_json::Value>, String> {
+    let tile: serde_json::Value = crate::pyconv::FromPy::from_py(&tile)?;
+    let okey: serde_json::Value = crate::pyconv::FromPy::from_py(&okey)?;
+    let out = port::face(tile, okey)?;
+    Ok(out)
+}
+
+/// `face`.
+#[pyfunction]
+#[pyo3(name = "face", signature = (tile, okey))]
+fn face_py(py: Python<'_>, tile: Bound<'_, PyAny>, okey: Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
+    face_inner(tile, okey)
+        .map_err(crate::error)
+        .and_then(|v| crate::pyconv::ToPy::into_py(v, py))
+}
+
+fn tile_points_inner(tile: Bound<'_, PyAny>, okey: Bound<'_, PyAny>) -> Result<i64, String> {
+    let tile: serde_json::Value = crate::pyconv::FromPy::from_py(&tile)?;
+    let okey: serde_json::Value = crate::pyconv::FromPy::from_py(&okey)?;
+    let out = port::tile_points(tile, okey)?;
+    Ok(out)
+}
+
+/// `tile_points`.
+#[pyfunction]
+#[pyo3(name = "tile_points", signature = (tile, okey))]
+fn tile_points_py(tile: Bound<'_, PyAny>, okey: Bound<'_, PyAny>) -> PyResult<i64> {
+    tile_points_inner(tile, okey).map_err(crate::error)
+}
+
+fn run_fit_inner(
+    group: Bound<'_, PyAny>,
+    okey: Bound<'_, PyAny>,
+    wrap: Option<bool>,
+    ordered: Option<bool>,
+) -> Result<Option<serde_json::Value>, String> {
+    let group: serde_json::Value = crate::pyconv::FromPy::from_py(&group)?;
+    let okey: serde_json::Value = crate::pyconv::FromPy::from_py(&okey)?;
+    let out = port::run_fit(group, okey, wrap, ordered)?;
+    Ok(out)
+}
+
+/// `run_fit`.
+#[pyfunction]
+#[pyo3(name = "run_fit", signature = (group, okey, wrap=false, ordered=false))]
+fn run_fit_py(
+    py: Python<'_>,
+    group: Bound<'_, PyAny>,
+    okey: Bound<'_, PyAny>,
+    wrap: Option<bool>,
+    ordered: Option<bool>,
+) -> PyResult<Py<PyAny>> {
+    run_fit_inner(group, okey, wrap, ordered)
+        .map_err(crate::error)
+        .and_then(|v| crate::pyconv::ToPy::into_py(v, py))
+}
+
+fn set_fit_inner(group: Bound<'_, PyAny>, okey: Bound<'_, PyAny>) -> Result<Option<i64>, String> {
+    let group: serde_json::Value = crate::pyconv::FromPy::from_py(&group)?;
+    let okey: serde_json::Value = crate::pyconv::FromPy::from_py(&okey)?;
+    let out = port::set_fit(group, okey)?;
+    Ok(out)
+}
+
+/// `set_fit`.
+#[pyfunction]
+#[pyo3(name = "set_fit", signature = (group, okey))]
+fn set_fit_py(group: Bound<'_, PyAny>, okey: Bound<'_, PyAny>) -> PyResult<Option<i64>> {
+    set_fit_inner(group, okey).map_err(crate::error)
+}
+
+fn is_pair_inner(group: Bound<'_, PyAny>, okey: Bound<'_, PyAny>) -> Result<bool, String> {
+    let group: serde_json::Value = crate::pyconv::FromPy::from_py(&group)?;
+    let okey: serde_json::Value = crate::pyconv::FromPy::from_py(&okey)?;
+    let out = port::is_pair(group, okey)?;
+    Ok(out)
+}
+
+/// `is_pair`.
+#[pyfunction]
+#[pyo3(name = "is_pair", signature = (group, okey))]
+fn is_pair_py(group: Bound<'_, PyAny>, okey: Bound<'_, PyAny>) -> PyResult<bool> {
+    is_pair_inner(group, okey).map_err(crate::error)
+}
+
+fn classify_inner(
+    group: Bound<'_, PyAny>,
+    okey: Bound<'_, PyAny>,
+    wrap: Option<bool>,
+    ordered: Option<bool>,
+) -> Result<Option<serde_json::Value>, String> {
+    let group: serde_json::Value = crate::pyconv::FromPy::from_py(&group)?;
+    let okey: serde_json::Value = crate::pyconv::FromPy::from_py(&okey)?;
+    let out = port::classify(group, okey, wrap, ordered)?;
+    Ok(out)
+}
+
+/// `classify`.
+#[pyfunction]
+#[pyo3(name = "classify", signature = (group, okey, wrap=false, ordered=false))]
+fn classify_py(
+    py: Python<'_>,
+    group: Bound<'_, PyAny>,
+    okey: Bound<'_, PyAny>,
+    wrap: Option<bool>,
+    ordered: Option<bool>,
+) -> PyResult<Py<PyAny>> {
+    classify_inner(group, okey, wrap, ordered)
+        .map_err(crate::error)
+        .and_then(|v| crate::pyconv::ToPy::into_py(v, py))
+}
+
+fn ordered_meld_inner(
+    group: Bound<'_, PyAny>,
+    okey: Bound<'_, PyAny>,
+    kind: Bound<'_, PyAny>,
+    wrap: Option<bool>,
+) -> Result<Vec<serde_json::Value>, String> {
+    let group: serde_json::Value = crate::pyconv::FromPy::from_py(&group)?;
+    let okey: serde_json::Value = crate::pyconv::FromPy::from_py(&okey)?;
+    let kind: serde_json::Value = crate::pyconv::FromPy::from_py(&kind)?;
+    let out = port::ordered_meld(group, okey, kind, wrap)?;
+    Ok(out)
+}
+
+/// `ordered_meld`.
+#[pyfunction]
+#[pyo3(name = "ordered_meld", signature = (group, okey, kind, wrap=false))]
+fn ordered_meld_py(
+    py: Python<'_>,
+    group: Bound<'_, PyAny>,
+    okey: Bound<'_, PyAny>,
+    kind: Bound<'_, PyAny>,
+    wrap: Option<bool>,
+) -> PyResult<Py<PyAny>> {
+    ordered_meld_inner(group, okey, kind, wrap)
+        .map_err(crate::error)
+        .and_then(|v| crate::pyconv::ToPy::into_py(v, py))
+}
+
+fn rack_blocks_inner(slots: Bound<'_, PyAny>) -> Result<Vec<serde_json::Value>, String> {
+    let slots: serde_json::Value = crate::pyconv::FromPy::from_py(&slots)?;
+    let out = port::rack_blocks(slots)?;
+    Ok(out)
+}
+
+/// `rack_blocks`.
+#[pyfunction]
+#[pyo3(name = "rack_blocks", signature = (slots))]
+fn rack_blocks_py(py: Python<'_>, slots: Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
+    rack_blocks_inner(slots)
+        .map_err(crate::error)
+        .and_then(|v| crate::pyconv::ToPy::into_py(v, py))
+}
+
+fn evaluate_rack_inner(
+    slots: Bound<'_, PyAny>,
+    okey: Bound<'_, PyAny>,
+) -> Result<serde_json::Value, String> {
+    let slots: serde_json::Value = crate::pyconv::FromPy::from_py(&slots)?;
+    let okey: serde_json::Value = crate::pyconv::FromPy::from_py(&okey)?;
+    let out = port::evaluate_rack(slots, okey)?;
+    Ok(out)
+}
+
+/// `evaluate_rack`.
+#[pyfunction]
+#[pyo3(name = "evaluate_rack", signature = (slots, okey))]
+fn evaluate_rack_py(
+    py: Python<'_>,
+    slots: Bound<'_, PyAny>,
+    okey: Bound<'_, PyAny>,
+) -> PyResult<Py<PyAny>> {
+    evaluate_rack_inner(slots, okey)
+        .map_err(crate::error)
+        .and_then(|v| crate::pyconv::ToPy::into_py(v, py))
+}
+
 fn best_melds_inner(
     hand: Bound<'_, PyAny>,
     okey: Bound<'_, PyAny>,
@@ -479,6 +689,81 @@ fn best_melds_py(
         .and_then(|v| crate::pyconv::ToPy::into_py(v, py))
 }
 
+fn best_pairs_inner(
+    hand: Bound<'_, PyAny>,
+    okey: Bound<'_, PyAny>,
+) -> Result<serde_json::Value, String> {
+    let hand: serde_json::Value = crate::pyconv::FromPy::from_py(&hand)?;
+    let okey: serde_json::Value = crate::pyconv::FromPy::from_py(&okey)?;
+    let out = port::best_pairs(hand, okey)?;
+    Ok(out)
+}
+
+/// `best_pairs`.
+#[pyfunction]
+#[pyo3(name = "best_pairs", signature = (hand, okey))]
+fn best_pairs_py(
+    py: Python<'_>,
+    hand: Bound<'_, PyAny>,
+    okey: Bound<'_, PyAny>,
+) -> PyResult<Py<PyAny>> {
+    best_pairs_inner(hand, okey)
+        .map_err(crate::error)
+        .and_then(|v| crate::pyconv::ToPy::into_py(v, py))
+}
+
+fn layout_slots_inner(
+    groups: Bound<'_, PyAny>,
+    rest: Bound<'_, PyAny>,
+    okey: Bound<'_, PyAny>,
+) -> Result<Vec<Option<String>>, String> {
+    let groups: serde_json::Value = crate::pyconv::FromPy::from_py(&groups)?;
+    let rest: serde_json::Value = crate::pyconv::FromPy::from_py(&rest)?;
+    let okey: serde_json::Value = crate::pyconv::FromPy::from_py(&okey)?;
+    let out = port::layout_slots(groups, rest, okey)?;
+    Ok(out)
+}
+
+/// `layout_slots`.
+#[pyfunction]
+#[pyo3(name = "layout_slots", signature = (groups, rest, okey))]
+fn layout_slots_py(
+    py: Python<'_>,
+    groups: Bound<'_, PyAny>,
+    rest: Bound<'_, PyAny>,
+    okey: Bound<'_, PyAny>,
+) -> PyResult<Py<PyAny>> {
+    layout_slots_inner(groups, rest, okey)
+        .map_err(crate::error)
+        .and_then(|v| crate::pyconv::ToPy::into_py(v, py))
+}
+
+fn auto_slots_inner(
+    hand: Bound<'_, PyAny>,
+    okey: Bound<'_, PyAny>,
+    mode: Bound<'_, PyAny>,
+) -> Result<Vec<Option<String>>, String> {
+    let hand: serde_json::Value = crate::pyconv::FromPy::from_py(&hand)?;
+    let okey: serde_json::Value = crate::pyconv::FromPy::from_py(&okey)?;
+    let mode: serde_json::Value = crate::pyconv::FromPy::from_py(&mode)?;
+    let out = port::auto_slots(hand, okey, mode)?;
+    Ok(out)
+}
+
+/// `auto_slots`.
+#[pyfunction]
+#[pyo3(name = "auto_slots", signature = (hand, okey, mode))]
+fn auto_slots_py(
+    py: Python<'_>,
+    hand: Bound<'_, PyAny>,
+    okey: Bound<'_, PyAny>,
+    mode: Bound<'_, PyAny>,
+) -> PyResult<Py<PyAny>> {
+    auto_slots_inner(hand, okey, mode)
+        .map_err(crate::error)
+        .and_then(|v| crate::pyconv::ToPy::into_py(v, py))
+}
+
 #[cfg(feature = "python-module")]
 #[pymodule]
 #[pyo3(name = "_native")]
@@ -486,6 +771,20 @@ fn native_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     let _ = crate::NATIVE.set(m.py(), m.clone().unbind());
     m.add_function(wrap_pyfunction!(crate::unpickled_error, m)?)?;
     m.add_function(wrap_pyfunction!(crate::replay_error, m)?)?;
+    m.add_function(wrap_pyfunction!(crate::okey_for_py, m)?)?;
+    m.add_function(wrap_pyfunction!(crate::is_wild_py, m)?)?;
+    m.add_function(wrap_pyfunction!(crate::face_py, m)?)?;
+    m.add_function(wrap_pyfunction!(crate::tile_points_py, m)?)?;
+    m.add_function(wrap_pyfunction!(crate::run_fit_py, m)?)?;
+    m.add_function(wrap_pyfunction!(crate::set_fit_py, m)?)?;
+    m.add_function(wrap_pyfunction!(crate::is_pair_py, m)?)?;
+    m.add_function(wrap_pyfunction!(crate::classify_py, m)?)?;
+    m.add_function(wrap_pyfunction!(crate::ordered_meld_py, m)?)?;
+    m.add_function(wrap_pyfunction!(crate::rack_blocks_py, m)?)?;
+    m.add_function(wrap_pyfunction!(crate::evaluate_rack_py, m)?)?;
     m.add_function(wrap_pyfunction!(crate::best_melds_py, m)?)?;
+    m.add_function(wrap_pyfunction!(crate::best_pairs_py, m)?)?;
+    m.add_function(wrap_pyfunction!(crate::layout_slots_py, m)?)?;
+    m.add_function(wrap_pyfunction!(crate::auto_slots_py, m)?)?;
     Ok(())
 }
